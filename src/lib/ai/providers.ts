@@ -321,6 +321,7 @@ export const AI_FEATURES = [
   'importFormat',
   'agent',
   'tasks',
+  'review',
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

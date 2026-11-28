@@ -22,6 +22,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "eval:review": "vitest run src/lib/ai/lectureReviewEvaluation.live.test.ts",
     "eval:agent": "vitest run src/lib/ai/agentEvaluation.live.test.ts",
     "test:retrieval": "vitest run src/lib/ai/retrievalEvaluation.test.ts src/lib/ai/retrieval.test.ts src/lib/commands/retrievalCommands.test.ts",
     "test:watch": "vitest",

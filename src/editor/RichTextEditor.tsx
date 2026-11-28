@@ -3,7 +3,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
-import type { NoteDoc } from '@/lib/schema';
+import type { DocNode, NoteDoc } from '@/lib/schema';
 import {
   releaseImageDrawingJobsCommand,
   retryImageDrawingCommand,
@@ -38,6 +38,7 @@ import {
 import { paragraphText, rangeFor } from './proofread/paragraphText';
 import {
   formatOffset,
+  parseAudioAnchor,
   refreshLectureAnchors,
   type LectureAnchorsOptions,
 } from './extensions/LectureAnchors';
@@ -56,6 +57,7 @@ import {
 } from './extensions/ImageDrawingJobs';
 import { useImageDrawingStore } from '@/lib/state/imageDrawingStore';
 import { useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
+import { inlineText } from '@/lib/review/lecture';
 import { closeHistory } from '@tiptap/pm/history';
 import {
   OPEN_REFRESH_MS,
@@ -73,6 +75,7 @@ import {
 /** Accepted completions after which the `auto` Tab hint retires. */
 const HINT_LESSONS = 5;
 import {
+  registerBlockRevealer,
   registerEditorCommandRunner,
   registerParagraphChecker,
   type AcceptedCorrection,
@@ -413,6 +416,33 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
       stopSettings();
       stopUi();
     };
+  }, [editor]);
+
+  // How the Review tab shows a proposal's place in the note.
+  useEffect(() => {
+    if (!editor) return;
+    return registerBlockRevealer((target) => {
+      if (editor.isDestroyed) return false;
+      const { view } = editor;
+      const found: number[] = [];
+      view.state.doc.descendants((node, position) => {
+        if (!node.isTextblock) return true;
+        const anchor = parseAudioAnchor(node.attrs.audioAnchor);
+        const matches = target.anchor
+          ? anchor?.recordingId === target.anchor.recordingId &&
+            anchor.offsetMs === target.anchor.offsetMs
+          : inlineText(node.toJSON() as DocNode)
+              .replace(/\s+/g, ' ')
+              .trim() === target.text;
+        if (matches) found.push(position);
+        return false;
+      });
+      const position = target.last ? found[found.length - 1] : found[0];
+      const element = position === undefined ? null : view.nodeDOM(position);
+      if (!(element instanceof HTMLElement)) return false;
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return true;
+    });
   }, [editor]);
 
   // A recording kept, removed or found: redraw the markers. No transaction

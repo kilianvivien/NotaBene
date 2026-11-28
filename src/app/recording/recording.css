@@ -119,6 +119,7 @@
   z-index: 5;
   margin-top: 16px;
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   gap: 4px;
@@ -151,7 +152,7 @@
 
 .nb-lecture-scrubber {
   min-width: 6rem;
-  flex: 1 1 auto;
+  flex: 1 1 6rem;
   margin: 0 8px 0 2px;
   accent-color: var(--nb-accent);
 }
@@ -320,4 +321,76 @@
 
 .nb-transcribe-status > button {
   flex-shrink: 0;
+}
+
+/* The lecture review (plan §4): the same popover shape as transcription, and
+   its rows in the inspector. */
+.nb-review-popover {
+  width: 17rem;
+}
+
+.nb-review-body {
+  padding: 0 12px 10px;
+  line-height: 1.4;
+  color: var(--nb-text-2);
+}
+
+.nb-review-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 12px 9px;
+}
+
+.nb-review-kinds label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--nb-text);
+}
+
+.nb-review-kinds input {
+  margin-top: 2px;
+  accent-color: var(--nb-accent);
+}
+
+.nb-review-kinds small {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--nb-text-3);
+}
+
+.nb-review-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border: 0.5px solid var(--nb-divider);
+  border-radius: var(--nb-radius-sm);
+  background: var(--nb-paper);
+  padding: 8px 8px 5px 10px;
+  line-height: 1.4;
+}
+
+.nb-review-row[data-decision='accepted'] {
+  border-color: var(--nb-accent);
+}
+
+.nb-review-skipped > p {
+  opacity: 0.75;
+}
+
+/* Offered on a line of its own, above the transport. */
+.nb-lecture-player:has(> .nb-wrap-up) {
+  padding-top: 6px;
+}
+
+.nb-wrap-up {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 0.5px solid var(--nb-divider);
+  padding-bottom: 4px;
 }

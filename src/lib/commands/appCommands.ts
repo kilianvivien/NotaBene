@@ -20,6 +20,8 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useSpeechStore } from '@/lib/state/speechStore';
 import { useRecordingStore } from '@/lib/state/recordingStore';
+import { isTranscriptNote } from '@/lib/review/lecture';
+import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { SKIP_MS, useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -97,6 +99,7 @@ export const APP_COMMAND_IDS = [
   'tasks.exportCalendar',
   'timetable.export',
   'lecture.start',
+  'lecture.review',
   'tasks.importCalendar',
   'view.tasks',
   'view.taskCalendar',
@@ -750,6 +753,33 @@ export const APP_COMMANDS: Record<AppCommandId, AppCommand> = {
         useUiStore.getState().showStatusNotice(result.message);
       }
       return result;
+    },
+  },
+  /** The player's review popover, for the recording it has chosen. Nothing is
+   * sent before its button is pressed. */
+  'lecture.review': {
+    id: 'lecture.review',
+    labelKey: 'menu.reviewLecture',
+    accelerator: 'CmdOrCtrl+Shift+Alt+A',
+    landsIn: 'P',
+    run: () => {
+      const note = useEditorStore.getState().note;
+      const noteId = note?.id;
+      const playback = useLecturePlaybackStore.getState();
+      if (!noteId || playback.noteId !== noteId || !playback.recordings.length) {
+        return fail('not_found', translate('recording.noAudio'));
+      }
+      // Exactly when the player draws no Review button: naming a target there
+      // would leave an overlay open with nothing on screen to close it.
+      const readOnly = useLibraryAccessStore.getState().status?.readOnly === true;
+      if (readOnly || !note || isTranscriptNote(note.doc)) {
+        const message = translate('review.notHere');
+        useUiStore.getState().showStatusNotice(message);
+        return fail('not_supported', message);
+      }
+      const attachmentId = playback.currentId ?? playback.recordings[0]!.id;
+      useUiStore.getState().setReviewTarget({ noteId, attachmentId });
+      return ok(undefined);
     },
   },
   /** The course on screen, or every course from anywhere else. */

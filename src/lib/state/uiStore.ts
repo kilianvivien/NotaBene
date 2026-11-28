@@ -33,7 +33,8 @@ export type ViewKind =
    */
   | { kind: 'tasks'; courseId?: string };
 
-export type InspectorTab = 'info' | 'tags' | 'versions' | 'links' | 'tasks' | 'ai';
+export type InspectorTab =
+  'info' | 'tags' | 'versions' | 'links' | 'tasks' | 'ai' | 'review';
 
 /** Settings sections. Future sections stay addressable while their panes are
  * placeholders, so commands and navigation do not change shape between phases. */
@@ -143,6 +144,8 @@ interface UiState {
   aiPodcastOpen: boolean;
   /** The recording whose transcribe popover is open in the player (plan §10.3). */
   transcribeTarget: { noteId: string; attachmentId: string } | null;
+  /** The recording whose review popover is open in the player (plan §4). */
+  reviewTarget: { noteId: string; attachmentId: string } | null;
   /** A deep link from an agent run to the exact before-version it created. */
   requestedSnapshotId: string | null;
   settingsOpen: boolean;
@@ -243,6 +246,7 @@ interface UiState {
   setAiFlashcardsOpen(open: boolean): void;
   setAiPodcastOpen(open: boolean): void;
   setTranscribeTarget(target: { noteId: string; attachmentId: string } | null): void;
+  setReviewTarget(target: { noteId: string; attachmentId: string } | null): void;
   requestVersionSnapshot(snapshotId: string | null): void;
   setSettingsOpen(open: boolean): void;
   setSettingsTab(tab: SettingsTab): void;
@@ -300,6 +304,7 @@ export function isOverlayOpen(state: UiState): boolean {
     state.aiFlashcardsOpen ||
     state.aiPodcastOpen ||
     state.transcribeTarget !== null ||
+    state.reviewTarget !== null ||
     state.taskDraft !== null ||
     state.taskPickerOpen ||
     state.wikipediaOpen ||
@@ -373,6 +378,7 @@ export const useUiStore = create<UiState>()(
     aiFlashcardsOpen: false,
     aiPodcastOpen: false,
     transcribeTarget: null,
+    reviewTarget: null,
     requestedSnapshotId: null,
     settingsOpen: false,
     settingsTab: 'general',
@@ -765,6 +771,12 @@ export const useUiStore = create<UiState>()(
     setAiPodcastOpen(open) {
       set((state) => {
         state.aiPodcastOpen = open;
+      });
+    },
+
+    setReviewTarget(target) {
+      set((state) => {
+        state.reviewTarget = target;
       });
     },
 

@@ -957,6 +957,55 @@ export const AiLinkSuggestionsResponseSchema = z.object({
 export type AiLinkSuggestionsResponse = z.infer<typeof AiLinkSuggestionsResponseSchema>;
 
 /**
+ * What a lecture's transcript holds that the notes do not (plan §4 item 4).
+ *
+ * `said` and `note` are positions in the two lists one prompt showed, for the
+ * reason link suggestions use positions. The transcript is whatever anyone in
+ * the room said, so every string is bounded and none is ever read as markup.
+ */
+export const AiLectureReviewResponseSchema = z.object({
+  missed: z
+    .array(
+      z.object({
+        /** The block it follows. Ignored for an empty note, which has none. */
+        note: z.number().int().nonnegative().nullable().default(null),
+        said: z.number().int().nonnegative(),
+        text: z.string().trim().min(1).max(600),
+      }),
+    )
+    .max(20)
+    .default([]),
+  stressed: z
+    .array(
+      z.object({
+        said: z.number().int().nonnegative(),
+        /** Copied from the transcript, so it can be found there. */
+        quote: z.string().trim().min(1).max(600),
+      }),
+    )
+    .max(20)
+    .default([]),
+  tasks: z
+    .array(
+      z.object({
+        said: z.number().int().nonnegative(),
+        title: z.string().trim().min(1).max(200),
+        kind: z.enum(['deadline', 'reading']).catch('deadline'),
+        /** A calendar day: an instant from a model is a timezone bug. The prompt
+         * asks for an empty string when no day was said, which reads as none. */
+        due: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .nullable()
+          .catch(null),
+      }),
+    )
+    .max(20)
+    .default([]),
+});
+export type AiLectureReviewResponse = z.infer<typeof AiLectureReviewResponseSchema>;
+
+/**
  * Whether the notes suggest a task is finished.
  *
  * `unclear` is a first-class answer rather than a failure: notes that say

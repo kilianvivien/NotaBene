@@ -121,6 +121,7 @@ html[data-theme='light'] {
   --nb-code-surface: #f3f1ec;
   --nb-code-bg: #efede7;
   --nb-mark: #f3df8f;
+  --nb-mark-stressed: #f2c3b4;
 
   --nb-danger: #c6372f;
   --nb-warn: #bd7219;
@@ -175,6 +176,7 @@ html[data-theme='dark'] {
   --nb-code-surface: #151514;
   --nb-code-bg: #1d1c1a;
   --nb-mark: #665426;
+  --nb-mark-stressed: #6b3a2c;
 
   --nb-danger: #f06a60;
   --nb-warn: #dfa85d;

@@ -40,6 +40,9 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useTranscriptionStore } from '@/lib/state/transcriptionStore';
 import { openTranscriptAt } from './openTranscriptAt';
 import { TranscribeControl } from './TranscribeControl';
+import { ReviewControl } from './ReviewControl';
+import { WrapUp } from './WrapUp';
+import { isTranscriptNote } from '@/lib/review/lecture';
 
 export function LecturePlayer({
   noteId,
@@ -81,6 +84,10 @@ export function LecturePlayer({
   const finished = useTranscriptionStore((state) => state.status === 'done');
   const noteTitle = useEditorStore((state) =>
     state.note?.id === noteId ? state.note.title : '',
+  );
+  // A transcript is the other half of a comparison, not a thing to review.
+  const reviewable = useEditorStore(
+    (state) => state.note?.id === noteId && !isTranscriptNote(state.note.doc),
   );
   const [transcript, setTranscript] = useState<{
     noteId: string;
@@ -141,6 +148,7 @@ export function LecturePlayer({
 
   return (
     <div className="nb-lecture-player" role="region" aria-label={t('recording.player')}>
+      {!readOnly && reviewable && <WrapUp noteId={noteId} />}
       <GlassIconButton
         label={playback.playing ? t('recording.pause') : t('recording.play')}
         onClick={() => void playback.toggle()}
@@ -222,6 +230,9 @@ export function LecturePlayer({
           noteTitle={noteTitle}
           attachmentId={current.id}
         />
+      )}
+      {!readOnly && current && reviewable && (
+        <ReviewControl noteId={noteId} noteTitle={noteTitle} recording={current} />
       )}
       <GlassIconButton label={t('recording.save')} onClick={() => void save()}>
         <Download size={14} />

@@ -84,6 +84,32 @@ export function insertPdfExcerpt(input: PdfExcerptInput): boolean {
   return pdfExcerptInserter?.(input) ?? false;
 }
 
+/** A block of the open note, as a surface outside the editor can name it: by
+ * its audio anchor, or by what it says. */
+export interface BlockTarget {
+  anchor?: { recordingId: string; offsetMs: number } | null;
+  text?: string;
+  /** The last match instead of the first: an appended transcript comes after
+   * the student's own blocks, which can share its anchors. */
+  last?: boolean;
+}
+
+let blockRevealer: ((target: BlockTarget) => boolean) | null = null;
+
+export function registerBlockRevealer(
+  next: (target: BlockTarget) => boolean,
+): () => void {
+  blockRevealer = next;
+  return () => {
+    if (blockRevealer === next) blockRevealer = null;
+  };
+}
+
+/** Scroll a block into view without moving the caret. */
+export function revealBlock(target: BlockTarget): boolean {
+  return blockRevealer?.(target) ?? false;
+}
+
 /** The paragraph the caret is in, as the check dialog sends it to a model. */
 export interface ParagraphTarget {
   paragraph: string;

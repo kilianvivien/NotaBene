@@ -40,6 +40,9 @@ interface RecordingState {
   noteTitle: string;
   startedAt: number | null;
   countdown: number | null;
+  /** The recording that has just been kept, for the player's wrap-up offer.
+   * Cleared by the next recording, or once dismissed. */
+  justKept: { noteId: string; recordingId: string } | null;
   /** 0–1, for the meter. */
   level: number;
   start(noteId: string, noteTitle: string): Promise<CommandResult<unknown>>;
@@ -47,6 +50,7 @@ interface RecordingState {
   stop(): Promise<CommandResult<unknown>>;
   /** Stop and throw it away. */
   cancel(): Promise<CommandResult<unknown>>;
+  dismissWrapUp(): void;
 }
 
 let session: RecorderSession | null = null;
@@ -67,11 +71,16 @@ function notice(message: string): void {
 
 export const useRecordingStore = create<RecordingState>((set, get) => ({
   ...IDLE,
+  justKept: null,
+
+  dismissWrapUp() {
+    set({ justKept: null });
+  },
 
   async start(noteId, noteTitle) {
     if (get().status !== 'idle')
       return fail('conflict', i18n.t('recording.alreadyRunning'));
-    set({ ...IDLE, status: 'starting', noteId, noteTitle });
+    set({ ...IDLE, justKept: null, status: 'starting', noteId, noteTitle });
     const started = await startRecordingCommand({
       noteId,
       input: useSettingsStore.getState().settings.recording,
@@ -113,7 +122,7 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
     set({ status: 'stopping', level: 0 });
     const kept = await keepRecordingCommand(current, noteId);
     session = null;
-    set(IDLE);
+    set({ ...IDLE, justKept: kept.ok ? { noteId, recordingId: current.id } : null });
     notice(kept.ok ? i18n.t('recording.saved') : kept.message);
     return kept;
   },

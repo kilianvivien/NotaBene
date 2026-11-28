@@ -2,6 +2,7 @@ import {
   ArrowRight,
   History,
   Info,
+  ListChecks,
   ListTree,
   ListTodo,
   Link2,
@@ -46,8 +47,10 @@ import { formatTimestamp } from '@/lib/utils/timestamp';
 import { parseImportKey } from '@/lib/import/provenance';
 import { NoteTasksPanel } from '@/app/tasks/NoteTasksPanel';
 import { TaskInspector } from '@/app/tasks/TaskInspector';
+import { ReviewPanel } from '@/app/recording/ReviewPanel';
+import { useReviewStore } from '@/lib/state/reviewStore';
 
-type VisibleTab = 'info' | 'versions' | 'links' | 'tasks' | 'ai';
+type VisibleTab = 'info' | 'versions' | 'links' | 'tasks' | 'ai' | 'review';
 
 /**
  * The pane on the right, about whatever the window is currently about.
@@ -73,9 +76,14 @@ export function Inspector() {
   const tab = useUiStore((state) => state.inspectorTab);
   const setTab = useUiStore((state) => state.setInspectorTab);
   const agentMode = useAiStore((state) => state.agentMode);
-  const visibleTab: VisibleTab = (
-    ['info', 'versions', 'links', 'tasks', 'ai'] as const
-  ).includes(tab as VisibleTab)
+  // The Review tab exists only while the open note has a review to answer.
+  const reviewing = useReviewStore(
+    (state) => state.status !== 'idle' && note !== null && state.noteId === note.id,
+  );
+  const readOnly = useLibraryAccessStore((state) => state.status?.readOnly === true);
+  const tabs: VisibleTab[] = ['info', 'versions', 'links', 'tasks', 'ai'];
+  if (reviewing) tabs.push('review');
+  const visibleTab: VisibleTab = tabs.includes(tab as VisibleTab)
     ? (tab as VisibleTab)
     : 'info';
   // A task has no versions, no attachments and no backlinks, so the Tasks view
@@ -104,6 +112,15 @@ export function Inspector() {
                 { value: 'links', label: t('inspector.links'), icon: Paperclip },
                 { value: 'tasks', label: t('tasks.title'), icon: ListTodo },
                 { value: 'ai', label: t('ai.ask'), icon: Sparkles },
+                ...(reviewing
+                  ? [
+                      {
+                        value: 'review' as const,
+                        label: t('review.title'),
+                        icon: ListChecks,
+                      },
+                    ]
+                  : []),
               ]
         }
         iconOnly
@@ -128,6 +145,8 @@ export function Inspector() {
         <p className="text-[12px] text-nb-text-3">{t('editor.noSelection')}</p>
       ) : visibleTab === 'ai' ? (
         <AskPanel noteId={note.id} />
+      ) : visibleTab === 'review' ? (
+        <ReviewPanel readOnly={readOnly} />
       ) : visibleTab === 'tasks' ? (
         <NoteTasksPanel noteId={note.id} />
       ) : visibleTab === 'links' ? (
@@ -418,7 +437,10 @@ function InfoPanel() {
             : 'inspector.importedFromSource',
         {
           path: origin.path,
-          source: t([`importSource.source.${origin.source}`, 'inspector.importedUnknownSource']),
+          source: t([
+            `importSource.source.${origin.source}`,
+            'inspector.importedUnknownSource',
+          ]),
           date: importedOn,
         },
       ).replace(/,\s*$/, '')
@@ -720,7 +742,9 @@ function UnlinkedMentionsPanel({
   const { t } = useTranslation();
   const [mentions, setMentions] = useState<UnlinkedMention[]>([]);
   const [linking, setLinking] = useState<string | null>(null);
-  const [failure, setFailure] = useState<{ sourceId: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ sourceId: string; message: string } | null>(
+    null,
+  );
   const readOnly = useLibraryAccessStore((state) => state.status?.readOnly === true);
   const selectNote = useUiStore((state) => state.selectNote);
   const openNote = useEditorStore((state) => state.openNote);

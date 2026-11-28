@@ -151,6 +151,7 @@ export function buildMenuBar(t: Translate): MenuNode[] {
         command('recording.skipBack', t),
         command('recording.skipForward', t),
         command('recording.transcribe', t),
+        command('lecture.review', t),
         separator,
         { kind: 'predefined', role: 'fullscreen', label: t('menu.fullscreen') },
       ],

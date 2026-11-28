@@ -506,6 +506,21 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 - The Now line and the lecture notification ride the reminder poll
   (`sweepLectures`), plus a pass on every courses change. The notification has
   no catch-up, unlike reminders.
+- The review (`src/lib/review/`, `lectureReview.ts`, `reviewCommands.ts`) only
+  ever **inserts** into the student's note and marks only the transcript.
+  Positions go to the model and back; anything kept is a `UnitLocator`, found
+  again at write time, and skipped when it is gone — never guessed.
+- An appended transcript is recognised by its heading (either locale) *and*
+  its unanchored provenance line. Change what `writeTranscript` writes and
+  `transcriptSections` / `isTranscriptNote` change with it;
+  `reviewCommands.test.ts` runs the real transcriber to hold that.
+- A missed point's `audioAnchor` is on the paragraph inside the callout, and
+  names the lecture note's own recording, never the transcript copy's.
+- Accept only stages; `applyReviewCommand` writes everything at once (one
+  version per note) and `undoReviewCommand` takes it all back or refuses.
+- The review has no `AI_FEATURE_MIN_CONTEXT`: `reviewBudget` sizes its windows
+  for an 8k model and reserves the answer's room. Measure prompt changes with
+  `pnpm eval:review`.
 
 ## House rules
 
