@@ -43,6 +43,8 @@ export interface TextRun {
   y: number;
   width: number;
   height: number;
+  /** Width of each UTF-16 unit of `str`; see `charAdvances`. Equal without it. */
+  advances?: number[];
 }
 
 /** The parts of a pdf.js annotation this reads. */
@@ -148,12 +150,100 @@ function boxOf(rect: ArrayLike<number>): PdfAnnotationRect {
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+/** What pdf.js gives for a page's drawing operations. */
+interface Operators {
+  fnArray: ArrayLike<number>;
+  argsArray: ArrayLike<unknown>;
+}
+
+/** Font name → what a glyph reads as → its width, in thousandths of an em. */
+export type GlyphWidths = Map<string, Map<string, number>>;
+
+/**
+ * The width of every glyph the page draws. The text layer only says how wide a
+ * whole run is, and an equal share each cuts "fixes" to "ixes".
+ */
+export function glyphWidths(
+  operators: Operators,
+  ops: { setFont: number; showText: number },
+): GlyphWidths {
+  const fonts: GlyphWidths = new Map();
+  let current: Map<string, number> | undefined;
+  for (let i = 0; i < operators.fnArray.length; i += 1) {
+    const args = operators.argsArray[i] as unknown[] | null;
+    if (operators.fnArray[i] === ops.setFont) {
+      const name = String(args?.[0]);
+      current = fonts.get(name) ?? new Map<string, number>();
+      fonts.set(name, current);
+    } else if (operators.fnArray[i] === ops.showText && Array.isArray(args?.[0])) {
+      for (const glyph of args[0] as ({ unicode?: string; width?: number } | null)[]) {
+        // Numbers between the glyphs are kerning; they have no `unicode`.
+        if (!glyph?.unicode || !(glyph.width! > 0)) continue;
+        // As the text layer spells it: an "ﬁ" glyph is read as "fi".
+        const key = glyph.unicode.normalize('NFKC');
+        if (!current?.has(key)) current?.set(key, glyph.width!);
+      }
+    }
+  }
+  return fonts;
+}
+
+const LONGEST_LIGATURE = 3;
+
+/**
+ * How wide each character of a run is, adding up to the run's own width.
+ *
+ * What the glyphs leave over is the spaces' in a justified line; where that
+ * would make a space absurd (a letterspaced heading) everything is scaled.
+ * `undefined` when the font's widths are unknown.
+ */
+export function charAdvances(
+  str: string,
+  width: number,
+  scale: number,
+  widths: Map<string, number> | undefined,
+): number[] | undefined {
+  if (!widths?.size || !(scale > 0)) return undefined;
+  const average = [...widths.values()].reduce((sum, w) => sum + w, 0) / widths.size;
+  const advances: number[] = [];
+  for (let i = 0; i < str.length;) {
+    let size = LONGEST_LIGATURE;
+    while (size > 0 && !(i + size <= str.length && widths.has(str.slice(i, i + size)))) {
+      size -= 1;
+    }
+    const pair = /^[\ud800-\udbff][\udc00-\udfff]$/.test(str.slice(i, i + 2));
+    if (pair && size <= 2) {
+      const w = widths.get(str.slice(i, i + 2)) ?? average;
+      advances.push((w * scale) / 1000, 0);
+      i += 2;
+    } else if (size > 0) {
+      const w = widths.get(str.slice(i, i + size))!;
+      for (let n = 0; n < size; n += 1) advances.push((w * scale) / 1000 / size);
+      i += size;
+    } else {
+      const char = str[i]!;
+      const w = char === ' ' ? 250 : /\p{M}/u.test(char) ? 0 : average;
+      advances.push((w * scale) / 1000);
+      i += 1;
+    }
+  }
+  const natural = advances.reduce((sum, w) => sum + w, 0);
+  if (!(natural > 0)) return undefined;
+  const spaces = [...str].filter((char) => char === ' ').length;
+  const spaceWidth = advances[str.indexOf(' ')] ?? 0;
+  const extra = spaces ? (width - natural) / spaces : 0;
+  if (spaces && spaceWidth + extra > 0.1 * scale && spaceWidth + extra < 1.2 * scale) {
+    return advances.map((w, i) => (str[i] === ' ' ? w + extra : w));
+  }
+  return advances.map((w) => (w * width) / natural);
+}
+
 /**
  * The text a set of boxes covers, read from the page's text runs.
  *
  * A run counts for a box when most of its height is inside it; then only the
- * characters horizontally inside the box are kept, in proportion to the run's
- * width — a highlight that starts mid-run starts mid-run here too. Boxes are
+ * characters whose middle is horizontally inside the box are kept — a
+ * highlight that starts mid-run starts mid-run here too. Boxes are
  * read top to bottom, as the lines they mark are.
  */
 export function textUnder(runs: TextRun[], rects: PdfAnnotationRect[]): string {
@@ -172,17 +262,29 @@ export function textUnder(runs: TextRun[], rects: PdfAnnotationRect[]): string {
     let line = '';
     let lastEnd: number | null = null;
     for (const run of inside) {
-      const from = Math.max(rect.x1, run.x);
-      const to = Math.min(rect.x2, run.x + run.width);
-      if (to <= from) continue;
-      const perChar = run.width / run.str.length;
-      const start = Math.max(0, Math.round((from - run.x) / perChar));
-      const end = Math.min(run.str.length, Math.round((to - run.x) / perChar));
-      const piece = run.str.slice(start, end);
+      let x = run.x;
+      let piece = '';
+      let start = 0;
+      let end = 0;
+      let kept = false;
+      for (let i = 0; i < run.str.length; i += 1) {
+        const advance = run.advances?.[i] ?? run.width / run.str.length;
+        // No width of its own (the second half of a pair, a combining mark):
+        // it goes where the character before it went.
+        if (advance > 0 || i === 0) {
+          kept = x + advance / 2 >= rect.x1 && x + advance / 2 <= rect.x2;
+        }
+        if (kept) {
+          if (!piece) start = x;
+          piece += run.str[i]!;
+          end = x + advance;
+        }
+        x += advance;
+      }
       if (!piece) continue;
-      const gap = lastEnd === null ? 0 : run.x + start * perChar - lastEnd;
+      const gap = lastEnd === null ? 0 : start - lastEnd;
       line += lastEnd !== null && gap > run.height * 0.15 ? ` ${piece}` : piece;
-      lastEnd = run.x + end * perChar;
+      lastEnd = end;
     }
     if (line.trim()) parts.push(line.trim());
   }
@@ -261,6 +363,14 @@ export async function readForeignAnnotations(
       }
       // The text layer is only read for a page that has something to place.
       const content = await page.getTextContent();
+      const widths = raw.some((entry) => MARKUP.has(entry.subtype ?? ''))
+        ? glyphWidths(
+            await page.getOperatorList({
+              annotationMode: pdfjs.AnnotationMode.DISABLE,
+            }),
+            pdfjs.OPS,
+          )
+        : new Map<string, Map<string, number>>();
       const runs: TextRun[] = content.items.flatMap((item) =>
         'str' in item
           ? [
@@ -270,6 +380,12 @@ export async function readForeignAnnotations(
                 y: item.transform[5] as number,
                 width: item.width,
                 height: item.height || Math.hypot(item.transform[2], item.transform[3]),
+                advances: charAdvances(
+                  item.str,
+                  item.width,
+                  Math.hypot(item.transform[0], item.transform[1]),
+                  widths.get(item.fontName),
+                ),
               },
             ]
           : [],

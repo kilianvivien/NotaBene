@@ -561,7 +561,11 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   `importedAt` on a highlight, `importedAnnotationKeys` on the attachment.
   The rules are `lib/pdf/annotationMerge.ts` and only there: edited here
   (`updatedAt > importedAt`) wins, a key with no highlight is a deletion that
-  stays deleted, and a second read of the same file writes nothing. Test the
+  stays deleted, and a second read of the same file writes nothing. A key the
+  *file* dropped is released, or one wrong copy would lose it for good. A
+  replacement is read before it is stored, and every highlight write goes
+  through `updatePdfAnnotationsCommand` (a change to the current list, never
+  the caller's copy of it). Text under a mark is cut by real glyph widths. Test the
   reader on a real file with the legacy build (`pdfAnnotationImport.test.ts`);
   jsdom's `Blob` has no `arrayBuffer()`.
 - A skill (`lib/ai/agentSkills.ts`) is a fixed plan plus a procedure sent

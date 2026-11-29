@@ -1,6 +1,9 @@
 import { assets, library } from '@/lib/adapters';
 import { mergeForeignAnnotations, type AnnotationMerge } from '@/lib/pdf/annotationMerge';
-import { readForeignAnnotations } from '@/lib/pdf/foreignAnnotations';
+import {
+  readForeignAnnotations,
+  type ForeignReadResult,
+} from '@/lib/pdf/foreignAnnotations';
 import { insertPdfExcerpt } from '@/editor/commandBridge';
 import {
   AttachmentSchema,
@@ -9,9 +12,35 @@ import {
   newId,
   type PdfAnnotation,
 } from '@/lib/schema';
+import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { attachmentsChanged } from '@/lib/state/attachmentStore';
 import { storeAssetCommand } from './assetCommands';
 import { fail, ok, type CommandResult } from './types';
+
+const currentAttachment = async (id: string, noteId: string) =>
+  (await library.listAttachments(noteId)).find((entry) => entry.id === id);
+
+/**
+ * Change an attachment's highlights as they are now, rather than as the caller
+ * last saw them: a highlight import can land while the reader is open, and
+ * saving the reader's own list would undo it.
+ */
+export async function updatePdfAnnotationsCommand(
+  attachmentId: string,
+  noteId: string,
+  change: (annotations: PdfAnnotation[]) => PdfAnnotation[],
+): Promise<CommandResult<Attachment>> {
+  try {
+    // Queued under the attachment's id, like a note's writes under the note's.
+    return await withNoteWrite(attachmentId, async () => {
+      const latest = await currentAttachment(attachmentId, noteId);
+      if (!latest) return fail('not_found', `no attachment ${attachmentId}`);
+      return savePdfAnnotationsCommand(latest, change(latest.annotations));
+    });
+  } catch (error) {
+    return fail('storage_failed', String(error));
+  }
+}
 
 export async function savePdfAnnotationsCommand(
   attachment: Attachment,
@@ -64,41 +93,31 @@ export const isPdfAttachment = (attachment: Pick<Attachment, 'name' | 'url'>) =>
   attachment.url === null && /\.pdf$/i.test(attachment.name);
 
 /**
- * Highlights made elsewhere (plan §5 item 2): read the file's own annotation
- * dictionary and merge it into the attachment's highlights, by the rules in
- * `lib/pdf/annotationMerge.ts`. Writes only when something changed, so running
- * it twice on the same file is a no-op.
+ * Merge what was read into the attachment as it is *now*. Reading a long PDF
+ * takes seconds, and a highlight drawn meanwhile must not be overwritten.
  */
-export async function importPdfAnnotationsCommand(
-  attachmentId: string,
-  noteId: string,
-  signal?: AbortSignal,
+function mergeRead(
+  attachment: Attachment,
+  read: ForeignReadResult,
+  assetId: string,
 ): Promise<CommandResult<PdfAnnotationImport>> {
-  try {
-    // Read fresh: a highlight drawn in the reader since the caller's copy
-    // must not be overwritten by it.
-    const attachment = (await library.listAttachments(noteId)).find(
-      (entry) => entry.id === attachmentId,
-    );
-    if (!attachment) return fail('not_found', `no attachment ${attachmentId}`);
-    if (!isPdfAttachment(attachment))
-      return fail('not_supported', 'not a PDF attachment');
-    const bytes = await assets.get(attachment.assetId);
-    if (!bytes) return fail('not_found', 'attachment data is missing');
-
-    const read = await readForeignAnnotations(bytes, signal);
-    const now = new Date().toISOString();
+  return withNoteWrite(attachment.id, async () => {
+    const latest = await currentAttachment(attachment.id, attachment.noteId);
+    if (!latest) return fail('not_found', `no attachment ${attachment.id}`);
+    // The file was replaced while the old one was being read.
+    if (latest.assetId !== attachment.assetId)
+      return fail('conflict', 'the PDF was replaced while it was being read');
     const merged = mergeForeignAnnotations(
-      attachment.annotations,
-      attachment.importedAnnotationKeys,
+      latest.annotations,
+      latest.importedAnnotationKeys,
       read.annotations,
-      now,
+      new Date().toISOString(),
       newId,
     );
-    let saved = attachment;
-    if (merged.changed) {
+    let saved = latest;
+    if (merged.changed || assetId !== latest.assetId) {
       const written = await savePdfAnnotationsCommand(
-        { ...attachment, importedAnnotationKeys: merged.importedAnnotationKeys },
+        { ...latest, assetId, importedAnnotationKeys: merged.importedAnnotationKeys },
         merged.annotations,
       );
       if (!written.ok) return written;
@@ -113,6 +132,29 @@ export async function importPdfAnnotationsCommand(
       dismissed: merged.dismissed,
       unreadable: read.unreadable,
     });
+  });
+}
+
+/**
+ * Highlights made elsewhere (plan §5 item 2): read the file's own annotation
+ * dictionary and merge it into the attachment's highlights, by the rules in
+ * `lib/pdf/annotationMerge.ts`. Writes only when something changed, so running
+ * it twice on the same file is a no-op.
+ */
+export async function importPdfAnnotationsCommand(
+  attachmentId: string,
+  noteId: string,
+  signal?: AbortSignal,
+): Promise<CommandResult<PdfAnnotationImport>> {
+  try {
+    const attachment = await currentAttachment(attachmentId, noteId);
+    if (!attachment) return fail('not_found', `no attachment ${attachmentId}`);
+    if (!isPdfAttachment(attachment))
+      return fail('not_supported', 'not a PDF attachment');
+    const bytes = await assets.get(attachment.assetId);
+    if (!bytes) return fail('not_found', 'attachment data is missing');
+    const read = await readForeignAnnotations(bytes, signal);
+    return await mergeRead(attachment, read, attachment.assetId);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       return fail('cancelled', 'cancelled');
@@ -133,20 +175,16 @@ export async function replacePdfFileCommand(
   if (!isPdfAttachment(attachment) || !/\.pdf$/i.test(file.name)) {
     return fail('not_supported', 'only a PDF can replace a PDF');
   }
-  const stored = await storeAssetCommand(file);
-  if (!stored.ok) return stored;
-  const latest = (await library.listAttachments(attachment.noteId)).find(
-    (entry) => entry.id === attachment.id,
-  );
-  if (!latest) return fail('not_found', `no attachment ${attachment.id}`);
-  const parsed = AttachmentSchema.safeParse({ ...latest, assetId: stored.value.id });
-  if (!parsed.success)
-    return fail('invalid_input', 'invalid attachment', parsed.error.issues);
   try {
-    await library.upsertAttachment(parsed.data);
-    attachmentsChanged();
+    const latest = await currentAttachment(attachment.id, attachment.noteId);
+    if (!latest) return fail('not_found', `no attachment ${attachment.id}`);
+    // Read before anything is stored: a file that cannot be read must leave
+    // the attachment on the one that can.
+    const read = await readForeignAnnotations(file);
+    const stored = await storeAssetCommand(file);
+    if (!stored.ok) return stored;
+    return await mergeRead(latest, read, stored.value.id);
   } catch (error) {
-    return fail('storage_failed', String(error));
+    return fail('invalid_input', error instanceof Error ? error.message : String(error));
   }
-  return importPdfAnnotationsCommand(attachment.id, attachment.noteId);
 }

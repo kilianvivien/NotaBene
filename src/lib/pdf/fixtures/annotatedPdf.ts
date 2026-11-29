@@ -12,6 +12,10 @@ export interface AnnotatedPdfOptions {
   highlightNote?: string;
   /** Leaves the underline out, as deleting it in Preview would. */
   withoutUnderline?: boolean;
+  /** Puts the highlight on "fixes carbon" alone, by Helvetica's own widths. */
+  highlightWords?: boolean;
+  /** No annotations at all: the original of a file annotated elsewhere. */
+  blank?: boolean;
 }
 
 const LINE_1 = 'Rubisco fixes carbon in the stroma.';
@@ -22,9 +26,10 @@ export function annotatedPdf(options: AnnotatedPdfOptions = {}): Uint8Array {
   const content = `BT /F1 12 Tf 72 700 Td (${LINE_1}) Tj 0 -20 Td (${LINE_2}) Tj ET`;
   // Line 1's baseline is y=700 and line 2's y=680; 12 pt text spans about
   // y-2.4 to y+9.6. The highlight covers all of line 1, the underline line 2.
-  const annots = [
-    `<< /Type /Annot /Subtype /Highlight /Rect [70 696 290 712] /C [1 0.9 0]
-       /QuadPoints [70 712 290 712 70 696 290 696] /Contents (${note}) /NM (hl-1) >>`,
+  const [x1, x2] = options.highlightWords ? [118.68, 183.37] : [70, 290];
+  const all = [
+    `<< /Type /Annot /Subtype /Highlight /Rect [${x1} 696 ${x2} 712] /C [1 0.9 0]
+       /QuadPoints [${x1} 712 ${x2} 712 ${x1} 696 ${x2} 696] /Contents (${note}) /NM (hl-1) >>`,
     options.withoutUnderline
       ? null
       : `<< /Type /Annot /Subtype /Underline /Rect [70 676 310 692] /C [0.2 0.6 1]
@@ -32,6 +37,7 @@ export function annotatedPdf(options: AnnotatedPdfOptions = {}): Uint8Array {
     `<< /Type /Annot /Subtype /Text /Rect [400 700 420 720] /Contents (Ask about C4 plants) /C [1 0.4 0.7] >>`,
     `<< /Type /Annot /Subtype /Link /Rect [72 600 200 612] /A << /S /URI /URI (https://example.org) >> >>`,
   ].filter((entry): entry is string => entry !== null);
+  const annots = options.blank ? [] : all;
 
   const objects: string[] = [];
   const first = 6;

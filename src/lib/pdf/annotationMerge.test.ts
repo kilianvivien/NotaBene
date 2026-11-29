@@ -122,7 +122,22 @@ describe('merging a file’s annotations', () => {
     const merged = mergeForeignAnnotations([own, imported('a')], ['a'], [], T1, mint);
     expect(merged.annotations).toEqual([own]);
     expect(merged.removed).toBe(1);
-    expect(merged.importedAnnotationKeys).toEqual(['a']);
+    expect(merged.importedAnnotationKeys).toEqual([]);
+  });
+
+  it('takes back what the file itself had dropped, but not what was deleted here', () => {
+    const keys = ['a', 'deleted'];
+    const blank = mergeForeignAnnotations([imported('a')], keys, [], T1, mint);
+    expect(blank).toMatchObject({ removed: 1, importedAnnotationKeys: ['deleted'] });
+    const back = mergeForeignAnnotations(
+      blank.annotations,
+      blank.importedAnnotationKeys,
+      [foreign('a'), foreign('deleted')],
+      T2,
+      mint,
+    );
+    expect(back).toMatchObject({ added: 1, dismissed: 1 });
+    expect(back.annotations.map((entry) => entry.externalKey)).toEqual(['a']);
   });
 
   it('takes one of two identical annotations', () => {

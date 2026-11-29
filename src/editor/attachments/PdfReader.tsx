@@ -55,7 +55,7 @@ import {
   extractPdfAnnotationCommand,
   importPdfAnnotationsCommand,
   replacePdfFileCommand,
-  savePdfAnnotationsCommand,
+  updatePdfAnnotationsCommand,
   type PdfAnnotationImport,
   saveAttachmentCommand,
 } from '@/lib/commands';
@@ -582,16 +582,25 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [dismiss, pdf]);
 
+  /** Unless the reader has moved on to another file while this was written. */
+  const showAttachment = useCallback((saved: Attachment) => {
+    setAttachment((current) => (current.id === saved.id ? saved : current));
+  }, []);
+
   const persist = useCallback(
-    async (next: PdfAnnotation[]) => {
+    async (change: (annotations: PdfAnnotation[]) => PdfAnnotation[]) => {
       setSaving(true);
-      const result = await savePdfAnnotationsCommand(attachment, next);
-      if (result.ok) setAttachment(result.value);
+      const result = await updatePdfAnnotationsCommand(
+        attachment.id,
+        attachment.noteId,
+        change,
+      );
+      if (result.ok) showAttachment(result.value);
       else setError(result.message);
       setSaving(false);
       return result.ok;
     },
-    [attachment],
+    [attachment.id, attachment.noteId, showAttachment],
   );
 
   const [importing, setImporting] = useState(false);
@@ -620,7 +629,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
       setError(t('pdf.fromFile.failed', { message: result.message }));
       return;
     }
-    setAttachment(result.value.attachment);
+    showAttachment(result.value.attachment);
     setStatus(importSummary(result.value));
   }
 
@@ -667,7 +676,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
       externalKey: null,
       importedAt: null,
     };
-    if (await persist([...attachment.annotations, annotation])) {
+    if (await persist((current) => [...current, annotation])) {
       setPending(null);
       window.getSelection()?.removeAllRanges();
       setSelectedId(annotation.id);
@@ -678,8 +687,8 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
     async (id: string, patch: Partial<PdfAnnotation>) => {
       const target = attachment.annotations.find((item) => item.id === id);
       if (!target || readOnly) return;
-      await persist(
-        attachment.annotations.map((item) =>
+      await persist((current) =>
+        current.map((item) =>
           item.id === id
             ? { ...item, ...patch, updatedAt: new Date().toISOString() }
             : item,
@@ -703,9 +712,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
 
   async function removeAnnotation(annotation: PdfAnnotation) {
     if (readOnly) return;
-    if (
-      await persist(attachment.annotations.filter((item) => item.id !== annotation.id))
-    ) {
+    if (await persist((current) => current.filter((item) => item.id !== annotation.id))) {
       setSelectedId(null);
     }
   }

@@ -11,7 +11,9 @@
  *   file no longer changes or removes it.
  * - **Deleted here** — its key stays in `importedAnnotationKeys`, so the file
  *   does not bring it back.
- * - **Gone from the file, untouched here** — removed with it.
+ * - **Gone from the file, untouched here** — removed with it, and its key with
+ *   it: only a deletion made *here* is remembered. Otherwise one read of the
+ *   wrong copy would keep every highlight out for good.
  *
  * NotaBene's own highlights are never touched.
  */
@@ -88,6 +90,7 @@ export function mergeForeignAnnotations(
     }
     if (!source) {
       removed += 1;
+      known.delete(annotation.externalKey);
       continue;
     }
     const same =

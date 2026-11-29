@@ -12,6 +12,7 @@ import {
   importPdfAnnotationsCommand,
   replacePdfFileCommand,
   savePdfAnnotationsCommand,
+  updatePdfAnnotationsCommand,
 } from './pdfAnnotationCommands';
 
 vi.mock('@/lib/pdf/loadPdfjs', () => ({
@@ -40,6 +41,18 @@ beforeEach(() => {
     return stored;
   });
 });
+
+/** A picked file: jsdom's `File` has no arrayBuffer() either. */
+function picked(bytes: Uint8Array) {
+  nextFile = bytes;
+  const file = new File([`pdf-${Math.random()}`], 'paper.pdf', {
+    type: 'application/pdf',
+  });
+  return Object.assign(file, { arrayBuffer: async () => bytes.slice().buffer });
+}
+
+const stored = async (noteId: string) =>
+  (await memoryLibraryAdapter.listAttachments(noteId))[0]!;
 
 async function attached(file = annotatedPdf()) {
   const note = await createNoteCommand({ title: 'Reading' });
@@ -86,13 +99,11 @@ describe('importing a PDF’s own highlights', () => {
     if (!saved.ok) throw new Error(saved.message);
 
     // Preview changed the highlight's note and dropped the underline.
-    nextFile = annotatedPdf({
-      highlightNote: 'changed in Preview',
-      withoutUnderline: true,
-    });
     const refreshed = await replacePdfFileCommand(
       saved.value,
-      new File(['newer'], 'paper.pdf', { type: 'application/pdf' }),
+      picked(
+        annotatedPdf({ highlightNote: 'changed in Preview', withoutUnderline: true }),
+      ),
     );
     if (!refreshed.ok) throw new Error(refreshed.message);
     expect(refreshed.value).toMatchObject({
@@ -105,6 +116,113 @@ describe('importing a PDF’s own highlights', () => {
     expect(comments).toEqual(['my own words']);
     expect(refreshed.value.attachment.annotations).toHaveLength(1);
     expect(sticky).toBeDefined();
+  });
+
+  it('recovers from a wrong copy once the right one is picked', async () => {
+    const attachment = await attached();
+    await importPdfAnnotationsCommand(attachment.id, attachment.noteId);
+    const wrong = await replacePdfFileCommand(
+      attachment,
+      picked(annotatedPdf({ blank: true })),
+    );
+    expect(wrong).toMatchObject({ ok: true, value: { removed: 3 } });
+    const right = await replacePdfFileCommand(attachment, picked(annotatedPdf()));
+    expect(right).toMatchObject({ ok: true, value: { added: 3, dismissed: 0 } });
+    expect((await stored(attachment.noteId)).annotations).toHaveLength(3);
+  });
+
+  it('leaves the attachment alone when the newer copy cannot be read', async () => {
+    const attachment = await attached();
+    await importPdfAnnotationsCommand(attachment.id, attachment.noteId);
+    const before = await stored(attachment.noteId);
+    const put = vi.mocked(assets.put);
+    put.mockClear();
+    const result = await replacePdfFileCommand(
+      attachment,
+      picked(new TextEncoder().encode('not a pdf')),
+    );
+    expect(result.ok).toBe(false);
+    expect(await stored(attachment.noteId)).toEqual(before);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('points at the newer copy even when its highlights are the same', async () => {
+    const attachment = await attached();
+    await importPdfAnnotationsCommand(attachment.id, attachment.noteId);
+    const same = await replacePdfFileCommand(attachment, picked(annotatedPdf()));
+    expect(same).toMatchObject({ ok: true, value: { added: 0, removed: 0 } });
+    expect((await stored(attachment.noteId)).assetId).not.toBe(attachment.assetId);
+  });
+
+  const mine = {
+    id: 'mine',
+    page: 1,
+    rects: [{ x1: 0, y1: 0, x2: 1, y2: 1 }],
+    text: 'mine',
+    comment: '',
+    color: 'yellow' as const,
+    createdAt: '2026-11-29T09:00:00.000Z',
+    updatedAt: '2026-11-29T09:00:00.000Z',
+    origin: 'notabene' as const,
+    externalKey: null,
+    importedAt: null,
+  };
+
+  /** Holds the next read of the attachment's file until it is released. */
+  function heldRead() {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.mocked(assets.get).mockImplementationOnce(async (id: string) => {
+      const bytes = bytesByAsset.get(id)!;
+      await gate;
+      return { arrayBuffer: async () => bytes.slice().buffer } as unknown as Blob;
+    });
+    return release;
+  }
+
+  it('keeps a highlight drawn while the file is being read', async () => {
+    const attachment = await attached();
+    const release = heldRead();
+    const importing = importPdfAnnotationsCommand(attachment.id, attachment.noteId);
+    const drawn = await updatePdfAnnotationsCommand(
+      attachment.id,
+      attachment.noteId,
+      (current) => [...current, mine],
+    );
+    expect(drawn.ok).toBe(true);
+    release();
+    expect(await importing).toMatchObject({ ok: true, value: { added: 3 } });
+    const { annotations } = await stored(attachment.noteId);
+    expect(annotations).toHaveLength(4);
+    expect(annotations[0]!.id).toBe('mine');
+  });
+
+  it('keeps what was imported when the reader writes at the same moment', async () => {
+    const attachment = await attached();
+    // Two writes at once, neither having seen the other's result.
+    await Promise.all([
+      importPdfAnnotationsCommand(attachment.id, attachment.noteId),
+      ...['one', 'two'].map((id) =>
+        updatePdfAnnotationsCommand(attachment.id, attachment.noteId, (current) => [
+          ...current,
+          { ...mine, id },
+        ]),
+      ),
+    ]);
+    const after = await stored(attachment.noteId);
+    expect(after.annotations).toHaveLength(5);
+    expect(after.importedAnnotationKeys).toHaveLength(3);
+  });
+
+  it('refuses a read of a file that was replaced meanwhile', async () => {
+    const attachment = await attached();
+    const release = heldRead();
+    const importing = importPdfAnnotationsCommand(attachment.id, attachment.noteId);
+    await vi.waitFor(() => expect(assets.get).toHaveBeenCalled());
+    await replacePdfFileCommand(attachment, picked(annotatedPdf({ blank: true })));
+    release();
+    expect(await importing).toMatchObject({ ok: false, code: 'conflict' });
+    expect((await stored(attachment.noteId)).annotations).toEqual([]);
   });
 
   it('refuses what is not a PDF', async () => {
