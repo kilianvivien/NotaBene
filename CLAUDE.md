@@ -551,6 +551,9 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 
 Sources notes (1.6, plan §5) worth knowing before touching it:
 
+- A wiki link can name a note that does not exist (purged, or later in the same
+  import). `rebuild_links` stores it unresolved, never the id; a batch calls
+  `resolve_id_links_in` at its end. Anything new that writes many notes must too.
 - `find_related` wraps the inspector's read (`findRelatedForToolCommand`) and
   adds what the Links tab shows separately — links both ways and mentions —
   because a model does not see the tab. Every row carries `reason`. A narrower

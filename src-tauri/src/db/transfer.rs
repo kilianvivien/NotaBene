@@ -123,6 +123,8 @@ pub fn import_library(store: &Store, library: &Library, mode: &str) -> DbResult<
         for note in &library.notes {
             notes::upsert_in(transaction, note)?;
         }
+        // Notes arrive in list order and link to each other in any order.
+        notes::resolve_id_links_in(transaction, &library.notes)?;
         for attachment in &library.attachments {
             assets::upsert_attachment_in(transaction, attachment)?;
         }
@@ -333,6 +335,7 @@ fn io_error(error: std::io::Error) -> DbError {
 mod tests {
     use super::*;
     use crate::db::model::Note;
+    use rusqlite::Connection;
 
     struct TempStore {
         store: Store,
@@ -637,5 +640,164 @@ mod tests {
         assert!(notes::get(&destination_store.store, "source")
             .unwrap()
             .is_none());
+    }
+
+    /// Every row of every table, by the columns `like` has, in a stable order.
+    fn rows_by_table(
+        connection: &Connection,
+        like: &std::collections::BTreeMap<String, Vec<String>>,
+    ) -> std::collections::BTreeMap<String, Vec<String>> {
+        like.iter()
+            .map(|(table, columns)| {
+                let list = columns
+                    .iter()
+                    .map(|column| format!("quote(\"{column}\")"))
+                    .collect::<Vec<_>>()
+                    .join(" || '|' || ");
+                let mut rows = connection
+                    .prepare(&format!("SELECT {list} FROM \"{table}\""))
+                    .unwrap()
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .unwrap()
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap();
+                rows.sort();
+                (table.clone(), rows)
+            })
+            .collect()
+    }
+
+    fn columns_by_table(
+        connection: &Connection,
+    ) -> std::collections::BTreeMap<String, Vec<String>> {
+        let tables = connection
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        tables
+            .into_iter()
+            .map(|table| {
+                let columns = connection
+                    .prepare(&format!("PRAGMA table_info(\"{table}\")"))
+                    .unwrap()
+                    .query_map([], |row| row.get::<_, String>(1))
+                    .unwrap()
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap();
+                (table, columns)
+            })
+            .collect()
+    }
+
+    /// A real library through the real upgrade, on demand: nothing that was
+    /// there may change, and what comes out must survive an export and import.
+    /// Works on its own copy and prints counts only — a library is somebody's
+    /// notes. `NB_LIBRARY_PROBE=<folder> cargo test real_library -- --ignored
+    /// --nocapture`; `NB_LIBRARY_PROBE_IMPORT` adds a library JSON to import.
+    #[test]
+    #[ignore = "needs NB_LIBRARY_PROBE pointing at a folder holding a library"]
+    fn a_real_library_upgrades_and_round_trips() {
+        let source = std::path::PathBuf::from(std::env::var("NB_LIBRARY_PROBE").unwrap());
+        let work = unique_temp_path("library-probe");
+        fs::create_dir_all(&work).unwrap();
+        for suffix in ["", "-wal"] {
+            let name = format!("{DATABASE_FILE}{suffix}");
+            if source.join(&name).exists() {
+                fs::copy(source.join(&name), work.join(&name)).unwrap();
+            }
+        }
+        let path = work.join(DATABASE_FILE);
+        let (from, columns, before) = {
+            let connection = Connection::open(&path).unwrap();
+            let from: i64 = connection
+                .query_row("PRAGMA user_version", [], |row| row.get(0))
+                .unwrap();
+            let columns = columns_by_table(&connection);
+            let before = rows_by_table(&connection, &columns);
+            (from, columns, before)
+        };
+
+        let writable = || Arc::new(AtomicBool::new(false));
+        let store = Store::open(&path, writable()).unwrap();
+        let check = |store: &Store| {
+            assert!(store.integrity_problems(false).unwrap().is_empty());
+            store
+                .with(|connection| {
+                    let broken: i64 = connection.query_row(
+                        "SELECT count(*) FROM pragma_foreign_key_check",
+                        [],
+                        |row| row.get(0),
+                    )?;
+                    assert_eq!(broken, 0, "broken foreign keys");
+                    connection.execute_batch(
+                        "INSERT INTO notes_fts(notes_fts) VALUES('integrity-check');",
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+        };
+        check(&store);
+        let after = store.with(|connection| Ok(rows_by_table(connection, &columns))).unwrap();
+        for (table, rows) in &before {
+            assert!(rows == &after[table], "{table} changed in the upgrade");
+        }
+
+        // Opening it again migrates nothing.
+        drop(store);
+        let store = Store::open(&path, writable()).unwrap();
+        let exported = export_library(&store).unwrap();
+        if let Ok(out) = std::env::var("NB_LIBRARY_PROBE_OUT") {
+            fs::write(out, serde_json::to_vec(&exported).unwrap()).unwrap();
+        }
+        let highlights: usize = exported.attachments.iter().map(|a| a.annotations.len()).sum();
+        println!(
+            "v{from} -> v{SCHEMA_VERSION}: {} tables, {} rows unchanged; {} notes, {} highlights",
+            before.len(),
+            before.values().map(Vec::len).sum::<usize>(),
+            exported.notes.len(),
+            highlights
+        );
+
+        let mut libraries = vec![exported];
+        if let Ok(json) = std::env::var("NB_LIBRARY_PROBE_IMPORT") {
+            libraries.push(serde_json::from_slice(&fs::read(json).unwrap()).unwrap());
+        }
+        for (index, library) in libraries.iter().enumerate() {
+            let fresh =
+                Store::open(&work.join(format!("restored-{index}.sqlite3")), writable()).unwrap();
+            import_library(&fresh, library, "replace").unwrap();
+            check(&fresh);
+            let normal = |library: &Library| {
+                let mut value = serde_json::to_value(library).unwrap();
+                for (key, list) in value.as_object_mut().unwrap() {
+                    // Sorted: the queries order by dates and titles that tie.
+                    if let Some(list) = list.as_array_mut() {
+                        list.sort_by_key(|entry| entry.to_string());
+                    }
+                    if key == "exportedAt" || key == "appVersion" {
+                        *list = serde_json::Value::Null;
+                    }
+                }
+                value
+            };
+            let (want, got) = (normal(library), normal(&export_library(&fresh).unwrap()));
+            for (key, value) in want.as_object().unwrap() {
+                assert!(value == &got[key], "{key} changed across export and import ({index})");
+            }
+            if index == 0 {
+                // Derived, so not in the export: it must come out the same.
+                let links = |store: &Store| {
+                    let only = columns.iter().filter(|(table, _)| *table == "note_links");
+                    let only = only.map(|(t, c)| (t.clone(), c.clone())).collect();
+                    store.with(|connection| Ok(rows_by_table(connection, &only))).unwrap()
+                };
+                assert!(links(&store) == links(&fresh), "links changed in the restore");
+            }
+            println!("restored {index}: identical");
+        }
+        let _ = fs::remove_dir_all(&work);
     }
 }

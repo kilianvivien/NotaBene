@@ -516,8 +516,9 @@ pub fn upsert(store: &Store, note: &Note) -> DbResult<()> {
 /// that were waiting for each note as it lands, so a batch whose notes refer to
 /// one another resolves in both directions **whatever order they arrive in** --
 /// a note linking forwards to one not yet written gets a null target, and the
-/// back-fill repairs it when that note appears. No second pass, and no sorting
-/// the batch by dependency.
+/// back-fill repairs it when that note appears. No sorting the batch by
+/// dependency. A link that carries an id the importer minted is resolved once
+/// the batch is in, because its title need not be the note's.
 ///
 /// One transaction also means one failure mode: a bad note rolls the whole
 /// batch back rather than leaving a half-imported library behind.
@@ -526,7 +527,7 @@ pub fn upsert_many(store: &Store, notes: &[Note]) -> DbResult<()> {
         for note in notes {
             upsert_in(transaction, note)?;
         }
-        Ok(())
+        resolve_id_links_in(transaction, notes)
     })
 }
 
@@ -575,7 +576,7 @@ pub fn upsert_if_unchanged(store: &Store, note: &Note, base_updated_at: &str) ->
                 rusqlite::params![note.id, tag_id],
             )?;
         }
-        rebuild_links(transaction, note)?;
+        rebuild_links(transaction, &note.id, &note.doc)?;
         transaction.execute(
             "UPDATE note_links SET target_id = ?1
              WHERE target_id IS NULL AND target_title = ?2 COLLATE NOCASE",
@@ -638,7 +639,7 @@ pub(crate) fn upsert_in(transaction: &Connection, note: &Note) -> DbResult<()> {
         )?;
     }
 
-    rebuild_links(transaction, note)?;
+    rebuild_links(transaction, &note.id, &note.doc)?;
     // A newly-created note resolves any older `[[Title]]` links that were
     // waiting for it. Existing id-backed links are deliberately untouched.
     transaction.execute(
@@ -790,18 +791,65 @@ pub fn find_lecture_note(store: &Store, lecture_key: &str) -> DbResult<Option<St
     })
 }
 
-fn rebuild_links(connection: &Connection, note: &Note) -> DbResult<()> {
-    connection.execute("DELETE FROM note_links WHERE source_id = ?", [&note.id])?;
-    for target in wiki_targets(&note.doc) {
+fn rebuild_links(connection: &Connection, note_id: &str, doc: &serde_json::Value) -> DbResult<()> {
+    connection.execute("DELETE FROM note_links WHERE source_id = ?", [note_id])?;
+    for target in wiki_targets(doc) {
         let target_id = match target.note_id {
             Some(id) => Some(id),
             None => resolve_wiki_title_in(connection, &target.title)?,
         };
         connection.execute(
+            // A link can name a note that is not there: purged, or later in
+            // the same import. It waits unresolved, as a bare `[[Title]]` does
+            // -- inserting the id would break the foreign key and, with it,
+            // the whole save or restore.
             "INSERT OR REPLACE INTO note_links (source_id, target_id, target_title)
-             VALUES (?1, ?2, ?3)",
-            rusqlite::params![note.id, target_id, target.title],
+             VALUES (?1, (SELECT id FROM notes WHERE id = ?2), ?3)",
+            rusqlite::params![note_id, target_id, target.title],
         )?;
+    }
+    Ok(())
+}
+
+/// Point the links that carry an id at their notes, once a batch has arrived.
+///
+/// `upsert_in` resolves waiting links by title, but a link with an id may show
+/// an older title than its note has now, or one another note shares: only the
+/// document can say. Linear in what it is given, with no title lookups -- an
+/// import calls this for every chunk of a vault that may hold thousands of
+/// dangling links.
+pub(crate) fn resolve_id_links_in(connection: &Connection, notes: &[Note]) -> DbResult<()> {
+    let mut point = connection.prepare(
+        "UPDATE note_links SET target_id = ?2
+         WHERE source_id = ?1 AND target_title = ?3 AND target_id IS NOT ?2
+           AND EXISTS (SELECT 1 FROM notes WHERE id = ?2)",
+    )?;
+    for note in notes {
+        for target in wiki_targets(&note.doc) {
+            if let Some(id) = target.note_id {
+                point.execute(rusqlite::params![note.id, id, target.title])?;
+            }
+        }
+    }
+
+    // Notes written before this batch that were waiting for one of its ids.
+    // A bare `[[Title]]` has no id, so its document is not even parsed.
+    let arrived: std::collections::HashSet<&str> =
+        notes.iter().map(|note| note.id.as_str()).collect();
+    let waiting = connection
+        .prepare(
+            "SELECT id, doc_json FROM notes
+             WHERE id IN (SELECT source_id FROM note_links WHERE target_id IS NULL)
+               AND instr(doc_json, '\"noteId\":\"') > 0",
+        )?
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (source, doc) in waiting {
+        for target in wiki_targets(&serde_json::from_str(&doc)?) {
+            if let Some(id) = target.note_id.filter(|id| arrived.contains(id.as_str())) {
+                point.execute(rusqlite::params![source, id, target.title])?;
+            }
+        }
     }
     Ok(())
 }
@@ -1294,6 +1342,65 @@ mod tests {
         // The last one points at a note nobody wrote: a dangling link is kept
         // as a row with no target, ready for the day that note is created.
         assert_eq!(link_target(store, "n99"), None);
+    }
+
+    /// A note whose link carries an id, and a title the note may not have.
+    fn note_linking_to_id(id: &str, title: &str, target_id: &str, shown: &str) -> Note {
+        let mut note = note_linking_to(id, title, shown);
+        note.doc["content"][0]["content"][0]["attrs"]["noteId"] = target_id.into();
+        note
+    }
+
+    #[test]
+    fn a_link_by_id_to_a_later_note_resolves_even_under_an_older_title() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        upsert_many(
+            store,
+            &[
+                note_linking_to_id("first", "First", "last", "Title before the rename"),
+                note_linking_to_id("last", "Last", "first", "First"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(link_target(store, "first").as_deref(), Some("last"));
+        assert_eq!(link_target(store, "last").as_deref(), Some("first"));
+
+        // A namesake that arrives first does not take the link.
+        upsert_many(
+            store,
+            &[
+                note_linking_to_id("s", "S", "right", "Same title"),
+                note_with("wrong", "Same title", "text"),
+                note_with("right", "Same title", "text"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(link_target(store, "s").as_deref(), Some("right"));
+
+        // And when the target only arrives in a later batch of the import.
+        upsert_many(store, &[note_linking_to_id("a", "A", "b", "Old B")]).unwrap();
+        assert_eq!(link_target(store, "a"), None);
+        upsert_many(store, &[note_with("b", "B", "text")]).unwrap();
+        assert_eq!(link_target(store, "a").as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn a_note_linking_to_a_purged_one_can_still_be_saved() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let source = note_linking_to_id("source", "Source", "gone", "Gone");
+        upsert_many(store, &[note_with("gone", "Gone", "text"), source.clone()]).unwrap();
+        store
+            .with(|connection| {
+                connection.execute("DELETE FROM notes WHERE id = 'gone'", [])?;
+                Ok(())
+            })
+            .unwrap();
+
+        upsert(store, &source).unwrap();
+        assert!(upsert_if_unchanged(store, &source, &source.updated_at).unwrap());
+        assert_eq!(link_target(store, "source"), None);
     }
 
     #[test]
