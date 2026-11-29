@@ -254,6 +254,8 @@ function normalizeTranscription(
       typeof stored?.useCourseVocabulary === 'boolean'
         ? stored.useCourseVocabulary
         : defaults.useCourseVocabulary,
+    // Only an explicit `true` turns it on: a missing or odd value is off.
+    live: stored?.live === true,
   };
 }
 

@@ -73,6 +73,14 @@ export interface RecorderStartRequest {
    * is on disk and will be offered back; the session is over.
    */
   onFailure?(error: unknown): void;
+  /**
+   * Live text (1.6, off by default): 16 kHz mono samples tapped from the same
+   * capture graph, starting at the encoder's zero. Absent, there is no tap and
+   * nothing about the recording differs.
+   */
+  onPcm?(samples: Float32Array): void;
+  /** The tap failed. The recording carries on regardless. */
+  onPcmFailure?(error: unknown): void;
 }
 
 export interface RecorderSession {
@@ -94,6 +102,8 @@ export interface InterruptedRecording {
   mime: string;
   startedAt: string;
   bytes: number;
+  /** Final lines of live text saved beside it (1.6), offered back with it. */
+  transcriptLines?: number;
 }
 
 export interface RecorderAdapter {

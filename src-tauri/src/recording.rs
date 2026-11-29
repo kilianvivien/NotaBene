@@ -48,7 +48,7 @@ const MAX_RECORDING_BYTES: u64 = 1024 * 1024 * 1024;
 pub struct ActiveRecordings(Mutex<HashSet<String>>);
 
 impl ActiveRecordings {
-    fn contains(&self, id: &str) -> bool {
+    pub(crate) fn contains(&self, id: &str) -> bool {
         self.0.lock().map(|set| set.contains(id)).unwrap_or(false)
     }
     fn insert(&self, id: &str) {
@@ -80,6 +80,8 @@ pub struct InterruptedRecording {
     mime: String,
     started_at: String,
     bytes: u64,
+    /// Final lines of live text written beside it (1.6), offered back too.
+    transcript_lines: u32,
 }
 
 fn io(error: std::io::Error) -> DbError {
@@ -88,7 +90,7 @@ fn io(error: std::io::Error) -> DbError {
 
 /// Ids arrive from the webview and become file names, so they are held to the
 /// alphabet `newId()` produces before they get anywhere near a path.
-fn check_id(id: &str) -> DbResult<()> {
+pub(crate) fn check_id(id: &str) -> DbResult<()> {
     let valid = !id.is_empty()
         && id.len() <= 64
         && id
@@ -122,7 +124,7 @@ fn clean_mime(mime: &str) -> DbResult<String> {
     }
 }
 
-fn directory(app: &AppHandle) -> DbResult<PathBuf> {
+pub(crate) fn directory(app: &AppHandle) -> DbResult<PathBuf> {
     Ok(crate::db::data_dir(app)?.join(RECORDINGS_DIR))
 }
 
@@ -193,6 +195,9 @@ fn interrupted_in(dir: &Path, active: &ActiveRecordings) -> Vec<InterruptedRecor
             mime: meta.mime,
             started_at: meta.started_at,
             bytes,
+            transcript_lines: crate::asr::live::count_transcript_lines(
+                &crate::asr::live::transcript_path(dir, id),
+            ),
         });
     }
     found.sort_by(|left, right| left.started_at.cmp(&right.started_at));
@@ -352,7 +357,15 @@ pub fn recording_discard(
     id: String,
 ) -> DbResult<()> {
     check_id(&id)?;
-    discard_in(&directory(&app)?, &id)?;
+    let dir = directory(&app)?;
+    discard_in(&dir, &id)?;
+    // Thrown away with its audio. (Finishing keeps it: the webview turns it
+    // into a note first, then discards it with `asr_live_discard`.)
+    match fs::remove_file(crate::asr::live::transcript_path(&dir, &id)) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(io(error)),
+    }
     active.remove(&id);
     Ok(())
 }

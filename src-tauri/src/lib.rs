@@ -111,6 +111,7 @@ pub fn run() {
             app.manage(grants::Grants::load(handle));
             app.manage(recording::ActiveRecordings::default());
             app.manage(dictation::DictationState::default());
+            app.manage(asr::live::LiveTranscripts::default());
 
             #[cfg(desktop)]
             app.global_shortcut().register("CmdOrCtrl+Shift+Q")?;
@@ -247,6 +248,12 @@ pub fn run() {
             asr::asr_apple_install,
             asr::asr_apple_detect,
             asr::asr_apple_transcribe,
+            asr::live::asr_live_start,
+            asr::live::asr_live_audio,
+            asr::live::asr_live_stop,
+            asr::live::asr_live_cancel,
+            asr::live::asr_live_transcript,
+            asr::live::asr_live_discard,
             apple_fm::apple_fm_preflight,
             apple_fm::apple_fm_start,
             apple_fm::apple_fm_stop,
@@ -282,6 +289,7 @@ pub fn run() {
             if matches!(event, tauri::RunEvent::Exit) {
                 apple_fm::shutdown(app);
                 document_import::shutdown(app);
+                asr::live::shutdown(app);
             }
         });
 }

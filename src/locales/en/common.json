@@ -1896,7 +1896,9 @@
     "recordingTitle": "Interrupted recording",
     "recordingBody": "NotaBene closed while recording. Everything up to the last few seconds was kept. Add it to its note, or discard it.",
     "recordingRow": "Recording started {{time}}",
-    "keepRecording": "Add to note"
+    "keepRecording": "Add to note",
+    "liveLines_one": "{{count}} line of live text",
+    "liveLines_other": "{{count}} lines of live text"
   },
   "common": {
     "cancel": "Cancel",
@@ -2698,7 +2700,9 @@
     "useCourseVocabularyHint": "Gives the recognition the words of the lecture note and its course, and fixes the doubtful words that are near misses of them. The fixes stay highlighted for you to check.",
     "dictationSection": "Dictation",
     "dictationBody": "Hold the microphone button in the editor for five seconds to dictate straight into the note. Click it again to stop. No recording is kept.",
-    "dictationPrivacy": "Dictation streams your voice to Mistral AI (Voxtral 3) as you speak, using your Mistral key."
+    "dictationPrivacy": "Dictation streams your voice to Mistral AI (Voxtral 3) as you speak, using your Mistral key.",
+    "live": "Live text while recording",
+    "liveHint": "Shows what is said as it is said, on this Mac, and keeps it as the transcript when you stop. Uses the transcription language (not Automatic), or the course's last one. Off by default: it costs battery."
   },
   "transcription": {
     "languageQuestion": "Language",
@@ -3017,5 +3021,30 @@
     "show": "Show slide {{page}}",
     "beside": "Show beside the note",
     "none": "Attach a PDF to this note to show its slides."
+  },
+  "liveTranscript": {
+    "label": "Live text",
+    "starting": "Starting live text…",
+    "listening": "Listening…",
+    "finishing": "Finishing the last words…",
+    "stopped": "Live text stopped: {{reason}} The recording continues.",
+    "expand": "Show all live text",
+    "collapse": "Show the last lines",
+    "playFrom": "Play from here",
+    "playLater": "Playable once the recording is kept",
+    "saved": "The live text is saved as the lecture's transcript.",
+    "saveFailed": "The live text could not be saved as a transcript. You can still transcribe the recording.",
+    "failure": {
+      "ASR_LIVE_TIMEOUT": "the speech recogniser stopped responding.",
+      "ASR_LIVE_DRAIN": "the last words did not arrive in time.",
+      "ASR_LIVE_CRASHED": "the speech recogniser stopped unexpectedly.",
+      "ASR_LIVE_BACKPRESSURE": "the speech recogniser could not keep up.",
+      "ASR_LIVE_TAP": "the microphone could not be shared with it.",
+      "ASR_LIVE_BUSY": "dictation is using the speech recogniser.",
+      "ASR_APPLE_LANGUAGE_NOT_INSTALLED": "the lecture's language is not installed. Install it in Settings → Recording.",
+      "ASR_APPLE_UNSUPPORTED_OS": "it needs macOS 26 or later.",
+      "ASR_UNSUPPORTED": "this Mac cannot run it.",
+      "other": "something went wrong."
+    }
   }
 }

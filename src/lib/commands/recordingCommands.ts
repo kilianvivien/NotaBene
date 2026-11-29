@@ -55,6 +55,9 @@ export interface StartRecordingInput {
   onLevel?(level: number): void;
   onCountdown?(seconds: number): void;
   onFailure?(error: unknown): void;
+  /** Live text only (1.6, off by default): see `RecorderStartRequest.onPcm`. */
+  onPcm?(samples: Float32Array): void;
+  onPcmFailure?(error: unknown): void;
 }
 
 export async function startRecordingCommand(
@@ -81,6 +84,7 @@ export async function startRecordingCommand(
         onLevel: input.onLevel,
         onCountdown: input.onCountdown,
         onFailure: input.onFailure,
+        ...(input.onPcm ? { onPcm: input.onPcm, onPcmFailure: input.onPcmFailure } : {}),
       }),
     );
   } catch (error) {

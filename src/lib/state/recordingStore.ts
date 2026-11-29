@@ -20,6 +20,14 @@ import {
   type CommandResult,
   type RecorderSession,
 } from '@/lib/commands';
+import {
+  createLiveFeed,
+  keepLiveTranscriptCommand,
+  liveContextFor,
+  liveTranscriptWanted,
+  type LiveFeed,
+} from '@/lib/commands/liveTranscriptCommands';
+import { useLiveTranscriptStore } from './liveTranscriptStore';
 import { useSettingsStore } from './settingsStore';
 import { useUiStore } from './uiStore';
 
@@ -54,6 +62,8 @@ interface RecordingState {
 }
 
 let session: RecorderSession | null = null;
+/** Live text for this recording, when the setting asked for it (1.6). */
+let live: LiveFeed | null = null;
 
 const IDLE = {
   status: 'idle' as const,
@@ -81,6 +91,10 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
     if (get().status !== 'idle')
       return fail('conflict', i18n.t('recording.alreadyRunning'));
     set({ ...IDLE, justKept: null, status: 'starting', noteId, noteTitle });
+    // Off by default; when off, nothing below differs from 1.5.
+    const liveContext = liveTranscriptWanted() ? await liveContextFor(noteId) : null;
+    const feed = liveContext ? createLiveFeed(liveContext.courseId) : null;
+    live = feed;
     const started = await startRecordingCommand({
       noteId,
       input: useSettingsStore.getState().settings.recording,
@@ -97,13 +111,22 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
         notice(i18n.t('recording.interrupted'));
         void get().stop();
       },
+      ...(feed
+        ? {
+            onPcm: (samples: Float32Array) => feed.push(samples),
+            onPcmFailure: (error: unknown) => feed.tapFailed(error),
+          }
+        : {}),
     });
     if (!started.ok) {
+      feed?.cancel();
+      live = null;
       set(IDLE);
       notice(started.message);
       return started;
     }
     session = started.value;
+    if (feed && liveContext) feed.connect(started.value.id, noteId, liveContext.terms);
     set({
       status: 'recording',
       countdown: null,
@@ -122,6 +145,27 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
     set({ status: 'stopping', level: 0 });
     const kept = await keepRecordingCommand(current, noteId);
     session = null;
+    const feed = live;
+    live = null;
+    if (feed) {
+      // After the recorder: the tap is closed, so this drains the last words.
+      const finals = await feed.finish();
+      if (kept.ok) {
+        void keepLiveTranscriptCommand({
+          noteId,
+          recordingId: current.id,
+          finals,
+          language: feed.language,
+          durationMs: Date.now() - current.startedAt,
+        }).then((written) => {
+          useLiveTranscriptStore.getState().clear();
+          if (!written.ok) notice(i18n.t('liveTranscript.saveFailed'));
+          else if (written.value) notice(i18n.t('liveTranscript.saved'));
+        });
+      } else {
+        useLiveTranscriptStore.getState().clear();
+      }
+    }
     set({ ...IDLE, justKept: kept.ok ? { noteId, recordingId: current.id } : null });
     notice(kept.ok ? i18n.t('recording.saved') : kept.message);
     return kept;
@@ -133,6 +177,8 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
       return fail('not_found', i18n.t('recording.notRunning'));
     }
     set({ status: 'stopping', level: 0 });
+    live?.cancel();
+    live = null;
     const cancelled = await cancelRecordingCommand(current);
     session = null;
     set(IDLE);

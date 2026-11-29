@@ -28,6 +28,7 @@ import { APPLE_LOCALES } from '@/lib/adapters';
 import { attachmentPreviewKind } from '@/lib/attachments/previewSupport';
 import i18n from '@/lib/i18n';
 import { newId, type Attachment, type DocNode, type Note } from '@/lib/schema';
+import type { LiveFinal } from '@/lib/schema/transcript';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useRecordingStore } from '@/lib/state/recordingStore';
@@ -403,4 +404,57 @@ export async function findTranscriptCommand(
     if (match) return { noteId: link.sourceId, attachmentId: match.id };
   }
   return null;
+}
+
+// -- Live text (1.6, off by default) ------------------------------------------
+
+export interface WriteLiveTranscriptInput {
+  noteId: string;
+  /** The kept recording: its id is the one the live session ran under. */
+  attachmentId: string;
+  finals: LiveFinal[];
+  language: AsrLanguage;
+  durationMs: number;
+  useCourseVocabulary: boolean;
+}
+
+/**
+ * The finals of a live session as the transcript note, through the same
+ * writer, paragraphs, vocabulary pass and review highlights as a batch
+ * transcription. Nothing about the result says "live" except provenance:
+ * *Transcribe again* replaces it like any other.
+ */
+export async function writeLiveTranscriptCommand(
+  input: WriteLiveTranscriptInput,
+): Promise<CommandResult<TranscriptionOutcome>> {
+  const note = await library.getNote(input.noteId);
+  if (!note) return fail('not_found', `no note ${input.noteId}`);
+  const attachment = (await library.listAttachments(note.id)).find(
+    (candidate) => candidate.id === input.attachmentId,
+  );
+  if (!attachment) {
+    return fail('not_found', 'ASR_AUDIO_MISSING', { asrCode: 'ASR_AUDIO_MISSING' });
+  }
+  const engine = asrRegistry.get('apple-speech');
+  const vocabulary = await lectureTerms(note, engine, input.useCourseVocabulary);
+  const heard = groupParagraphs(
+    input.finals.map(({ start, end, text, words }) => ({ start, end, text, words })),
+  );
+  const { paragraphs, corrected } = correctFromVocabulary(heard, vocabulary);
+  if (!paragraphs.length) {
+    return fail('not_found', 'ASR_NO_SPEECH', { asrCode: 'ASR_NO_SPEECH' });
+  }
+  const written = await writeTranscript(note, attachment, paragraphs, 'new-note', {
+    durationMs: input.durationMs,
+    language: input.language,
+    engine,
+  });
+  if (!written.ok) return written;
+  return ok({
+    noteId: written.value.noteId,
+    passages: written.value.passages,
+    corrected,
+    language: input.language,
+    durationMs: input.durationMs,
+  });
 }

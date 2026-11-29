@@ -26,6 +26,7 @@ import {
   discardJournalCommand,
   listInterruptedRecordingsCommand,
   recoverJournalCommand,
+  recoverLiveTranscriptCommand,
   recoverRecordingCommand,
   type InterruptedRecording,
 } from '@/lib/commands';
@@ -52,6 +53,18 @@ export function RecoveryPrompt() {
     if (!result.ok) {
       setRecordingError(result.message);
       return;
+    }
+    // The live text saved beside it (1.6) comes back as its transcript note.
+    if (recording.transcriptLines) {
+      const transcript = await recoverLiveTranscriptCommand({
+        noteId: recording.noteId,
+        recordingId: recording.id,
+      });
+      if (!transcript.ok) {
+        setRecordingError(t('liveTranscript.saveFailed'));
+        setRecordings((current) => current.filter((entry) => entry.id !== recording.id));
+        return;
+      }
     }
     setRecordingError('');
     setRecordings((current) => current.filter((entry) => entry.id !== recording.id));
@@ -123,6 +136,9 @@ export function RecoveryPrompt() {
                   </p>
                   <p className="text-[11px] text-nb-text-3">
                     {formatBytes(recording.bytes, i18n.language === 'fr' ? 'fr' : 'en')}
+                    {recording.transcriptLines
+                      ? ` · ${t('recovery.liveLines', { count: recording.transcriptLines })}`
+                      : ''}
                   </p>
                 </div>
                 <div className="ml-auto flex shrink-0 gap-2">

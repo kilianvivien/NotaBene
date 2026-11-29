@@ -394,3 +394,80 @@
   border-bottom: 0.5px solid var(--nb-divider);
   padding-bottom: 4px;
 }
+
+/* Live text while recording (1.6, off by default). Docked above the player,
+   opaque like it; final lines in the text colour, undecided words muted. */
+.nb-live-strip {
+  position: sticky;
+  bottom: 56px;
+  z-index: 5;
+  margin-top: 16px;
+  border: 0.5px solid var(--nb-control-border);
+  border-radius: 12px;
+  background: var(--nb-menu-surface);
+  box-shadow: var(--nb-shadow-sm);
+  padding: 6px 8px;
+  font-size: 12.5px;
+  color: var(--nb-text);
+}
+
+.nb-live-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.nb-live-title {
+  font-weight: 600;
+  color: var(--nb-text-2);
+}
+
+.nb-live-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--nb-text-3);
+}
+
+.nb-live-strip[data-state='failed'] .nb-live-status {
+  color: var(--nb-danger);
+}
+
+.nb-live-lines {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nb-live-scroll {
+  max-height: 220px;
+}
+
+.nb-live-line {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 2px 4px;
+  text-align: left;
+  color: var(--nb-text);
+}
+
+.nb-live-line:not([aria-disabled='true']):hover {
+  background: var(--nb-control-surface);
+}
+
+.nb-live-line[aria-disabled='true'] {
+  cursor: default;
+}
+
+.nb-live-time {
+  flex-shrink: 0;
+  color: var(--nb-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-live-volatile {
+  padding: 2px 4px;
+  color: var(--nb-text-3);
+}

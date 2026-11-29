@@ -207,6 +207,53 @@ export async function openInput(input: RecordingInput): Promise<OpenInput> {
   };
 }
 
+/** The 16 kHz tap live text reads. It is a second consumer of the captured
+ * stream, through the dictation worklet, in a context of its own — the
+ * recording's graph and encoder are exactly what they are without it. */
+export interface PcmTap {
+  /** Forward from now on: called right before the encoder starts. */
+  open(): void;
+  close(): void;
+}
+
+export async function openPcmTap(
+  stream: MediaStream,
+  onSamples: (samples: Float32Array) => void,
+): Promise<PcmTap> {
+  if (typeof AudioWorkletNode === 'undefined' || typeof AudioContext === 'undefined') {
+    throw new Error('ASR_LIVE_UNSUPPORTED');
+  }
+  const context = new AudioContext({ sampleRate: 16_000 });
+  let open = false;
+  let closed = false;
+  try {
+    await context.resume();
+    await context.audioWorklet.addModule(
+      new URL(`${import.meta.env.BASE_URL}dictation-processor.js`, document.baseURI).href,
+    );
+  } catch (error) {
+    void context.close().catch(() => undefined);
+    throw error;
+  }
+  const node = new AudioWorkletNode(context, 'notabene-dictation');
+  node.port.onmessage = (event: MessageEvent<unknown>) => {
+    if (open && !closed && event.data instanceof Float32Array) onSamples(event.data);
+  };
+  context.createMediaStreamSource(stream).connect(node);
+  node.connect(context.destination); // The processor's output is silent.
+  return {
+    open() {
+      open = true;
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      node.disconnect();
+      void context.close().catch(() => undefined);
+    },
+  };
+}
+
 export function createMediaRecorderAdapter(sink: RecordingSink): RecorderAdapter {
   return {
     supported: () =>
@@ -259,6 +306,18 @@ export function createMediaRecorderAdapter(sink: RecordingSink): RecorderAdapter
 
       const stopMeter = request.onLevel ? opened.meter(request.onLevel) : () => undefined;
 
+      // Only when live text asked for it. A tap that cannot open costs the
+      // live text, never the recording.
+      let tap: PcmTap | null = null;
+      if (request.onPcm) {
+        try {
+          tap = await openPcmTap(stream, request.onPcm);
+        } catch (error) {
+          request.onPcmFailure?.(error);
+        }
+      }
+      const closeTap = () => tap?.close();
+
       // Slices are written strictly in order: an MP4 fragment appended ahead
       // of the one before it is a corrupt file.
       let writes: Promise<void> = Promise.resolve();
@@ -267,6 +326,7 @@ export function createMediaRecorderAdapter(sink: RecordingSink): RecorderAdapter
         if (failed) return;
         failed = true;
         stopMeter();
+        closeTap();
         if (recorder.state !== 'inactive') recorder.stop();
         releaseStream();
         request.onFailure?.(error);
@@ -289,11 +349,15 @@ export function createMediaRecorderAdapter(sink: RecordingSink): RecorderAdapter
       const stopped = new Promise<void>((resolve) =>
         recorder.addEventListener('stop', () => resolve(), { once: true }),
       );
+      // The tap's first sample and the encoder's zero, as close as two
+      // consumers of one stream can be (the spike measures it).
+      tap?.open();
       recorder.start(SLICE_MS);
       const startedAt = Date.now();
 
       async function halt(): Promise<void> {
         stopMeter();
+        closeTap();
         if (recorder.state !== 'inactive') {
           recorder.stop();
           await stopped;

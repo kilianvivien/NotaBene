@@ -631,6 +631,32 @@ Document helper notes (1.6, security finding 12) worth knowing before touching i
 - Vision OCR stays in process and PDF pages are still rasterised by pdf.js in
   the webview; only parsing moved.
 
+Live transcript notes (1.6, **off by default**, gated on the owner's
+microphone checks and battery spike) worth knowing before touching it:
+
+- `notabene-speech live` reads framed PCM on stdin (u32 LE byte count, then
+  16 kHz mono s16; 0 ends) and prints `ready`, `volatile`, `final`, `done`.
+  `asr/live.rs` owns the child: bounded queue (64 frames of ≤ 64,000 bytes),
+  idle, start and drain deadlines, kill on cancel and quit, and every line is
+  rebuilt by `checked_event` before it is used. Each final is appended to
+  `recordings/{id}.transcript.jsonl` and flushed *before* it is shown;
+  `recording_finish` keeps that file (the webview writes the note, then
+  `asr_live_discard`), `recording_discard` removes it, and the recovery
+  prompt offers it with the audio.
+- Off means off: `recordingStore` passes no `onPcm`, so the recorder opens no
+  tap and nothing differs from 1.5. On, the tap is a second consumer of the
+  captured stream in a 16 kHz context of its own (the dictation worklet);
+  the `MediaRecorder` graph is untouched and stays the source of truth.
+- The feed buffers until the helper is up so the helper's zero is the
+  encoder's; any failure ends live text only (`ASR_LIVE_*`, translated as
+  `liveTranscript.failure.*`). No restart, no hosted fallback, no
+  *Automatic* language, and dictation excludes it on both sides.
+- At Stop the finals go through `writeLiveTranscriptCommand` — the batch
+  writer, paragraphs, vocabulary pass and highlights. The strip never takes
+  the caret (prevented mousedown). `e2e/live-transcript.spec.ts` fakes the
+  platform by patching adapters in the page; `pnpm eval:asr` measures live
+  against batch on the Mac.
+
 ## House rules
 
 - Match surrounding style; keep comments purposeful — explain _why_, not _what_.

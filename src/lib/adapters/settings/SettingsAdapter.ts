@@ -140,6 +140,9 @@ export interface TranscriptionSettings {
   language: 'auto' | 'fr' | 'en';
   /** Send the course's accepted terms, so its jargon is spelled its way. */
   useCourseVocabulary: boolean;
+  /** Live text while recording, on this Mac (1.6). Off until the owner's
+   * microphone and battery checks decide otherwise. */
+  live: boolean;
 }
 
 export const RECORDING_GAIN = { min: 1, max: 4 } as const;
@@ -379,6 +382,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
       engineId: 'apple-speech',
       language: 'auto',
       useCourseVocabulary: true,
+      live: false,
     },
   },
   // On: a pasted phone photo is 5 MB shown at 640 px and carries its GPS

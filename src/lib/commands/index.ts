@@ -30,6 +30,7 @@ export * from './sourceImportCommands';
 export * from './calendarCommands';
 export * from './recordingCommands';
 export * from './transcriptionCommands';
+export * from './liveTranscriptCommands';
 export * from './reviewCommands';
 export * from './imageDrawingCommands';
 export * from './relatedCommands';
