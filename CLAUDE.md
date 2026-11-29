@@ -600,6 +600,14 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   `related/findRelatedTool.measure.test.ts`, separately from the inspector's
   list, because the tool adds links and mentions. Floors, not targets.
 
+- The agent evaluation runs through `ai/agentEvaluationRunner.ts`, shared by
+  the paid `pnpm eval:agent` and the free `agentEvaluationOffline.test.ts`
+  (a scripted model over the JSON decision path). Estimate before any paid
+  run (`NOTABENE_AGENT_EVAL_ESTIMATE=1`; recalibrate `ASSUMED_TURNS` from
+  new figures), cap it (`NOTABENE_AGENT_EVAL_MAX_TOKENS`), name the cases;
+  an unknown case id is an error. The corpus has one picture
+  (`fixtures/agentEvaluationImage.ts`, content-addressed).
+
 Document helper notes (1.6, security finding 12) worth knowing before touching it:
 
 - AnyDoc, pdf-inspector and the Markdown renderer run in `notabene-docparse`
