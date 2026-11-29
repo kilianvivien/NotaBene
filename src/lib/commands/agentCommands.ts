@@ -76,6 +76,7 @@ import {
   updateTagCommand,
 } from './organizationCommands';
 import { updateNoteCommand } from './noteCommands';
+import { lectureForToolCommand } from './reviewCommands';
 import {
   CHANGESET_REVIEW_THRESHOLD,
   STAGEABLE_TOOLS,
@@ -1176,6 +1177,7 @@ async function recordVersions(
 /** Tools that make a model call of their own (plan §3.2 item 7). */
 const MODEL_TOOLS = new Set<AgentToolName>([
   'define',
+  'review_lecture',
   'generate_flashcards',
   'synthesize_notes',
   'visualize_note',
@@ -1204,16 +1206,29 @@ async function modelCallFits(
   }
   if (tool === 'visualize_note' && typeof args.imageAssetId === 'string')
     input += IMAGE_INPUT_TOKENS;
+  if (tool === 'review_lecture') input += await reviewInputTokens(args);
   const outputAllowance =
     tool === 'visualize_note' ? VISUALIZATION_OUTPUT_TOKENS : MODEL_TOOL_OUTPUT_ALLOWANCE;
   return record.tokensUsed + input + outputAllowance <= record.budget.tokenCeiling;
+}
+
+/** The words said in the lecture, which a review sends besides the note. A
+ * note it cannot review costs nothing: the call refuses before any model. */
+async function reviewInputTokens(args: Record<string, unknown>): Promise<number> {
+  if (typeof args.noteId !== 'string') return 0;
+  const found = await lectureForToolCommand({
+    noteId: args.noteId,
+    attachmentId: typeof args.attachmentId === 'string' ? args.attachmentId : undefined,
+  });
+  if (!found.ok) return 0;
+  return estimateTokens(found.value.transcript.said.map((said) => said.text).join('\n'));
 }
 
 function modelSourceNoteIds(
   tool: AgentToolName,
   args: Record<string, unknown>,
 ): string[] {
-  if (tool === 'visualize_note') {
+  if (tool === 'visualize_note' || tool === 'review_lecture') {
     return typeof args.noteId === 'string' ? [args.noteId] : [];
   }
   if (tool === 'generate_flashcards' || tool === 'synthesize_notes') {
@@ -1545,7 +1560,8 @@ function referencedNoteIds(tool: AgentToolName, args: Record<string, unknown>): 
     tool === 'list_versions' ||
     tool === 'read_version' ||
     tool === 'visualize_note' ||
-    tool === 'find_related'
+    tool === 'find_related' ||
+    tool === 'review_lecture'
   ) {
     return typeof args.noteId === 'string' ? [args.noteId] : [];
   }

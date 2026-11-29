@@ -53,6 +53,7 @@ import {
 import { defineTermCommand } from '@/lib/commands/defineCommands';
 import { findMentionsCommand, linkMentionsCommand } from '@/lib/commands/graphCommands';
 import { findRelatedForToolCommand } from '@/lib/commands/relatedCommands';
+import { reviewLectureForToolCommand } from '@/lib/commands/reviewCommands';
 import { synthesizeNotesCommand } from '@/lib/commands/aiCommands';
 import {
   insertDiagramCommand,
@@ -559,6 +560,19 @@ const FindRelatedArgs = z.object({
   limit: z.number().int().positive().max(100).default(30),
 });
 
+const ReviewLectureArgs = z.object({
+  /** The lecture note: the one the student typed during the recording. */
+  noteId: z.string().min(1),
+  /** The recording to review against. Omitted: the newest one with a transcript. */
+  attachmentId: z.string().min(1).optional(),
+  /** What to look for. Omitted: all three. */
+  kinds: z
+    .array(z.enum(['missed', 'stressed', 'task']))
+    .min(1)
+    .max(3)
+    .optional(),
+});
+
 const LinkMentionsArgs = z.object({
   links: z
     .array(
@@ -612,6 +626,7 @@ export const TOOL_ARGUMENT_SCHEMAS: Record<AgentToolName, z.ZodTypeAny | null> =
   find_mentions: FindMentionsArgs,
   link_mentions: LinkMentionsArgs,
   find_related: FindRelatedArgs,
+  review_lecture: ReviewLectureArgs,
 };
 
 /** Every tool's parameters as JSON Schema, generated from the schemas above. */
@@ -1019,6 +1034,22 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     const parsed = FindRelatedArgs.safeParse(args);
     if (!parsed.success) return invalidArguments(parsed.error.issues);
     return findRelatedForToolCommand(parsed.data);
+  },
+
+  /** Propose-only: the review's findings, and nothing written. It spends the
+   * student's key, which is why MCP asks for write access to call it. */
+  async review_lecture(args: unknown, context: CommandContext) {
+    const cancelled = cancelledIfRequested<unknown>(context);
+    if (cancelled) return cancelled;
+    const parsed = ReviewLectureArgs.safeParse(args);
+    if (!parsed.success) return invalidArguments(parsed.error.issues);
+    const result = await reviewLectureForToolCommand(parsed.data, {
+      signal: context.signal,
+    });
+    if (!result.ok) return result;
+    const { usageText, ...review } = result.value;
+    reportModelUsage(context, usageText.input, usageText.output);
+    return ok(review);
   },
 
   async link_mentions(args: unknown, context: CommandContext) {

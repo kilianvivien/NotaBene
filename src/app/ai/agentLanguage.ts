@@ -219,7 +219,8 @@ export function callOutcome(
         : null;
 
     case 'read_attachment': {
-      const name = isRecordValue(parsed) && typeof parsed.name === 'string' ? parsed.name : null;
+      const name =
+        isRecordValue(parsed) && typeof parsed.name === 'string' ? parsed.name : null;
       return name
         ? t('agent.did_read_attachment', { name })
         : t('agent.did_read_attachment_generic');
@@ -238,7 +239,9 @@ export function callOutcome(
     }
 
     case 'define':
-      return typeof args.term === 'string' ? t('agent.did_define', { term: args.term }) : null;
+      return typeof args.term === 'string'
+        ? t('agent.did_define', { term: args.term })
+        : null;
 
     case 'find_mentions':
       return isRecordValue(parsed) && typeof parsed.total === 'number'
@@ -250,6 +253,11 @@ export function callOutcome(
         ? t('agent.did_find_related', { count: parsed.total })
         : null;
 
+    case 'review_lecture':
+      return isRecordValue(parsed) && Array.isArray(parsed.rows)
+        ? t('agent.did_review_lecture', { count: parsed.rows.length })
+        : null;
+
     case 'link_mentions':
       return isRecordValue(parsed) && typeof parsed.linked === 'number'
         ? t('agent.did_link_mentions', { count: parsed.linked })
@@ -257,7 +265,8 @@ export function callOutcome(
 
     case 'generate_flashcards': {
       const title = previewTitle(parsed);
-      const cards = isRecordValue(parsed) && typeof parsed.cards === 'number' ? parsed.cards : null;
+      const cards =
+        isRecordValue(parsed) && typeof parsed.cards === 'number' ? parsed.cards : null;
       return title && cards !== null
         ? t('agent.did_generate_flashcards', { count: cards, title })
         : t('agent.did_generate_flashcards_generic');
@@ -303,7 +312,8 @@ function versionedNoteCount(args: Record<string, unknown>): number {
  * meter that ran on while it was paused would be telling a different story.
  */
 export function budgetShare(run: AgentRunRecord): number {
-  const tokens = run.budget.tokenCeiling > 0 ? run.tokensUsed / run.budget.tokenCeiling : 0;
+  const tokens =
+    run.budget.tokenCeiling > 0 ? run.tokensUsed / run.budget.tokenCeiling : 0;
   const actions =
     run.budget.toolCallCeiling > 0 ? run.calls.length / run.budget.toolCallCeiling : 0;
   return Math.min(1, Math.max(0, tokens, actions));

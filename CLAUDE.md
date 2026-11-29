@@ -113,11 +113,12 @@ Phases A–L are code-complete (P, 1.5, is in progress), apart from the explicit
 notarization, and signed-update work: foundation, the TipTap authoring surface, course
 organization/search, versions/backups/exports, the AI core, the local MCP
 server, the study features, bulk selection, and tasks. The MCP and in-app Agent
-share 32 tools (the in-app agent adds two pseudo-tools of its own, `finish` and
+share 33 tools (the in-app agent adds two pseudo-tools of its own, `finish` and
 `ask_student`, which are loop control rather than capabilities): the original surface plus tag discovery, native merging,
 recoverable Trash/restore operations, bulk archiving, the five task tools, and
 the eight of the agent's tier 2 (attachments and highlights, versions, and the
-study features as tools), the graph's two mention tools, and `find_related` (1.6).
+study features as tools), the graph's two mention tools, `find_related` (1.6), and `review_lecture`
+(1.6, propose-only).
 The tools that act on many notes take a `notes: [{ noteId, baseUpdatedAt }]`
 list — `manage_tags` accepts both that and the original single-note form.
 E adds the provider layer (Anthropic, OpenAI, Mistral, Albert API, Gemini, OpenRouter,
@@ -587,6 +588,17 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   waiting line, composer). Change the shared piece, not one half. The mode
   tabs are pressed-state buttons because the inspector's tab is a radio
   already named "Ask".
+
+- `review_lecture` (MCP and agent) is **propose-only**:
+  `reviewLectureForToolCommand` returns rows with `why` and `at` and
+  `written: false`, and there is no tool that applies a review — whether a
+  client may is the owner's open question. It refuses a note without a
+  transcribed recording before any model call, in words a model can act on.
+  It is a model call, so it is in `MODEL_TOOLS` (`modelCallFits` counts the
+  transcript) and MCP asks for write access, like `define`.
+- `find_related` is measured on the labelled corpus by
+  `related/findRelatedTool.measure.test.ts`, separately from the inspector's
+  list, because the tool adds links and mentions. Floors, not targets.
 
 Document helper notes (1.6, security finding 12) worth knowing before touching it:
 

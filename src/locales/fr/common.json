@@ -1215,6 +1215,7 @@
     "tool_visualize_note": "Visualiser une note",
     "tool_find_mentions": "Trouver les mentions sans lien",
     "tool_find_related": "Trouver les notes liées",
+    "tool_review_lecture": "Relire un cours avec son enregistrement",
     "tool_link_mentions": "Lier les mentions",
     "serverSection": "Serveur MCP local"
   },
@@ -1806,6 +1807,8 @@
     "did_find_mentions_other": "{{count}} mentions sans lien trouvées",
     "did_find_related_one": "{{count}} note liée trouvée",
     "did_find_related_other": "{{count}} notes liées trouvées",
+    "did_review_lecture_one": "Cours relu : {{count}} constat, rien n’a été modifié",
+    "did_review_lecture_other": "Cours relu : {{count}} constats, rien n’a été modifié",
     "did_link_mentions_one": "{{count}} mention transformée en lien",
     "did_link_mentions_other": "{{count}} mentions transformées en liens",
     "did_link_mentions_generic": "Mentions liées",

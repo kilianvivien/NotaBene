@@ -1215,6 +1215,7 @@
     "tool_visualize_note": "Visualize note",
     "tool_find_mentions": "Find unlinked mentions",
     "tool_find_related": "Find related notes",
+    "tool_review_lecture": "Review a lecture against its recording",
     "tool_link_mentions": "Link mentions",
     "serverSection": "Local MCP server"
   },
@@ -1806,6 +1807,8 @@
     "did_find_mentions_other": "Found {{count}} unlinked mentions",
     "did_find_related_one": "Found {{count}} related note",
     "did_find_related_other": "Found {{count}} related notes",
+    "did_review_lecture_one": "Reviewed the lecture: {{count}} finding, nothing changed",
+    "did_review_lecture_other": "Reviewed the lecture: {{count}} findings, nothing changed",
     "did_link_mentions_one": "Turned {{count}} mention into a link",
     "did_link_mentions_other": "Turned {{count}} mentions into links",
     "did_link_mentions_generic": "Linked mentions",
