@@ -640,7 +640,7 @@ function FeatureRow({
       />
       <datalist id={listId}>
         {listed
-          ? modelsFor(listed, settings, detected).map((entry) => (
+          ? modelsFor(listed, settings, detected, feature).map((entry) => (
               <option key={entry} value={entry} />
             ))
           : null}

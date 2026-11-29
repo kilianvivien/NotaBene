@@ -14,6 +14,7 @@ import {
   parseAudioAnchor,
   type AudioAnchor,
 } from '@/lib/recording/anchors';
+import { parseSlideAnchor, type SlideAnchor } from '@/lib/slides/anchors';
 import type { DocNode, NoteDoc } from '@/lib/schema';
 
 export interface SaidParagraph {
@@ -29,6 +30,8 @@ export interface NoteUnit {
   /** The top-level block it sits in: where something after it would go. */
   topIndex: number;
   anchor: AudioAnchor | null;
+  /** The slide that was beside the note when it was started. */
+  slide: SlideAnchor | null;
 }
 
 /** Enough of a unit to find it again after the note has changed. */
@@ -147,7 +150,13 @@ export function noteUnits(doc: NoteDoc): NoteUnit[] {
     if (TEXT_BLOCKS.has(node.type)) {
       const text = inlineText(node).replace(/\s+/g, ' ').trim();
       if (text)
-        units.push({ text, index: units.length, topIndex, anchor: anchorOf(node) });
+        units.push({
+          text,
+          index: units.length,
+          topIndex,
+          anchor: anchorOf(node),
+          slide: parseSlideAnchor(node.attrs?.slideAnchor),
+        });
       return;
     }
     for (const child of node.content ?? []) visit(child, topIndex);

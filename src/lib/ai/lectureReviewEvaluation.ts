@@ -23,6 +23,8 @@ export interface ReviewEvalCase {
   recordingId: string;
   doc: NoteDoc;
   said: SaidParagraph[];
+  /** Slide text by anchor key, for blocks that carry a `slideAnchor`. */
+  slides?: ReadonlyMap<string, string>;
   missed: Keywords[];
   stressed: Keywords[];
   tasks: { words: Keywords; due: string | null }[];

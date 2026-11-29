@@ -4,6 +4,7 @@ import { Sidebar } from './shell/Sidebar';
 import { NoteList } from './shell/NoteList';
 import { EditorPane } from './shell/EditorPane';
 import { Inspector } from './shell/Inspector';
+import { SlidePane } from './slides/SlidePane';
 import { StatusBar } from './shell/StatusBar';
 import { CommandPalette } from './shell/CommandPalette';
 import { SettingsWindow } from './settings/SettingsWindow';
@@ -11,10 +12,12 @@ import { RecoveryPrompt } from './recovery/RecoveryPrompt';
 import { useAppCommands } from './useAppCommands';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useSettingsStore, watchSystemTheme } from '@/lib/state/settingsStore';
+import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { setLocale } from '@/lib/i18n';
 import { CollapsiblePane } from './shell/CollapsiblePane';
 import { useChromeRevealed } from './shell/useChromeReveal';
+import { useWindowWidth } from './shell/useWindowWidth';
 import { useFullscreenAttribute } from './shell/useFullscreen';
 import { ReadingControls } from './shell/ReadingControls';
 import { TemplatePicker } from './organization/TemplatePicker';
@@ -59,6 +62,10 @@ import { useAppleFmStore } from '@/lib/state/appleFmStore';
 const SIDEBAR_WIDTH = 228;
 const NOTE_LIST_WIDTH = 290;
 const INSPECTOR_WIDTH = 280;
+/** A slide is a landscape page: at the inspector's width it is a thumbnail. */
+const SLIDES_WIDTH = { min: 280, max: 420 };
+/** What the note keeps of a small window before the slide stops growing. */
+const NOTE_ROOM = 460;
 
 /** How often to ask whether a scheduled backup is due. Not how often one runs —
  * that is a day or a week, decided by the command itself. */
@@ -87,6 +94,22 @@ export function App() {
     (state) => state.view.kind === 'trash' && state.trashTab === 'tasks',
   );
   const taskPane = showingTasks || showingTrashedTasks;
+  // Window layout, but only for its own note: elsewhere the inspector is back.
+  const openNoteId = useEditorStore((state) => state.note?.id);
+  const slides = useUiStore((state) =>
+    !taskPane && state.slides && state.slides.noteId === openNoteId ? state.slides : null,
+  );
+  const windowWidth = useWindowWidth();
+  const slidesWidth = Math.min(
+    SLIDES_WIDTH.max,
+    Math.max(
+      SLIDES_WIDTH.min,
+      windowWidth -
+        (sidebarVisible ? SIDEBAR_WIDTH : 0) -
+        (noteListVisible ? NOTE_LIST_WIDTH : 0) -
+        NOTE_ROOM,
+    ),
+  );
   const chromeRevealed = useChromeRevealed();
   useFullscreenAttribute();
 
@@ -219,8 +242,11 @@ export function App() {
             </>
           )}
         </main>
-        <CollapsiblePane open={inspectorVisible} width={INSPECTOR_WIDTH}>
-          <Inspector />
+        <CollapsiblePane
+          open={inspectorVisible || slides !== null}
+          width={slides ? slidesWidth : INSPECTOR_WIDTH}
+        >
+          {slides ? <SlidePane slides={slides} /> : <Inspector />}
         </CollapsiblePane>
       </div>
       <StatusBar />

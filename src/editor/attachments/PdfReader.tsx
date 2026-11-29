@@ -17,6 +17,7 @@ import {
   Highlighter,
   Maximize2,
   Minus,
+  PanelRight,
   Plus,
   Quote,
   Search,
@@ -679,6 +680,12 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
     );
   }
 
+  /** The same page, docked: for the lecture rather than for reading. */
+  function showBeside() {
+    useUiStore.getState().openSlides(attachment, page);
+    close();
+  }
+
   /** Close first: the conversion dialog would otherwise open behind a reader
    * that covers the whole window. */
   function convertToNote() {
@@ -783,6 +790,15 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
         </div>
 
         <div className="nb-map-viewer-controls">
+          <button
+            type="button"
+            aria-label={t('slides.beside')}
+            title={t('slides.beside')}
+            disabled={!pdf}
+            onClick={showBeside}
+          >
+            <PanelRight size={14} aria-hidden />
+          </button>
           <button type="button" onClick={convertToNote}>
             <FileOutput size={14} aria-hidden />
             <span className="nb-pdf-action-label">

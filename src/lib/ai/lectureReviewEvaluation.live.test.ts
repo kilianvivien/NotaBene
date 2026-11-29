@@ -23,12 +23,18 @@ import {
 import { providerById } from './providers';
 
 const providerId = process.env.NOTABENE_REVIEW_EVAL;
+/** `off` is the control for the slides' own prompt. */
+const withSlides = process.env.NOTABENE_REVIEW_EVAL_SLIDES !== 'off';
 const only = process.env.NOTABENE_REVIEW_EVAL_CASES?.split(',').map((id) => id.trim());
 
 describe.skipIf(!providerId)('lecture review against a live provider', () => {
   const results: (ReviewCaseResult & { proposals: unknown })[] = [];
   const definition = providerById(providerId ?? '');
-  const model = process.env.NOTABENE_REVIEW_EVAL_MODEL ?? definition?.defaultModel ?? '';
+  const model =
+    process.env.NOTABENE_REVIEW_EVAL_MODEL ??
+    definition?.featureDefaults?.review ??
+    definition?.defaultModel ??
+    '';
   const label = `${definition?.label} ${model}`;
 
   for (const testCase of REVIEW_EVALUATION_CASES.filter(
@@ -53,6 +59,7 @@ describe.skipIf(!providerId)('lecture review against a live provider', () => {
             },
             units: noteUnits(testCase.doc),
             said: testCase.said,
+            slides: withSlides ? testCase.slides : undefined,
             recordingId: testCase.recordingId,
             kinds: new Set(['missed', 'stressed', 'task']),
             day: parseLocalDay(testCase.day),

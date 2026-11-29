@@ -94,6 +94,7 @@ export function modelsFor(
   definition: ProviderDefinition,
   settings: AppSettings,
   detected?: DetectedModels,
+  feature?: AiFeature,
 ): string[] {
   const extra = settings.aiProviders[definition.id]?.extraModels ?? [];
   const local = detected?.[definition.id];
@@ -101,6 +102,7 @@ export function modelsFor(
     ...new Set([
       ...(local?.loaded ?? []),
       ...(local?.available ?? []),
+      ...((feature && definition.featureSuggestions?.[feature]) ?? []),
       ...definition.models,
       ...extra,
     ]),

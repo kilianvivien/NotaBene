@@ -24,6 +24,7 @@ import { isTranscriptNote } from '@/lib/review/lecture';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { SKIP_MS, useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
+import { toggleSlides, visibleSlide } from '@/lib/state/slidesStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { useUpdaterStore } from '@/lib/state/updaterStore';
 import { docStats } from '@/lib/notes/docText';
@@ -100,6 +101,9 @@ export const APP_COMMAND_IDS = [
   'timetable.export',
   'lecture.start',
   'lecture.review',
+  'slides.toggle',
+  'slides.previous',
+  'slides.next',
   'tasks.importCalendar',
   'view.tasks',
   'view.taskCalendar',
@@ -226,6 +230,13 @@ function openVocabulary(review: boolean) {
     useUiStore.getState().openVocabulary(courseId, review);
     return ok(undefined);
   };
+}
+
+function turnSlide(by: 1 | -1): CommandResult<unknown> {
+  const slide = visibleSlide();
+  if (!slide) return fail('not_found', translate('slides.none'));
+  useUiStore.getState().turnSlide(slide.page + by);
+  return ok(undefined);
 }
 
 function editorAction(command: EditorCommand) {
@@ -782,6 +793,28 @@ export const APP_COMMANDS: Record<AppCommandId, AppCommand> = {
       return ok(undefined);
     },
   },
+  /** Slides beside the note (plan §4 item 6). ⌥⌘Y is Finder's own slideshow. */
+  'slides.toggle': {
+    id: 'slides.toggle',
+    labelKey: 'menu.slides',
+    accelerator: 'CmdOrCtrl+Alt+Y',
+    landsIn: 'P',
+    run: () => toggleSlides(translate('slides.none')),
+  },
+  'slides.previous': {
+    id: 'slides.previous',
+    labelKey: 'menu.previousSlide',
+    accelerator: 'CmdOrCtrl+Alt+BracketLeft',
+    landsIn: 'P',
+    run: () => turnSlide(-1),
+  },
+  'slides.next': {
+    id: 'slides.next',
+    labelKey: 'menu.nextSlide',
+    accelerator: 'CmdOrCtrl+Alt+BracketRight',
+    landsIn: 'P',
+    run: () => turnSlide(1),
+  },
   /** The course on screen, or every course from anywhere else. */
   'timetable.export': {
     id: 'timetable.export',
@@ -1130,6 +1163,8 @@ const KEY_NAMES: Record<string, string> = {
   minus: '-',
   plus: '+',
   equal: '=',
+  bracketleft: '[',
+  bracketright: ']',
   space: ' ',
 };
 
@@ -1139,6 +1174,8 @@ const KEY_CODES: Record<string, string> = {
   period: 'Period',
   minus: 'Minus',
   equal: 'Equal',
+  bracketleft: 'BracketLeft',
+  bracketright: 'BracketRight',
 };
 
 /** Parse Tauri accelerator syntax. `CmdOrCtrl` maps to the platform's own

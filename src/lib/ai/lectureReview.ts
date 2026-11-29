@@ -22,6 +22,7 @@ import {
 import {
   reviewWindows,
   type ReviewWindow,
+  type SlideTexts,
   type WindowBudget,
 } from '@/lib/review/windows';
 import { formatOffset } from '@/lib/recording/anchors';
@@ -67,6 +68,8 @@ export interface LectureReviewRequest {
   day: Date;
   /** Titles of the note's tasks, not to be proposed again. */
   existingTasks: string[];
+  /** The slides the blocks were typed against, where the note has any. */
+  slides?: SlideTexts;
   language: string;
 }
 
@@ -91,13 +94,18 @@ const MAX_PER_WINDOW = 4;
 /** How much of a lecture one call may carry. The answer's room comes off the
  * context first: the client clamps the output to whatever the input left, and
  * a clamped answer is a JSON document cut in half. */
-export function reviewBudget(provider: ResolvedProvider, language = 'en'): WindowBudget {
+export function reviewBudget(
+  provider: ResolvedProvider,
+  language = 'en',
+  withSlides = false,
+): WindowBudget {
   const { contextTokens, charsPerToken = 3.6, requiresKey } = provider.definition;
   const context = contextTokens ?? (requiresKey ? null : LOCAL_CONTEXT_TOKENS);
   const instructions = estimateTokens(
     lectureReviewPrompt({
       notes: [],
       said: [],
+      slides: withSlides ? [''] : [],
       kinds: { missed: true, stressed: true, tasks: true },
       day: '2026-01-01',
       weekday: 'Thursday',
@@ -111,7 +119,13 @@ export function reviewBudget(provider: ResolvedProvider, language = 'en'): Windo
     ? Math.min(MAX_WINDOW_TOKENS, Math.max(600, context * 0.58 - instructions))
     : MAX_WINDOW_TOKENS;
   const chars = tokens * charsPerToken;
-  return { saidChars: Math.floor(chars * 0.68), noteChars: Math.floor(chars * 0.32) };
+  // Slides come out of the transcript's share, and only when there are some.
+  const slides = withSlides ? 0.14 : 0;
+  return {
+    saidChars: Math.floor(chars * (0.68 - slides)),
+    noteChars: Math.floor(chars * 0.32),
+    slideChars: Math.floor(chars * slides),
+  };
 }
 
 const position = { type: 'integer', minimum: 0 };
@@ -157,6 +171,18 @@ const key = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
+/** Past this it is not the one or two short sentences that were asked for. */
+const POINT_CHARS = 320;
+
+/** A point, without what came after it: a reasoning model sometimes goes on
+ * arguing with itself inside the string, up to the schema's limit. */
+function pointText(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat.length <= POINT_CHARS) return flat;
+  const [first = flat] = /^.{40,}?[.!?…](?=\s)/u.exec(flat) ?? [];
+  return first;
+}
+
 /** One window's answer, with every position turned back into what it named. */
 export function readReviewAnswer(
   answer: AiLectureReviewResponse,
@@ -176,7 +202,7 @@ export function readReviewAnswer(
         after: entry ? locatorFor(entry.unit) : null,
         recordingId: request.recordingId,
         offsetMs: said.startMs,
-        text: point.text.replace(/\s+/g, ' ').trim(),
+        text: pointText(point.text),
       });
     }
   }
@@ -226,7 +252,8 @@ export async function requestLectureReview(
     request.units,
     request.said,
     request.recordingId,
-    reviewBudget(request.provider, request.language),
+    reviewBudget(request.provider, request.language, !!request.slides?.size),
+    request.slides,
   );
   const { onWindow, ...run } = options;
   const seen = new Set(request.existingTasks.map((title) => `task:${key(title)}`));
@@ -247,6 +274,7 @@ export async function requestLectureReview(
               time: formatOffset(piece.startMs),
               text: piece.text,
             })),
+            slides: window.slides,
             kinds: {
               missed: request.kinds.has('missed'),
               stressed: request.kinds.has('stressed'),

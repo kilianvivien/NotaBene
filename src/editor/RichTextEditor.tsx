@@ -56,6 +56,7 @@ import {
   trackImageDrawing,
 } from './extensions/ImageDrawingJobs';
 import { useImageDrawingStore } from '@/lib/state/imageDrawingStore';
+import { useSlidesStore, visibleSlide } from '@/lib/state/slidesStore';
 import { useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
 import { inlineText } from '@/lib/review/lecture';
 import { closeHistory } from '@tiptap/pm/history';
@@ -179,6 +180,26 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
       },
       play: (anchor) => void useLecturePlaybackStore.getState().playAnchor(anchor),
       label: (offsetMs) => t('recording.playFrom', { time: formatOffset(offsetMs) }),
+      slide: () => {
+        const slide = visibleSlide();
+        // Before the file has opened, the page is only where it was left.
+        return slide?.pages
+          ? { attachmentId: slide.attachmentId, page: slide.page }
+          : null;
+      },
+      decks: () => {
+        const { noteId, decks } = useSlidesStore.getState();
+        return noteId === useEditorStore.getState().note?.id
+          ? new Set(decks.map((deck) => deck.id))
+          : new Set<string>();
+      },
+      showSlide: (anchor) => {
+        const deck = useSlidesStore
+          .getState()
+          .decks.find((entry) => entry.id === anchor.attachmentId);
+        if (deck) useUiStore.getState().openSlides(deck, anchor.page);
+      },
+      slideLabel: (page) => t('slides.show', { page }),
     }),
     [t],
   );
@@ -454,6 +475,15 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
         !editor.isDestroyed &&
         (state.recordings !== previous.recordings || state.noteId !== previous.noteId)
       ) {
+        refreshLectureAnchors(editor.view);
+      }
+    });
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor) return;
+    return useSlidesStore.subscribe((state, previous) => {
+      if (!editor.isDestroyed && state.decks !== previous.decks) {
         refreshLectureAnchors(editor.view);
       }
     });

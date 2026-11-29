@@ -1453,7 +1453,10 @@
     "checkUpdates": "Rechercher les mises à jour…",
     "exportTimetable": "Exporter l’emploi du temps vers Calendrier…",
     "startLecture": "Commencer le cours",
-    "reviewLecture": "Relire avec l’enregistrement"
+    "reviewLecture": "Relire avec l’enregistrement",
+    "slides": "Diapositives à côté de la note",
+    "previousSlide": "Diapositive précédente",
+    "nextSlide": "Diapositive suivante"
   },
   "import": {
     "attachmentMissing": "Les données de la pièce jointe sont introuvables.",
@@ -2860,7 +2863,10 @@
     "undoChanged": "La note a changé depuis : elle n’a pas été touchée. Les versions précédentes sont dans l’onglet Versions.",
     "fromLecture": "Dit en cours",
     "applyNone": "Ajouter à la note",
-    "notHere": "La relecture se fait sur une note de cours modifiable, pas sur sa transcription."
+    "notHere": "La relecture se fait sur une note de cours modifiable, pas sur sa transcription.",
+    "slidesUnread_one": "Un PDF joint à cette note n’a pas pu être lu : ses diapositives n’ont pas été utilisées.",
+    "slidesUnread_other": "{{count}} PDF joints à cette note n’ont pas pu être lus : leurs diapositives n’ont pas été utilisées.",
+    "slidesSent": "Le texte des diapositives affichées pendant la prise de notes est aussi envoyé."
   },
   "wrapUp": {
     "title": "Cours enregistré",
@@ -2868,5 +2874,16 @@
     "flashcards": "Cartes mémoire",
     "summary": "Synthèse",
     "dismiss": "Fermer"
+  },
+  "slides": {
+    "title": "Diapositives",
+    "choose": "Choisir un PDF",
+    "close": "Fermer les diapositives",
+    "reader": "Ouvrir dans le lecteur",
+    "page": "Diapositive {{page}} sur {{count}}",
+    "goTo": "Aller à la diapositive",
+    "show": "Afficher la diapositive {{page}}",
+    "beside": "Afficher à côté de la note",
+    "none": "Joignez un PDF à cette note pour afficher ses diapositives."
   }
 }

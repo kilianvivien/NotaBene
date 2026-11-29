@@ -34,6 +34,9 @@ export interface ProviderDefinition {
    * because one provider's best all-rounder is not its best tool-caller. Only
    * a starting point, like `defaultModel`: the user's own choice always wins. */
   featureDefaults?: Partial<Record<AiFeature, string>>;
+  /** The models measured as good for a feature, best first. They only lead its
+   * suggestions in Settings; nothing is chosen by being listed. */
+  featureSuggestions?: Partial<Record<AiFeature, string[]>>;
   /** Where to go and get a key. Opened in the system browser, never in-app. */
   keyUrl?: string;
   /** Hard context window shared by input and output. Unset means the global
@@ -152,7 +155,14 @@ export const AI_PROVIDERS: ProviderDefinition[] = [
     // The Agent lives on tool calls. Measured 2026-10-28 on `pnpm eval:agent`,
     // DeepSeek V4.1 Flash finished every case twice running, at the lowest
     // cost and time of the four Mistral serves; GLM 5.3 reached 87–93 %.
-    featureDefaults: { agent: 'deepseek-v4-1-flash-1017' },
+    // The lecture review: 12 of 12 planted points and nothing invented, three
+    // runs of `pnpm eval:review` on 2026-11-29. Large 4 is as good but takes
+    // six times as long, so it is the one offered next.
+    featureDefaults: {
+      agent: 'deepseek-v4-1-flash-1017',
+      review: 'deepseek-v4-1-flash-1017',
+    },
+    featureSuggestions: { review: ['deepseek-v4-1-flash-1017', 'mistral-large-4'] },
     keyUrl: 'https://console.mistral.ai/api-keys',
     // Schemas are sent unstrict: the agent's decision schema is a union at the
     // root, which the strict subset does not allow. A third-party model served

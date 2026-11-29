@@ -2793,6 +2793,55 @@ html[data-nb-find] {
   border-left: 8px solid currentColor;
 }
 
+.nb-slide-anchor {
+  position: absolute;
+  right: -34px;
+  display: grid;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  margin-top: 0.1em;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--nb-text-3);
+  font-family: var(--nb-font-sans);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: 0;
+  opacity: 0;
+  transition:
+    opacity var(--nb-t-fast),
+    background-color var(--nb-t-fast);
+}
+
+/* The page's gutters shrink to 20px when the column does, and the column clips. */
+@container (max-width: 440px) {
+  .nb-audio-anchor {
+    left: -20px;
+    width: 18px;
+  }
+
+  .nb-slide-anchor {
+    right: -19px;
+    min-width: 18px;
+    padding: 0 1px;
+  }
+}
+
+[data-slide-anchor]:hover > .nb-slide-anchor,
+.nb-slide-anchor:focus-visible {
+  opacity: 1;
+}
+
+.nb-slide-anchor:hover {
+  background: var(--nb-hover);
+  color: var(--nb-accent);
+  opacity: 1;
+}
+
 [data-audio-anchor]:hover > .nb-audio-anchor,
 .nb-audio-anchor:focus-visible {
   opacity: 1;

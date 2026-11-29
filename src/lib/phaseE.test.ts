@@ -17,6 +17,7 @@ import {
   MAX_INPUT_TOKENS,
   parseModelJson,
   parseResponse,
+  modelsFor,
   parseStreamFrame,
   preflight,
   providerById,
@@ -217,7 +218,10 @@ describe('provider catalogue', () => {
       if (provider.defaultModel) {
         expect(provider.models).toContain(provider.defaultModel);
       }
-      for (const model of Object.values(provider.featureDefaults ?? {})) {
+      for (const model of [
+        ...Object.values(provider.featureDefaults ?? {}),
+        ...Object.values(provider.featureSuggestions ?? {}).flat(),
+      ]) {
         expect(provider.models).toContain(model);
       }
     }
@@ -243,7 +247,28 @@ describe('provider catalogue', () => {
         'zai-glm-5-2',
         'deepseek-v4-1-flash-1017',
       ]),
-      featureDefaults: { agent: 'deepseek-v4-1-flash-1017' },
+      featureDefaults: {
+        agent: 'deepseek-v4-1-flash-1017',
+        review: 'deepseek-v4-1-flash-1017',
+      },
+    });
+  });
+
+  it('starts the lecture review on DeepSeek Flash and offers Large 4 next', () => {
+    const mistral = providerById('mistral')!;
+    expect(modelsFor(mistral, DEFAULT_SETTINGS, undefined, 'review').slice(0, 2)).toEqual(
+      ['deepseek-v4-1-flash-1017', 'mistral-large-4'],
+    );
+    expect(resolveFeature('review', DEFAULT_SETTINGS, ['mistral'])).toMatchObject({
+      model: 'deepseek-v4-1-flash-1017',
+    });
+    // The student's own choice still wins.
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      aiFeatureModels: { review: { providerId: 'mistral', model: 'mistral-large-4' } },
+    };
+    expect(resolveFeature('review', settings, ['mistral'])).toMatchObject({
+      model: 'mistral-large-4',
     });
   });
 });

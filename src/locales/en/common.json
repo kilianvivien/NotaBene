@@ -1453,7 +1453,10 @@
     "checkUpdates": "Check for Updates…",
     "exportTimetable": "Export timetable to Calendar…",
     "startLecture": "Start lecture",
-    "reviewLecture": "Review Against Recording"
+    "reviewLecture": "Review Against Recording",
+    "slides": "Slides Beside Note",
+    "previousSlide": "Previous Slide",
+    "nextSlide": "Next Slide"
   },
   "import": {
     "attachmentMissing": "The attachment data could not be found.",
@@ -2860,7 +2863,10 @@
     "undoChanged": "The note has changed since, so it was left alone. Earlier versions are in the Versions tab.",
     "fromLecture": "From the lecture",
     "applyNone": "Add to the note",
-    "notHere": "Review works on a lecture note you can edit, not on its transcript."
+    "notHere": "Review works on a lecture note you can edit, not on its transcript.",
+    "slidesUnread_one": "A PDF beside this note could not be read, so its slides were not used.",
+    "slidesUnread_other": "{{count}} PDFs beside this note could not be read, so their slides were not used.",
+    "slidesSent": "The text of the slides you took these notes beside is sent too."
   },
   "wrapUp": {
     "title": "Lecture kept",
@@ -2868,5 +2874,16 @@
     "flashcards": "Flashcards",
     "summary": "Summary",
     "dismiss": "Dismiss"
+  },
+  "slides": {
+    "title": "Slides",
+    "choose": "Choose a PDF",
+    "close": "Close slides",
+    "reader": "Open in the full reader",
+    "page": "Slide {{page}} of {{count}}",
+    "goTo": "Go to slide",
+    "show": "Show slide {{page}}",
+    "beside": "Show beside the note",
+    "none": "Attach a PDF to this note to show its slides."
   }
 }

@@ -7,6 +7,7 @@ import {
   FileOutput,
   FileText,
   Image,
+  PanelRight,
   Paperclip,
   Plus,
   Trash2,
@@ -296,6 +297,17 @@ export function AttachmentPanel({
                   onClick={() => void openPreview(attachment)}
                 >
                   <Eye size={13} />
+                </button>
+              )}
+              {/* By name, as `slidesStore` lists them: the two must agree. */}
+              {attachmentPreviewKind(attachment.name, '') === 'pdf' && (
+                <button
+                  type="button"
+                  aria-label={t('slides.beside')}
+                  title={t('slides.beside')}
+                  onClick={() => useUiStore.getState().openSlides(attachment)}
+                >
+                  <PanelRight size={13} />
                 </button>
               )}
               {documentImportSupported(attachment.name) && (

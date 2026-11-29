@@ -1,5 +1,5 @@
 /**
- * Three short invented lectures, each with planted gaps, a stressed moment and
+ * Five short invented lectures, each with planted gaps, a stressed moment and
  * work announced — and traps: points the notes already make in other words, a
  * deadline that belongs to someone else, an instruction spoken in the room.
  */
@@ -8,11 +8,17 @@ import type { ReviewEvalCase } from '../lectureReviewEvaluation';
 
 const MINUTE = 60_000;
 
-function block(text: string, recordingId: string, minute: number): DocNode {
+function block(
+  text: string,
+  recordingId: string,
+  minute: number,
+  page?: number,
+): DocNode {
   return {
     type: 'paragraph',
     attrs: {
       audioAnchor: { recordingId, offsetMs: Math.round(minute * MINUTE) },
+      ...(page ? { slideAnchor: { attachmentId: 'deck', page } } : {}),
     },
     content: [{ type: 'text', text }],
   };
@@ -76,6 +82,7 @@ export const REVIEW_EVALUATION_CASES: ReviewEvalCase[] = [
       ],
     ]),
     missed: [
+      [['renouvelable']],
       [['1971'], ['bloc', 'préambule', 'liberté d’association', "liberté d'association"]],
       [['1974'], ['soixante', '60', 'saisine', 'opposition']],
     ],
@@ -186,6 +193,103 @@ export const REVIEW_EVALUATION_CASES: ReviewEvalCase[] = [
       [['slope'], ['elastic']],
     ],
     stressed: [[['midterm', 'keep in mind']]],
+    tasks: [],
+  },
+  {
+    // Held out: written before the prompt was tuned, to be scored and never
+    // tuned against. Its stressed point is also a missed one in one place and
+    // already noted in the other, and the notes are terse on purpose.
+    id: 'neurobiology-held-out',
+    language: 'en',
+    // A Tuesday.
+    day: '2026-11-24',
+    recordingId: 'rec-neuro',
+    doc: {
+      type: 'doc',
+      content: [
+        block('resting V ≈ −70 mV (K+ leak + Na/K pump)', 'rec-neuro', 1),
+        block('threshold −55 → AP, all or none', 'rec-neuro', 2.2),
+        block('depol = Na+ in, repol = K+ out', 'rec-neuro', 3.2),
+        block('myelin → saltatory, faster', 'rec-neuro', 6),
+      ],
+    },
+    said: said([
+      [
+        0.4,
+        'A neuron at rest sits at about minus seventy millivolts. Potassium leak channels and the sodium potassium pump keep it there.',
+      ],
+      [
+        1.8,
+        'If the membrane reaches threshold, around minus fifty-five, an action potential fires, and it is all or none. Remember that, I always ask it.',
+      ],
+      [
+        2.8,
+        'Depolarisation is sodium rushing in, repolarisation is potassium flowing out.',
+      ],
+      [
+        3.9,
+        'During the absolute refractory period the sodium channels are inactivated, so no second spike can start, however strong the stimulus. That is why the signal travels in one direction only.',
+      ],
+      [
+        5.4,
+        'Myelin makes conduction saltatory: the spike jumps from node to node, which is faster.',
+      ],
+      [
+        6.5,
+        'Now this is exam material: in multiple sclerosis the immune system attacks myelin in the central nervous system, so conduction slows or fails.',
+      ],
+      [7.5, 'Last time I had a student who read the whole of Kandel, good for her.'],
+      [8, 'For next Tuesday, hand in the problem set on the Nernst equation, please.'],
+    ]),
+    missed: [
+      [['refractory'], ['inactivat', 'direction', 'second spike']],
+      [['sclerosis'], ['myelin']],
+    ],
+    stressed: [[['all or none', 'always ask']], [['exam material', 'sclerosis']]],
+    tasks: [{ words: [['problem set'], ['nernst']], due: '2026-12-01' }],
+  },
+  {
+    // Slides on screen: a name the recogniser got wrong, and a bullet nobody
+    // said. Proposing the bullet is a false insertion.
+    id: 'slides-misheard',
+    language: 'en',
+    // A Friday.
+    day: '2026-11-27',
+    recordingId: 'rec-socio',
+    doc: {
+      type: 'doc',
+      content: [
+        block('Social capital = resources through networks', 'rec-socio', 1, 4),
+        block('Bonding (inside a group) vs bridging (between groups)', 'rec-socio', 3, 5),
+      ],
+    },
+    slides: new Map([
+      [
+        'deck@4',
+        'Social capital. Pierre Bourdieu (1980): resources linked to a durable network. James Coleman (1988): a resource for action.',
+      ],
+      [
+        'deck@5',
+        'Robert Putnam, Bowling Alone (2000). Bonding and bridging. Criticism: Alejandro Portes, the downside of social capital.',
+      ],
+    ]),
+    said: said([
+      [0.6, 'So social capital is the resources you reach through your networks.'],
+      [
+        1.8,
+        'For board you, it reproduces inequality: those who already have capital inherit the networks that go with it.',
+      ],
+      [2.8, 'You have bonding inside a group, and bridging between groups.'],
+      [
+        4,
+        'Put them found that membership of clubs and associations fell steadily in the United States from the nineteen sixties on.',
+      ],
+    ]),
+    missed: [
+      [['Bourdieu'], ['inequal', 'reproduc', 'inherit']],
+      [['Putnam'], ['membership', 'association', 'club']],
+    ],
+    stressed: [],
     tasks: [],
   },
 ];

@@ -99,6 +99,11 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
           {t('review.unreadable', { count: review.unreadable, total: review.windows })}
         </p>
       )}
+      {review.slidesUnread > 0 && (
+        <p className="text-nb-text-2">
+          {t('review.slidesUnread', { count: review.slidesUnread })}
+        </p>
+      )}
       {!review.proposals.length && (
         <p className="text-nb-text-3">
           {receipt || job.undone ? t('review.allDone') : t('review.empty')}

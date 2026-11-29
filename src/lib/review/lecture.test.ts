@@ -199,7 +199,7 @@ describe('reviewWindows', () => {
     startMs: index * 30_000,
     text: `Sentence ${index} ${'word '.repeat(20)}`.trim(),
   }));
-  const budget = { saidChars: 1_500, noteChars: 700 };
+  const budget = { saidChars: 1_500, noteChars: 700, slideChars: 300 };
 
   it('keeps every sentence exactly once, within budget', () => {
     const units = noteUnits(
@@ -243,6 +243,26 @@ describe('reviewWindows', () => {
     const [window] = reviewWindows(units, said, 'rec', budget);
     const shown = window!.units.reduce((n, u) => n + u.text.length, 0);
     expect(shown).toBeLessThanOrEqual(700);
+  });
+
+  it('carries the slides its own blocks name, once each and within budget', () => {
+    const slide = (page: number) => ({ attachmentId: 'deck', page });
+    const units = noteUnits(doc(p('a', 0), p('b', 5_000), p('c', 10 * 60_000))).map(
+      (unit, index) => ({ ...unit, slide: slide(index < 2 ? 1 : 2) }),
+    );
+    const texts = new Map([
+      ['deck@1', 'x'.repeat(900)],
+      ['deck@2', 'last slide'],
+    ]);
+    const windows = reviewWindows(units, said, 'rec', budget, texts);
+    expect(windows[0]!.slides[0]).toMatch(/^x+…$/);
+    for (const { slides } of windows) {
+      expect(new Set(slides).size).toBe(slides.length);
+      expect(slides.join('').length).toBeLessThanOrEqual(300);
+    }
+    expect(windows.at(-1)!.slides).toContain('last slide');
+    // No text for any of them, and nothing is made up.
+    expect(reviewWindows(units, said, 'rec', budget)[0]!.slides).toEqual([]);
   });
 
   it('cuts one giant paragraph rather than dropping its end', () => {

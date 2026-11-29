@@ -522,6 +522,19 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   for an 8k model and reserves the answer's room. Measure prompt changes with
   `pnpm eval:review`.
 
+- A missed point's `missed`/`stressed` overlap is asked for in the prompt; the
+  numbers behind it, per model, are in plan §4 item 4. Mistral's schemas go
+  unstrict, so a strict endpoint has not seen this one.
+- `slideAnchor` (`{ attachmentId, page }`) sits beside `audioAnchor` in
+  `LectureAnchors.ts` under the same rules, and needs no recording. Both must
+  be stripped on paste; a third would have to be too.
+- `uiStore.slides` is layout and belongs to one note: ask `visibleSlide()` (or
+  `slidesShowing`), never `slides !== null`. It shares the inspector's place,
+  so `setInspectorTab` and `toggleInspector` put it away. Nothing in
+  `SlidePane` may take the caret — the student is typing.
+- Slide text reaches the review for spelling only, out of the transcript's
+  share of the window, and only when there are slides.
+
 ## House rules
 
 - Match surrounding style; keep comments purposeful — explain _why_, not _what_.

@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { RichTextEditor } from '@/editor/RichTextEditor';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { DocumentMap } from '@/app/longForm/DocumentMap';
 import { useUiStore } from '@/lib/state/uiStore';
+import { useAttachmentStore } from '@/lib/state/attachmentStore';
+import { useSlidesStore } from '@/lib/state/slidesStore';
 import { LecturePlayer } from '@/app/recording/LecturePlayer';
 
 export function EditorPane() {
@@ -25,6 +27,17 @@ export function EditorPane() {
     title.style.height = `${Math.min(title.scrollHeight, maximumHeight)}px`;
     title.style.overflowY = title.scrollHeight > maximumHeight ? 'auto' : 'hidden';
   }, [note?.title]);
+
+  // Which PDFs could be shown beside this note: the markers and ⌥⌘Y both ask.
+  const noteId = note?.id;
+  const revision = useAttachmentStore((state) => state.revision);
+  useEffect(() => {
+    if (noteId)
+      void useSlidesStore
+        .getState()
+        .load(noteId)
+        .catch(() => undefined);
+  }, [noteId, revision]);
 
   if (!note) {
     return (

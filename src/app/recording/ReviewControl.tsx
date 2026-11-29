@@ -19,6 +19,8 @@ import type { Attachment } from '@/lib/schema';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useReviewStore } from '@/lib/state/reviewStore';
 import { useTranscriptionStore } from '@/lib/state/transcriptionStore';
+import { noteUnits } from '@/lib/review/lecture';
+import { useSlidesStore } from '@/lib/state/slidesStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { reviewErrorMessage } from './reviewErrorMessage';
 
@@ -94,6 +96,17 @@ export function ReviewControl({
       popover.current?.querySelector<HTMLElement>('footer button')?.focus();
     }
   }, [open, hasTranscript]);
+
+  // Said before anything is sent: a deck is not part of the note.
+  const decks = useSlidesStore((state) => (state.noteId === noteId ? state.decks : null));
+  const doc = useEditorStore((state) =>
+    open && state.note?.id === noteId ? state.note.doc : null,
+  );
+  const withSlides =
+    !!doc &&
+    noteUnits(doc).some(
+      ({ slide }) => slide && decks?.some((deck) => deck.id === slide.attachmentId),
+    );
 
   const mine = job.noteId === noteId && job.attachmentId === recording.id;
   const running = job.status === 'running';
@@ -269,6 +282,9 @@ export function ReviewControl({
                 ))}
               </fieldset>
               <footer className="nb-transcribe-footer">
+                {withSlides && (
+                  <p className="nb-transcribe-where">{t('review.slidesSent')}</p>
+                )}
                 {failure && <p className="nb-transcribe-where nb-danger">{failure}</p>}
                 <GlassButton
                   size="sm"

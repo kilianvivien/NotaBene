@@ -5,7 +5,7 @@
  * whole of it. Applying is one `source: 'ai'` version per note touched, it
  * only ever inserts into the student's note, and marks only the transcript.
  */
-import { library } from '@/lib/adapters';
+import { assets, library } from '@/lib/adapters';
 import {
   AiParseError,
   requestLectureReview,
@@ -22,9 +22,12 @@ import {
   noteUnits,
   transcriptNoteParagraphs,
   type MissedPoint,
+  type NoteUnit,
   type SaidParagraph,
 } from '@/lib/review/lecture';
 import type { Attachment, Note, NoteDoc } from '@/lib/schema';
+import { pdfPageTexts } from '@/lib/pdf/pageText';
+import { slideKey } from '@/lib/slides/anchors';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { parseLocalDay } from '@/lib/timetable/meetings';
@@ -51,6 +54,8 @@ export interface LectureReview {
   proposals: ReviewProposal[];
   windows: number;
   unreadable: number;
+  /** PDFs whose slides the note was typed against, and which did not open. */
+  slidesUnread: number;
 }
 
 /** The words said in a recording: the section appended to its note, else the
@@ -84,6 +89,40 @@ export interface ReviewLectureOptions extends AiRunOptions {
   onWindow?(done: number, total: number): void;
 }
 
+/** The text of every slide the student's blocks were typed against. A deck
+ * removed since is simply not there; one that will not open is counted, because
+ * the review goes on without it and should say so. */
+async function slideTexts(
+  units: NoteUnit[],
+  attachments: Attachment[],
+  signal?: AbortSignal,
+): Promise<{ texts: Map<string, string>; unread: number }> {
+  const pages = new Map<string, Set<number>>();
+  for (const { slide } of units) {
+    if (!slide) continue;
+    pages.set(
+      slide.attachmentId,
+      (pages.get(slide.attachmentId) ?? new Set()).add(slide.page),
+    );
+  }
+  const texts = new Map<string, string>();
+  let unread = 0;
+  for (const attachment of attachments) {
+    const wanted = pages.get(attachment.id);
+    if (!wanted || signal?.aborted) continue;
+    try {
+      const blob = await assets.get(attachment.assetId);
+      if (!blob) throw new Error(`no file for ${attachment.id}`);
+      for (const [page, text] of await pdfPageTexts(blob, wanted, signal)) {
+        texts.set(slideKey({ attachmentId: attachment.id, page }), text);
+      }
+    } catch {
+      unread += 1;
+    }
+  }
+  return { texts, unread };
+}
+
 /** Ask for a review. Writes nothing. */
 export async function reviewLectureCommand(
   input: ReviewLectureInput,
@@ -97,7 +136,8 @@ export async function reviewLectureCommand(
   try {
     const note = await library.getNote(input.noteId);
     if (!note || note.trashedAt) return fail('not_found', `no note ${input.noteId}`);
-    const attachment = (await library.listAttachments(note.id)).find(
+    const attachments = await library.listAttachments(note.id);
+    const attachment = attachments.find(
       (candidate) => candidate.id === input.attachmentId,
     );
     const transcript = attachment
@@ -111,10 +151,13 @@ export async function reviewLectureCommand(
       taskNoteLinks.filter((link) => link.noteId === note.id).map((link) => link.taskId),
     );
     const lectureDay = note.lectureKey?.split(':').pop();
+    const units = noteUnits(note.doc);
+    const slides = await slideTexts(units, attachments, options.signal);
     const result = await requestLectureReview(
       {
         provider: lookup.provider,
-        units: noteUnits(note.doc),
+        units,
+        slides: slides.texts,
         said: transcript.said,
         recordingId: attachment.id,
         kinds: new Set(input.kinds),
@@ -134,6 +177,7 @@ export async function reviewLectureCommand(
       noteId: note.id,
       recordingId: attachment.id,
       transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
+      slidesUnread: slides.unread,
       ...result,
     });
   } catch (error) {

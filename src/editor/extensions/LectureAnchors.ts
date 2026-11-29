@@ -22,8 +22,12 @@
  * - **Only in the note the recording started in**, checked on every
  *   keystroke — this editor instance may outlive the note it was created for.
  *
- * The attribute is structural data in the document JSON, the way a heading's
- * `writingTarget` is, so it needed no `SCHEMA_VERSION` bump. Exports drop it
+ * A second anchor travels with it under the same rules: `slideAnchor`, the
+ * slide that was beside the note when the block was started (plan §4 item 6).
+ * It needs no recording — a slide on screen is enough.
+ *
+ * Both are structural data in the document JSON, the way a heading's
+ * `writingTarget` is, so they needed no `SCHEMA_VERSION` bump. Exports drop them
  * (`docs/export-fidelity.md`).
  */
 import { Extension } from '@tiptap/core';
@@ -36,6 +40,7 @@ import {
   parseAudioAnchor,
   type AudioAnchor,
 } from '@/lib/recording/anchors';
+import { parseSlideAnchor, slideKey, type SlideAnchor } from '@/lib/slides/anchors';
 
 export {
   formatOffset,
@@ -54,6 +59,12 @@ export interface LectureAnchorsOptions {
   available(): ReadonlySet<string>;
   play(anchor: AudioAnchor): void;
   label(offsetMs: number): string;
+  /** The slide beside this note right now, or `null`. Read on every keystroke. */
+  slide(): SlideAnchor | null;
+  /** PDFs attached to this note: only their anchors get a marker. */
+  decks(): ReadonlySet<string>;
+  showSlide(anchor: SlideAnchor): void;
+  slideLabel(page: number): string;
 }
 
 export const ANCHORED_TYPES = ['paragraph', 'heading'] as const;
@@ -81,7 +92,9 @@ function stripAnchors(fragment: Fragment): Fragment {
   fragment.forEach((node) => {
     const content = stripAnchors(node.content);
     const attrs =
-      node.attrs.audioAnchor != null ? { ...node.attrs, audioAnchor: null } : node.attrs;
+      node.attrs.audioAnchor != null || node.attrs.slideAnchor != null
+        ? { ...node.attrs, audioAnchor: null, slideAnchor: null }
+        : node.attrs;
     nodes.push(
       attrs === node.attrs && content === node.content
         ? node
@@ -93,7 +106,8 @@ function stripAnchors(fragment: Fragment): Fragment {
 
 function markers(doc: ProseMirrorNode, options: LectureAnchorsOptions): DecorationSet {
   const available = options.available();
-  if (!available.size) return DecorationSet.empty;
+  const decks = options.decks();
+  if (!available.size && !decks.size) return DecorationSet.empty;
   const decorations: Decoration[] = [];
   doc.descendants((node, position) => {
     if (!node.isTextblock) return true;
@@ -104,6 +118,17 @@ function markers(doc: ProseMirrorNode, options: LectureAnchorsOptions): Decorati
           side: -1,
           ignoreSelection: true,
           key: `anchor-${anchor.recordingId}-${anchor.offsetMs}`,
+          stopEvent: () => true,
+        }),
+      );
+    }
+    const slide = parseSlideAnchor(node.attrs.slideAnchor);
+    if (slide && decks.has(slide.attachmentId)) {
+      decorations.push(
+        Decoration.widget(position + 1, () => slideElement(slide, options), {
+          side: -1,
+          ignoreSelection: true,
+          key: `slide-${slideKey(slide)}`,
           stopEvent: () => true,
         }),
       );
@@ -136,6 +161,23 @@ function markerElement(anchor: AudioAnchor, options: LectureAnchorsOptions): HTM
   return button;
 }
 
+function slideElement(anchor: SlideAnchor, options: LectureAnchorsOptions): HTMLElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'nb-slide-anchor';
+  button.contentEditable = 'false';
+  const label = options.slideLabel(anchor.page);
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.textContent = String(anchor.page);
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    options.showSlide(anchor);
+  });
+  return button;
+}
+
 export const LectureAnchors = Extension.create<LectureAnchorsOptions>({
   name: 'lectureAnchors',
 
@@ -146,6 +188,10 @@ export const LectureAnchors = Extension.create<LectureAnchorsOptions>({
       available: () => new Set<string>(),
       play: () => undefined,
       label: formatOffset,
+      slide: () => null,
+      decks: () => new Set<string>(),
+      showSlide: () => undefined,
+      slideLabel: String,
     };
   },
 
@@ -164,6 +210,16 @@ export const LectureAnchors = Extension.create<LectureAnchorsOptions>({
               return anchor
                 ? { 'data-audio-anchor': `${anchor.recordingId}@${anchor.offsetMs}` }
                 : {};
+            },
+          },
+          slideAnchor: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (element) =>
+              parseSlideAnchor(element.getAttribute('data-slide-anchor')),
+            renderHTML: (attributes) => {
+              const anchor = parseSlideAnchor(attributes.slideAnchor);
+              return anchor ? { 'data-slide-anchor': slideKey(anchor) } : {};
             },
           },
         },
@@ -193,15 +249,16 @@ export const LectureAnchors = Extension.create<LectureAnchorsOptions>({
             new Slice(stripAnchors(slice.content), slice.openStart, slice.openEnd),
         },
         appendTransaction(transactions, oldState, newState) {
-          const active = options.active();
-          if (!active || active.noteId !== options.noteId()) return null;
+          const running = options.active();
+          const active = running?.noteId === options.noteId() ? running : null;
+          const slide = options.slide();
+          if (!active && !slide) return null;
           if (!isTyping(transactions)) return null;
 
           const $head = newState.selection.$head;
           const block = $head.parent;
           if (
             !(ANCHORED_TYPES as readonly string[]).includes(block.type.name) ||
-            block.attrs.audioAnchor != null ||
             !block.textContent.trim() ||
             block.textContent.length > TYPED_LIMIT
           ) {
@@ -211,11 +268,18 @@ export const LectureAnchors = Extension.create<LectureAnchorsOptions>({
           // ago. A block the caret merely moved into already had its words.
           if (oldState.selection.$head.parent.content.size !== 0) return null;
 
-          const offsetMs = Math.max(0, Math.round(Date.now() - active.startedAt));
-          return newState.tr.setNodeAttribute($head.before(), 'audioAnchor', {
-            recordingId: active.recordingId,
-            offsetMs,
-          });
+          // Each is set once: a block cleared and retyped keeps its first moment.
+          const { tr } = newState;
+          if (active && block.attrs.audioAnchor == null) {
+            tr.setNodeAttribute($head.before(), 'audioAnchor', {
+              recordingId: active.recordingId,
+              offsetMs: Math.max(0, Math.round(Date.now() - active.startedAt)),
+            });
+          }
+          if (slide && block.attrs.slideAnchor == null) {
+            tr.setNodeAttribute($head.before(), 'slideAnchor', slide);
+          }
+          return tr.docChanged ? tr : null;
         },
       }),
     ];

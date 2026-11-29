@@ -13,12 +13,18 @@ import {
 let editor: Editor | undefined;
 let recording: ReturnType<LectureAnchorsOptions['active']> = null;
 let available = new Set<string>();
+let slide: ReturnType<LectureAnchorsOptions['slide']> = null;
+let decks = new Set<string>();
+const showSlide = vi.fn();
 
 afterEach(() => {
   editor?.destroy();
   editor = undefined;
   recording = null;
   available = new Set();
+  slide = null;
+  decks = new Set();
+  showSlide.mockReset();
   vi.useRealTimers();
 });
 
@@ -30,6 +36,10 @@ function open(content: string | object, play = vi.fn()): Editor {
       available: () => available,
       play,
       label: (ms) => `Play from ${formatOffset(ms)}`,
+      slide: () => slide,
+      decks: () => decks,
+      showSlide,
+      slideLabel: (page) => `Show slide ${page}`,
     }),
     content,
   });
@@ -132,7 +142,10 @@ describe('anchoring blocks to a recording', () => {
     )!.props.transformPasted!;
     const pasted = current.schema.nodeFromJSON({
       type: 'paragraph',
-      attrs: { audioAnchor: { recordingId: 'rec-9', offsetMs: 4 } },
+      attrs: {
+        audioAnchor: { recordingId: 'rec-9', offsetMs: 4 },
+        slideAnchor: { attachmentId: 'deck', page: 2 },
+      },
       content: [{ type: 'text', text: 'copied' }],
     });
     const slice = transform.call(
@@ -142,6 +155,7 @@ describe('anchoring blocks to a recording', () => {
       false,
     );
     expect(slice.content.firstChild?.attrs.audioAnchor).toBeNull();
+    expect(slice.content.firstChild?.attrs.slideAnchor).toBeNull();
   });
 
   it('survives the JSON the note is saved as', () => {
@@ -158,6 +172,87 @@ describe('anchoring blocks to a recording', () => {
     const current = open(doc);
     expect(anchors(current)).toEqual([{ recordingId: 'rec-1', offsetMs: 42_000 }]);
     expect(current.getHTML()).toContain('data-audio-anchor="rec-1@42000"');
+  });
+});
+
+describe('anchoring blocks to a slide', () => {
+  const slides = (current: Editor) => {
+    const found: unknown[] = [];
+    current.state.doc.descendants((node) => {
+      if (node.isTextblock) found.push(node.attrs.slideAnchor);
+    });
+    return found;
+  };
+
+  it('needs no recording, is set once, and is not inherited on Enter', () => {
+    const current = open('<p></p>');
+    slide = { attachmentId: 'deck', page: 3 };
+    current.commands.setTextSelection(1);
+    type(current, 'a');
+    slide = { attachmentId: 'deck', page: 4 };
+    type(current, 'b');
+    expect(slides(current)).toEqual([{ attachmentId: 'deck', page: 3 }]);
+    expect(anchors(current)).toEqual([]);
+    current.commands.splitBlock();
+    expect(slides(current)[1]).toBeNull();
+    type(current, 'c');
+    expect(slides(current)[1]).toEqual({ attachmentId: 'deck', page: 4 });
+  });
+
+  it('is set beside the audio anchor, in one step', () => {
+    const current = open('<p></p>');
+    startRecording(7_000);
+    slide = { attachmentId: 'deck', page: 3 };
+    current.commands.setTextSelection(1);
+    type(current, 'a');
+    expect(current.state.doc.firstChild?.attrs).toMatchObject({
+      audioAnchor: { recordingId: 'rec-1', offsetMs: 7_000 },
+      slideAnchor: { attachmentId: 'deck', page: 3 },
+    });
+  });
+
+  it('is set while a recording runs in some other note', () => {
+    const current = open('<p></p>');
+    startRecording(7_000, 'another-note');
+    slide = { attachmentId: 'deck', page: 3 };
+    current.commands.setTextSelection(1);
+    type(current, 'a');
+    expect(slides(current)).toEqual([slide]);
+    expect(anchors(current)).toEqual([]);
+  });
+
+  it('leaves written, pasted and generated text alone', () => {
+    const current = open('<p>already here</p><p></p>');
+    slide = { attachmentId: 'deck', page: 3 };
+    current.commands.setTextSelection(3);
+    type(current, 'x');
+    current.commands.setTextSelection(current.state.doc.content.size - 1);
+    type(current, 'A definition the Define dialog wrote, in one go.');
+    expect(slides(current)).toEqual([null, null]);
+  });
+
+  it('survives being saved, and marks only a deck that is still attached', () => {
+    const current = open({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { slideAnchor: { attachmentId: 'deck', page: 12 } },
+          content: [{ type: 'text', text: 'the second law' }],
+        },
+      ],
+    });
+    expect(current.getHTML()).toContain('data-slide-anchor="deck@12"');
+    expect(current.view.dom.querySelector('.nb-slide-anchor')).toBeNull();
+    decks = new Set(['deck']);
+    refreshLectureAnchors(current.view);
+    const marker = current.view.dom.querySelector<HTMLButtonElement>('.nb-slide-anchor');
+    expect(marker?.textContent).toBe('12');
+    expect(marker?.getAttribute('aria-label')).toBe('Show slide 12');
+    marker!.click();
+    expect(showSlide).toHaveBeenCalledWith({ attachmentId: 'deck', page: 12 });
+    // The number is chrome, not words: it must never reach the note.
+    expect(current.state.doc.textContent).toBe('the second law');
   });
 });
 

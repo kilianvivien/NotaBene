@@ -99,6 +99,7 @@ async function reviewOf(destination: 'append' | 'new-note'): Promise<LectureRevi
     transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
     windows: 1,
     unreadable: 0,
+    slidesUnread: 0,
     proposals: [
       {
         kind: 'missed',

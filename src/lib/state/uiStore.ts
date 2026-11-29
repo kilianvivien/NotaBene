@@ -14,6 +14,16 @@ export interface PdfReadingRequest {
   annotationId?: string;
 }
 
+/** A PDF page docked beside a note, in the inspector's place (plan §4 item 6).
+ * It belongs to that note: it shows only while the note is the open one. */
+export interface SlideView {
+  noteId: string;
+  attachmentId: string;
+  page: number;
+  /** `null` until the file has been opened, so nothing can turn past the end. */
+  pages: number | null;
+}
+
 /** What the note list is currently showing. */
 export type ViewKind =
   | { kind: 'all' }
@@ -59,6 +69,7 @@ interface PaneLayout {
   sidebar: boolean;
   noteList: boolean;
   inspector: boolean;
+  slides: SlideView | null;
 }
 
 /** What the task dialog was opened from. `taskId` set means "edit"; absent
@@ -76,6 +87,17 @@ export interface TaskDraft {
 export interface FocusSession {
   startedAt: number;
   startWords: number;
+}
+
+/** Whether a slide is on screen. Not merely open: it belongs to one note, and
+ * stays where it was while the student looks at another, or at their tasks. */
+export function slidesShowing(
+  state: Pick<UiState, 'slides' | 'view' | 'trashTab' | 'selectedNoteId'>,
+): boolean {
+  const tasks =
+    state.view.kind === 'tasks' ||
+    (state.view.kind === 'trash' && state.trashTab === 'tasks');
+  return !tasks && !!state.slides && state.slides.noteId === state.selectedNoteId;
 }
 
 interface UiState {
@@ -161,6 +183,11 @@ interface UiState {
   /** Set while an MCP agent is acting on the library, so the UI can show it. */
   agentBusy: boolean;
   pdfReading: PdfReadingRequest | null;
+  slides: SlideView | null;
+  /** Where each deck was left, and which one each note showed last. For as long
+   * as the window is open: a lecture is over by the next launch. */
+  slidePages: Record<string, number>;
+  lastSlides: Record<string, string>;
   /** Which task the Tasks view's detail pane is showing. */
   selectedTaskId: string | null;
   /**
@@ -256,6 +283,11 @@ interface UiState {
   setAgentBusy(busy: boolean): void;
   openPdfReader(attachment: Attachment, page?: number, annotationId?: string): void;
   closePdfReader(): void;
+  /** Without a page, where this deck was left. */
+  openSlides(attachment: Pick<Attachment, 'id' | 'noteId'>, page?: number): void;
+  turnSlide(page: number): void;
+  setSlideCount(attachmentId: string, pages: number): void;
+  closeSlides(): void;
   selectTask(taskId: string | null): void;
   setTrashTab(tab: 'notes' | 'tasks'): void;
   /** Open the Tasks view, optionally scoped to a course, on a given task. */
@@ -388,6 +420,9 @@ export const useUiStore = create<UiState>()(
     searchCourseId: null,
     agentBusy: false,
     pdfReading: null,
+    slides: null,
+    slidePages: {},
+    lastSlides: {},
 
     setView(view) {
       set((state) => {
@@ -552,6 +587,45 @@ export const useUiStore = create<UiState>()(
       });
     },
 
+    openSlides(attachment, page) {
+      set((state) => {
+        const at = Math.max(1, Math.floor(page ?? state.slidePages[attachment.id] ?? 1));
+        const pages =
+          state.slides?.attachmentId === attachment.id ? state.slides.pages : null;
+        state.slides = {
+          noteId: attachment.noteId,
+          attachmentId: attachment.id,
+          page: pages ? Math.min(at, pages) : at,
+          pages,
+        };
+        state.slidePages[attachment.id] = state.slides.page;
+        state.lastSlides[attachment.noteId] = attachment.id;
+      });
+    },
+
+    turnSlide(page) {
+      set((state) => {
+        if (!state.slides?.pages || !Number.isFinite(page)) return;
+        state.slides.page = Math.min(state.slides.pages, Math.max(1, Math.floor(page)));
+        state.slidePages[state.slides.attachmentId] = state.slides.page;
+      });
+    },
+
+    setSlideCount(attachmentId, pages) {
+      set((state) => {
+        if (state.slides?.attachmentId !== attachmentId) return;
+        state.slides.pages = pages;
+        state.slides.page = Math.min(state.slides.page, Math.max(1, pages));
+        state.slidePages[attachmentId] = state.slides.page;
+      });
+    },
+
+    closeSlides() {
+      set((state) => {
+        state.slides = null;
+      });
+    },
+
     setMultiSelection(noteIds) {
       set((state) => {
         state.multiSelection = noteIds.length > 1 ? [...new Set(noteIds)] : [];
@@ -595,7 +669,10 @@ export const useUiStore = create<UiState>()(
 
     toggleInspector() {
       set((state) => {
-        state.inspectorVisible = !state.inspectorVisible;
+        // With slides over it, asking for the inspector means showing it.
+        const covered = slidesShowing(state);
+        state.inspectorVisible = covered || !state.inspectorVisible;
+        if (covered) state.slides = null;
       });
     },
 
@@ -609,6 +686,8 @@ export const useUiStore = create<UiState>()(
       set((state) => {
         state.inspectorTab = tab;
         state.inspectorVisible = true;
+        // They share the place, and a tab was just asked for.
+        if (slidesShowing(state)) state.slides = null;
       });
     },
 
@@ -631,11 +710,13 @@ export const useUiStore = create<UiState>()(
             sidebar: state.sidebarVisible,
             noteList: state.noteListVisible,
             inspector: state.inspectorVisible,
+            slides: state.slides ? { ...state.slides } : null,
           };
           state.focusSession = { startedAt: Date.now(), startWords };
           state.sidebarVisible = false;
           state.noteListVisible = false;
           state.inspectorVisible = false;
+          state.slides = null;
           return;
         }
         const restore = state.focusRestore;
@@ -643,6 +724,7 @@ export const useUiStore = create<UiState>()(
           state.sidebarVisible = restore.sidebar;
           state.noteListVisible = restore.noteList;
           state.inspectorVisible = restore.inspector;
+          state.slides = restore.slides;
         }
         state.focusRestore = null;
         state.focusSession = null;

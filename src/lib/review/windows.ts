@@ -6,6 +6,7 @@
  * blocks written around that stretch; a note typed without a recording has no
  * such clock, and every window is compared with all of it.
  */
+import { slideKey } from '@/lib/slides/anchors';
 import type { NoteUnit, SaidParagraph } from './lecture';
 
 export interface SaidPiece {
@@ -18,6 +19,8 @@ export interface SaidPiece {
 export interface ReviewWindow {
   units: { unit: NoteUnit; text: string }[];
   said: SaidPiece[];
+  /** What was on the slides these blocks were typed against. */
+  slides: string[];
 }
 
 export interface WindowBudget {
@@ -25,13 +28,20 @@ export interface WindowBudget {
   saidChars: number;
   /** Characters of the student's blocks in one window. */
   noteChars: number;
+  /** Characters of slide text in one window, when the note has any. */
+  slideChars: number;
 }
+
+/** A slide's text by its anchor's key (`slideKey`). */
+export type SlideTexts = ReadonlyMap<string, string>;
 
 /** Positions, times and separators cost something too. */
 const LINE_OVERHEAD = 16;
 /** A block is shown to be recognised, not to be read in full. */
 const UNIT_CHARS = 400;
 const MIN_UNIT_CHARS = 60;
+/** Enough for the words on a slide; a page of prose is not a slide. */
+const SLIDE_CHARS = 600;
 
 /** A paragraph longer than a window — a transcript the student joined up by
  * hand — is cut at a space rather than clipped: nothing said is dropped. */
@@ -101,11 +111,33 @@ function fitUnits(
   }));
 }
 
+/** The slides a window's blocks name, in order, each cut to an even share. */
+function fitSlides(
+  units: ReviewWindow['units'],
+  texts: SlideTexts,
+  limit: number,
+): string[] {
+  const keys = new Set(
+    units.flatMap(({ unit }) => (unit.slide ? [slideKey(unit.slide)] : [])),
+  );
+  const found = [...keys].flatMap((key) => texts.get(key) ?? []);
+  const share = Math.min(
+    SLIDE_CHARS,
+    Math.floor(limit / Math.max(1, found.length)) - LINE_OVERHEAD,
+  );
+  // Too many for any of them to say something: better none than shreds.
+  if (share < MIN_UNIT_CHARS) return [];
+  return found.map((text) =>
+    text.length > share ? `${text.slice(0, share - 1)}…` : text,
+  );
+}
+
 export function reviewWindows(
   units: NoteUnit[],
   said: SaidParagraph[],
   recordingId: string,
   budget: WindowBudget,
+  slides: SlideTexts = new Map(),
 ): ReviewWindow[] {
   const all = pieces(said, Math.max(200, budget.saidChars - LINE_OVERHEAD));
   const times = unitTimes(units, recordingId);
@@ -149,13 +181,15 @@ export function reviewWindows(
       );
     }
     const middle = slice[Math.floor(slice.length / 2)]!.startMs;
+    const shown = fitUnits(
+      around,
+      budget.noteChars,
+      times ? (unit) => Math.abs((times[unit.index] ?? 0) - middle) : null,
+    );
     windows.push({
-      units: fitUnits(
-        around,
-        budget.noteChars,
-        times ? (unit) => Math.abs((times[unit.index] ?? 0) - middle) : null,
-      ),
+      units: shown,
       said: slice,
+      slides: fitSlides(shown, slides, budget.slideChars),
     });
     start = end;
   }
