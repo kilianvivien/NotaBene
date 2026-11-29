@@ -4,23 +4,14 @@
 
 [advisories]
 ignore = [
-    # zip: SUID/SGID bits preserved on extraction.
-    "RUSTSEC-2026-0367",
-    # zip: `ZipArchive::extract` writes symlinks that escape the destination.
-    "RUSTSEC-2026-0368",
-    # zip: `extract()` applies Unix permissions through symlinks.
-    "RUSTSEC-2026-0369",
+    # rmcp: its OAuth *client* can be sent to an internal address.
+    "RUSTSEC-2026-0457",
+    # rmcp: its Streamable HTTP *clients* buffer a response without a limit.
+    "RUSTSEC-2026-0462",
 ]
-# Why the three zip advisories are unreachable (assessed 2026-10-25, 1.4.4):
-# - zip 8.6.0 comes only from anydoc 0.2.4, which pins it. anydoc opens a
-#   document package in memory (`package/archive.rs`: `ZipArchive::new`,
-#   `by_name`, a capped `read_to_end`) and never calls `extract`, never uses
-#   `ZipStreamReader`, and writes nothing to disk. Its `ZipWriter` uses are all
-#   in `#[cfg(test)]` modules.
-# - The updater's Windows-only ZIP dependency was upgraded to zip 9.3.0
-#   with tauri-plugin-updater 2.14.1 on 2026-11-04. These ignores now apply
-#   only to anydoc's zip 8.6.0.
-# - NotaBene's own Rust extracts no ZIP; Notion import unzips in the webview
-#   with fflate (`src/lib/archive/zip.ts`).
-# Remove these ignores when anydoc moves to zip >= 9, or at once if any code
-# here starts extracting archives to disk.
+# Why the two rmcp advisories are unreachable (assessed 2026-11-29, 1.6):
+# NotaBene builds rmcp 2.2 with `server`, `macros` and
+# `transport-streamable-http-server` only (`cargo tree -e features -i rmcp`),
+# so neither client is compiled. The server's own request body is capped in
+# `mcp/server.rs`. Remove these when rmcp moves to >= 3.9, or at once if any
+# client or auth feature is enabled.
