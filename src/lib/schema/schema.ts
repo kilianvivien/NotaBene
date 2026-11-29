@@ -10,7 +10,7 @@
 import { z } from 'zod';
 
 /** Bumped whenever a persisted shape changes. See `migrations.ts`. */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 const id = z.string().min(1);
 const isoDate = z.string().datetime({ offset: true });
@@ -294,6 +294,18 @@ export const PdfAnnotationSchema = z.object({
   color: PdfAnnotationColorSchema.default('yellow'),
   createdAt: isoDate,
   updatedAt: isoDate,
+  /**
+   * Where the highlight was made (schema v11). `pdf` is one read from the
+   * file's own annotation dictionary — Preview, an iPad — and editable here
+   * like any other once imported.
+   */
+  origin: z.enum(['notabene', 'pdf']).default('notabene'),
+  /** What finds a `pdf` highlight again on a re-import: subtype, page and
+   * geometry (`lib/pdf/foreignAnnotations.ts`). `null` for NotaBene's own. */
+  externalKey: z.string().min(1).max(300).nullable().default(null),
+  /** When the file last wrote it. `updatedAt` later than this means the
+   * student edited it here, and a re-import leaves it alone. */
+  importedAt: isoDate.nullable().default(null),
 });
 export type PdfAnnotation = z.infer<typeof PdfAnnotationSchema>;
 
@@ -315,6 +327,12 @@ export const AttachmentSchema = z.object({
   url: z.string().url().nullable().default(null),
   /** When the snapshot was taken. `null` for a file. */
   fetchedAt: isoDate.nullable().default(null),
+  /**
+   * Every `externalKey` ever imported from this file (schema v11). A key here
+   * with no highlight carrying it is one the student deleted, and a re-import
+   * does not bring it back.
+   */
+  importedAnnotationKeys: z.array(z.string().min(1).max(300)).max(20_000).default([]),
 });
 export type Attachment = z.infer<typeof AttachmentSchema>;
 

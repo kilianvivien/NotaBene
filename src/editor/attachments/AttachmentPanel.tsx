@@ -25,6 +25,8 @@ import {
   addAttachmentCommand,
   beginAttachmentImportCommand,
   deleteAttachmentCommand,
+  importPdfAnnotationsCommand,
+  isPdfAttachment,
   saveAttachmentCommand,
 } from '@/lib/commands';
 import { documentImportSupported } from '@/lib/import/documentImport';
@@ -115,7 +117,24 @@ export function AttachmentPanel({
     setAddError('');
     for (const file of files) {
       const result = await addAttachmentCommand(noteId, file);
-      if (!result.ok) setAddError(t('editor.unsupportedAttachment'));
+      if (!result.ok) {
+        setAddError(t('editor.unsupportedAttachment'));
+        continue;
+      }
+      // Highlights made in Preview or on an iPad come with the file (plan §5
+      // item 2). The attachment stands either way; a failure is said, not hidden.
+      if (!isPdfAttachment(result.value)) continue;
+      const read = await importPdfAnnotationsCommand(result.value.id, noteId);
+      const notice = useUiStore.getState().showStatusNotice;
+      if (!read.ok) notice(t('pdf.fromFile.failed', { message: read.message }));
+      else if (read.value.added > 0) {
+        notice(
+          t('pdf.fromFile.attached', {
+            count: read.value.added,
+            name: result.value.name,
+          }),
+        );
+      }
     }
     await refresh();
     setBusy(false);

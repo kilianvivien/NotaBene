@@ -4,6 +4,7 @@ import * as commands from '@/lib/commands';
 import type { AgentRunRecord } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { useAiStore } from '@/lib/state/aiStore';
+import { useLibraryStore } from '@/lib/state/libraryStore';
 import { AgentPanel } from './AgentPanel';
 
 vi.mock('./useAiAvailability', () => ({
@@ -425,5 +426,68 @@ describe('AgentPanel changeset review', () => {
     render(<AgentPanel noteId="note-1" />);
     expect(screen.getByText(/Changes cancelled\. Nothing was changed\./)).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Apply changes' })).toBeNull();
+  });
+});
+
+describe('AgentPanel skills', () => {
+  beforeEach(() => {
+    useAgentStore.setState({ runs: [], activeRunId: null });
+    useLibraryStore.setState({
+      courses: [
+        {
+          id: 'course-1',
+          name: 'Microeconomics',
+        } as ReturnType<typeof useLibraryStore.getState>['courses'][number],
+      ],
+    });
+  });
+
+  it('offers the skills as cards, and After the lecture only with a note open', () => {
+    render(<AgentPanel noteId={null} />);
+    expect(screen.getByRole('button', { name: /Prepare an exam/ })).not.toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByRole('button', { name: /After the lecture/ })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByText('Open the lecture note first.')).not.toBeNull();
+  });
+
+  it('shows what a skill will do, and starts it with what it asked for', async () => {
+    const start = vi.spyOn(commands, 'planAgentSkillCommand').mockResolvedValue({
+      ok: false,
+      code: 'cancelled',
+      message: 'cancelled',
+    });
+    render(<AgentPanel noteId={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /Tidy a course/ }));
+
+    const setup = screen.getByRole('region', { name: 'Tidy a course' });
+    expect(setup.textContent).toContain('Merge notes that duplicate each other');
+    // It may merge, so the plan waits for the student.
+    expect(setup.textContent).toContain('You see the plan before anything changes.');
+    fireEvent.click(screen.getByRole('button', { name: 'Start: Tidy a course' }));
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith({
+        skill: 'tidyCourse',
+        noteId: undefined,
+        courseId: 'course-1',
+        examDate: undefined,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: /Prepare an exam/ })).not.toBeNull();
+  });
+
+  it('will not start an exam plan without a date', () => {
+    render(<AgentPanel noteId={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /Prepare an exam/ }));
+    expect(screen.getByRole('button', { name: 'Start: Prepare an exam' })).toHaveProperty(
+      'disabled',
+      true,
+    );
   });
 });

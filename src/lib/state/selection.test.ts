@@ -18,6 +18,7 @@ const pdf: Attachment = {
   annotations: [],
   url: null,
   fetchedAt: null,
+  importedAnnotationKeys: [],
 };
 
 beforeEach(() => {

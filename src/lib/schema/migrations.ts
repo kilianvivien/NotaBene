@@ -115,6 +115,18 @@ const MIGRATIONS: Record<number, Migration> = {
         )
       : input.notes,
   }),
+  /** v10 → v11: highlights read from a PDF's own annotations. Every highlight
+   * so far was made in NotaBene, and no file has been imported from. */
+  10: (input) => ({
+    ...input,
+    attachments: Array.isArray(input.attachments)
+      ? input.attachments.map((attachment) =>
+          typeof attachment === 'object' && attachment !== null
+            ? { importedAnnotationKeys: [], ...(attachment as Record<string, unknown>) }
+            : attachment,
+        )
+      : input.attachments,
+  }),
 };
 
 export type ImportResult =

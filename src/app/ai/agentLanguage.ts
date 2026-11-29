@@ -245,6 +245,11 @@ export function callOutcome(
         ? t('agent.did_find_mentions', { count: parsed.total })
         : null;
 
+    case 'find_related':
+      return isRecordValue(parsed) && typeof parsed.total === 'number'
+        ? t('agent.did_find_related', { count: parsed.total })
+        : null;
+
     case 'link_mentions':
       return isRecordValue(parsed) && typeof parsed.linked === 'number'
         ? t('agent.did_link_mentions', { count: parsed.linked })

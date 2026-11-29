@@ -52,6 +52,7 @@ import {
 } from '@/lib/commands/readCommands';
 import { defineTermCommand } from '@/lib/commands/defineCommands';
 import { findMentionsCommand, linkMentionsCommand } from '@/lib/commands/graphCommands';
+import { findRelatedForToolCommand } from '@/lib/commands/relatedCommands';
 import { synthesizeNotesCommand } from '@/lib/commands/aiCommands';
 import {
   insertDiagramCommand,
@@ -549,6 +550,15 @@ const FindMentionsArgs = z.object({
   limit: z.number().int().positive().max(500).default(100),
 });
 
+const FindRelatedArgs = z.object({
+  noteId: z.string().min(1),
+  /** Keep only related notes in this course. */
+  courseId: z.string().min(1).optional(),
+  /** Keep only related notes among these. */
+  noteIds: z.array(z.string().min(1)).max(500).optional(),
+  limit: z.number().int().positive().max(100).default(30),
+});
+
 const LinkMentionsArgs = z.object({
   links: z
     .array(
@@ -601,6 +611,7 @@ export const TOOL_ARGUMENT_SCHEMAS: Record<AgentToolName, z.ZodTypeAny | null> =
   visualize_note: VisualizeNoteArgs,
   find_mentions: FindMentionsArgs,
   link_mentions: LinkMentionsArgs,
+  find_related: FindRelatedArgs,
 };
 
 /** Every tool's parameters as JSON Schema, generated from the schemas above. */
@@ -1002,6 +1013,14 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     return findMentionsCommand(parsed.data);
   },
 
+  async find_related(args: unknown, context: CommandContext) {
+    const cancelled = cancelledIfRequested<unknown>(context);
+    if (cancelled) return cancelled;
+    const parsed = FindRelatedArgs.safeParse(args);
+    if (!parsed.success) return invalidArguments(parsed.error.issues);
+    return findRelatedForToolCommand(parsed.data);
+  },
+
   async link_mentions(args: unknown, context: CommandContext) {
     const cancelled = cancelledIfRequested<unknown>(context);
     if (cancelled) return cancelled;
@@ -1134,6 +1153,8 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
             text: annotation.text,
             comment: annotation.comment,
             color: annotation.color,
+            // Made in NotaBene, or read from the file — Preview, an iPad.
+            origin: annotation.origin,
           })),
       })),
     );

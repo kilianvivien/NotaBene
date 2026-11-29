@@ -38,6 +38,16 @@ fn attachment_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> 
         annotations,
         url: row.get(6)?,
         fetched_at: row.get(7)?,
+        imported_annotation_keys: {
+            let raw: String = row.get(8)?;
+            serde_json::from_str(&raw).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    raw.len(),
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?
+        },
     })
 }
 
@@ -94,7 +104,7 @@ pub(crate) fn list_assets_in(connection: &Connection) -> DbResult<Vec<Asset>> {
 
 pub(crate) fn list_all_attachments_in(connection: &Connection) -> DbResult<Vec<Attachment>> {
     let mut statement = connection.prepare(
-        "SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at
+        "SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at, imported_annotation_keys_json
          FROM attachments ORDER BY created_at",
     )?;
     let rows = statement
@@ -106,7 +116,7 @@ pub(crate) fn list_all_attachments_in(connection: &Connection) -> DbResult<Vec<A
 pub fn list_attachments(store: &Store, note_id: &str) -> DbResult<Vec<Attachment>> {
     store.with(|connection| {
         let mut statement = connection.prepare(
-            "SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at
+            "SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at, imported_annotation_keys_json
              FROM attachments WHERE note_id = ?1 ORDER BY created_at",
         )?;
         let rows = statement
@@ -132,16 +142,18 @@ pub(crate) fn upsert_attachment_in(
         )
         .ok();
     let annotations = serde_json::to_string(&attachment.annotations)?;
+    let imported_keys = serde_json::to_string(&attachment.imported_annotation_keys)?;
     connection.execute(
-        "INSERT INTO attachments (id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "INSERT INTO attachments (id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at, imported_annotation_keys_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(id) DO UPDATE SET
            note_id = excluded.note_id,
            asset_id = excluded.asset_id,
            name = excluded.name,
            annotations_json = excluded.annotations_json,
            url = excluded.url,
-           fetched_at = excluded.fetched_at",
+           fetched_at = excluded.fetched_at,
+           imported_annotation_keys_json = excluded.imported_annotation_keys_json",
         params![
             attachment.id,
             attachment.note_id,
@@ -150,7 +162,8 @@ pub(crate) fn upsert_attachment_in(
             attachment.created_at,
             annotations,
             attachment.url,
-            attachment.fetched_at
+            attachment.fetched_at,
+            imported_keys
         ],
     )?;
     notes::reindex_note(connection, &attachment.note_id)?;
@@ -344,6 +357,7 @@ mod tests {
             created_at: "2026-08-12T08:00:00Z".into(),
             url: None,
             fetched_at: None,
+            imported_annotation_keys: Vec::new(),
             annotations: vec![PdfAnnotation {
                 id: "highlight".into(),
                 page: 2,
@@ -358,6 +372,9 @@ mod tests {
                 color: "yellow".into(),
                 created_at: "2026-08-12T08:00:00Z".into(),
                 updated_at: "2026-08-12T08:00:00Z".into(),
+                origin: "notabene".into(),
+                external_key: None,
+                imported_at: None,
             }],
         };
 

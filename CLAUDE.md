@@ -112,11 +112,11 @@ Phases A–L are code-complete (P, 1.5, is in progress), apart from the explicit
 notarization, and signed-update work: foundation, the TipTap authoring surface, course
 organization/search, versions/backups/exports, the AI core, the local MCP
 server, the study features, bulk selection, and tasks. The MCP and in-app Agent
-share 31 tools (the in-app agent adds two pseudo-tools of its own, `finish` and
+share 32 tools (the in-app agent adds two pseudo-tools of its own, `finish` and
 `ask_student`, which are loop control rather than capabilities): the original surface plus tag discovery, native merging,
 recoverable Trash/restore operations, bulk archiving, the five task tools, and
 the eight of the agent's tier 2 (attachments and highlights, versions, and the
-study features as tools).
+study features as tools), the graph's two mention tools, and `find_related` (1.6).
 The tools that act on many notes take a `notes: [{ noteId, baseUpdatedAt }]`
 list — `manage_tags` accepts both that and the original single-note form.
 E adds the provider layer (Anthropic, OpenAI, Mistral, Albert API, Gemini, OpenRouter,
@@ -548,6 +548,34 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   the adapter objects in the page. Keep it that way: no test switch ships.
 - Paid evaluations are the owner's money: estimate, ask, and run the affected
   cases on the default model only.
+
+Sources notes (1.6, plan §5) worth knowing before touching it:
+
+- `find_related` wraps the inspector's read (`findRelatedForToolCommand`) and
+  adds what the Links tab shows separately — links both ways and mentions —
+  because a model does not see the tab. Every row carries `reason`. A narrower
+  run gets its rows filtered in `enforceScope`, as `find_mentions` does.
+- Highlights made elsewhere are read through **pdf.js** (its worker), not a
+  Rust parser. pdf.js has no `/NM`, so identity is `foreignKey` — subtype,
+  page and boxes rounded to whole points. Schema v11: `origin`, `externalKey`,
+  `importedAt` on a highlight, `importedAnnotationKeys` on the attachment.
+  The rules are `lib/pdf/annotationMerge.ts` and only there: edited here
+  (`updatedAt > importedAt`) wins, a key with no highlight is a deletion that
+  stays deleted, and a second read of the same file writes nothing. Test the
+  reader on a real file with the legacy build (`pdfAnnotationImport.test.ts`);
+  jsdom's `Blob` has no `arrayBuffer()`.
+- A skill (`lib/ai/agentSkills.ts`) is a fixed plan plus a procedure sent
+  only when picked — never in the tool guide or a definition. It makes no
+  planning call; `planNeedsReview` still decides the gate. `run.skill` names
+  the run in the panel, because `run.instruction` is the English procedure.
+  The review is not a tool: *After the lecture* ends on a button, not a call.
+- `PlanProgress` ticks a step when every tool it promised has succeeded — the
+  completion audit's own test. Keep the two the same.
+- Ask and the agent are one surface with two modes, built from
+  `app/ai/AiPanelParts.tsx` (mode tabs, intro and facts, starter cards,
+  waiting line, composer). Change the shared piece, not one half. The mode
+  tabs are pressed-state buttons because the inspector's tab is a radio
+  already named "Ask".
 
 ## House rules
 

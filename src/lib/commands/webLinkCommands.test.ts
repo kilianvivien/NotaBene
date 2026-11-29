@@ -165,6 +165,7 @@ describe('refetchWebLinkCommand', () => {
       annotations: [],
       url: null,
       fetchedAt: null,
+      importedAnnotationKeys: [],
     });
 
     expect(result).toMatchObject({ ok: false, code: 'invalid_input' });
