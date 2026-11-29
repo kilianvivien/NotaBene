@@ -8,7 +8,7 @@
 use super::{DbResult, Store};
 
 /// Must match `SCHEMA_VERSION` in `src/lib/schema/schema.ts`.
-pub const SCHEMA_VERSION: i64 = 10;
+pub const SCHEMA_VERSION: i64 = 11;
 
 const V1: &str = include_str!("schema.sql");
 const V2: &str = r#"
@@ -189,6 +189,13 @@ CREATE INDEX IF NOT EXISTS idx_notes_lecture_key ON notes(lecture_key)
     WHERE lecture_key IS NOT NULL;
 "#;
 
+/// Highlights read from a PDF's own annotations (plan §5 item 2). The keys a
+/// file has ever given are what stop a re-import from bringing back one the
+/// student deleted. The highlights themselves stay in `annotations_json`.
+const V11: &str = r#"
+ALTER TABLE attachments ADD COLUMN imported_annotation_keys_json TEXT NOT NULL DEFAULT '[]';
+"#;
+
 /// True when `table` exists and does not yet have `column`.
 fn lacks_column(
     transaction: &rusqlite::Connection,
@@ -282,6 +289,9 @@ pub fn run(store: &Store) -> DbResult<()> {
             if lacks_column(transaction, "notes", "lecture_key")? {
                 transaction.execute_batch(V10_NOTES)?;
             }
+        }
+        if current < 11 && lacks_column(transaction, "attachments", "imported_annotation_keys_json")? {
+            transaction.execute_batch(V11)?;
         }
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -713,5 +723,54 @@ mod tests {
             .with(|database| Ok(database.pragma_update(None, "user_version", 9)?))
             .expect("failed to rewind schema version");
         run(&store).expect("re-running V10 over its own columns should be a no-op");
+    }
+
+    #[test]
+    fn v10_attachment_gains_no_imported_annotation_keys() {
+        let connection = Connection::open_in_memory().expect("failed to open database");
+        for step in [V1, V2, V3] {
+            connection.execute_batch(step).expect("failed to apply step");
+        }
+        connection
+            .pragma_update(None, "user_version", 5)
+            .expect("failed to set schema version");
+        let store = Store {
+            connection: Arc::new(Mutex::new(connection)),
+            read_only: Arc::new(AtomicBool::new(false)),
+        };
+        run(&store).expect("failed to migrate");
+
+        let keys: String = store
+            .with(|database| {
+                database.execute_batch(
+                    "INSERT INTO notes (id, title, doc_json, created_at, updated_at)
+                     VALUES ('note-1', 'Reading', '{}', '2026-09-01T08:00:00Z', '2026-09-01T08:00:00Z');
+                     INSERT INTO assets (id, mime, bytes, created_at)
+                     VALUES ('asset-1', 'application/pdf', 1, '2026-09-01T08:00:00Z');
+                     INSERT INTO attachments (id, note_id, asset_id, name, created_at, annotations_json)
+                     VALUES ('a-1', 'note-1', 'asset-1', 'paper.pdf', '2026-09-01T08:00:00Z',
+                       '[{\"id\":\"h\",\"page\":1,\"rects\":[{\"x1\":0,\"y1\":0,\"x2\":1,\"y2\":1}],\"text\":\"t\",\"comment\":\"\",\"color\":\"yellow\",\"createdAt\":\"2026-09-01T08:00:00Z\",\"updatedAt\":\"2026-09-01T08:00:00Z\"}]');",
+                )?;
+                Ok(database.query_row(
+                    "SELECT imported_annotation_keys_json FROM attachments WHERE id = 'a-1'",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .expect("failed to read migrated rows");
+        assert_eq!(keys, "[]");
+
+        // A v10 highlight reads as NotaBene's own.
+        let attachments =
+            crate::db::assets::list_attachments(&store, "note-1").expect("failed to list");
+        let highlight = &attachments[0].annotations[0];
+        assert_eq!(highlight.origin, "notabene");
+        assert_eq!(highlight.external_key, None);
+        assert!(attachments[0].imported_annotation_keys.is_empty());
+
+        store
+            .with(|database| Ok(database.pragma_update(None, "user_version", 10)?))
+            .expect("failed to rewind schema version");
+        run(&store).expect("re-running V11 over its own column should be a no-op");
     }
 }

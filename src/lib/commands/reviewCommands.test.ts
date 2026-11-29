@@ -53,6 +53,7 @@ async function lecture(
     annotations: [],
     url: null,
     fetchedAt: null,
+    importedAnnotationKeys: [],
   };
   await library.upsertAttachment(attachment);
   const engine: AsrEngine = {

@@ -274,6 +274,26 @@
       "green": "Green highlight",
       "blue": "Blue highlight",
       "pink": "Pink highlight"
+    },
+    "fromFile": {
+      "badge": "from the file",
+      "hint": "Highlights and notes made in Preview or on an iPad can be read into NotaBene, and edited here.",
+      "read": "Read highlights from the file",
+      "newer": "Update from a newer copy…",
+      "added_one": "{{count}} highlight added",
+      "added_other": "{{count}} highlights added",
+      "updated_one": "{{count}} updated",
+      "updated_other": "{{count}} updated",
+      "removed_one": "{{count}} removed from the file",
+      "removed_other": "{{count}} removed from the file",
+      "kept_one": "{{count}} edited here, kept as it is",
+      "kept_other": "{{count}} edited here, kept as they are",
+      "unreadable_one": "{{count}} over no readable text",
+      "unreadable_other": "{{count}} over no readable text",
+      "nothingNew": "Nothing new in the file",
+      "failed": "Could not read the file’s highlights: {{message}}",
+      "attached_one": "{{count}} highlight read from {{name}}",
+      "attached_other": "{{count}} highlights read from {{name}}"
     }
   },
   "inspector": {
@@ -838,7 +858,38 @@
     "error_output_truncated": "The model reached its output limit before finishing its answer. Try a shorter request or allow more output tokens.",
     "feature_imageDrawing": "Image to drawing",
     "unavailable_vision_required": "Choose a vision-capable model for Image to drawing in AI settings",
-    "feature_review": "Lecture review"
+    "feature_review": "Lecture review",
+    "modeAsk": "Ask",
+    "modeAskHint": "Ask a question about this note, its links, its course or all your notes. It answers and writes nothing.",
+    "modeLabel": "Ask or give a job",
+    "askFacts": {
+      "scope_note": "Reads this note",
+      "scope_linked": "Reads its links too",
+      "scope_course": "Searches the course",
+      "scope_library": "Searches all notes",
+      "mode_note": "Answers from your notes",
+      "mode_knowledge": "Adds AI knowledge",
+      "cites": "Shows its sources",
+      "writesNothing": "Saves only on request"
+    },
+    "askStartersHeading": "Start with",
+    "askStarter": {
+      "summary": {
+        "title": "Key points",
+        "description": "The main ideas, in a few lines."
+      },
+      "explain": {
+        "title": "Explain simply",
+        "description": "The hardest part, in plain words."
+      },
+      "quiz": {
+        "title": "Quiz me",
+        "description": "A few questions to test yourself."
+      }
+    },
+    "askOrType": "Or type your own question below — Enter sends, Shift-Enter adds a line.",
+    "answerHeading": "Answer",
+    "writing": "Writing…"
   },
   "tags": {
     "facet_topic": "Topic",
@@ -1158,6 +1209,7 @@
     "tool_synthesize_notes": "Synthesize notes",
     "tool_visualize_note": "Visualize note",
     "tool_find_mentions": "Find unlinked mentions",
+    "tool_find_related": "Find related notes",
     "tool_link_mentions": "Link mentions",
     "serverSection": "Local MCP server"
   },
@@ -1744,10 +1796,76 @@
     },
     "did_find_mentions_one": "Found {{count}} unlinked mention",
     "did_find_mentions_other": "Found {{count}} unlinked mentions",
+    "did_find_related_one": "Found {{count}} related note",
+    "did_find_related_other": "Found {{count}} related notes",
     "did_link_mentions_one": "Turned {{count}} mention into a link",
     "did_link_mentions_other": "Turned {{count}} mentions into links",
     "did_link_mentions_generic": "Linked mentions",
-    "did_recreate_image": "Recreated an image as an editable drawing"
+    "did_recreate_image": "Recreated an image as an editable drawing",
+    "skills": {
+      "heading": "Skills",
+      "intro": "Tested procedures. Pick one, check what it will do, start.",
+      "orType": "Or describe a job",
+      "back": "Back",
+      "start": "Start",
+      "startReview": "Show the plan",
+      "willDo": "What it will do",
+      "course": "Course",
+      "examDate": "Exam date",
+      "chooseCourse": "Choose a course",
+      "noCourses": "No courses yet",
+      "reviewFirst": "You see the plan before anything changes.",
+      "runsAtOnce": "It runs straight away; every change can be undone.",
+      "openReview": "Review against the recording",
+      "afterLecture": {
+        "name": "After the lecture",
+        "description": "File and tag this note, turn what was announced into tasks, then review it against the recording.",
+        "needsNote": "Open the lecture note first.",
+        "summary": "Tidy up after the lecture “{{title}}”",
+        "steps": {
+          "read": "Read the lecture note",
+          "file": "File it in its course and section, and tag it",
+          "tasks": "Create the tasks it announces — deadlines, readings, exercises"
+        }
+      },
+      "prepareExam": {
+        "name": "Prepare an exam",
+        "description": "A revision sheet, flashcards and a dated study plan from a course’s notes.",
+        "summary": "Prepare the {{course}} exam on {{date}}",
+        "steps": {
+          "gather": "Gather the course’s notes",
+          "sheet": "Write a revision sheet from them",
+          "cards": "Add flashcards to the revision sheet",
+          "plan": "Plan study sessions as tasks before {{date}}",
+          "planNoDate": "Plan study sessions as tasks before the exam"
+        },
+        "summaryNoDate": "Prepare the {{course}} exam"
+      },
+      "tidyCourse": {
+        "name": "Tidy a course",
+        "description": "File and tag its notes, merge true duplicates, link the notes that mention each other.",
+        "summary": "Tidy the course {{course}}",
+        "steps": {
+          "survey": "Look through the course’s sections and notes",
+          "file": "File notes into sections, and tag them",
+          "merge": "Merge notes that duplicate each other",
+          "link": "Link notes that mention each other"
+        }
+      },
+      "missing": {
+        "note": "Open the lecture note first.",
+        "course": "Choose a course.",
+        "examDate": "Choose the exam date.",
+        "examPast": "The exam date has to be after today."
+      },
+      "startNamed": "Start: {{name}}"
+    },
+    "flow": {
+      "plan": "It plans",
+      "check": "You check big jobs",
+      "run": "It works",
+      "undo": "Undo anytime"
+    }
   },
   "reading": {
     "controls": "Reading controls",

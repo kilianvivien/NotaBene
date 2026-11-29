@@ -2641,6 +2641,41 @@ html[data-nb-find] {
   flex: none;
 }
 
+.nb-pdf-highlights-source {
+  display: flex;
+  margin-top: 12px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--nb-divider);
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nb-pdf-highlights-source p {
+  margin: 0 0 4px;
+  color: var(--nb-text-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.nb-pdf-highlights-source button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--nb-radius-sm);
+  color: var(--nb-accent);
+  font-size: 12px;
+  text-align: left;
+}
+
+.nb-pdf-highlights-source button:hover:not(:disabled) {
+  background: var(--nb-hover);
+}
+
+.nb-pdf-highlights-source button:disabled {
+  opacity: 0.5;
+}
+
 .nb-pdf-highlights-empty {
   margin: 18px 8px;
   color: var(--nb-text-3);
@@ -2722,6 +2757,19 @@ html[data-nb-find] {
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.nb-pdf-highlight-origin {
+  display: inline-flex;
+  width: fit-content;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--nb-inset-surface);
+  color: var(--nb-text-3);
+  font-size: 10px;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 3px;
 }
 
 /* A laptop screen runs out of header before it runs out of page: the two

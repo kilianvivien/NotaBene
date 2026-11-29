@@ -211,6 +211,17 @@ pub struct PdfAnnotation {
     pub color: String,
     pub created_at: String,
     pub updated_at: String,
+    /// `notabene` or `pdf` (schema v11). Defaulted so v10 rows read as ours.
+    #[serde(default = "notabene_origin")]
+    pub origin: String,
+    #[serde(default)]
+    pub external_key: Option<String>,
+    #[serde(default)]
+    pub imported_at: Option<String>,
+}
+
+fn notabene_origin() -> String {
+    "notabene".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -226,6 +237,9 @@ pub struct Attachment {
     pub url: Option<String>,
     /// When that snapshot was taken; `None` for a file.
     pub fetched_at: Option<String>,
+    /// Every external key ever imported from the file (schema v11).
+    #[serde(default)]
+    pub imported_annotation_keys: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -20,6 +20,7 @@ async function attach(id: string, name: string, createdAt: string): Promise<Atta
     annotations: [],
     url: null,
     fetchedAt: null,
+    importedAnnotationKeys: [],
   };
   await library.upsertAttachment(attachment);
   return attachment;

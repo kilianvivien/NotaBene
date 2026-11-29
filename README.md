@@ -165,7 +165,7 @@ configure each key once in Settings → AI Providers. Local voices are unchanged
 [Model Context Protocol](https://modelcontextprotocol.io/) server lets an
 assistant search, read, write, organize and archive notes through the same
 checks and history as your own typing, and never delete permanently. The
-in-app Agent uses the same 31 tools, including study features and linking
+in-app Agent uses the same 32 tools, including study features and linking
 unlinked mentions. Small tasks run after planning; larger tasks, merging and
 Trash wait for plan review. Settings → Agent access can require review for
 every new task. Follow-ups continue directly with the previous task's context.

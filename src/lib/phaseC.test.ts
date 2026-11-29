@@ -50,6 +50,7 @@ describe('Phase C library behavior', () => {
       createdAt: new Date().toISOString(),
       url: null,
       fetchedAt: null,
+      importedAnnotationKeys: [],
       annotations: [],
     });
 

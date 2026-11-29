@@ -241,6 +241,9 @@ export function agentEvaluationLibrary(): Library {
     color: 'yellow' as const,
     createdAt: AT,
     updatedAt: AT,
+    origin: 'notabene' as const,
+    externalKey: null,
+    importedAt: null,
   });
   library.attachments = [
     {
@@ -251,6 +254,7 @@ export function agentEvaluationLibrary(): Library {
       createdAt: AT,
       url: null,
       fetchedAt: null,
+      importedAnnotationKeys: [],
       annotations: [
         highlight(
           'eval-kramers-h1',

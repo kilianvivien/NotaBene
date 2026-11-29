@@ -116,6 +116,7 @@ export const AGENT_READ_TOOLS = new Set<AgentToolName>([
   'read_attachment',
   'list_versions',
   'read_version',
+  'find_related',
   // A model call, but one that changes nothing.
   'define',
 ]);
@@ -335,7 +336,7 @@ export const AGENT_TOOL_GUIDE = `
 - update_task { taskId, baseUpdatedAt, title?, details?, prependDetails?, appendDetails?, status?, priority?, courseId?, dueAt?, remindAt?, recurrence?, trashed? } — versioned update. Prefer prependDetails or appendDetails when existing details remain; trashed: true moves it to recoverable Trash and trashed: false restores it, and permanent deletion is unavailable
 - complete_task { taskId, baseUpdatedAt, done? } — tick a task off; this is the only correct way to finish one, because it closes subtasks and rolls a repeating task forward to its next occurrence rather than closing it
 - link_task_note { taskId, noteId, linked? } — attach a task to a note, or detach it with linked: false
-- list_annotations { noteId } — a note's attachments, each with its PDF highlights and comments and their page numbers
+- list_annotations { noteId } — a note's attachments, each with its PDF highlights and comments, their page numbers, and origin: "notabene" or "pdf" (made in another reader and imported)
 - read_attachment { noteId, attachmentId, offset?, maxChars? } — the text of an attached document (use attachmentId from list_annotations only; inline image asset ids are NOT attachments), one page of characters at a time; call again from nextOffset for the rest. A scanned PDF cannot be read until the student runs text recognition
 - list_versions { noteId, limit? } — a note's saved versions, newest first, with why each was saved
 - read_version { noteId, versionId, format?: "markdown"|"blocks" } — one saved version's text, to compare with the note now; restoring a version stays the student's action
@@ -345,6 +346,7 @@ export const AGENT_TOOL_GUIDE = `
 - visualize_note { noteId, baseUpdatedAt, kind?: "mindmap"|"diagram", imageAssetId?, imageOccurrence?: number, placement?: "after"|"replace" } — without imageAssetId, appends a mind map or diagram of the note text. With an imageAssetId from read_note.images, sends that inline image to the student's configured vision LLM and reconstructs its graphic as editable Excalidraw shapes and text, preserving layout and language. imageOccurrence selects the zero-based occurrence of that asset (read_note.images provides it); placement defaults to after, use replace only when the student requested replacement. This is the tool for reproducing photographed charts, matrices and diagrams; do not read them with read_attachment or try to reproduce them from captions. Report imageDrawingWarnings to the student; do not promise an identical copy.
 - find_mentions { noteIds?, courseId?, limit? } — unlinked mentions: notes that name another note by its exact title without linking to it. Each comes with sourceId, sourceTitle, sourceUpdatedAt, targetId and targetTitle; total says how many exist beyond the limit
 - link_mentions { links: [{ sourceId, targetId, baseUpdatedAt }] } — turn unlinked mentions into wiki links, in place, in the source note; pass sourceUpdatedAt from find_mentions as baseUpdatedAt and send every link in one call. This is the only correct way to link a mention — never rewrite a note with update_note to add one. Mentions it cannot place are returned in skipped, not as an error
+- find_related { noteId, limit? } — the notes related to one note, each with its reason: links_to, linked_from, mentions, mentioned_by (an unlinked mention), shares_terms (with the shared terms) or linked_via (with the note both link to). It reads; it calls no model and changes nothing
 `.trim();
 
 export interface AgentPlanRequest {

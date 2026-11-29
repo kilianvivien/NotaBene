@@ -12,6 +12,7 @@ import {
 } from '@/lib/related/related';
 import { isTranscriptNote } from '@/lib/review/lecture';
 import type { Note } from '@/lib/schema';
+import { findMentionsCommand } from './graphCommands';
 import { outgoingLinkIds } from './retrievalCommands';
 import { fail, ok, type CommandResult } from './types';
 
@@ -94,6 +95,131 @@ export async function findRelatedCommand(
       }
     }
     return ok(related);
+  } catch (error) {
+    return fail('storage_failed', error instanceof Error ? error.message : String(error));
+  }
+}
+
+/** Why a note is in `find_related`'s answer (plan §5 item 1). */
+export type RelatedReason =
+  | 'links_to'
+  | 'linked_from'
+  | 'mentions'
+  | 'mentioned_by'
+  | 'shares_terms'
+  | 'linked_via';
+
+export interface RelatedToolRow {
+  noteId: string;
+  title: string;
+  courseId: string | null;
+  reason: RelatedReason;
+  /** For `shares_terms`: the shared words, the most telling first. */
+  terms?: string[];
+  /** For `linked_via`: the note both are linked with. */
+  via?: string;
+}
+
+export interface RelatedToolInput {
+  noteId: string;
+  /** Keep only rows in this course — a course-scoped run's view. */
+  courseId?: string;
+  /** Keep only rows among these notes — a selection-scoped run's view. */
+  noteIds?: string[];
+  limit?: number;
+}
+
+/**
+ * `find_related` for the agent and MCP: everything the Links tab shows about a
+ * note, in one read, each row with its reason.
+ *
+ * The inspector splits this over three lists because it draws them; a model
+ * does not see the tab, so links and mentions come first here, as facts, and
+ * the inspector's *Related notes* (with its own cut-off) after them. Nothing
+ * is written and no model is called.
+ */
+export async function findRelatedForToolCommand(input: RelatedToolInput): Promise<
+  CommandResult<{
+    noteId: string;
+    title: string;
+    related: RelatedToolRow[];
+    total: number;
+  }>
+> {
+  try {
+    const note = await library.getNote(input.noteId);
+    if (!note || note.trashedAt) return fail('not_found', `no note ${input.noteId}`);
+
+    const rows: RelatedToolRow[] = [];
+    const seen = new Set<string>([note.id]);
+    const titles = new Map<string, Note | null>();
+    const live = async (id: string): Promise<Note | null> => {
+      if (!titles.has(id)) {
+        const found = await library.getNote(id);
+        titles.set(id, found && !found.archived && !found.trashedAt ? found : null);
+      }
+      return titles.get(id) ?? null;
+    };
+    const push = async (id: string, reason: RelatedReason) => {
+      if (seen.has(id)) return;
+      const found = await live(id);
+      if (!found) return;
+      seen.add(id);
+      rows.push({
+        noteId: found.id,
+        title: found.title,
+        courseId: found.courseId,
+        reason,
+      });
+    };
+
+    for (const id of outgoingLinkIds(note.doc)) await push(id, 'links_to');
+    for (const link of await library.listBacklinks(note.id))
+      await push(link.sourceId, 'linked_from');
+
+    const mentions = await findMentionsCommand({ noteIds: [note.id], limit: 500 });
+    if (!mentions.ok) return mentions;
+    for (const mention of mentions.value.mentions) {
+      if (mention.sourceId === note.id) await push(mention.targetId, 'mentions');
+      else await push(mention.sourceId, 'mentioned_by');
+    }
+
+    const related = await findRelatedCommand(note.id);
+    if (!related.ok) return related;
+    for (const row of related.value) {
+      if (seen.has(row.noteId)) continue;
+      seen.add(row.noteId);
+      rows.push(
+        row.via
+          ? {
+              noteId: row.noteId,
+              title: row.title,
+              courseId: row.courseId,
+              reason: 'linked_via',
+              via: row.via,
+            }
+          : {
+              noteId: row.noteId,
+              title: row.title,
+              courseId: row.courseId,
+              reason: 'shares_terms',
+              terms: row.terms,
+            },
+      );
+    }
+
+    const wanted = input.noteIds ? new Set(input.noteIds) : null;
+    const kept = rows.filter(
+      (row) =>
+        (input.courseId === undefined || row.courseId === input.courseId) &&
+        (!wanted || wanted.has(row.noteId)),
+    );
+    return ok({
+      noteId: note.id,
+      title: note.title,
+      related: kept.slice(0, input.limit ?? 30),
+      total: kept.length,
+    });
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }

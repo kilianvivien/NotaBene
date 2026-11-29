@@ -16,9 +16,11 @@
  */
 import {
   AlertCircle,
+  AudioLines,
   Bot,
   Check,
   ChevronRight,
+  CornerDownRight,
   FileClock,
   Loader2,
   Play,
@@ -29,16 +31,19 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChoiceGroup, GlassButton, GlassPopupButton } from '@/components/glass';
 import type { AskScope } from '@/lib/ai';
+import type { AgentSkillId } from '@/lib/ai/agentSkills';
 import {
   answerAgentQuestionCommand,
   applyAgentChangesetCommand,
   discardAgentChangesetCommand,
   planAgentCommand,
+  planAgentSkillCommand,
   runAgentCommand,
+  runAppCommand,
   undoAgentRunCommand,
 } from '@/lib/commands';
 import { summarizeChangeset } from '@/lib/commands/agentChangeset';
@@ -51,13 +56,14 @@ import type { AgentRunRecord, AgentScope } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
+import { useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
-import { AiDisclosureButton } from './AiDisclosure';
 import { aiErrorMessage } from './aiErrorMessage';
-import { AiModeSwitch } from './AiModeSwitch';
-import { AiStatusPill } from './AiStatusPill';
+import { AiComposer, AiModeTabs, Eyebrow, PanelIntro, WaitingLine } from './AiPanelParts';
+import { SkillCards, SkillSetup, type SkillStart } from './AgentSkills';
+import { SKILL_ICONS } from './skillIcons';
 import {
   agentErrorText,
   callOutcome,
@@ -71,15 +77,14 @@ import {
 import { SCOPE_ICONS } from './scopeIcons';
 import { useAiAvailability } from './useAiAvailability';
 
-/** The three jobs worth offering, per view. A student looking at their to-do
- * list is not there to file notes into courses, and an example of work they
- * did not come to do reads as a feature that does not know where it is. */
-const SUGGESTIONS = ['tidy', 'recap', 'tag'] as const;
+/** What is worth offering, per view. A student looking at their to-do list is
+ * not there to file notes into courses, and an example of work they did not
+ * come to do reads as a feature that does not know where it is. The skills
+ * (plan §5 item 6) took the place of the typed "tidy" starter. */
+const SKILLS = ['afterLecture', 'prepareExam', 'tidyCourse'] as const;
+const TASK_SKILLS = ['prepareExam'] as const;
+const SUGGESTIONS = ['recap', 'tag'] as const;
 const TASK_SUGGESTIONS = ['plan', 'catchUp', 'fromNotes'] as const;
-
-/** Same ceiling as the Ask composer: four or five lines, then the task matters
- * less than what the agent is doing with it. */
-const COMPOSER_MAX_HEIGHT = 108;
 
 export function AgentPanel({
   noteId,
@@ -107,6 +112,8 @@ export function AgentPanel({
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState('');
   const [requiredScope, setRequiredScope] = useState<'library' | null>(null);
+  /** A skill picked and not yet started: its setup card replaces the list. */
+  const [skill, setSkill] = useState<AgentSkillId | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   // A task written elsewhere — the graph's "link these mentions" — lands in
@@ -125,13 +132,6 @@ export function AgentPanel({
   // was still working.
   const planning = busy && !run;
   const running = busy && run?.status === 'running';
-
-  useEffect(() => {
-    const field = composerRef.current;
-    if (!field) return;
-    field.style.height = 'auto';
-    field.style.height = `${Math.min(field.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
-  }, [instruction]);
 
   const courseId = note?.courseId ?? null;
   const selected = selection.length > 1 ? selection : null;
@@ -198,6 +198,32 @@ export function AgentPanel({
     }
   }
 
+  /** A skill has its plan already: no planning call, and the same rule as a
+   * typed plan decides whether it waits for review. */
+  async function startSkill(start: SkillStart) {
+    setError('');
+    setRequiredScope(null);
+    const signal = beginRun('agent');
+    const response = await planAgentSkillCommand(start);
+    if (!response.ok) {
+      endRun('agent', signal);
+      if (response.code !== 'cancelled') {
+        setError(
+          response.code === 'not_supported'
+            ? aiErrorMessage(response, t)
+            : (agentErrorText(response.message) ?? t('agent.errorFallback')),
+        );
+      }
+      return;
+    }
+    setSkill(null);
+    if (response.value.reviewed === false && !signal.aborted) {
+      const ran = await runAgentCommand(response.value.id, { signal });
+      if (!ran.ok) showRunFailure(ran, response.value.id);
+    }
+    endRun('agent', signal);
+  }
+
   async function execute() {
     if (!run) return;
     setError('');
@@ -261,62 +287,62 @@ export function AgentPanel({
     ui.setInspectorTab(touched.snapshotId ? 'versions' : 'info');
   }
 
+  // The scope belongs to the job being written, so it sits in the composer.
+  const scopeControl = (
+    <GlassPopupButton<AskScope>
+      label={t('agent.scope')}
+      value={effective}
+      onChange={(next) => {
+        setScope(next);
+        if (next === 'library') {
+          setRequiredScope(null);
+          setError('');
+        }
+      }}
+      disabled={running || planning}
+      icon={SCOPE_ICONS[effective]}
+      className="shrink"
+      options={[
+        {
+          value: 'note',
+          // "This note" widens to the bulk selection when there is one, the
+          // way every other action in the app already does.
+          label: selected
+            ? t('agent.scopeSelection', { count: selected.length })
+            : t('ai.askScopeNote'),
+          disabled: !noteId && !selected,
+        },
+        {
+          value: 'course',
+          label: t('ai.askScopeCourse'),
+          disabled: !courseId,
+          title: courseId ? undefined : t('ai.askScopeCourseDisabled'),
+        },
+        { value: 'library', label: t('ai.askScopeLibrary') },
+      ]}
+    />
+  );
+
   return (
     <div data-agent-panel className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="-ml-1.5 flex items-center gap-0.5">
-        <GlassPopupButton<AskScope>
-          label={t('agent.scope')}
-          value={effective}
-          onChange={(next) => {
-            setScope(next);
-            if (next === 'library') {
-              setRequiredScope(null);
-              setError('');
-            }
-          }}
-          disabled={running || planning}
-          icon={SCOPE_ICONS[effective]}
-          className="shrink"
-          options={[
-            {
-              value: 'note',
-              // "This note" widens to the bulk selection when there is one, the
-              // way every other action in the app already does.
-              label: selected
-                ? t('agent.scopeSelection', { count: selected.length })
-                : t('ai.askScopeNote'),
-              disabled: !noteId && !selected,
-            },
-            {
-              value: 'course',
-              label: t('ai.askScopeCourse'),
-              disabled: !courseId,
-              title: courseId ? undefined : t('ai.askScopeCourseDisabled'),
-            },
-            { value: 'library', label: t('ai.askScopeLibrary') },
-          ]}
-        />
-        {!agentOnly && (
-          <AiModeSwitch
-            label={t('ai.agentSwitch')}
-            title={t('ai.agentSwitchHint')}
-            checked
-            className="ml-auto"
-            onChange={() => setAgentMode(false)}
-          />
-        )}
-        {run && !running && (
-          <button
-            type="button"
-            aria-label={t('agent.newTask')}
-            title={t('agent.newTask')}
-            onClick={() => reset(false)}
-            className="grid size-7 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
-          >
-            <Plus size={13} aria-hidden />
-          </button>
-        )}
-      </div>
+      {(!agentOnly || (run && !running)) && (
+        <div className="flex min-h-7 items-center gap-1">
+          {!agentOnly && (
+            <AiModeTabs agent disabled={busy} onChange={() => setAgentMode(false)} />
+          )}
+          {run && !running && (
+            <button
+              type="button"
+              aria-label={t('agent.newTask')}
+              title={t('agent.newTask')}
+              onClick={() => reset(false)}
+              className="ml-auto grid size-7 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+            >
+              <Plus size={13} aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="-mx-0.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5">
         {run ? (
@@ -324,17 +350,31 @@ export function AgentPanel({
         ) : planning ? (
           // The spinner is in the send button, which is 7px of motion at the
           // bottom of an otherwise unchanged panel. Say what it is doing.
-          <p
+          // Ask's "reading the note" card, in the same place and shape.
+          <div
             role="status"
-            className="flex items-center gap-2 px-1 pt-5 text-[11.5px] text-nb-text-3"
+            className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5"
           >
-            <Loader2 size={12} className="animate-spin" aria-hidden />
-            {t('agent.planning')}
-          </p>
+            <WaitingLine>{t('agent.planning')}</WaitingLine>
+          </div>
+        ) : skill ? (
+          <SkillSetup
+            key={skill}
+            skill={skill}
+            noteId={noteId}
+            noteTitle={note?.title || t('editor.untitled')}
+            courseId={courseId}
+            disabled={!availability.available}
+            starting={busy}
+            onBack={() => setSkill(null)}
+            onStart={(start) => void startSkill(start)}
+          />
         ) : (
           <EmptyState
             disabled={!availability.available}
             taskContext={agentOnly}
+            noteId={noteId}
+            onPickSkill={setSkill}
             onPick={(text) => {
               setInstruction(text);
               composerRef.current?.focus();
@@ -384,99 +424,38 @@ export function AgentPanel({
           {run.status !== 'planned' &&
             run.status !== 'running' &&
             run.changeset?.state !== 'pending' && (
-            <AgentComposer
-              inputRef={composerRef}
-              value={instruction}
-              disabled={!availability.available}
-              placeholder={t('agent.followUpPlaceholder')}
-              label={t('agent.followUp')}
-              submitLabel={t('agent.planFollowUp')}
-              onChange={setInstruction}
-              onSubmit={() => void start(instruction, run.id)}
-            />
-          )}
+              <AiComposer
+                inputRef={composerRef}
+                feature="agent"
+                value={instruction}
+                disabled={!availability.available}
+                placeholder={t('agent.followUpPlaceholder')}
+                label={t('agent.followUp')}
+                submitLabel={t('agent.planFollowUp')}
+                stopLabel={t('agent.stop')}
+                onChange={setInstruction}
+                onSubmit={() => void start(instruction, run.id)}
+                onStop={() => cancelRun('agent')}
+              />
+            )}
         </>
       ) : (
-        <AgentComposer
+        <AiComposer
           inputRef={composerRef}
+          feature="agent"
           value={instruction}
           disabled={!availability.available || planning}
-          planning={planning}
+          busy={planning}
           placeholder={t('agent.placeholder')}
           label={t('agent.title')}
           submitLabel={t('agent.makePlan')}
+          stopLabel={t('agent.stop')}
+          scope={scopeControl}
           onChange={setInstruction}
           onSubmit={() => void start(instruction)}
+          onStop={() => cancelRun('agent')}
         />
       )}
-    </div>
-  );
-}
-
-function AgentComposer({
-  inputRef,
-  value,
-  disabled,
-  planning = false,
-  placeholder,
-  label,
-  submitLabel,
-  onChange,
-  onSubmit,
-}: {
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-  value: string;
-  disabled: boolean;
-  planning?: boolean;
-  placeholder: string;
-  label: string;
-  submitLabel: string;
-  onChange(value: string): void;
-  onSubmit(): void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className={cn(
-        'rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] p-1.5',
-        'transition-colors duration-[var(--nb-t-fast)]',
-        'focus-within:border-[var(--nb-accent)]',
-        disabled && 'opacity-60',
-      )}
-    >
-      <textarea
-        ref={inputRef}
-        rows={2}
-        value={value}
-        disabled={disabled}
-        placeholder={placeholder}
-        aria-label={label}
-        title={t('ai.composerHint')}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          // Enter still plans rather than executes, including for follow-ups.
-          if (event.key === 'Enter' && !event.shiftKey) {
-            event.preventDefault();
-            onSubmit();
-          }
-        }}
-        className="block w-full resize-none bg-transparent px-1 py-0.5 text-[12.5px] leading-relaxed outline-none placeholder:text-nb-text-3"
-      />
-      <div className="mt-1 flex items-center justify-end gap-1.5">
-        <AiStatusPill feature="agent" modelOnly className="min-w-0" />
-        <AiDisclosureButton />
-        <GlassButton
-          size="sm"
-          variant={planning ? 'default' : 'accent'}
-          aria-label={planning ? t('agent.stop') : submitLabel}
-          title={planning ? t('agent.stop') : submitLabel}
-          disabled={!planning && (!value.trim() || disabled)}
-          onClick={() => (planning ? cancelRun('agent') : onSubmit())}
-          className="size-7 shrink-0 rounded-full px-0"
-        >
-          {planning ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-        </GlassButton>
-      </div>
     </div>
   );
 }
@@ -508,48 +487,74 @@ function agentScope(
 function EmptyState({
   disabled,
   taskContext,
+  noteId,
+  onPickSkill,
   onPick,
 }: {
   disabled: boolean;
   /** The Tasks view, where the work in front of the student is a deadline. */
   taskContext: boolean;
+  noteId: string | null;
+  onPickSkill(skill: AgentSkillId): void;
   onPick(instruction: string): void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center px-1 pt-5 text-center">
-      <span
-        aria-hidden
-        className="grid size-9 place-items-center rounded-full bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]"
-      >
-        <Bot size={16} />
-      </span>
-      <p className="mt-2.5 text-[13px] font-semibold">{t('agent.emptyTitle')}</p>
-      <p className="mt-1 text-[11.5px] leading-relaxed text-nb-text-3">
-        {t('agent.emptyIntro')}
-      </p>
-      <div className="mt-3.5 flex w-full flex-col gap-1">
-        {(taskContext ? TASK_SUGGESTIONS : SUGGESTIONS).map((key) => {
-          const suggestion = t(`agent.suggestion_${key}`);
-          return (
-            <button
-              key={key}
-              type="button"
-              disabled={disabled}
-              onClick={() => onPick(suggestion)}
-              className={cn(
-                'rounded-nb-xs border border-[var(--nb-divider)] px-2.5 py-1.5',
-                'text-left text-[11.5px] text-nb-text-2',
-                'transition-colors duration-[var(--nb-t-fast)]',
-                'hover:border-[var(--nb-divider-strong)] hover:bg-[var(--nb-hover)] hover:text-nb-text',
-                'disabled:pointer-events-none disabled:opacity-50',
-              )}
-            >
-              {suggestion}
-            </button>
-          );
-        })}
-      </div>
+    <div className="flex flex-col gap-3.5 px-0.5 pt-1">
+      {/* How a job goes, in four facts, where the panel used to say "nothing
+          changes until you approve it" — untrue since small jobs began to run
+          at once. */}
+      <PanelIntro
+        icon={Bot}
+        title={t('agent.emptyTitle')}
+        facts={(['plan', 'check', 'run', 'undo'] as const).map((step) =>
+          t(`agent.flow.${step}`),
+        )}
+      />
+
+      <section>
+        <Eyebrow>{t('agent.skills.heading')}</Eyebrow>
+        <div className="mt-1.5">
+          <SkillCards
+            skills={taskContext ? TASK_SKILLS : SKILLS}
+            noteId={noteId}
+            disabled={disabled}
+            onPick={onPickSkill}
+          />
+        </div>
+      </section>
+
+      <section>
+        <Eyebrow>{t('agent.skills.orType')}</Eyebrow>
+        <ul className="mt-1 flex flex-col">
+          {(taskContext ? TASK_SUGGESTIONS : SUGGESTIONS).map((key) => {
+            const suggestion = t(`agent.suggestion_${key}`);
+            return (
+              <li key={key}>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onPick(suggestion)}
+                  className={cn(
+                    'flex w-full items-start gap-1.5 rounded-nb-xs px-1.5 py-1 text-left',
+                    'text-[11.5px] leading-snug text-nb-text-2',
+                    'transition-colors duration-[var(--nb-t-fast)]',
+                    'hover:bg-[var(--nb-hover)] hover:text-nb-text',
+                    'disabled:pointer-events-none disabled:opacity-50',
+                  )}
+                >
+                  <CornerDownRight
+                    size={11}
+                    aria-hidden
+                    className="mt-[2px] shrink-0 text-nb-text-3"
+                  />
+                  {suggestion}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }
@@ -610,10 +615,16 @@ function RunView({
     <>
       {gate ? (
         <section className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5">
-          <Eyebrow>{t(run.parentRunId ? 'agent.followUp' : 'agent.asked')}</Eyebrow>
-          <p className="mt-0.5 text-[11.5px] leading-relaxed text-nb-text-3">
-            {run.instruction}
-          </p>
+          {run.skill ? (
+            <SkillHeading skill={run.skill} />
+          ) : (
+            <>
+              <Eyebrow>{t(run.parentRunId ? 'agent.followUp' : 'agent.asked')}</Eyebrow>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-nb-text-3">
+                {run.instruction}
+              </p>
+            </>
+          )}
           <p className="mt-2 text-[10.5px] leading-relaxed text-nb-text-3">
             {t('agent.reviewWhy')}
           </p>
@@ -653,33 +664,32 @@ function RunView({
           )}
         </section>
       ) : (
-        // Once the plan was approved it is context, not a decision: the task and
-        // the plan's one-line summary, with the steps a click away.
+        // Once the plan was approved it is context, not a decision: what was
+        // asked, and the plan's steps ticking off as their work succeeds — the
+        // calls themselves are the detail below.
         <section className="px-1">
-          <p
-            className={cn(
-              'line-clamp-2 leading-relaxed',
-              direct ? 'text-[12px] font-semibold text-nb-text' : 'text-[11.5px] text-nb-text-3',
-            )}
-            title={run.instruction}
-          >
-            {run.instruction}
-          </p>
+          {run.skill ? (
+            <SkillHeading skill={run.skill} />
+          ) : (
+            <p
+              className={cn(
+                'line-clamp-2 leading-relaxed',
+                direct
+                  ? 'text-[12px] font-semibold text-nb-text'
+                  : 'text-[11.5px] text-nb-text-3',
+              )}
+              title={run.instruction}
+            >
+              {run.instruction}
+            </p>
+          )}
           {!direct && (
-          <details className="group mt-1">
-            <summary className="flex cursor-pointer list-none items-baseline gap-1.5 text-[12px] font-semibold leading-snug [&::-webkit-details-marker]:hidden">
-              <ChevronRight
-                size={11}
-                aria-hidden
-                className="shrink-0 translate-y-[1px] text-nb-text-3 transition-transform duration-[var(--nb-t-fast)] group-open:rotate-90"
-              />
-              <span className="min-w-0">{planSummary ?? t('agent.planFallback')}</span>
-              <span className="ml-auto shrink-0 text-[10px] font-normal text-nb-text-3">
-                {t('agent.planSteps', { count: run.plan.steps.length })}
-              </span>
-            </summary>
-            <div className="mt-1.5 pl-4">{steps}</div>
-          </details>
+            <>
+              <p className="mt-1 text-[12px] font-semibold leading-snug">
+                {planSummary ?? t('agent.planFallback')}
+              </p>
+              <PlanProgress run={run} running={running} />
+            </>
           )}
         </section>
       )}
@@ -688,31 +698,38 @@ function RunView({
 
       {!gate && (
         <section>
-          <div className="flex items-center justify-between gap-2 px-1">
-            <Eyebrow>{t(running ? 'agent.activityLive' : 'agent.activityDone')}</Eyebrow>
-            <StatusLabel status={run.status} />
-          </div>
-          <ul className="mt-1 divide-y divide-[var(--nb-divider)] rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] empty:hidden">
-            {run.calls.map((call) => (
-              <CallRow key={call.id} call={call} run={run} />
-            ))}
-            {waiting && (
-              <li
-                role="status"
-                className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-nb-text-3"
-              >
-                <Loader2 size={11} className="shrink-0 animate-spin text-[var(--nb-accent)]" />
-                <span className="truncate">
-                  {t(
-                    run.calls.some((call) => call.status === 'succeeded') &&
-                      !missingSuccessfulPlanTools(run.plan, run.calls).length
-                      ? 'agent.finishing'
-                      : 'agent.thinking',
-                  )}
-                </span>
-              </li>
-            )}
-          </ul>
+          <details open={running || direct || undefined} className="group/activity">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-1 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-1">
+                <ChevronRight
+                  size={10}
+                  aria-hidden
+                  className="text-nb-text-3 transition-transform duration-[var(--nb-t-fast)] group-open/activity:rotate-90"
+                />
+                <Eyebrow>
+                  {t(running ? 'agent.activityLive' : 'agent.activityDone')}
+                </Eyebrow>
+              </span>
+              <StatusLabel status={run.status} />
+            </summary>
+            <ul className="mt-1 divide-y divide-[var(--nb-divider)] rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] empty:hidden">
+              {run.calls.map((call) => (
+                <CallRow key={call.id} call={call} run={run} />
+              ))}
+              {waiting && (
+                <li role="status" className="px-2 py-1.5">
+                  <WaitingLine>
+                    {t(
+                      run.calls.some((call) => call.status === 'succeeded') &&
+                        !missingSuccessfulPlanTools(run.plan, run.calls).length
+                        ? 'agent.finishing'
+                        : 'agent.thinking',
+                    )}
+                  </WaitingLine>
+                </li>
+              )}
+            </ul>
+          </details>
           {(run.questions ?? []).length > 0 && (
             <ul className="mt-1.5 space-y-1">
               {(run.questions ?? []).map((entry, index) => (
@@ -751,6 +768,9 @@ function RunView({
               <AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden />
               {agentErrorText(run.error) ?? t('agent.errorFallback')}
             </p>
+          )}
+          {run.skill === 'afterLecture' && run.status === 'completed' && (
+            <ReviewHandOff run={run} />
           )}
           {run.touchedNotes.length > 0 && (
             <ul className="mt-1.5 flex flex-col gap-1">
@@ -1219,11 +1239,106 @@ function RunMeter({ run }: { run: AgentRunRecord }) {
   );
 }
 
-function Eyebrow({ children }: { children: ReactNode }) {
+/** A skill run is named by its skill: its `instruction` is the procedure the
+ * model follows, in English, and not something the student wrote. */
+function SkillHeading({ skill }: { skill: AgentSkillId }) {
+  const { t } = useTranslation();
+  const Icon = SKILL_ICONS[skill];
   return (
-    <p className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-nb-text-3">
-      {children}
+    <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-nb-text-2">
+      <Icon size={12} aria-hidden className="shrink-0 text-[var(--nb-accent)]" />
+      {t(`agent.skills.${skill}.name`)}
     </p>
+  );
+}
+
+/**
+ * The plan as a checklist that fills in. A step is done once every tool it
+ * promised has succeeded at least once — the same test the completion audit
+ * applies — and, while the run works, the first step not yet done is the one
+ * under way. A finished run ticks everything it did not report as failed:
+ * a step it found unnecessary is part of a run that succeeded.
+ */
+function PlanProgress({ run, running }: { run: AgentRunRecord; running: boolean }) {
+  const { t } = useTranslation();
+  const succeeded = new Set(
+    run.calls.filter((call) => call.status === 'succeeded').map((call) => call.tool),
+  );
+  const done = run.plan.steps.map(
+    (step) =>
+      run.status === 'completed' ||
+      (step.expectedTools.length > 0 &&
+        step.expectedTools.every((tool) => succeeded.has(tool))),
+  );
+  const current = running ? done.findIndex((value) => !value) : -1;
+  return (
+    <ol
+      className="mt-1.5 space-y-1"
+      aria-label={t('agent.planSteps', { count: run.plan.steps.length })}
+    >
+      {run.plan.steps.map((step, index) => {
+        const state = done[index] ? 'done' : index === current ? 'current' : 'pending';
+        return (
+          <li
+            key={index}
+            data-state={state}
+            className="flex gap-1.5 text-[11.5px] leading-relaxed"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                'mt-[3px] grid size-[15px] shrink-0 place-items-center rounded-full text-[9px]',
+                state === 'done' &&
+                  'bg-[var(--nb-accent)] text-[var(--nb-text-on-accent)]',
+                state === 'current' &&
+                  'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]',
+                state === 'pending' && 'bg-[var(--nb-hover)] text-nb-text-3',
+              )}
+            >
+              {state === 'done' ? (
+                <Check size={9} strokeWidth={3} />
+              ) : state === 'current' ? (
+                <Loader2 size={9} className="animate-spin" />
+              ) : (
+                index + 1
+              )}
+            </span>
+            <span
+              className={cn(
+                'min-w-0',
+                state === 'pending' ? 'text-nb-text-3' : 'text-nb-text-2',
+              )}
+            >
+              {userFacingAgentText(planText(run.plan, step.description))}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** *After the lecture* ends where the review begins: the button is the step
+ * the skill cannot take itself, because the review is not a tool. Shown only
+ * when the player found a recording on that note. */
+function ReviewHandOff({ run }: { run: AgentRunRecord }) {
+  const { t } = useTranslation();
+  const noteId = run.scope.kind === 'selection' ? run.scope.noteIds[0] : undefined;
+  const ready = useLecturePlaybackStore(
+    (state) => !!noteId && state.noteId === noteId && state.recordings.length > 0,
+  );
+  const open = useEditorStore((state) => state.note?.id === noteId);
+  if (!ready || !open) return null;
+  return (
+    <GlassButton
+      size="sm"
+      variant="accent"
+      onClick={() => void runAppCommand('lecture.review')}
+      className="mt-2 w-full justify-center"
+    >
+      <AudioLines size={11} aria-hidden />
+      {t('agent.skills.openReview')}
+    </GlassButton>
   );
 }
 

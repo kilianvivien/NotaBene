@@ -50,7 +50,17 @@ import {
   overBounds,
   TOOL_CALL_BOUNDS,
 } from '@/lib/schema';
+import {
+  examDayLabel,
+  skillInstruction,
+  skillMissing,
+  skillPlan,
+  skillScope,
+  type AgentSkillId,
+  type SkillContext,
+} from '@/lib/ai/agentSkills';
 import i18n from '@/lib/i18n';
+import { localDay } from '@/lib/utils/calendar';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -285,6 +295,89 @@ export async function planAgentCommand(
     }
     return aiFailure(error, options.signal);
   }
+}
+
+export interface PlanAgentSkillInput {
+  skill: AgentSkillId;
+  /** The lecture note, for *After the lecture*. */
+  noteId?: string;
+  courseId?: string;
+  /** `YYYY-MM-DD`. */
+  examDate?: string;
+}
+
+/**
+ * Start a built-in skill (plan §5 item 6). Its plan is fixed, so no planning
+ * call is made: the run is ready at once, and waits for review exactly when a
+ * typed plan with the same steps would. Everything after this is an ordinary
+ * run — same executor, scope checks, staging, ceilings and undo.
+ */
+export async function planAgentSkillCommand(
+  input: PlanAgentSkillInput,
+): Promise<CommandResult<AgentRunRecord>> {
+  const active = useAgentStore
+    .getState()
+    .runs.find((run) => run.id === useAgentStore.getState().activeRunId);
+  if (active?.status === 'running') {
+    return fail('conflict', 'finish the current agent run before starting another');
+  }
+  await useEditorStore.getState().flush();
+  const lookup = await providerFor('agent');
+  if (!lookup.ok) return fail('not_supported', lookup.reason);
+
+  const note = input.noteId ? await library.getNote(input.noteId) : null;
+  if (input.noteId && (!note || note.trashedAt))
+    return fail('not_found', `no note ${input.noteId}`);
+  const course = input.courseId
+    ? (await library.listCourses()).find((entry) => entry.id === input.courseId)
+    : undefined;
+  if (input.courseId && !course) return fail('not_found', `no course ${input.courseId}`);
+  const context: SkillContext = {
+    note: note
+      ? { id: note.id, title: note.title || i18n.t('editor.untitled') }
+      : undefined,
+    course: course ? { id: course.id, name: course.name } : undefined,
+    examDate: input.examDate,
+    examLabel: input.examDate ? examDayLabel(input.examDate, language()) : undefined,
+    today: localDay(new Date()),
+  };
+  const missing = skillMissing(input.skill, context);
+  if (missing) return fail('invalid_input', i18n.t(`agent.skills.missing.${missing}`));
+
+  const scope = skillScope(input.skill, context);
+  const scopeDescription = await describeScope(scope);
+  const plan = finalizeAgentPlan(
+    skillPlan(input.skill, context, (key, values) => i18n.t(key, values)),
+    scopeDescription.noteReferences,
+  );
+  const run: AgentRunRecord = {
+    id: `agent_${newId()}`,
+    instruction: skillInstruction(input.skill, context),
+    skill: input.skill,
+    scope,
+    plan,
+    budget: isLargePlan(plan) ? LARGE_AGENT_BUDGET : DEFAULT_AGENT_BUDGET,
+    status: 'planned',
+    reviewed: planNeedsReview(plan, useSettingsStore.getState().settings.agentReview),
+    calls: [],
+    touchedNotes: [],
+    undoJournal: {
+      notesBefore: [],
+      createdNoteIds: [],
+      createdCourses: [],
+      createdSections: [],
+      createdTagIds: [],
+      tagsBeforeRename: [],
+    },
+    tokensUsed: 0,
+    startedAt: null,
+    completedAt: null,
+    standingInstructions:
+      useSettingsStore.getState().settings.agentInstructions.trim() || undefined,
+  };
+  useAgentStore.getState().putRun(run);
+  useAgentStore.getState().setActiveRun(run.id);
+  return ok(run);
 }
 
 export async function runAgentCommand(
@@ -1313,6 +1406,14 @@ async function enforceScope(
   if (record.scope.kind === 'selection' && tool === 'find_mentions') {
     scoped.noteIds = record.scope.noteIds;
   }
+  // Related notes are read from the whole library; a narrower run is told only
+  // about the ones it could open.
+  if (record.scope.kind === 'course' && tool === 'find_related') {
+    scoped.courseId = record.scope.courseId;
+  }
+  if (record.scope.kind === 'selection' && tool === 'find_related') {
+    scoped.noteIds = record.scope.noteIds;
+  }
   if (record.scope.kind === 'course' && tool === 'create_course') {
     return scopeDenied();
   }
@@ -1443,7 +1544,8 @@ function referencedNoteIds(tool: AgentToolName, args: Record<string, unknown>): 
     tool === 'read_attachment' ||
     tool === 'list_versions' ||
     tool === 'read_version' ||
-    tool === 'visualize_note'
+    tool === 'visualize_note' ||
+    tool === 'find_related'
   ) {
     return typeof args.noteId === 'string' ? [args.noteId] : [];
   }

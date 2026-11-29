@@ -43,7 +43,9 @@ async function typeUntilSuggested(page: Page, text: string): Promise<void> {
   const body = page.getByLabel('Start typing, or press / for blocks');
   await expect(async () => {
     await body.click();
-    await page.keyboard.press('Meta+a');
+    // ControlOrMeta: Meta+a is not select-all on Linux, and a retry that cannot
+    // clear the field types on top of the first attempt.
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await page.keyboard.type(text, { delay: 40 });
     await expect(page.locator('.nb-completion-ghost')).toBeVisible({ timeout: 1_000 });

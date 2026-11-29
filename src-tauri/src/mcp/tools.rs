@@ -168,6 +168,22 @@ pub struct FindMentionsParams {
 
 #[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct FindRelatedParams {
+    /// The note to find related notes for.
+    pub note_id: String,
+    /// Keep only related notes in this course.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course_id: Option<String>,
+    /// Keep only related notes among these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note_ids: Option<Vec<String>>,
+    /// Defaults to 30, maximum 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct MentionLinkParams {
     /// The note that names the other one. It is the note that is edited.
     pub source_id: String,
@@ -1074,6 +1090,23 @@ impl NotaBeneMcpServer {
     }
 
     #[tool(
+        name = "notabene_find_related",
+        description = "The notes related to one note, each with its reason: links_to and linked_from (wiki links), mentions and mentioned_by (the title named without a link), shares_terms (with the shared terms) or linked_via (with the note both are linked with). Archived, trashed and transcript notes are left out of the term matches. Read-only; no model is called."
+    )]
+    pub async fn find_related(
+        &self,
+        Parameters(params): Parameters<FindRelatedParams>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let args = to_args(&params)?;
+        to_tool_result(
+            self.bridge
+                .call("find_related", args, client_of(&ctx), READ_TIMEOUT)
+                .await,
+        )
+    }
+
+    #[tool(
         name = "notabene_link_mentions",
         description = "Turn unlinked mentions into wiki links, in place, in the source note. Pass sourceUpdatedAt from notabene_find_mentions as baseUpdatedAt and send every link in one call: a note gains one version however many links it gets. Mentions that cannot be placed are returned in skipped rather than failing the call."
     )]
@@ -1198,6 +1231,7 @@ impl ServerHandler for NotaBeneMcpServer {
              and rolls a repeating task forward. Attached papers and their highlights \
              are readable with notabene_list_annotations and notabene_read_attachment, \
              and a note's earlier versions with notabene_list_versions. \
+             notabene_find_related lists what relates to a note, and why. \
              notabene_generate_flashcards, notabene_synthesize_notes, notabene_visualize_note \
              and notabene_define run NotaBene's own study features on the student's \
              configured AI provider, at their expense — use them only when the user asked \

@@ -17,6 +17,9 @@ const annotation: PdfAnnotation = {
   color: 'yellow',
   createdAt: now,
   updatedAt: now,
+  origin: 'notabene',
+  externalKey: null,
+  importedAt: null,
 };
 
 function attachment(noteId: string): Attachment {
@@ -29,6 +32,7 @@ function attachment(noteId: string): Attachment {
     annotations: [],
     url: null,
     fetchedAt: null,
+    importedAnnotationKeys: [],
   };
 }
 

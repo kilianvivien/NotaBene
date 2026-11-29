@@ -139,6 +139,9 @@ describe('attachments and highlights (item 5)', () => {
         color: 'yellow',
         createdAt: at,
         updatedAt: at,
+        origin: 'notabene',
+        externalKey: null,
+        importedAt: null,
       },
       {
         id: 'a',
@@ -149,6 +152,9 @@ describe('attachments and highlights (item 5)', () => {
         color: 'green',
         createdAt: at,
         updatedAt: at,
+        origin: 'notabene',
+        externalKey: null,
+        importedAt: null,
       },
     ]);
     if (!saved.ok) throw new Error(saved.message);

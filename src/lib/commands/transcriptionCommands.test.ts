@@ -66,6 +66,7 @@ async function lecture(): Promise<{ input: TranscribeInput; attachment: Attachme
     annotations: [],
     url: null,
     fetchedAt: null,
+    importedAnnotationKeys: [],
   };
   await library.upsertAttachment(attachment);
   return {

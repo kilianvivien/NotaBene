@@ -13,13 +13,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FileDown,
   FileOutput,
+  FileUp,
   Highlighter,
+  Loader2,
   Maximize2,
   Minus,
   PanelRight,
   Plus,
   Quote,
+  RefreshCw,
   Search,
   Trash2,
   X,
@@ -41,7 +45,7 @@ import type {
   RenderTask,
   TextLayer,
 } from 'pdfjs-dist';
-import { assets } from '@/lib/adapters';
+import { assets, dialog } from '@/lib/adapters';
 import { attachmentKindLabel } from '@/lib/attachments/previewSupport';
 import { DocumentFindBar } from './DocumentFindBar';
 import { clearDocumentMatches, paintDocumentMatches } from './useDocumentSearch';
@@ -49,7 +53,10 @@ import { loadPdfjs } from '@/lib/pdf/loadPdfjs';
 import {
   beginAttachmentImportCommand,
   extractPdfAnnotationCommand,
+  importPdfAnnotationsCommand,
+  replacePdfFileCommand,
   savePdfAnnotationsCommand,
+  type PdfAnnotationImport,
   saveAttachmentCommand,
 } from '@/lib/commands';
 import {
@@ -267,7 +274,8 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
     setError('');
     void (async () => {
       try {
-        const blob = await assets.get(request.attachment.assetId);
+        // The live attachment's: *Update from a newer copy* changes it.
+        const blob = await assets.get(attachment.assetId);
         if (!blob) throw new Error(t('pdf.missingFile'));
         const pdfjs = await loadPdfjs();
         loadingTask = pdfjs.getDocument({
@@ -288,7 +296,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
       disposed = true;
       if (loadingTask) void loadingTask.destroy();
     };
-  }, [request.attachment.assetId, t]);
+  }, [attachment.assetId, t]);
 
   useEffect(() => {
     if (!pdf || !canvasRef.current || !textLayerRef.current || !stageWidth) return;
@@ -586,6 +594,46 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
     [attachment],
   );
 
+  const [importing, setImporting] = useState(false);
+
+  /** What a read of the file's own highlights did, in one sentence. */
+  function importSummary(result: PdfAnnotationImport): string {
+    const parts = [
+      result.added && t('pdf.fromFile.added', { count: result.added }),
+      result.updated && t('pdf.fromFile.updated', { count: result.updated }),
+      result.removed && t('pdf.fromFile.removed', { count: result.removed }),
+      result.kept && t('pdf.fromFile.kept', { count: result.kept }),
+      result.unreadable && t('pdf.fromFile.unreadable', { count: result.unreadable }),
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : t('pdf.fromFile.nothingNew');
+  }
+
+  async function readFileHighlights(newer?: File) {
+    if (readOnly || importing) return;
+    setImporting(true);
+    setError('');
+    const result = newer
+      ? await replacePdfFileCommand(attachment, newer)
+      : await importPdfAnnotationsCommand(attachment.id, attachment.noteId);
+    setImporting(false);
+    if (!result.ok) {
+      setError(t('pdf.fromFile.failed', { message: result.message }));
+      return;
+    }
+    setAttachment(result.value.attachment);
+    setStatus(importSummary(result.value));
+  }
+
+  async function pickNewerCopy() {
+    const [path] = await dialog.openFile({
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (!path) return;
+    const blob = await dialog.readFile(path);
+    const name = path.split(/[\\/]/).pop() || attachment.name;
+    await readFileHighlights(new File([blob], name, { type: 'application/pdf' }));
+  }
+
   function captureSelection() {
     const selection = window.getSelection();
     const pageElement = pageRef.current;
@@ -615,6 +663,9 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
       color: chosen,
       createdAt: now,
       updatedAt: now,
+      origin: 'notabene',
+      externalKey: null,
+      importedAt: null,
     };
     if (await persist([...attachment.annotations, annotation])) {
       setPending(null);
@@ -1026,10 +1077,44 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
                       {annotation.comment && (
                         <em className="nb-pdf-highlight-note">{annotation.comment}</em>
                       )}
+                      {/* Under the text rather than beside the page number,
+                          which squeezed the passage into half the column. */}
+                      {annotation.origin === 'pdf' && (
+                        <span className="nb-pdf-highlight-origin">
+                          <FileDown size={9} aria-hidden />
+                          {t('pdf.fromFile.badge')}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
               </ul>
+            )}
+            {!readOnly && (
+              <div className="nb-pdf-highlights-source">
+                <p>{t('pdf.fromFile.hint')}</p>
+                <button
+                  type="button"
+                  disabled={importing}
+                  aria-busy={importing || undefined}
+                  onClick={() => void readFileHighlights()}
+                >
+                  {importing ? (
+                    <Loader2 size={12} aria-hidden className="animate-spin" />
+                  ) : (
+                    <RefreshCw size={12} aria-hidden />
+                  )}
+                  {t('pdf.fromFile.read')}
+                </button>
+                <button
+                  type="button"
+                  disabled={importing}
+                  onClick={() => void pickNewerCopy()}
+                >
+                  <FileUp size={12} aria-hidden />
+                  {t('pdf.fromFile.newer')}
+                </button>
+              </div>
             )}
           </aside>
         )}

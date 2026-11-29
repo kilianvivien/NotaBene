@@ -274,6 +274,26 @@
       "green": "Surlignage vert",
       "blue": "Surlignage bleu",
       "pink": "Surlignage rose"
+    },
+    "fromFile": {
+      "badge": "du fichier",
+      "hint": "Les surlignages et notes faits dans Aperçu ou sur un iPad peuvent être lus dans NotaBene, puis modifiés ici.",
+      "read": "Lire les surlignages du fichier",
+      "newer": "Mettre à jour depuis une copie plus récente…",
+      "added_one": "{{count}} surlignage ajouté",
+      "added_other": "{{count}} surlignages ajoutés",
+      "updated_one": "{{count}} mis à jour",
+      "updated_other": "{{count}} mis à jour",
+      "removed_one": "{{count}} retiré du fichier",
+      "removed_other": "{{count}} retirés du fichier",
+      "kept_one": "{{count}} modifié ici, conservé tel quel",
+      "kept_other": "{{count}} modifiés ici, conservés tels quels",
+      "unreadable_one": "{{count}} sur aucun texte lisible",
+      "unreadable_other": "{{count}} sur aucun texte lisible",
+      "nothingNew": "Rien de nouveau dans le fichier",
+      "failed": "Impossible de lire les surlignages du fichier : {{message}}",
+      "attached_one": "{{count}} surlignage lu dans {{name}}",
+      "attached_other": "{{count}} surlignages lus dans {{name}}"
     }
   },
   "inspector": {
@@ -838,7 +858,38 @@
     "error_output_truncated": "Le modèle a atteint sa limite de sortie avant de terminer sa réponse. Réduisez la demande ou augmentez le nombre de tokens de sortie.",
     "feature_imageDrawing": "Image en dessin",
     "unavailable_vision_required": "Choisissez un modèle avec vision pour « Image en dessin » dans les réglages IA",
-    "feature_review": "Relecture de cours"
+    "feature_review": "Relecture de cours",
+    "modeAsk": "Interroger",
+    "modeAskHint": "Posez une question sur cette note, ses liens, son cours ou toutes vos notes. Il répond et n’écrit rien.",
+    "modeLabel": "Poser une question ou confier une tâche",
+    "askFacts": {
+      "scope_note": "Lit cette note",
+      "scope_linked": "Lit aussi ses liens",
+      "scope_course": "Cherche dans le cours",
+      "scope_library": "Cherche partout",
+      "mode_note": "Répond avec vos notes",
+      "mode_knowledge": "Ajoute l’IA, signalée",
+      "cites": "Montre ses sources",
+      "writesNothing": "Enregistre sur demande"
+    },
+    "askStartersHeading": "Pour commencer",
+    "askStarter": {
+      "summary": {
+        "title": "Points clés",
+        "description": "Les idées principales, en quelques lignes."
+      },
+      "explain": {
+        "title": "Expliquer simplement",
+        "description": "Le passage le plus difficile, en mots simples."
+      },
+      "quiz": {
+        "title": "M’interroger",
+        "description": "Quelques questions pour vous tester."
+      }
+    },
+    "askOrType": "Ou tapez votre propre question ci-dessous — Entrée envoie, Maj-Entrée ajoute une ligne.",
+    "answerHeading": "Réponse",
+    "writing": "Rédaction…"
   },
   "tags": {
     "facet_topic": "Thème",
@@ -1158,6 +1209,7 @@
     "tool_synthesize_notes": "Synthétiser des notes",
     "tool_visualize_note": "Visualiser une note",
     "tool_find_mentions": "Trouver les mentions sans lien",
+    "tool_find_related": "Trouver les notes liées",
     "tool_link_mentions": "Lier les mentions",
     "serverSection": "Serveur MCP local"
   },
@@ -1744,10 +1796,76 @@
     },
     "did_find_mentions_one": "{{count}} mention sans lien trouvée",
     "did_find_mentions_other": "{{count}} mentions sans lien trouvées",
+    "did_find_related_one": "{{count}} note liée trouvée",
+    "did_find_related_other": "{{count}} notes liées trouvées",
     "did_link_mentions_one": "{{count}} mention transformée en lien",
     "did_link_mentions_other": "{{count}} mentions transformées en liens",
     "did_link_mentions_generic": "Mentions liées",
-    "did_recreate_image": "A recréé une image en dessin modifiable"
+    "did_recreate_image": "A recréé une image en dessin modifiable",
+    "skills": {
+      "heading": "Compétences",
+      "intro": "Des procédures éprouvées. Choisissez-en une, vérifiez ce qu’elle fera, lancez.",
+      "orType": "Ou décrivez une tâche",
+      "back": "Retour",
+      "start": "Lancer",
+      "startReview": "Voir le plan",
+      "willDo": "Ce qu’elle fera",
+      "course": "Cours",
+      "examDate": "Date de l’examen",
+      "chooseCourse": "Choisir un cours",
+      "noCourses": "Aucun cours pour l’instant",
+      "reviewFirst": "Vous voyez le plan avant toute modification.",
+      "runsAtOnce": "Elle s’exécute tout de suite ; chaque changement peut être annulé.",
+      "openReview": "Comparer avec l’enregistrement",
+      "afterLecture": {
+        "name": "Après le cours",
+        "description": "Classer et étiqueter cette note, transformer ce qui a été annoncé en tâches, puis la comparer avec l’enregistrement.",
+        "needsNote": "Ouvrez d’abord la note du cours.",
+        "summary": "Mettre en ordre après le cours « {{title}} »",
+        "steps": {
+          "read": "Lire la note du cours",
+          "file": "La classer dans son cours et sa section, et l’étiqueter",
+          "tasks": "Créer les tâches annoncées — échéances, lectures, exercices"
+        }
+      },
+      "prepareExam": {
+        "name": "Préparer un examen",
+        "description": "Une fiche de révision, des cartes mémoire et un planning de révision daté à partir des notes d’un cours.",
+        "summary": "Préparer l’examen de {{course}} du {{date}}",
+        "steps": {
+          "gather": "Rassembler les notes du cours",
+          "sheet": "En tirer une fiche de révision",
+          "cards": "Ajouter des cartes mémoire à la fiche",
+          "plan": "Planifier des séances de révision avant le {{date}}",
+          "planNoDate": "Planifier des séances de révision avant l’examen"
+        },
+        "summaryNoDate": "Préparer l’examen de {{course}}"
+      },
+      "tidyCourse": {
+        "name": "Ranger un cours",
+        "description": "Classer et étiqueter ses notes, fusionner les vrais doublons, relier les notes qui se citent.",
+        "summary": "Ranger le cours {{course}}",
+        "steps": {
+          "survey": "Parcourir les sections et les notes du cours",
+          "file": "Classer les notes dans les sections, et les étiqueter",
+          "merge": "Fusionner les notes en double",
+          "link": "Relier les notes qui se citent"
+        }
+      },
+      "missing": {
+        "note": "Ouvrez d’abord la note du cours.",
+        "course": "Choisissez un cours.",
+        "examDate": "Choisissez la date de l’examen.",
+        "examPast": "La date de l’examen doit être après aujourd’hui."
+      },
+      "startNamed": "Lancer : {{name}}"
+    },
+    "flow": {
+      "plan": "Il planifie",
+      "check": "Vous validez les gros travaux",
+      "run": "Il travaille",
+      "undo": "Tout s’annule"
+    }
   },
   "reading": {
     "controls": "Réglages de lecture",

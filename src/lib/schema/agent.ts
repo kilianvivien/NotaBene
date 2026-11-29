@@ -38,6 +38,8 @@ export const AGENT_TOOL_NAMES = [
   // The graph's unlinked mentions (plan §5): find them, then link them.
   'find_mentions',
   'link_mentions',
+  // Plan §5 item 1: what relates to a note, each row with its reason.
+  'find_related',
 ] as const;
 export const AgentToolNameSchema = z.enum(AGENT_TOOL_NAMES);
 export type AgentToolName = z.infer<typeof AgentToolNameSchema>;
@@ -274,6 +276,9 @@ export const AgentRunRecordSchema = z.object({
     .max(MAX_AGENT_QUESTIONS)
     .optional(),
   changeset: AgentChangesetSchema.optional(),
+  /** The built-in skill the run was started from (plan §5 item 6), whose
+   * procedure is `instruction`. The panel shows the skill's name instead. */
+  skill: z.enum(['afterLecture', 'prepareExam', 'tidyCourse']).optional(),
 });
 export type AgentRunRecord = z.infer<typeof AgentRunRecordSchema>;
 

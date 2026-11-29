@@ -14,17 +14,19 @@
 import {
   Check,
   ChevronRight,
+  CircleHelp,
   Copy,
   Eraser,
   FileText,
-  Loader2,
-  Send,
+  Lightbulb,
+  ListChecks,
   Sparkles,
   StickyNote,
+  type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GlassButton, GlassPopupButton } from '@/components/glass';
+import { GlassPopupButton } from '@/components/glass';
 import type { AskMode, AskScope, AskTurn } from '@/lib/ai';
 import { askAboutNotesCommand, saveAnswerAsNoteCommand } from '@/lib/commands';
 import {
@@ -38,18 +40,26 @@ import {
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
-import { AiDisclosureButton } from './AiDisclosure';
 import { aiErrorMessage } from './aiErrorMessage';
 import { AiModeSwitch } from './AiModeSwitch';
-import { AiStatusPill } from './AiStatusPill';
+import {
+  AiComposer,
+  AiModeTabs,
+  Eyebrow,
+  PanelIntro,
+  StarterCard,
+  WaitingLine,
+} from './AiPanelParts';
 import { AiRichText } from './AiRichText';
 import { SCOPE_ICONS } from './scopeIcons';
 import { useAiAvailability } from './useAiAvailability';
 
-const SUGGESTIONS = ['summary', 'explain', 'quiz'] as const;
-
-/** Enough for four or five lines; past that the thread matters more. */
-const COMPOSER_MAX_HEIGHT = 108;
+/** The three questions worth one click, each a card that says what it gets. */
+const STARTERS: { key: 'summary' | 'explain' | 'quiz'; icon: LucideIcon }[] = [
+  { key: 'summary', icon: ListChecks },
+  { key: 'explain', icon: Lightbulb },
+  { key: 'quiz', icon: CircleHelp },
+];
 
 export function AskPanel({ noteId }: { noteId: string }) {
   const { t } = useTranslation();
@@ -82,23 +92,11 @@ export function AskPanel({ noteId }: { noteId: string }) {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [thread.turns.length, thread.streaming]);
 
-  // Grow with the question instead of scrolling a two-line box — a pasted
-  // exam prompt is one of the questions this panel is for.
-  useEffect(() => {
-    const field = composerRef.current;
-    if (!field) return;
-    field.style.height = 'auto';
-    field.style.height = `${Math.min(field.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
-  }, [question]);
-
-  function applySuggestion(text: string) {
-    setQuestion(text);
-    composerRef.current?.focus();
-  }
-
-  async function ask() {
-    const asked = question.trim();
-    if (!asked || !note) return;
+  /** A starter card asks at once: it says what it gets, so there is nothing
+   * left to decide in the composer. */
+  async function ask(text = question) {
+    const asked = text.trim();
+    if (!asked || !note || running) return;
 
     setError('');
     setQuestion('');
@@ -164,42 +162,37 @@ export function AskPanel({ noteId }: { noteId: string }) {
     }
   }
 
+  // What the question may read, beside the box it is typed in — where the
+  // agent's scope sits too, so the two halves put the same thing in one place.
+  const scopeControl = (
+    <GlassPopupButton<AskScope>
+      label={t('ai.askScope')}
+      value={scope}
+      onChange={setAskScope}
+      disabled={running}
+      icon={SCOPE_ICONS[scope]}
+      className="shrink"
+      options={[
+        { value: 'note', label: t('ai.askScopeNote') },
+        { value: 'linked', label: t('ai.askScopeLinked') },
+        {
+          value: 'course',
+          label: t('ai.askScopeCourse'),
+          // Nothing to search: an inbox note belongs to no course.
+          disabled: !note?.courseId,
+          title: note?.courseId ? undefined : t('ai.askScopeCourseDisabled'),
+        },
+        { value: 'library', label: t('ai.askScopeLibrary') },
+      ]}
+    />
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      {/* Two axes and a thread action on one line. They were three full-width
-          rows — a status pill and two segmented controls — which is a lot of
-          chrome to read past on the way to the question, and at 280px the
-          three scope labels had no room to be words. */}
-      <div className="-ml-1.5 flex items-center gap-0.5">
-        <GlassPopupButton<AskScope>
-          label={t('ai.askScope')}
-          value={scope}
-          onChange={setAskScope}
+      <div className="flex min-h-7 items-center gap-1">
+        <AiModeTabs
+          agent={false}
           disabled={running}
-          icon={SCOPE_ICONS[scope]}
-          className="shrink"
-          options={[
-            { value: 'note', label: t('ai.askScopeNote') },
-            { value: 'linked', label: t('ai.askScopeLinked') },
-            {
-              value: 'course',
-              label: t('ai.askScopeCourse'),
-              // Nothing to search: an inbox note belongs to no course.
-              disabled: !note?.courseId,
-              title: note?.courseId ? undefined : t('ai.askScopeCourseDisabled'),
-            },
-            { value: 'library', label: t('ai.askScopeLibrary') },
-          ]}
-        />
-        {/* Which half of the tab this is. It leads because it decides what
-            everything below means — a question, or a job — and it is the only
-            way back out of the agent, which has no room for a second switch. */}
-        <AiModeSwitch
-          label={t('ai.agentSwitch')}
-          title={t('ai.agentSwitchHint')}
-          checked={false}
-          disabled={running}
-          className="ml-auto"
           onChange={() => setAgentMode(true)}
         />
         {!empty && (
@@ -208,31 +201,11 @@ export function AskPanel({ noteId }: { noteId: string }) {
             aria-label={t('ai.clearThread')}
             title={t('ai.clearThread')}
             onClick={() => clearThread(noteId, key)}
-            className="grid size-7 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+            className="ml-auto grid size-7 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
           >
             <Eraser size={13} aria-hidden />
           </button>
         )}
-      </div>
-
-      {/* A switch, because the choice is one thing being on or off: may the
-          model add what it knows, or is it held to the notes? It was a bare
-          sparkle button, in a panel that already spent a sparkle on the empty
-          state and another on the provider — three of the same mark for three
-          different things, and the one carrying a decision was the one nobody
-          could read. It sits on its own line since the label became words: at
-          280px "AI knowledge" and the scope cannot share a row without one of
-          them turning into an ellipsis. The sentence it stands for is in the
-          tooltip and in the empty state. */}
-      <div className="-mt-1 flex justify-end">
-        <AiModeSwitch
-          label={t('ai.askModeSwitch')}
-          ariaLabel={`${t('ai.askMode')}: ${t(`ai.askMode${knowledge ? 'Knowledge' : 'Note'}`)}`}
-          title={t(`ai.askIntro_${mode}`)}
-          checked={knowledge}
-          disabled={running}
-          onChange={(next) => setAskMode(next ? 'knowledge' : 'note')}
-        />
       </div>
 
       <div className="-mx-0.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5">
@@ -240,8 +213,8 @@ export function AskPanel({ noteId }: { noteId: string }) {
           <EmptyState
             mode={mode}
             scope={scope}
-            disabled={!availability.available}
-            onPick={applySuggestion}
+            disabled={!availability.available || running}
+            onAsk={(text) => void ask(text)}
           />
         ) : (
           thread.turns.map((turn, index) => (
@@ -249,6 +222,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
               key={index}
               role={turn.role}
               content={turn.content}
+              mode={mode}
               sources={turn.sources}
               droppedCount={turn.droppedCount}
               onOpenSource={openSource}
@@ -265,7 +239,9 @@ export function AskPanel({ noteId }: { noteId: string }) {
           ))
         )}
 
-        {thread.streaming && <Bubble role="assistant" content={thread.streaming} />}
+        {thread.streaming && (
+          <Bubble role="assistant" content={thread.streaming} mode={mode} streaming />
+        )}
         {running && !thread.streaming && <Thinking scope={scope} />}
         {error && (
           <p
@@ -278,62 +254,40 @@ export function AskPanel({ noteId }: { noteId: string }) {
         <div ref={endRef} />
       </div>
 
-      <div
-        className={cn(
-          'rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] p-1.5',
-          'transition-colors duration-[var(--nb-t-fast)]',
-          'focus-within:border-[var(--nb-accent)]',
-          !availability.available && 'opacity-60',
-        )}
-      >
-        <textarea
-          ref={composerRef}
-          rows={2}
+      <div className="flex flex-col gap-1">
+        {/* A switch, because the choice is one thing being on or off: may the
+            model add what it knows, or is it held to the notes? It sits on the
+            composer's shoulder because it governs the next answer, as the scope
+            in the footer does — and at 280px the two cannot share one line
+            without one of them turning into an ellipsis. */}
+        <div className="flex items-center justify-end">
+          <AiModeSwitch
+            label={t('ai.askModeSwitch')}
+            ariaLabel={`${t('ai.askMode')}: ${t(`ai.askMode${knowledge ? 'Knowledge' : 'Note'}`)}`}
+            title={t(`ai.askIntro_${mode}`)}
+            checked={knowledge}
+            disabled={running}
+            onChange={(next) => setAskMode(next ? 'knowledge' : 'note')}
+          />
+        </div>
+        <AiComposer
+          inputRef={composerRef}
+          feature="ask"
           value={question}
           disabled={!availability.available}
+          busy={running}
           // Says the same thing whether or not a provider is configured. The
           // pill below is the one that reports "connect a provider", and it is
-          // the one you can click to do it — two copies of that sentence in one
-          // box is one copy too many.
+          // the one you can click to do it.
           placeholder={t('ai.askPlaceholder')}
-          aria-label={t('ai.ask')}
-          // Enter-to-send is the contract every chat box already taught the
-          // reader, so the reminder is a tooltip rather than a permanent line
-          // in a 280px panel.
-          title={t('ai.composerHint')}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter sends; Shift-Enter is a newline. The same contract as every
-            // other chat box the student uses all day.
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              void ask();
-            }
-          }}
-          className="block w-full resize-none bg-transparent px-1 py-0.5 text-[12.5px] leading-relaxed outline-none placeholder:text-nb-text-3"
+          label={t('ai.ask')}
+          submitLabel={t('ai.send')}
+          stopLabel={t('ai.cancel')}
+          scope={scopeControl}
+          onChange={setQuestion}
+          onSubmit={() => void ask()}
+          onStop={() => cancelRun('ask')}
         />
-        {/* Where the answer is about to go, next to the button that sends it.
-            The pill used to head the panel, which is the one place its cost and
-            trust argument does not apply — nothing is being sent up there. */}
-        <div className="mt-1 flex items-center justify-end gap-1.5">
-          <AiStatusPill feature="ask" modelOnly className="min-w-0" />
-          <AiDisclosureButton />
-          <GlassButton
-            size="sm"
-            variant={running ? 'default' : 'accent'}
-            aria-label={running ? t('ai.cancel') : t('ai.send')}
-            title={running ? t('ai.cancel') : t('ai.send')}
-            disabled={!running && (!question.trim() || !availability.available)}
-            onClick={() => (running ? cancelRun('ask') : void ask())}
-            className="size-7 shrink-0 rounded-full px-0"
-          >
-            {running ? (
-              <Loader2 size={12} className="animate-spin" />
-            ) : (
-              <Send size={12} />
-            )}
-          </GlassButton>
-        </div>
       </div>
     </div>
   );
@@ -341,61 +295,61 @@ export function AskPanel({ noteId }: { noteId: string }) {
 
 /**
  * What the panel says before the first question — which is most of the time a
- * student spends looking at it. The mode's own sentence lives here rather than
- * under the switch, so the explanation appears where there is room for it and
- * disappears once the thread makes it redundant.
+ * student spends looking at it. The same grammar as the agent's: a title, four
+ * facts, then the things one click starts. The facts follow the controls, so
+ * changing the scope or the knowledge switch changes what the panel promises.
  */
 function EmptyState({
   mode,
   scope,
   disabled,
-  onPick,
+  onAsk,
 }: {
   mode: AskMode;
   scope: AskScope;
   disabled: boolean;
-  onPick(question: string): void;
+  onAsk(question: string): void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center px-1 pt-5 text-center">
-      <span
-        aria-hidden
-        className="grid size-9 place-items-center rounded-full bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]"
-      >
-        <Sparkles size={16} />
-      </span>
-      <p className="mt-2.5 text-[13px] font-semibold">{t('ai.askEmptyTitle')}</p>
-      <p className="mt-1 text-[11.5px] leading-relaxed text-nb-text-3">
-        {t(`ai.askIntro_${mode}`)}
-      </p>
+    <div className="flex flex-col gap-3.5 px-0.5 pt-1">
+      <PanelIntro
+        icon={Sparkles}
+        title={t('ai.askEmptyTitle')}
+        facts={[
+          t(`ai.askFacts.scope_${scope}`),
+          t(`ai.askFacts.mode_${mode}`),
+          t('ai.askFacts.cites'),
+          t('ai.askFacts.writesNothing'),
+        ]}
+      />
+      {/* The strip says *that* it searches; this says what that means —
+          another note may be used, and the answer will name it. At note scope
+          it promises nothing, because nothing is searched. */}
       {scope !== 'note' && (
-        <p className="mt-1 text-[11.5px] leading-relaxed text-nb-text-3">
+        <p className="-mt-1.5 rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-1.5 text-[10.5px] leading-relaxed text-nb-text-3">
           {t(`ai.askScopeHint_${scope}`)}
         </p>
       )}
-      <div className="mt-3.5 flex w-full flex-col gap-1">
-        {SUGGESTIONS.map((key) => {
-          const suggestion = t(`ai.askSuggestion_${key}`);
-          return (
-            <button
-              key={key}
-              type="button"
-              disabled={disabled}
-              onClick={() => onPick(suggestion)}
-              className={cn(
-                'rounded-nb-xs border border-[var(--nb-divider)] px-2.5 py-1.5',
-                'text-left text-[11.5px] text-nb-text-2',
-                'transition-colors duration-[var(--nb-t-fast)]',
-                'hover:border-[var(--nb-divider-strong)] hover:bg-[var(--nb-hover)] hover:text-nb-text',
-                'disabled:pointer-events-none disabled:opacity-50',
-              )}
-            >
-              {suggestion}
-            </button>
-          );
-        })}
-      </div>
+      <section>
+        <Eyebrow>{t('ai.askStartersHeading')}</Eyebrow>
+        <ul className="mt-1.5 flex flex-col gap-1.5">
+          {STARTERS.map(({ key, icon }) => (
+            <li key={key}>
+              <StarterCard
+                icon={icon}
+                title={t(`ai.askStarter.${key}.title`)}
+                description={t(`ai.askStarter.${key}.description`)}
+                disabled={disabled}
+                onClick={() => onAsk(t(`ai.askSuggestion_${key}`))}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p className="px-0.5 text-[11px] leading-relaxed text-nb-text-3">
+        {t('ai.askOrType')}
+      </p>
     </div>
   );
 }
@@ -405,20 +359,11 @@ function Thinking({ scope }: { scope: AskScope }) {
   return (
     <div
       role="status"
-      className="flex items-center gap-2 rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5"
+      className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5"
     >
-      <span aria-hidden className="flex gap-1">
-        {[0, 1, 2].map((index) => (
-          <span
-            key={index}
-            className="size-1.5 animate-pulse rounded-full bg-[var(--nb-text-3)] motion-reduce:animate-none"
-            style={{ animationDelay: `${index * 160}ms` }}
-          />
-        ))}
-      </span>
-      <span className="text-[11.5px] text-nb-text-3">
+      <WaitingLine>
         {t(scope === 'note' ? 'ai.askThinking' : 'ai.askSearching')}
-      </span>
+      </WaitingLine>
     </div>
   );
 }
@@ -426,6 +371,8 @@ function Thinking({ scope }: { scope: AskScope }) {
 function Bubble({
   role,
   content,
+  mode,
+  streaming = false,
   sources,
   droppedCount,
   onOpenSource,
@@ -433,6 +380,9 @@ function Bubble({
 }: {
   role: 'user' | 'assistant';
   content: string;
+  /** The thread's grounding, which every answer in it shares. */
+  mode: AskMode;
+  streaming?: boolean;
   sources?: AskTurn['sources'];
   droppedCount?: number;
   onOpenSource?(noteId: string): void;
@@ -461,6 +411,21 @@ function Bubble({
 
   return (
     <div className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5">
+      {/* The answer's heading says what it may rest on, in the agent's section
+          shape: an eyebrow on the left, a state chip on the right. */}
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1 text-[var(--nb-accent)]">
+          <Sparkles size={10} aria-hidden />
+          <Eyebrow>{t('ai.answerHeading')}</Eyebrow>
+        </span>
+        {streaming ? (
+          <WaitingLine>{t('ai.writing')}</WaitingLine>
+        ) : (
+          <span className="shrink-0 rounded-full bg-[var(--nb-hover)] px-1.5 py-0.5 text-[10px] text-nb-text-3">
+            {t(`ai.askMode${mode === 'knowledge' ? 'Knowledge' : 'Note'}`)}
+          </span>
+        )}
+      </div>
       <AiRichText markdown={content} />
 
       {/* One footer for both — where the answer came from, and what you can do
