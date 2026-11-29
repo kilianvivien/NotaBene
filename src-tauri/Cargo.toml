@@ -6,6 +6,13 @@ authors = ["NotaBene contributors"]
 edition = "2021"
 license = "Apache-2.0"
 
+# The document parser runs as a helper process (`notabene-docparse`, security
+# finding 12), built by `build.rs` and bundled as an external binary. The app
+# itself links only the client: the protocol and the supervisor, no parser.
+# `cargo test --workspace` runs the helper's tests, including its crash tests.
+[workspace]
+members = ["docparse/client", "docparse/helper"]
+
 [lib]
 name = "notabene_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -76,14 +83,7 @@ regex = "1"
 # unlinked mentions). Already in the lock through `regex`, so this is a
 # dependency line, not a new crate.
 aho-corasick = "1"
-anydoc = "0.2"
-
-# The same PDF parser AnyDoc already runs, taken directly for one thing AnyDoc
-# does not expose: per-page Markdown. A scanned page makes AnyDoc refuse the
-# *whole* document, so recovering the readable pages after OCR means asking
-# page by page. This adds no parser to the process -- it is the crate AnyDoc
-# already depends on, at the version already in the lock (see plan §11).
-pdf-inspector = "1.17"
+notabene-docparse-client = { path = "docparse/client" }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2"

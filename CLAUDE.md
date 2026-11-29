@@ -42,7 +42,8 @@ pnpm format      # Prettier write
 ```
 
 Run `pnpm typecheck && pnpm lint && pnpm test` before committing, plus
-`cargo check` in `src-tauri/` when Rust changed.
+`cargo check` in `src-tauri/` when Rust changed (`cargo test --workspace`
+there also runs the document helper's crash tests).
 
 ## Stack
 
@@ -586,6 +587,29 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   waiting line, composer). Change the shared piece, not one half. The mode
   tabs are pressed-state buttons because the inspector's tab is a radio
   already named "Ask".
+
+Document helper notes (1.6, security finding 12) worth knowing before touching it:
+
+- AnyDoc, pdf-inspector and the Markdown renderer run in `notabene-docparse`
+  (`src-tauri/docparse/helper`), a child process per conversion. The app links
+  only `docparse/client` (protocol + supervisor) and must never link a parser
+  again: that is what makes an abort or a stack overflow a named error
+  (`parser_crashed`, `parser_timeout`, `parser_unavailable`, translated as
+  `import.parser*`) instead of the end of the app. No in-process fallback.
+- Bytes go over stdin (header line, then exactly `length` bytes); the helper
+  never opens a path. Input, header, output and time are bounded in
+  `docparse/client/src/protocol.rs`; stderr is drained; the environment is
+  cleared. Cancel (`document_import_cancel`, an `AbortSignal` in the adapter)
+  and quit kill the child.
+- `build.rs` builds the helper with a nested `cargo build` into
+  `target/docparse-helper/`. The separate target directory is what keeps it
+  from deadlocking on the outer build's lock; do not point it back at
+  `target/`. The result is copied to `binaries/` for `externalBin`.
+- The crash tests (`docparse/helper/tests/supervisor.rs`) play the failing
+  helper with this test binary re-run on one ignored test. Keep stand-ins
+  there; nothing in the shipped helper may crash on request.
+- Vision OCR stays in process and PDF pages are still rasterised by pdf.js in
+  the webview; only parsing moved.
 
 ## House rules
 

@@ -71,6 +71,13 @@ PLIST="$BUNDLE/macos/NotaBene.app/Contents/Info.plist"
 BUILT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
 [ "$BUILT" = "$VERSION" ] || die "bundle reports $BUILT, expected $VERSION"
 
+# Both helpers must be inside the bundle. Without `notabene-docparse` every
+# document import fails with "the document reader is missing" -- loudly, by
+# design, but a release should never get that far.
+for HELPER in notabene-speech notabene-docparse; do
+  [ -x "$BUNDLE/macos/NotaBene.app/Contents/MacOS/$HELPER" ] || die "the bundle has no $HELPER"
+done
+
 # --- Stage the release assets -----------------------------------------------------
 OUT="release/$VERSION"
 rm -rf "$OUT"

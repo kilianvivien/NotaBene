@@ -7,9 +7,19 @@ export interface OcrPageText {
   text: string;
 }
 
+/** Aborting kills the conversion where it runs (the desktop build parses in a
+ *  helper process, `src-tauri/src/document_import.rs`). */
+export interface ExtractOptions {
+  signal?: AbortSignal;
+}
+
 /** Deterministic extraction only. Note creation remains in the command layer. */
 export interface DocumentImportAdapter {
-  extractBytes(bytes: Blob, filename: string): Promise<ImportedDocument>;
+  extractBytes(
+    bytes: Blob,
+    filename: string,
+    options?: ExtractOptions,
+  ): Promise<ImportedDocument>;
   /**
    * Convert a PDF whose scanned pages have since been read.
    *
@@ -23,5 +33,6 @@ export interface DocumentImportAdapter {
     bytes: Blob,
     filename: string,
     pages: OcrPageText[],
+    options?: ExtractOptions,
   ): Promise<ImportedDocument>;
 }

@@ -124,6 +124,7 @@ pub fn run() {
 
             ai::init(handle);
             asr::init(handle);
+            document_import::init(handle);
             apple_fm::init(handle);
             app.manage(tts::VoxtralManager::new(handle).map_err(std::io::Error::other)?);
             app.manage(tts::KokoroManager::new(handle).map_err(std::io::Error::other)?);
@@ -212,6 +213,7 @@ pub fn run() {
             commands::export_write,
             document_import::document_import_bytes,
             document_import::document_import_pdf_ocr,
+            document_import::document_import_cancel,
             folder_import::folder_import_pick,
             grants::dialog_pick_files,
             grants::dialog_pick_save,
@@ -279,6 +281,7 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 apple_fm::shutdown(app);
+                document_import::shutdown(app);
             }
         });
 }

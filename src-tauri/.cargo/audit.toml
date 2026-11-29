@@ -15,3 +15,9 @@ ignore = [
 # so neither client is compiled. The server's own request body is capped in
 # `mcp/server.rs`. Remove these when rmcp moves to >= 3.9, or at once if any
 # client or auth feature is enabled.
+#
+# Not an ignore, a reminder: AnyDoc and pdf-inspector are linked only into
+# the `notabene-docparse` helper process since 1.6 (security finding 12). An
+# advisory against either is contained to that process -- it can no longer
+# take the app down -- but it still reads untrusted files, so it still blocks
+# a release.

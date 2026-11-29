@@ -47,6 +47,9 @@ const EXTRACTION_MESSAGES: Record<string, string> = {
   too_large: 'import.tooLarge',
   missing_part: 'import.missingPart',
   malformed: 'import.malformed',
+  parser_crashed: 'import.parserCrashed',
+  parser_timeout: 'import.parserTimeout',
+  parser_unavailable: 'import.parserUnavailable',
 };
 
 /**
@@ -169,7 +172,10 @@ export function ImportDocumentDialog() {
     setOcrProgress(null);
     setOcrLanguage('');
     setExtracting(true);
-    void extractDocumentCommand(source).then((result) => {
+    // Closing the dialog, or picking another file, kills the conversion
+    // rather than letting a large document parse on for nobody.
+    const extraction = new AbortController();
+    void extractDocumentCommand(source, { signal: extraction.signal }).then((result) => {
       if (!active) return;
       setExtracting(false);
       if (result.ok) {
@@ -189,6 +195,7 @@ export function ImportDocumentDialog() {
     });
     return () => {
       active = false;
+      extraction.abort();
     };
   }, [source, t]);
 
@@ -246,7 +253,15 @@ export function ImportDocumentDialog() {
     if (useUiStore.getState().documentImportSource !== source) return;
 
     if (!result.ok) {
-      setError(t(result.message === 'cancelled' ? 'import.failed' : 'import.ocrFailed'));
+      setError(
+        t(
+          result.message === 'cancelled'
+            ? 'import.failed'
+            : result.message.startsWith('parser_')
+              ? (EXTRACTION_MESSAGES[result.message] ?? 'import.ocrFailed')
+              : 'import.ocrFailed',
+        ),
+      );
       return;
     }
     setOcrNeeded(null);

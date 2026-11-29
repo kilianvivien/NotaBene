@@ -82,7 +82,14 @@ function extractionFailure(error: unknown): CommandResult<never> {
     return fail('not_supported', 'ocr_required', message);
   }
 
+  if (message.startsWith('cancelled:')) return fail('invalid_input', 'cancelled');
+
   for (const code of [
+    // The helper process the parsers run in, rather than the document:
+    // crashed, overran its time, or is missing from the build.
+    'parser_crashed',
+    'parser_timeout',
+    'parser_unavailable',
     'unsupported_format',
     'encrypted',
     'too_large',
@@ -90,7 +97,11 @@ function extractionFailure(error: unknown): CommandResult<never> {
     'malformed',
   ] as const) {
     if (message.includes(`${code}:`)) {
-      return fail(code === 'unsupported_format' ? 'not_supported' : 'invalid_input', code, message);
+      return fail(
+        code === 'unsupported_format' ? 'not_supported' : 'invalid_input',
+        code,
+        message,
+      );
     }
   }
   return fail('invalid_input', 'conversion_failed', message);
@@ -120,11 +131,14 @@ export async function sourceBytesCommand(
 
 export async function extractDocumentCommand(
   source: DocumentImportSource,
+  options: { signal?: AbortSignal } = {},
 ): Promise<CommandResult<ImportedDocument>> {
   const read = await sourceBytesCommand(source);
   if (!read.ok) return read;
   try {
-    return ok(await documentImporter.extractBytes(read.value.bytes, read.value.filename));
+    return ok(
+      await documentImporter.extractBytes(read.value.bytes, read.value.filename, options),
+    );
   } catch (error) {
     return extractionFailure(error);
   }
@@ -200,7 +214,8 @@ export async function createImportedNoteCommand(
     [
       {
         ...location,
-        title: document.metadata?.title || document.source.filename.replace(/\.[^.]+$/, ''),
+        title:
+          document.metadata?.title || document.source.filename.replace(/\.[^.]+$/, ''),
         doc: markdownToDoc(markdown),
         importKey: `document:${document.source.filename}`,
         importedAt: new Date().toISOString(),
