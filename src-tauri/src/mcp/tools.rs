@@ -499,6 +499,9 @@ pub struct GenerateFlashcardsParams {
 pub struct SynthesizeNotesParams {
     /// Source notes, at most ten.
     pub note_ids: Vec<String>,
+    /// Title of the new note. Omit to have it titled from its content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// `summary` (default), `revision`, `outline`, `qa`, `glossary`, or `custom`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,

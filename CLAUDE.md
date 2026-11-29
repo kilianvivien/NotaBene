@@ -535,6 +535,20 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 - Slide text reaches the review for spelling only, out of the transcript's
   share of the window, and only when there are slides.
 
+- *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
+  read: no model, no index, nothing stored. It never lists what the tab already
+  shows, and a transcript, whole or appended, is on neither side. Every row
+  carries its reason. The labelled corpus is `related/fixtures.ts`; never tune
+  on the `held` half.
+- A large untrusted value goes through `overBounds` (`schema/bounds.ts`) before
+  Zod: Zod walks every element, and 4.6.6 would too for unbounded arrays. A new
+  boundary needs the check. Tool calls get it in `executeToolHandler` and, for
+  staging, in `executeAgentTool`.
+- `e2e/transcription.spec.ts` fakes the recorder and speech helper by patching
+  the adapter objects in the page. Keep it that way: no test switch ships.
+- Paid evaluations are the owner's money: estimate, ask, and run the affected
+  cases on the default model only.
+
 ## House rules
 
 - Match surrounding style; keep comments purposeful — explain _why_, not _what_.

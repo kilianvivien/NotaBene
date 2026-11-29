@@ -6,6 +6,7 @@
  * migration only has to know how to get from N to N+1, and the schema stays the
  * only thing that decides whether the result is acceptable.
  */
+import { LIBRARY_BOUNDS, overBounds } from './bounds';
 import { LibrarySchema, SCHEMA_VERSION, type Library } from './schema';
 
 /** One step of the ladder. Operates on unvalidated JSON, by necessity. */
@@ -129,6 +130,9 @@ export function safeImportLibrary(input: unknown): ImportResult {
   if (typeof input !== 'object' || input === null) {
     return { ok: false, error: 'not an object' };
   }
+
+  const excess = overBounds(input, LIBRARY_BOUNDS);
+  if (excess) return { ok: false, error: `the library is too large to read: ${excess}` };
 
   const record = { ...(input as Record<string, unknown>) };
   const declared = record.schemaVersion;

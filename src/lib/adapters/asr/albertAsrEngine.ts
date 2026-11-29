@@ -1,7 +1,11 @@
 /** Albert's opt-in Whisper engine. Audio stays in Rust, sent as WAV because
  * Albert accepts WAV/MP3 only. The key is shared with the main AI provider. */
 import { secretKeyFor } from '@/lib/ai/providers';
-import { AlbertTranscriptionSchema } from '@/lib/schema';
+import {
+  AlbertTranscriptionSchema,
+  overBounds,
+  PROVIDER_JSON_BOUNDS,
+} from '@/lib/schema';
 import type { AiTransport } from '../ai/AiTransport';
 import type { SecretsAdapter } from '../settings/SettingsAdapter';
 import type { AsrEngine, AsrEngineCapabilities } from './AsrEngine';
@@ -69,6 +73,9 @@ export function createAlbertAsrEngine(
         payload = JSON.parse(response.body);
       } catch {
         throw new Error('ASR_INVALID_RESPONSE');
+      }
+      if (overBounds(payload, PROVIDER_JSON_BOUNDS)) {
+        throw new Error('ASR_INVALID_RESPONSE: the answer is too large');
       }
       const parsed = AlbertTranscriptionSchema.safeParse(payload);
       if (!parsed.success || (!parsed.data.segments.length && parsed.data.text.trim())) {

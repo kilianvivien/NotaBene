@@ -224,6 +224,8 @@ export interface SynthesizeInput {
   style: SynthesisStyle;
   /** Free-text brief, for the `custom` style. Empty for the preset shapes. */
   instructions?: string;
+  /** Instead of the title the model proposes. */
+  title?: string;
 }
 
 /**
@@ -280,7 +282,7 @@ export async function synthesizeNotesCommand(
 
   const created = await createNoteCommand(
     {
-      title: result.title,
+      title: input.title ?? result.title,
       doc: result.doc,
       courseId,
       sectionId,

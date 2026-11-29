@@ -23,11 +23,13 @@ import { AttachmentPanel } from '@/editor/attachments/AttachmentPanel';
 import { library } from '@/lib/adapters';
 import {
   ensureTagCommand,
+  findRelatedCommand,
   linkMentionCommand,
   listUnlinkedMentionsCommand,
   restoreSnapshotCommand,
   updateNoteCommand,
 } from '@/lib/commands';
+import type { RelatedNote } from '@/lib/related/related';
 import { compareDocuments } from '@/lib/history/comparison';
 import { docStats } from '@/lib/notes/docText';
 import { tagLabel, tagQuery } from '@/lib/notes/tagLabel';
@@ -674,6 +676,7 @@ function LinksPanel({ noteId }: { noteId: string }) {
         revision={revision}
         onLinked={() => setRevision((current) => current + 1)}
       />
+      <RelatedPanel noteId={noteId} revision={revision} />
     </div>
   );
 }
@@ -719,6 +722,71 @@ function BacklinksPanel({ noteId, revision }: { noteId: string; revision: number
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Notes about the same thing (plan §4 item 7), each with its reason. Read when
+ * the tab or the note is opened and never on a save: a list that reshuffled
+ * under the student's typing would be noise. Nothing found, nothing shown.
+ */
+function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }) {
+  const { t } = useTranslation();
+  const [related, setRelated] = useState<RelatedNote[]>([]);
+  const courses = useLibraryStore((state) => state.courses);
+  const courseId = useEditorStore((state) => state.note?.courseId);
+  const selectNote = useUiStore((state) => state.selectNote);
+  const openNote = useEditorStore((state) => state.openNote);
+
+  useEffect(() => {
+    let active = true;
+    setRelated([]);
+    void findRelatedCommand(noteId).then((result) => {
+      if (active) setRelated(result.ok ? result.value : []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [noteId, revision]);
+
+  if (!related.length) return null;
+  return (
+    <section>
+      <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-nb-text-3">
+        {t('inspector.relatedHeading')}
+      </h3>
+      <ul className="space-y-1">
+        {related.map((row) => {
+          // Only another course is worth naming: this one is on screen.
+          const course =
+            row.courseId !== courseId
+              ? courses.find((entry) => entry.id === row.courseId)?.name
+              : undefined;
+          const reason = row.terms.length
+            ? t('inspector.relatedTerms', { terms: row.terms.join(', ') })
+            : t('inspector.relatedVia', { title: row.via || t('noteList.untitled') });
+          return (
+            <li key={row.noteId}>
+              <button
+                type="button"
+                className="w-full rounded-nb-sm p-2 text-left hover:bg-[var(--nb-hover)]"
+                onClick={() => {
+                  selectNote(row.noteId);
+                  void openNote(row.noteId);
+                }}
+              >
+                <span className="block text-[12px] font-medium">
+                  {row.title || t('noteList.untitled')}
+                </span>
+                <span className="mt-0.5 block text-[12px] leading-snug text-nb-text-3">
+                  {course ? `${course} · ${reason}` : reason}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::Next;
@@ -30,6 +31,10 @@ const PORT_SCAN_RANGE: u16 = 10;
 /// A student can leave an agent connected across a whole study session; rmcp's
 /// five-minute default would collect it mid-task.
 const SESSION_KEEP_ALIVE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Enough for a long note with its drawings, as JSON. rmcp reads a body to its
+/// end with no limit of its own, and everything past here is parsed twice more.
+const MAX_REQUEST_BYTES: usize = 16 * 1024 * 1024;
 
 pub struct ServerHandle {
     pub port: u16,
@@ -77,10 +82,21 @@ async fn require_bearer(
 ) -> Result<Response, StatusCode> {
     let authorized = has_expected_bearer(request.headers(), expected.as_str());
     if authorized {
-        Ok(next.run(request).await)
+        let (parts, body) = request.into_parts();
+        let body = read_bounded(body, MAX_REQUEST_BYTES).await?;
+        Ok(next.run(Request::from_parts(parts, body)).await)
     } else {
         Err(StatusCode::UNAUTHORIZED)
     }
+}
+
+/// The whole body, or a refusal as soon as it passes `limit`. After the token is
+/// checked, so nobody unpaired can make the app hold even this much.
+async fn read_bounded(body: Body, limit: usize) -> Result<Body, StatusCode> {
+    axum::body::to_bytes(body, limit)
+        .await
+        .map(Body::from)
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)
 }
 
 fn emit_status(app: &AppHandle, running: bool, port: Option<u16>, error: Option<String>) {
@@ -166,7 +182,8 @@ pub async fn start_server(
 
 #[cfg(test)]
 mod tests {
-    use super::has_expected_bearer;
+    use super::{has_expected_bearer, read_bounded};
+    use axum::body::Body;
     use axum::http::{header, HeaderMap, HeaderValue};
 
     #[test]
@@ -185,5 +202,15 @@ mod tests {
             HeaderValue::from_static("Bearer correct-token"),
         );
         assert!(has_expected_bearer(&headers, "correct-token"));
+    }
+
+    #[tokio::test]
+    async fn a_request_body_past_the_limit_is_refused() {
+        assert!(read_bounded(Body::from(vec![b'x'; 16]), 16).await.is_ok());
+        let refused = read_bounded(Body::from(vec![b'x'; 17]), 16).await;
+        assert_eq!(
+            refused.err(),
+            Some(axum::http::StatusCode::PAYLOAD_TOO_LARGE)
+        );
     }
 }

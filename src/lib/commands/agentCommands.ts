@@ -47,6 +47,8 @@ import {
   type Note,
   type Section,
   type Tag,
+  overBounds,
+  TOOL_CALL_BOUNDS,
 } from '@/lib/schema';
 import i18n from '@/lib/i18n';
 import { useAgentStore } from '@/lib/state/agentStore';
@@ -747,7 +749,12 @@ export async function executeAgentTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
-  const scoped = await enforceScope(record, tool, args);
+  // Staging parses without reaching the handler, so the size check is here too.
+  const excess = overBounds(args, TOOL_CALL_BOUNDS);
+  if (excess) {
+    return fail('invalid_input', `the arguments are too large: ${excess}`);
+  }
+  const scoped = await enforceScope(record, tool, writtenNulls(tool, args));
   if (!scoped.ok) return scoped;
   if (record.changeset?.state === 'staging' && STAGEABLE_TOOLS.has(tool)) {
     // Staging never reaches the handler, so it must refuse what the handler
@@ -758,6 +765,29 @@ export async function executeAgentTool(
     return stageTool(record, tool, scoped.value, signal);
   }
   return performTool(record, tool, scoped.value, signal);
+}
+
+/** Mistral Large 4 writes "no section" as the string "null", which was stored
+ * as the id of a section that does not exist. */
+function writtenNulls(
+  tool: AgentToolName,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const fix = (value: Record<string, unknown>) => {
+    const out = { ...value };
+    for (const key of ['courseId', 'sectionId', 'parentId']) {
+      if (out[key] !== 'null') continue;
+      // A new note has no course or section by leaving it out.
+      if (tool === 'create_note') delete out[key];
+      else out[key] = null;
+    }
+    return out;
+  };
+  const out = fix(args);
+  if (Array.isArray(out.moves)) {
+    out.moves = out.moves.map((move) => (isRecord(move) ? fix(move) : move));
+  }
+  return out;
 }
 
 /** Told to the model in place of a staged call's result. */
@@ -1546,17 +1576,15 @@ interface ScopeDescription {
 }
 
 async function describeScope(scope: AgentScope): Promise<ScopeDescription> {
-  const vocabulary = await libraryVocabulary(scope);
+  const [vocabulary, tags] = await Promise.all([
+    libraryVocabulary(scope),
+    library.listTags(),
+  ]);
   if (scope.kind === 'selection') {
     const notes = await Promise.all(scope.noteIds.map((id) => library.getNote(id)));
     const present = notes.filter((note): note is Note => note !== null);
     return {
-      context: `${present
-        .map(
-          (note) =>
-            `${note.id} — ${note.title || 'Untitled'} — updated ${note.updatedAt}`,
-        )
-        .join('\n')}\n\n${vocabulary}`,
+      context: `${present.map(noteLine(tags)).join('\n')}\n\n${vocabulary}`,
       noteReferences: present.map(noteReference),
     };
   }
@@ -1570,13 +1598,62 @@ async function describeScope(scope: AgentScope): Promise<ScopeDescription> {
   ]);
   const label = scope.kind === 'course' ? `Course ${scope.courseId}` : 'Whole library';
   return {
-    context: `${label}: ${count} live notes. Recent notes:\n${recent
-      .map(
-        (note) => `${note.id} — ${note.title || 'Untitled'} — updated ${note.updatedAt}`,
-      )
-      .join('\n')}\n\n${vocabulary}`,
+    // Whether the list is complete is what decides if it has to be fetched.
+    context: `${label}: ${count} live notes. ${
+      count > recent.length
+        ? `The ${recent.length} most recently changed (list or search for the others)`
+        : 'All of them'
+    }:\n${recent.map(noteLine(tags)).join('\n')}\n\n${vocabulary}${await openTasks(scope)}`,
     noteReferences: recent.map(noteReference),
   };
+}
+
+/** A note as a run needs to know it to file, tag, archive or merge it: most
+ * runs spent their first turn listing exactly this. */
+function noteLine(tags: readonly Tag[]) {
+  const names = new Map(
+    tags.map((tag) => [tag.id, `${tag.namespace ? `${tag.namespace}:` : ''}${tag.name}`]),
+  );
+  return (
+    note: Pick<Note, 'id' | 'title' | 'updatedAt' | 'courseId' | 'sectionId' | 'tagIds'>,
+  ): string =>
+    [
+      note.id,
+      note.title || 'Untitled',
+      `updated ${note.updatedAt}`,
+      note.courseId
+        ? `in ${note.courseId}${note.sectionId ? `/${note.sectionId}` : ''}`
+        : 'in the inbox',
+      ...(note.tagIds.length
+        ? [`tags ${note.tagIds.map((id) => names.get(id) ?? id).join(', ')}`]
+        : []),
+    ].join(' — ');
+}
+
+const MAX_SCOPE_TASKS = 15;
+
+async function openTasks(scope: AgentScope): Promise<string> {
+  const tasks = await library.listTasks({
+    scope: 'live',
+    status: ['todo', 'inProgress'],
+    parentId: null,
+    sort: 'due',
+    limit: MAX_SCOPE_TASKS + 1,
+    ...(scope.kind === 'course' ? { courseId: scope.courseId } : {}),
+  });
+  const more = tasks.length > MAX_SCOPE_TASKS;
+  const lines = tasks
+    .slice(0, MAX_SCOPE_TASKS)
+    .map((task) =>
+      [
+        task.id,
+        task.title,
+        `updated ${task.updatedAt}`,
+        ...(task.dueAt ? [`due ${task.dueAt}`] : []),
+        `priority ${task.priority}`,
+      ].join(' — '),
+    );
+  return `\nOpen top-level tasks${more ? ` (the first ${MAX_SCOPE_TASKS}; list for the others)` : ''}:\n${lines.join('\n') || '- none'}`;
 }
 
 /**

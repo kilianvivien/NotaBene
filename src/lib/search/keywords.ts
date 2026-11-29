@@ -53,12 +53,21 @@ const MAX_TERMS = 12;
 const MIN_TERMS_BEFORE_CARRY_FORWARD = 2;
 
 /**
- * Content words from a question, folded to match the index
- * (`unicode61 remove_diacritics 2`), so "théorème" and "theoreme" agree.
+ * Whether a word can say what a text is about, read as it was written.
  *
  * Short tokens survive when they carry a digit or were written in capitals:
  * `SN2`, `L2`, `pH` and `TP` are exactly the terms a student searches for, and
  * a blanket three-character floor would drop all of them.
+ */
+export function isContentWord(word: string): boolean {
+  const folded = fold(word);
+  if (!folded || STOPWORDS.has(folded)) return false;
+  return folded.length >= 3 || /\d/.test(word) || /\p{Lu}/u.test(word);
+}
+
+/**
+ * Content words from a question, folded to match the index
+ * (`unicode61 remove_diacritics 2`), so "théorème" and "theoreme" agree.
  */
 export function deriveKeywords(question: string, options: { max?: number } = {}): string[] {
   const max = options.max ?? MAX_TERMS;
@@ -70,11 +79,7 @@ export function deriveKeywords(question: string, options: { max?: number } = {})
   // and a trailing `?` never becomes part of a word.
   for (const word of question.match(/[\p{L}\p{N}]+/gu) ?? []) {
     const folded = fold(word);
-    if (!folded || STOPWORDS.has(folded)) continue;
-    // `SN2`, `L2`, `pH`, `TP` are exactly what a student searches for, and a
-    // blanket three-character floor would drop every one of them.
-    const significant = /\d/.test(word) || /\p{Lu}/u.test(word);
-    if (folded.length < 3 && !significant) continue;
+    if (!isContentWord(word)) continue;
     if (seen.has(folded)) continue;
     seen.add(folded);
     terms.push(folded);

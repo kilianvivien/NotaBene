@@ -40,6 +40,8 @@ export interface AgentEvalCase {
   /** What the student types next, each run as a follow-up to the run before
    * — "ok", "do the rest too". Scored on the library after the last. */
   followUps?: string[];
+  /** Nothing should change, so an untouched library is the right answer. */
+  changesNothing?: true;
   /**
    * What must be true afterwards. Returns the reasons it is not — empty means
    * the case passed. Written against ids and text, never against which tools

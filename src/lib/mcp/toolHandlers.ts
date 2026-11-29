@@ -77,6 +77,8 @@ import {
   type AgentToolName,
   type Note,
   type Task,
+  overBounds,
+  TOOL_CALL_BOUNDS,
 } from '@/lib/schema';
 import { parseQuery, resolveQuery } from '@/lib/search/query';
 import { useEditorStore } from '@/lib/state/editorStore';
@@ -227,11 +229,21 @@ const UpdateNoteArgs = z
     },
   );
 
-const TagRenameArgs = z.object({
-  tagId: z.string().min(1),
-  name: z.string().trim().min(1).max(100),
-  namespace: z.enum(TAG_NAMESPACES).nullable(),
-});
+const TagRenameArgs = z
+  .object({
+    tagId: z.string().min(1),
+    name: z.string().trim().min(1).max(100),
+    namespace: z.enum(TAG_NAMESPACES).nullable(),
+  })
+  // Models keep a tag as the student wrote it, namespace and all, and name the
+  // namespace too: the tag came out as `topic:topic:thermodynamics`.
+  .transform((rename) => {
+    const prefix = `${rename.namespace}:`;
+    const name = rename.name.startsWith(prefix)
+      ? rename.name.slice(prefix.length).trim()
+      : rename.name;
+    return { ...rename, name: name || rename.name };
+  });
 
 /** One note or a list of them. "Tag everything I still have to revise" is one
  * instruction, and charging an agent a call and a round trip per note turned
@@ -328,9 +340,17 @@ const OrganizeArgs = z
 export function invalidArguments(issues: z.ZodIssue[]): CommandResult<never> {
   const said = issues
     .slice(0, 3)
-    .map((issue) =>
-      issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message,
-    )
+    .map((issue) => {
+      const where = issue.path.join('.');
+      // The one argument a model cannot make up, and the one it leaves out.
+      if (issue.path.at(-1) === 'baseUpdatedAt') {
+        return `${where}: ${issue.message} — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written`;
+      }
+      if (issue.path.at(-1) === 'attachmentId') {
+        return `${where}: ${issue.message} — call list_annotations on the note for its attachments’ ids`;
+      }
+      return where ? `${where}: ${issue.message}` : issue.message;
+    })
     .join('; ');
   return fail(
     'invalid_input',
@@ -504,6 +524,8 @@ const GenerateFlashcardsArgs = z.object({
 
 const SynthesizeNotesArgs = z.object({
   noteIds: SourceNoteIds,
+  /** Saves the second call that only renamed what the first had just written. */
+  title: z.string().trim().min(1).max(500).optional(),
   style: z
     .enum(['summary', 'revision', 'outline', 'qa', 'glossary', 'custom'])
     .default('summary'),
@@ -1488,6 +1510,13 @@ export function executeToolHandler(
   args: unknown,
   context: CommandContext,
 ): Promise<CommandResult<unknown>> {
+  // Before any schema sees it: see `bounds.ts` for what a schema does with it.
+  const excess = overBounds(args, TOOL_CALL_BOUNDS);
+  if (excess) {
+    return Promise.resolve(
+      fail('invalid_input', `the arguments are too large: ${excess}`),
+    );
+  }
   return TOOL_HANDLERS[method](args, context);
 }
 

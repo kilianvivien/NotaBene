@@ -305,7 +305,10 @@
     "importedFrom": "{{path}} ({{source}}), {{date}}",
     "importedFromDocument": "{{path}}, {{date}}",
     "importedFromSource": "{{source}}, {{date}}",
-    "importedUnknownSource": "une autre app"
+    "importedUnknownSource": "une autre app",
+    "relatedHeading": "Notes proches",
+    "relatedTerms": "En commun : {{terms}}",
+    "relatedVia": "Aussi liée à {{title}}"
   },
   "versions": {
     "empty": "Aucune version enregistrée",

@@ -1,5 +1,56 @@
 # Release notes
 
+## NotaBene 1.5.0 — 29 November 2026
+
+The lecture, end to end: before, during and after.
+
+- **A timetable for each course.** Add sessions by hand, or import your
+  school's calendar (File → Import a calendar…) and match its courses to
+  yours. Import next week's file again and sessions are added, moved or
+  removed; your lecture notes are never touched. Export it back to Calendar
+  with ⌘⇧⌥Y.
+- **The lecture note is ready when the lecture is.** A line at the top of the
+  sidebar shows the lecture under way or about to start. Click it, or press
+  ⇧⌥⌘L, to open today's note, created from your template the first time. Each
+  course chooses whether recording starts, is offered, or never happens, and
+  whether you get a notification (off by default).
+- **Slides beside your note.** Press ⌥⌘Y to dock an attached PDF next to what
+  you are writing, and ⌥⌘[ and ⌥⌘] to turn pages without leaving the text. Each
+  paragraph remembers its slide: click the page number in the margin to go back.
+- **Review your notes against the recording.** Once a lecture is transcribed,
+  NotaBene compares it with your notes and proposes the points you missed, the
+  moments the lecturer stressed and the work announced. Play each one, accept
+  or skip it, and add what you accepted in one step, with one Undo. It never
+  edits your own sentences. With Mistral it uses DeepSeek V4.1 Flash, unless
+  you chose another model. It sends your notes, the transcript and the text of
+  your slides to the provider you use, and only when you start it.
+- **A wrap-up when you stop recording:** Review, Flashcards or Summary, one
+  click away.
+- **Related notes.** The inspector's Links tab lists notes about the same
+  subject, across courses, and says why each is there. No AI and no connection
+  needed.
+- **Search for exactly what you mean:** `"an exact phrase"`, `-without` and
+  `one OR other`.
+- **Search in Settings,** and a Dictation section that explains the gesture.
+- **A lighter Agent.** In tests on eight tasks, runs used about half the tokens
+  on DeepSeek V4.1 Flash and Mistral Large 4. The Agent no longer looks up what
+  it was already given, or re-reads a note to check its own change.
+- **Safer with very large data.** Backups, agent requests and AI answers are
+  checked for size before they are read.
+
+**Before you update:** this version upgrades your library, and earlier versions
+of NotaBene cannot open it afterwards. Make a backup first (⌘⇧B).
+
+The Apple silicon build runs on macOS 13 or newer. On-device transcription
+needs macOS 26.
+
+**Download:** [NotaBene 1.5.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.5.0/NotaBene_1.5.0_aarch64.dmg).
+Copies of 1.4.9 or later update themselves. The app is ad-hoc signed and not
+notarized. If Gatekeeper blocks it, open System Settings → Privacy & Security
+and choose **Open Anyway**.
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v1.4.12...v1.5.0)
+
 ## NotaBene 1.4.12 — 23 November 2026
 
 - **Recreating an image as a drawing no longer stalls on reasoning models.**

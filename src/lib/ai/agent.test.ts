@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AGENT_TOOL_NAMES, type AgentDecision } from '@/lib/schema';
-import { TOOL_HANDLERS } from '@/lib/mcp/toolHandlers';
+import { executeToolHandler, TOOL_HANDLERS } from '@/lib/mcp/toolHandlers';
 import { providerById } from './providers';
 import type { ResolvedProvider } from './protocols';
 import {
@@ -56,6 +56,107 @@ function runtime(decisions: AgentDecision[]): AgentLoopRuntime {
     newId: () => `call-${index}`,
   };
 }
+
+describe('a run that meets its own work', () => {
+  const written = (updatedAt: string) => ({
+    id: 'note-1',
+    title: 'Reading notes',
+    updatedAt,
+    plainText: 'Chapter 4. Chapter 3.',
+    doc: { type: 'doc', content: [] },
+    tagIds: [],
+  });
+  const call = (tool: 'read_note' | 'update_note', extra = {}) => ({
+    tool,
+    arguments: { noteId: 'note-1', ...extra },
+    rationale: 'Because.',
+  });
+  async function notes(
+    turns: AgentDecision[],
+    answers: unknown[],
+  ): Promise<{ carried: string; executed: number }> {
+    let carried = '';
+    let turn = 0;
+    const executeTool = vi.fn(async () => answers.shift() as never);
+    await runAgentLoop(
+      request({ executeTool, budget: { ...request().budget, toolCallCeiling: 20 } }),
+      {},
+      {
+        decide: async (_request, transcript) => {
+          carried = JSON.stringify(transcript);
+          return (
+            turns[turn++] ?? { action: 'done', outcomeAchieved: true, summary: 'Done.' }
+          );
+        },
+        now: () => 0,
+        newId: () => `call-${turn}`,
+      },
+    );
+    return { carried, executed: executeTool.mock.calls.length };
+  }
+
+  it('is told, on reading a note back, that the change it sees is its own', async () => {
+    const read = { ok: true, value: { id: 'note-1', updatedAt: 'v2', markdown: 'x' } };
+    const turns: AgentDecision[] = [
+      { action: 'tool', ...call('update_note') },
+      { action: 'tool', ...call('read_note') },
+    ];
+    const own = await notes(turns, [{ ok: true, value: written('v2') }, read]);
+    expect(own.carried).toContain('this is the result');
+    // Somebody else has edited it since: that is not the run's own work.
+    const other = await notes(turns, [{ ok: true, value: written('v1') }, read]);
+    expect(other.carried).not.toContain('this is the result');
+  });
+
+  it('is told which version to send when the conflict is with itself', async () => {
+    const conflict = (actualUpdatedAt: string) => ({
+      ok: false,
+      code: 'conflict',
+      message: 'the note changed after it was read',
+      details: { noteId: 'note-1', actualUpdatedAt },
+    });
+    const turns: AgentDecision[] = [
+      { action: 'tool', ...call('update_note', { title: 'a' }) },
+      { action: 'tool', ...call('update_note', { title: 'b' }) },
+    ];
+    const saved = { ok: true, value: written('v2') };
+    expect((await notes(turns, [saved, conflict('v2')])).carried).toContain(
+      'send it with baseUpdatedAt v2',
+    );
+    // A real conflict still has to be read, never waved through.
+    expect((await notes(turns, [saved, conflict('v3')])).carried).not.toContain(
+      'send it with',
+    );
+  });
+
+  it('runs a call once however often one turn repeats it', async () => {
+    const { executed } = await notes(
+      [
+        {
+          action: 'batch',
+          calls: [call('update_note'), call('update_note'), call('read_note')],
+        },
+      ],
+      [
+        { ok: true, value: written('v2') },
+        { ok: true, value: written('v2') },
+      ],
+    );
+    expect(executed).toBe(2);
+  });
+
+  it('is told where a missing version comes from', async () => {
+    const result = await executeToolHandler(
+      'update_note',
+      { noteId: 'note-1', title: 'x' },
+      { source: 'agent' },
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/baseUpdatedAt: Required — pass the updatedAt/),
+    });
+  });
+});
 
 describe('in-app agent loop', () => {
   it('constrains LM Studio plans without changing other providers', async () => {

@@ -26,6 +26,8 @@ import {
   LmStudioModelListSchema,
   OllamaRunningModelsSchema,
   OpenAiModelListSchema,
+  overBounds,
+  PROVIDER_JSON_BOUNDS,
 } from '@/lib/schema';
 import type { ProviderDefinition } from './providers';
 
@@ -169,7 +171,8 @@ async function getJson(url: string): Promise<unknown> {
       }),
     );
     if (!response || response.status >= 400) return null;
-    return JSON.parse(response.body) as unknown;
+    const payload = JSON.parse(response.body) as unknown;
+    return overBounds(payload, PROVIDER_JSON_BOUNDS) ? null : payload;
   } catch {
     return null;
   }

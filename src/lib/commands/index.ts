@@ -32,3 +32,4 @@ export * from './recordingCommands';
 export * from './transcriptionCommands';
 export * from './reviewCommands';
 export * from './imageDrawingCommands';
+export * from './relatedCommands';

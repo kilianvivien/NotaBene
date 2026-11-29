@@ -17,6 +17,7 @@
  * parsed by the Zod schema before it can touch a note. That schema, not the
  * strictness of `JSON.parse`, is the trust boundary; keep it that way.
  */
+import { MODEL_JSON_BOUNDS, overBounds } from '@/lib/schema';
 import type { z } from 'zod';
 
 export class AiParseError extends Error {
@@ -233,6 +234,11 @@ export function parseModelJson<S extends z.ZodTypeAny>(
         continue;
       }
 
+      const excess = overBounds(payload, MODEL_JSON_BOUNDS);
+      if (excess) {
+        shapeProblem ??= `: it is too large (${excess})`;
+        continue;
+      }
       const parsed = schema.safeParse(payload);
       if (parsed.success) return parsed.data;
 

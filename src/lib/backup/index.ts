@@ -1,7 +1,7 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { z } from 'zod';
 import { assets } from '@/lib/adapters';
-import { safeImportLibrary, type Library } from '@/lib/schema';
+import { LIBRARY_BOUNDS, overBounds, safeImportLibrary, type Library } from '@/lib/schema';
 import { unzipFiles, zipFiles } from '@/lib/archive/zip';
 
 const BackupManifestSchema = z.object({
@@ -169,7 +169,10 @@ export async function parseBackupArchive(blob: Blob): Promise<ParsedBackup> {
     throw new Error('Backup is missing its manifest or library');
   }
 
-  const manifest = BackupManifestSchema.parse(JSON.parse(strFromU8(manifestBytes)));
+  const declared: unknown = JSON.parse(strFromU8(manifestBytes));
+  const excess = overBounds(declared, LIBRARY_BOUNDS);
+  if (excess) throw new Error(`The backup’s manifest is too large: ${excess}`);
+  const manifest = BackupManifestSchema.parse(declared);
   // Only when the archive carries one: older backups predate the field, and
   // refusing them would turn a hardening change into data loss.
   if (

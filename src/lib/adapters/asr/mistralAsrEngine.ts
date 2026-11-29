@@ -11,7 +11,11 @@
 import type { AiTransport } from '../ai/AiTransport';
 import type { SecretsAdapter } from '../settings/SettingsAdapter';
 import { secretKeyFor } from '@/lib/ai/providers';
-import { MistralTranscriptionSchema } from '@/lib/schema';
+import {
+  MistralTranscriptionSchema,
+  overBounds,
+  PROVIDER_JSON_BOUNDS,
+} from '@/lib/schema';
 import type { AsrEngine, AsrEngineCapabilities } from './AsrEngine';
 
 const URL = 'https://api.mistral.ai/v1/audio/transcriptions';
@@ -99,6 +103,9 @@ export function createMistralAsrEngine(
         payload = JSON.parse(response.body);
       } catch {
         throw new Error('ASR_INVALID_RESPONSE: Mistral returned invalid JSON');
+      }
+      if (overBounds(payload, PROVIDER_JSON_BOUNDS)) {
+        throw new Error('ASR_INVALID_RESPONSE: the answer is too large');
       }
       const parsed = MistralTranscriptionSchema.safeParse(payload);
       if (!parsed.success) {

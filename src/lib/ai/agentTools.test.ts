@@ -86,6 +86,16 @@ describe('generated tool definitions', () => {
     ]);
   });
 
+  it('sends no bound the handler enforces, and no document tree', () => {
+    const text = JSON.stringify(definitions);
+    const tools = definitions.filter((tool) => tool.name !== 'ask_student');
+    expect(JSON.stringify(tools)).not.toMatch(/"(minLength|maxLength|maxItems|maximum)"/);
+    const update = definitions.find((tool) => tool.name === 'update_note')!;
+    expect(update.parameters.properties).not.toHaveProperty('doc');
+    // Sent on every turn of every run. Grow it knowingly.
+    expect(text.length).toBeLessThan(21_500);
+  });
+
   it('only turns native calling on where the provider declares it', () => {
     expect(
       usesNativeTools({ provider: resolved('anthropic'), toolDefinitions: definitions }),
@@ -245,7 +255,11 @@ describe('native decisions', () => {
       toolResponseDecision({
         text: '',
         calls: [
-          { id: '1', name: 'finish', arguments: { outcomeAchieved: 'true', summary: 'Done' } },
+          {
+            id: '1',
+            name: 'finish',
+            arguments: { outcomeAchieved: 'true', summary: 'Done' },
+          },
         ],
       }),
     ).toEqual({ action: 'done', outcomeAchieved: true, summary: 'Done' });
@@ -266,13 +280,11 @@ describe('native decisions', () => {
         ],
       },
     ];
-    const spy = vi
-      .spyOn(aiTransport, 'request')
-      .mockImplementation(async () => ({
-        status: 200,
-        headers: {},
-        body: JSON.stringify(bodies.shift()),
-      }));
+    const spy = vi.spyOn(aiTransport, 'request').mockImplementation(async () => ({
+      status: 200,
+      headers: {},
+      body: JSON.stringify(bodies.shift()),
+    }));
     const decision = await requestNativeDecision(
       request({ standingInstructions: 'Tags are in French.' }),
       [],
@@ -409,7 +421,11 @@ describe('what a write tells the model', () => {
       {
         action: 'tool',
         tool: 'update_note',
-        arguments: { noteId: 'n1', baseUpdatedAt: 'v1', prependMarkdown: '> [!INFO]\n> Short.' },
+        arguments: {
+          noteId: 'n1',
+          baseUpdatedAt: 'v1',
+          prependMarkdown: '> [!INFO]\n> Short.',
+        },
         rationale: 'add the box',
       },
       { action: 'done', outcomeAchieved: true, summary: 'ok' },
@@ -440,7 +456,8 @@ describe('what a write tells the model', () => {
         newId: () => `call-${index}`,
       },
     );
-    const outcome = (seen[1]![0] as { outcome: { value: Record<string, unknown> } }).outcome;
+    const outcome = (seen[1]![0] as { outcome: { value: Record<string, unknown> } })
+      .outcome;
     expect(outcome.value).toMatchObject({
       saved: true,
       updatedAt: '2026-10-28T10:00:00.000Z',
@@ -772,7 +789,14 @@ describe('transcript compaction of source reads', () => {
       rationale: 'r',
       outcome: {
         ok: true,
-        value: { attachmentId: 'a', name: 'paper.pdf', offset, text, nextOffset: null, totalChars: 1 },
+        value: {
+          attachmentId: 'a',
+          name: 'paper.pdf',
+          offset,
+          text,
+          nextOffset: null,
+          totalChars: 1,
+        },
       },
     };
   }
@@ -783,7 +807,10 @@ describe('transcript compaction of source reads', () => {
       attachmentRead(20_000, 'second page'),
       attachmentRead(0, 'first page again'),
     ]) as { outcome: { value: Record<string, unknown> } }[];
-    expect(view[0]!.outcome.value).toMatchObject({ bodyOmitted: true, attachmentId: 'a' });
+    expect(view[0]!.outcome.value).toMatchObject({
+      bodyOmitted: true,
+      attachmentId: 'a',
+    });
     expect(view[1]!.outcome.value.text).toBe('second page');
     expect(view[2]!.outcome.value.text).toBe('first page again');
   });
@@ -821,7 +848,11 @@ describe('longer runs (plan §3.2 item 9)', () => {
   it('condenses the record near the input limit and carries on instead of failing', async () => {
     const decide = runtime(longReads(8));
     const result = await runAgentLoop(
-      request({ provider: smallWindow(), executeTool, budget: { tokenCeiling: 5_000_000, toolCallCeiling: 20, wallClockMs: 10_000 } }),
+      request({
+        provider: smallWindow(),
+        executeTool,
+        budget: { tokenCeiling: 5_000_000, toolCallCeiling: 20, wallClockMs: 10_000 },
+      }),
       {},
       decide,
     );
@@ -833,7 +864,8 @@ describe('longer runs (plan §3.2 item 9)', () => {
       (call) => call[1] as unknown[],
     );
     const condensed = transcripts.find(
-      (entries) => typeof entries[0] === 'object' && entries[0] !== null && 'progress' in entries[0],
+      (entries) =>
+        typeof entries[0] === 'object' && entries[0] !== null && 'progress' in entries[0],
     )!;
     expect(condensed.length).toBeLessThanOrEqual(3);
     expect(condensed[0]).toMatchObject({
@@ -845,10 +877,19 @@ describe('longer runs (plan §3.2 item 9)', () => {
     const summarize = vi
       .fn()
       .mockRejectedValueOnce(new AiParseError('bad', '{'))
-      .mockResolvedValue({ done: ['Read notes'], remaining: [], findings: ['n0 matters'], notesTouched: [] });
+      .mockResolvedValue({
+        done: ['Read notes'],
+        remaining: [],
+        findings: ['n0 matters'],
+        notesTouched: [],
+      });
     const decide = { ...runtime(longReads(12)), summarize };
     const result = await runAgentLoop(
-      request({ provider: smallWindow(), executeTool, budget: { tokenCeiling: 5_000_000, toolCallCeiling: 20, wallClockMs: 10_000 } }),
+      request({
+        provider: smallWindow(),
+        executeTool,
+        budget: { tokenCeiling: 5_000_000, toolCallCeiling: 20, wallClockMs: 10_000 },
+      }),
       {},
       decide,
     );

@@ -248,7 +248,7 @@ async function linkedCandidates(anchor: Note): Promise<CommandResult<Candidate[]
   }
 }
 
-function outgoingLinkIds(doc: NoteDoc): string[] {
+export function outgoingLinkIds(doc: NoteDoc): string[] {
   const ids: string[] = [];
   const visit = (node: DocNode) => {
     if (node.type === 'wikiLink' && typeof node.attrs?.noteId === 'string') {

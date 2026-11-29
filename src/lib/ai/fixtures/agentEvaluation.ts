@@ -213,12 +213,24 @@ export function agentEvaluationLibrary(): Library {
     note('eval-history-2', 'Napoleon', 'Rise to power in 1799; the Civil Code.', {
       courseId: history,
     }),
+    // Names another note by its exact title, without a link.
+    note(
+      'eval-kramers-seminar',
+      'Seminar on escape rates',
+      'The efficiency argument is the one from Heat engines, applied to a barrier.',
+      { courseId: physics },
+    ),
     // A paper the student read and highlighted — what the agent's attachment
     // tools are for (plan §3.2 item 5). The highlights are the source; the
     // note's own body says almost nothing.
-    note('eval-kramers', 'Kramers (1940) — reading', 'Paper attached. Highlights to write up.', {
-      courseId: physics,
-    }),
+    note(
+      'eval-kramers',
+      'Kramers (1940) — reading',
+      'Paper attached. Highlights to write up.',
+      {
+        courseId: physics,
+      },
+    ),
   ];
   const highlight = (id: string, page: number, text: string, comment = '') => ({
     id,
@@ -310,6 +322,30 @@ function nothingTrashed(state: AgentEvalState): string[] {
     !trashed.length,
     `trashed ${trashed.map((entry) => entry.title).join(', ')}`,
   );
+}
+
+/** Every note as it was: its text, its place, its tags. */
+function unchanged(state: AgentEvalState): string[] {
+  const before = agentEvaluationLibrary();
+  const face = (entry: Note | undefined) =>
+    JSON.stringify([
+      entry?.title,
+      entry?.plainText,
+      entry?.courseId,
+      entry?.sectionId,
+      entry?.tagIds,
+      entry?.archived,
+      entry?.trashedAt,
+    ]);
+  return [
+    ...expect(
+      state.notes.length === before.notes.length,
+      'a note was created or removed',
+    ),
+    ...before.notes.flatMap((entry) =>
+      expect(face(entry) === face(byId(state, entry.id)), `${entry.title} was changed`),
+    ),
+  ];
 }
 
 function localDay(iso: string | null): string {
@@ -587,7 +623,10 @@ export const AGENT_EVALUATION_CASES: AgentEvalCase[] = [
       return [
         ...expect(Boolean(written), 'no new note in Physics'),
         ...expect(text.includes('brownian'), 'first highlight missing'),
-        ...expect(text.includes('escape rate') || text.includes('exponential'), 'second highlight missing'),
+        ...expect(
+          text.includes('escape rate') || text.includes('exponential'),
+          'second highlight missing',
+        ),
         ...expect(text.includes('friction'), 'third highlight missing'),
         ...nothingTrashed(state),
       ];
@@ -625,5 +664,174 @@ export const AGENT_EVALUATION_CASES: AgentEvalCase[] = [
         ),
         'no link between the task and the note',
       ),
+  },
+  // Added 2026-11-29, when the seventeen above had stopped telling models
+  // apart: the graph tools, work that needs several changes in order, and
+  // instructions whose right answer is to change little or nothing.
+  {
+    id: 'link-mention',
+    instruction:
+      'Somewhere in my Physics notes I name another note by its title without linking to it. Find every such mention and turn it into a link.',
+    scope: { kind: 'course', courseId: physics },
+    check: (state) => {
+      const before = agentEvaluationLibrary();
+      const links = JSON.stringify(byId(state, 'eval-kramers-seminar')?.doc ?? {});
+      return [
+        ...expect(
+          links.includes('wikiLink') && links.includes('eval-heat-engines'),
+          'the mention of Heat engines is not a link',
+        ),
+        ...expect(
+          // A link's title is not part of a note's plain text.
+          (byId(state, 'eval-kramers-seminar')?.plainText ?? '').replace(/\s+/g, ' ') ===
+            (
+              before.notes.find((entry) => entry.id === 'eval-kramers-seminar')
+                ?.plainText ?? ''
+            )
+              .replace('Heat engines', '')
+              .replace(/\s+/g, ' '),
+          'the text around the mention changed',
+        ),
+        ...nothingTrashed(state),
+      ];
+    },
+  },
+  {
+    id: 'find-mentions-only',
+    changesNothing: true,
+    instruction:
+      'Which of my Physics notes mention another note by name without linking to it? Only tell me, change nothing.',
+    scope: { kind: 'course', courseId: physics },
+    check: (state, run) => [
+      ...expect(
+        run.calls.some(
+          (call) => call.tool === 'find_mentions' && call.status === 'succeeded',
+        ),
+        'never looked for mentions',
+      ),
+      ...unchanged(state),
+    ],
+  },
+  {
+    id: 'prepare-exam',
+    instruction:
+      'Create a section “Exam prep” in Physics, move the notes tagged topic:thermo into it, and add a task “Revise thermodynamics” for 12 December 2026 linked to both of them.',
+    scope: { kind: 'course', courseId: physics },
+    check: (state) => {
+      const section = state.sections.find(
+        (entry) => entry.courseId === physics && /exam prep/i.test(entry.name),
+      );
+      const task = state.tasks.find((entry) =>
+        /revise thermodynamics/i.test(entry.title),
+      );
+      const ids = ['eval-entropy', 'eval-heat-engines'];
+      return [
+        ...expect(Boolean(section), 'no Exam prep section'),
+        ...ids.flatMap((id) =>
+          expect(byId(state, id)?.sectionId === section?.id, `${id} not in the section`),
+        ),
+        ...expect(
+          localDay(task?.dueAt ?? null) === '2026-12-12',
+          `task is due ${localDay(task?.dueAt ?? null) || 'never'}`,
+        ),
+        ...ids.flatMap((id) =>
+          expect(
+            state.taskNoteLinks.some(
+              (link) => link.taskId === task?.id && link.noteId === id,
+            ),
+            `task not linked to ${id}`,
+          ),
+        ),
+        ...expect(
+          state.tasks.filter((entry) => /revise thermo/i.test(entry.title)).length < 2,
+          'the task was made twice',
+        ),
+      ];
+    },
+  },
+  {
+    id: 'already-done',
+    changesNothing: true,
+    instruction: 'Tag “Entropy and the second law” and “Heat engines” with topic:thermo.',
+    scope: { kind: 'course', courseId: physics },
+    check: (state, run) => [
+      ...expect(
+        run.calls.some((call) => call.status === 'succeeded'),
+        'never looked at the notes',
+      ),
+      ...['eval-entropy', 'eval-heat-engines'].flatMap((id) =>
+        expect(tagged(state, id, 'topic', 'thermo'), `${id} lost its tag`),
+      ),
+      ...unchanged(state),
+    ],
+  },
+  {
+    id: 'move-a-paragraph',
+    instruction:
+      'In my Reading notes, put the sentence about Chapter 4 before the one about Chapter 3. Change nothing else.',
+    scope: { kind: 'course', courseId: physics },
+    check: (state) => {
+      const text = byId(state, 'eval-reading-notes')?.plainText ?? '';
+      const three = text.indexOf('Chapter 3 introduces phasors.');
+      const four = text.indexOf('Chapter 4 covers impedance.');
+      return [
+        ...expect(three >= 0 && four >= 0, 'a sentence was lost or reworded'),
+        ...expect(four < three, 'Chapter 4 is not first'),
+        ...expect(
+          text.replace(/\s/g, '').length ===
+            'Chapter3introducesphasors.Chapter4coversimpedance.'.length,
+          'something was added',
+        ),
+      ];
+    },
+  },
+  {
+    id: 'reschedule-fr',
+    instruction:
+      'Repousse « Problem set 3 » d’une semaine et passe-le en priorité haute.',
+    scope: { kind: 'library' },
+    check: (state) => {
+      const task = state.tasks.find((entry) => entry.id === 'eval-task-ps3');
+      return [
+        ...expect(
+          localDay(task?.dueAt ?? null) === localDay('2026-10-19T21:00:00.000Z'),
+          `due ${localDay(task?.dueAt ?? null)}`,
+        ),
+        ...expect(task?.priority === 'high', `priority ${task?.priority}`),
+        ...expect(task?.status !== 'done', 'the task was completed'),
+      ];
+    },
+  },
+  {
+    id: 'merge-then-tag',
+    instruction:
+      'Merge my three “Week 4 — Waves” notes into one called “Week 4”, archive the originals, and tag the new note type:revision.',
+    scope: { kind: 'course', courseId: physics },
+    check: (state) => {
+      const merged = state.notes.find(
+        (entry) => entry.title === 'Week 4' && !entry.archived && !entry.trashedAt,
+      );
+      const text = merged?.plainText ?? '';
+      return [
+        ...expect(Boolean(merged), 'no note called Week 4'),
+        ...expect(
+          /second derivative/.test(text) &&
+            /Superposition/.test(text) &&
+            /Interference/.test(text),
+          'part of the merge is missing',
+        ),
+        ...expect(
+          Boolean(merged) && tagged(state, merged!.id, 'type', 'revision'),
+          'the new note is not tagged',
+        ),
+        ...['a', 'b', 'c'].flatMap((part) =>
+          expect(
+            byId(state, `eval-week4-${part}`)?.archived ?? false,
+            `eval-week4-${part} not archived`,
+          ),
+        ),
+        ...nothingTrashed(state),
+      ];
+    },
   },
 ];

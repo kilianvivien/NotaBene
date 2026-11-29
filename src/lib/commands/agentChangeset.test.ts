@@ -24,7 +24,7 @@ import {
   runAgentCommand,
   undoAgentRunCommand,
 } from './agentCommands';
-import { createCourseCommand } from './organizationCommands';
+import { createCourseCommand, ensureTagCommand } from './organizationCommands';
 import { createNoteCommand, updateNoteCommand } from './noteCommands';
 
 type Script = (request: AgentLoopRequest) => Promise<void>;
@@ -185,8 +185,16 @@ describe('the changeset as data', () => {
           ],
         },
       },
-      { id: '2', tool: 'manage_tags', arguments: { notes: [ref('a'), ref('c')], add: ['topic:tort'] } },
-      { id: '3', tool: 'manage_tags', arguments: { notes: [ref('a')], add: ['topic:tort'] } },
+      {
+        id: '2',
+        tool: 'manage_tags',
+        arguments: { notes: [ref('a'), ref('c')], add: ['topic:tort'] },
+      },
+      {
+        id: '3',
+        tool: 'manage_tags',
+        arguments: { notes: [ref('a')], add: ['topic:tort'] },
+      },
       { id: '4', tool: 'archive_notes', arguments: { notes: [ref('c')] } },
     ]);
     expect(summary).toMatchObject({
@@ -218,7 +226,10 @@ describe('staging and applying', () => {
     const many = await notes(CHANGESET_REVIEW_THRESHOLD + 2);
     const run = planned(['manage_tags']);
     const done = await execute(run, async (request) => {
-      await call(request, 'manage_tags', { notes: versioned(many), add: ['topic:midterm'] });
+      await call(request, 'manage_tags', {
+        notes: versioned(many),
+        add: ['topic:midterm'],
+      });
     });
     expect(done.status).toBe('completed');
     expect(done.changeset?.state).toBe('pending');
@@ -301,6 +312,58 @@ describe('staging and applying', () => {
       message: expect.stringContaining('no notes to change'),
     });
     expect(record.changeset.calls).toHaveLength(0);
+  });
+
+  it('reads a written "null" as no course or section', async () => {
+    const [note] = await notes(1);
+    const record = planned(['organize']);
+    const signal = new AbortController().signal;
+    expect(
+      await executeAgentTool(
+        record,
+        'organize',
+        {
+          moves: [
+            {
+              noteId: note!.id,
+              baseUpdatedAt: note!.updatedAt,
+              courseId: 'null',
+              sectionId: 'null',
+            },
+          ],
+        },
+        signal,
+      ),
+    ).toMatchObject({ ok: true });
+    const created = await executeAgentTool(
+      record,
+      'create_note',
+      { title: 'New', markdown: 'x', courseId: 'null', sectionId: 'null' },
+      signal,
+    );
+    expect(created).toMatchObject({
+      ok: true,
+      value: { courseId: null, sectionId: null },
+    });
+  });
+
+  it('renames a tag whose namespace was written twice only once', async () => {
+    const tag = await ensureTagCommand({ name: 'thermo', namespace: 'topic' });
+    if (!tag.ok) throw new Error(tag.message);
+    await executeAgentTool(
+      planned(['manage_tags']),
+      'manage_tags',
+      {
+        notes: [],
+        rename: [
+          { tagId: tag.value.id, name: 'topic:thermodynamics', namespace: 'topic' },
+        ],
+      },
+      new AbortController().signal,
+    );
+    expect(await memoryLibraryAdapter.listTags()).toContainEqual(
+      expect.objectContaining({ namespace: 'topic', name: 'thermodynamics' }),
+    );
   });
 
   it('creates a section at once so the staged moves can name it', async () => {

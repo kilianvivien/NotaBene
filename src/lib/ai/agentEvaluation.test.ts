@@ -45,7 +45,9 @@ describe('the agent evaluation corpus', () => {
 
   it('has no case that passes by doing nothing', () => {
     for (const testCase of AGENT_EVALUATION_CASES) {
-      expect(testCase.check(pristine(), completed), testCase.id).not.toEqual([]);
+      // Where nothing should change, not having looked is what fails.
+      const run = testCase.changesNothing ? { ...completed, calls: [] } : completed;
+      expect(testCase.check(pristine(), run), testCase.id).not.toEqual([]);
     }
   });
 
