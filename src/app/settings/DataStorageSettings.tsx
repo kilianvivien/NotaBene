@@ -194,9 +194,11 @@ export function DataStorageSettings() {
           <div className="min-w-0">
             <p className="text-[13px] font-medium">{t('storage.readOnlyTitle')}</p>
             <p className="mt-1 text-[12px] leading-snug text-nb-text-2">
-              {t('storage.readOnlyBody', {
-                host: access.lockOwner?.host ?? t('storage.anotherMac'),
-              })}
+              {access.newerLibrary
+                ? t('storage.newerBody')
+                : t('storage.readOnlyBody', {
+                    host: access.lockOwner?.host ?? t('storage.anotherMac'),
+                  })}
             </p>
           </div>
         </div>

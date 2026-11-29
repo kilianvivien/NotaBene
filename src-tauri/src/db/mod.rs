@@ -35,7 +35,7 @@ pub enum DbError {
     Json(#[from] serde_json::Error),
     #[error("{0}")]
     Other(String),
-    #[error("LIBRARY_READ_ONLY: This library is open read-only because another Mac is using it")]
+    #[error("LIBRARY_READ_ONLY: This library is open read-only because another Mac is using it, or a newer NotaBene wrote it")]
     ReadOnly,
 }
 
@@ -60,12 +60,19 @@ impl Store {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|err| DbError::Other(err.to_string()))?;
         }
-        let is_read_only = read_only.load(Ordering::Acquire);
+        let mut is_read_only = read_only.load(Ordering::Acquire);
         let connection = if is_read_only {
             Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
         } else {
             Connection::open(path)?
         };
+
+        // Before anything is written: this build cannot keep fields it has
+        // never heard of, so a library from a newer one is only read.
+        if migrations::version_of(&connection)? > migrations::SCHEMA_VERSION {
+            is_read_only = true;
+            read_only.store(true, Ordering::Release);
+        }
 
         // WAL is what makes a hard kill survivable: committed transactions are
         // in the log before the app is told the write succeeded. NORMAL sync
@@ -87,7 +94,7 @@ impl Store {
             read_only,
         };
         if is_read_only {
-            migrations::validate_current(&store)?;
+            migrations::validate_readable(&store)?;
         } else {
             migrations::run(&store)?;
         }
@@ -96,6 +103,13 @@ impl Store {
 
     pub fn is_read_only(&self) -> bool {
         self.read_only.load(Ordering::Acquire)
+    }
+
+    /// Whether a newer NotaBene wrote this library. It opens read-only.
+    pub fn is_newer(&self) -> DbResult<bool> {
+        self.with(|connection| {
+            Ok(migrations::version_of(connection)? > migrations::SCHEMA_VERSION)
+        })
     }
 
     pub fn ensure_writable(&self) -> DbResult<()> {

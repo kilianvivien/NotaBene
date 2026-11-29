@@ -10,6 +10,9 @@ function relocationMessage(error: unknown): string {
   if (message.includes('LIBRARY_DESTINATION_IN_USE')) {
     return i18n.t('storage.moveErrorInUse');
   }
+  if (message.includes('LIBRARY_NEWER')) {
+    return i18n.t('storage.moveErrorNewer');
+  }
   if (message.includes('LIBRARY_LOCATION_INVALID')) {
     return i18n.t('storage.moveErrorInvalid');
   }

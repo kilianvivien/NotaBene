@@ -12,10 +12,12 @@
  * 3. **NotaBene prunes only its own folder.** Files in a folder the user picked
  *    sit beside their own documents and are never ours to delete.
  */
+import i18n from '@/lib/i18n';
 import { assets, dialog, exporter, library, storage } from '@/lib/adapters';
 import { createBackupArchive, parseBackupArchive, type ParsedBackup } from '@/lib/backup';
 import type { Library } from '@/lib/schema';
 import { useLibraryStore } from '@/lib/state/libraryStore';
+import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { invalidateVocabulary } from '@/lib/vocabulary/cache';
 import { fail, ok, type CommandResult } from './types';
@@ -107,9 +109,18 @@ async function verifyArchive(path: string, source: Library): Promise<string | nu
   return null;
 }
 
+/**
+ * A library a newer NotaBene wrote has fields this build would leave out, so
+ * an archive made here would look like a backup and lose them — and rotation
+ * would then delete the good ones to make room for it.
+ */
+const libraryIsNewer = () =>
+  useLibraryAccessStore.getState().status?.newerLibrary === true;
+
 export async function writeBackupCommand(
   destination?: string,
 ): Promise<CommandResult<BackupOutcome>> {
+  if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoBackup'));
   try {
     const exported = await library.exportLibrary();
     const { blob, missingAssets } = await createBackupArchive(exported);
@@ -142,6 +153,7 @@ export async function writeBackupCommand(
 }
 
 export async function pickAndWriteBackupCommand(): Promise<CommandResult<BackupOutcome>> {
+  if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoBackup'));
   const destination = await dialog.saveFile({
     defaultPath: backupName(),
     filters: [{ name: 'NotaBene backup', extensions: ['notabene-backup'] }],
@@ -187,6 +199,8 @@ export async function restoreBackupCommand(
   backup: ParsedBackup,
   mode: 'replace' | 'merge',
 ): Promise<CommandResult<RestoreOutcome>> {
+  // Before the safety copy, which would be the incomplete one.
+  if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoRestore'));
   let safetyPath: string | undefined;
   try {
     const folder = await storage.backupsDir().catch(() => null);
@@ -254,7 +268,7 @@ export function nextScheduledBackupAt(
  */
 export async function runScheduledBackupCommand(): Promise<CommandResult<boolean>> {
   const settings = useSettingsStore.getState().settings;
-  if (settings.backupSchedule === 'off') return ok(false);
+  if (settings.backupSchedule === 'off' || libraryIsNewer()) return ok(false);
   const due = nextScheduledBackupAt(settings);
   if (due && Date.now() < due.getTime()) return ok(false);
 

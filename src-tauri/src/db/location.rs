@@ -47,6 +47,8 @@ pub struct LibraryAccessStatus {
     pub library_dir: String,
     pub read_only: bool,
     pub lock_owner: Option<LockOwnerStatus>,
+    /// A newer NotaBene wrote the library, so this one only reads it.
+    pub newer_library: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,6 +64,7 @@ pub struct LibraryAccess {
     read_only: Arc<AtomicBool>,
     owner: Arc<Mutex<Option<LockOwner>>>,
     token: Option<String>,
+    newer: bool,
     stop: Option<mpsc::Sender<()>>,
     monitor: Option<JoinHandle<()>>,
 }
@@ -84,6 +87,7 @@ impl LibraryAccess {
                 read_only: Arc::new(AtomicBool::new(false)),
                 owner: Arc::new(Mutex::new(None)),
                 token: Some(metadata.token),
+                newer: false,
                 stop: None,
                 monitor: None,
             }),
@@ -92,6 +96,7 @@ impl LibraryAccess {
                 read_only: Arc::new(AtomicBool::new(true)),
                 owner: Arc::new(Mutex::new(owner)),
                 token: None,
+                newer: false,
                 stop: None,
                 monitor: None,
             }),
@@ -128,6 +133,29 @@ impl LibraryAccess {
                     process_id: owner.process_id,
                     updated_at: owner.updated_at.clone(),
                 }),
+            newer_library: self.newer,
+        }
+    }
+
+    /// The library turned out to be a newer build's. Nothing will be written,
+    /// so the lock is given back for the build that can.
+    pub fn yield_to_newer(&mut self) {
+        self.newer = true;
+        self.read_only.store(true, Ordering::Release);
+        self.release();
+    }
+
+    fn release(&mut self) {
+        let Some(token) = self.token.take() else {
+            return;
+        };
+        let path = self.directory.join(LOCK_FILE);
+        if read_owner(&path)
+            .ok()
+            .flatten()
+            .is_some_and(|owner| owner.token == token)
+        {
+            let _ = fs::remove_file(path);
         }
     }
 
@@ -179,19 +207,7 @@ impl Drop for LibraryAccess {
         if let Some(monitor) = self.monitor.take() {
             let _ = monitor.join();
         }
-        let Some(token) = &self.token else {
-            return;
-        };
-        let path = self.directory.join(LOCK_FILE);
-        if read_owner(&path)
-            .ok()
-            .flatten()
-            .as_ref()
-            .map(|owner| &owner.token)
-            == Some(token)
-        {
-            let _ = fs::remove_file(path);
-        }
+        self.release();
     }
 }
 
@@ -362,6 +378,32 @@ mod tests {
         let path = std::env::temp_dir().join(format!("notabene-lock-{label}-{}", random_id()));
         fs::create_dir_all(&path).unwrap();
         TempDir(path)
+    }
+
+    #[test]
+    fn yielding_to_a_newer_build_gives_the_lock_back() {
+        let dir = temp_dir("yield");
+        let path = dir.0.join(LOCK_FILE);
+        let owner = new_owner("this-machine");
+        write_new(&path, &owner).unwrap();
+        let mut access = LibraryAccess {
+            directory: dir.0.clone(),
+            read_only: Arc::new(AtomicBool::new(false)),
+            owner: Arc::new(Mutex::new(None)),
+            token: Some(owner.token),
+            newer: false,
+            stop: None,
+            monitor: None,
+        };
+        access.yield_to_newer();
+        let status = access.status();
+        assert!(status.read_only && status.newer_library);
+        assert!(!path.exists());
+
+        // Someone else's lock, taken since, is not ours to remove.
+        write_new(&path, &new_owner("other-machine")).unwrap();
+        drop(access);
+        assert!(path.exists());
     }
 
     #[test]

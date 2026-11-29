@@ -101,6 +101,9 @@ pub fn run() {
                 eprintln!("database integrity warnings: {startup_integrity:?}");
             }
             app.manage(storage::StartupIntegrity(startup_integrity));
+            if store.is_newer()? {
+                library_access.yield_to_newer();
+            }
             library_access.start_monitor(store.clone());
             app.manage(store);
             app.manage(library_access);

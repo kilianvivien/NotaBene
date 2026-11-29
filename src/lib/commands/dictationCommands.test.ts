@@ -82,7 +82,12 @@ describe('direct dictation lifecycle', () => {
     expect((await startDictationCommand(input)).ok).toBe(false);
     await secrets.set('ai.mistral.apiKey', 'test-key');
     useLibraryAccessStore.setState({
-      status: { libraryDir: '/test', readOnly: true, lockOwner: null },
+      status: {
+        libraryDir: '/test',
+        readOnly: true,
+        lockOwner: null,
+        newerLibrary: false,
+      },
     });
     expect((await startDictationCommand(input)).ok).toBe(false);
     useLibraryAccessStore.setState({ status: null });

@@ -212,6 +212,11 @@ fn verify_existing_library(destination: &Path) -> DbResult<()> {
         Arc::new(AtomicBool::new(true)),
     )
     .map_err(|error| DbError::Other(format!("LIBRARY_COPY_INVALID: {error}")))?;
+    if target.is_newer()? {
+        return Err(DbError::Other(
+            "LIBRARY_NEWER: a newer NotaBene wrote that library".into(),
+        ));
+    }
     let problems = target.integrity_problems(false)?;
     if !problems.is_empty() {
         return Err(DbError::Other(format!(
@@ -640,6 +645,76 @@ mod tests {
         assert!(notes::get(&destination_store.store, "source")
             .unwrap()
             .is_none());
+    }
+
+    /// What a build one schema ahead would leave: a version this one has never
+    /// heard of, and a column it would drop on the next write.
+    fn written_by_a_newer_build(label: &str) -> std::path::PathBuf {
+        let source = temp_store(label);
+        notes::upsert(&source.store, &note("kept", None)).unwrap();
+        let path = empty_temp_dir(label).join(DATABASE_FILE);
+        copy_database(&source.store, &path).unwrap();
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch("ALTER TABLE notes ADD COLUMN later TEXT DEFAULT 'x';")
+            .unwrap();
+        connection
+            .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .unwrap();
+        path
+    }
+
+    #[test]
+    fn a_library_from_a_newer_build_is_read_and_never_written() {
+        let path = written_by_a_newer_build("newer");
+        let read_only = Arc::new(AtomicBool::new(false));
+        let store = Store::open(&path, Arc::clone(&read_only)).unwrap();
+
+        assert!(store.is_newer().unwrap());
+        assert!(read_only.load(std::sync::atomic::Ordering::Acquire));
+        assert_eq!(notes::get(&store, "kept").unwrap().unwrap().title, "kept");
+        assert!(matches!(
+            notes::upsert(&store, &note("kept", None)),
+            Err(DbError::ReadOnly)
+        ));
+        // Past `transact`, too: SQLite itself refuses.
+        let bare = store.with(|connection| {
+            connection.execute("UPDATE notes SET title = 'lost'", [])?;
+            Ok(())
+        });
+        assert!(matches!(bare, Err(DbError::ReadOnly)));
+        drop(store);
+
+        // Opened read-only from the start, because another Mac holds the lock.
+        Store::open(&path, Arc::new(AtomicBool::new(true))).expect("still readable");
+
+        let connection = Connection::open(&path).unwrap();
+        let (title, later): (String, String) = connection
+            .query_row("SELECT title, later FROM notes", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((title.as_str(), later.as_str()), ("kept", "x"));
+        drop(connection);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_current_schema_is_not_mistaken_for_a_newer_one() {
+        let source = temp_store("current");
+        assert!(!source.store.is_newer().unwrap());
+        assert!(!source.store.is_read_only());
+    }
+
+    #[test]
+    fn relocation_refuses_a_library_from_a_newer_build() {
+        let path = written_by_a_newer_build("newer-relocate");
+        let source = temp_store("newer-relocate-source");
+        let destination = path.parent().unwrap();
+        let error =
+            relocate_library(&source.store, &source.directory, destination).unwrap_err();
+        assert!(error.to_string().contains("LIBRARY_NEWER"));
+        std::fs::remove_dir_all(destination).unwrap();
     }
 
     /// Every row of every table, by the columns `like` has, in a stable order.

@@ -16,6 +16,7 @@ import {
   DEFAULT_SETTINGS,
 } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
+import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { createNoteCommand } from './noteCommands';
 import {
@@ -162,6 +163,30 @@ describe('writing a backup', () => {
     expect(result.ok).toBe(true);
     expect(settings().lastBackupError).toBeNull();
     expect(settings().lastBackupErrorAt).toBeNull();
+  });
+});
+
+describe('a library a newer NotaBene wrote', () => {
+  beforeEach(() => {
+    useLibraryAccessStore.setState({
+      status: { libraryDir: '/l', readOnly: true, lockOwner: null, newerLibrary: true },
+    });
+  });
+  afterEach(() => useLibraryAccessStore.setState({ status: null }));
+
+  it('is not backed up, by hand or on schedule, and nothing is pruned', async () => {
+    expect((await writeBackupCommand('/x/b.notabene-backup')).ok).toBe(false);
+    expect(await runScheduledBackupCommand()).toEqual({ ok: true, value: false });
+    expect(disk.size).toBe(0);
+    expect(storage.pruneBackups).not.toHaveBeenCalled();
+    // Nothing failed, so the Backup pane has nothing to report as an error.
+    expect(settings().lastBackupError).toBeNull();
+  });
+
+  it('is not restored over, and leaves no incomplete safety copy', async () => {
+    const result = await restoreBackupCommand({} as never, 'replace');
+    expect(result).toMatchObject({ ok: false, code: 'storage_failed' });
+    expect(disk.size).toBe(0);
   });
 });
 

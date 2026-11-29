@@ -499,7 +499,12 @@
     "imageOptimizationHint_small": "Les images sont ramenées à 1280 px et plus fortement compressées — idéal pour une bibliothèque pleine de photos.",
     "imageOptimizationNote": "S’applique désormais aux images collées, déposées ou importées dans une note. La position et les informations de l’appareil sont retirées des photos optimisées. Les pièces jointes restent toujours le fichier d’origine.",
     "neverStored": "Les clés d’API ne sont pas stockées ici : elles résident dans le trousseau macOS et n’ont aucune place dans une sauvegarde ou un export. Il n’y a ni compte ni télémétrie — rien de ce dossier n’est envoyé où que ce soit.",
-    "audioNote": "{{size}} des pièces jointes sont de l’audio : enregistrements de cours et fichiers audio joints. Supprimez un enregistrement depuis le lecteur de sa note ; la note garde son texte."
+    "audioNote": "{{size}} des pièces jointes sont de l’audio : enregistrements de cours et fichiers audio joints. Supprimez un enregistrement depuis le lecteur de sa note ; la note garde son texte.",
+    "newerStatus": "Lecture seule — mettez NotaBene à jour",
+    "newerBody": "Une version plus récente de NotaBene a enregistré cette bibliothèque. Vous pouvez lire et exporter vos notes ici. La modification et les sauvegardes restent désactivées, car cette version perdrait ce que la plus récente a ajouté. Mettez NotaBene à jour pour continuer.",
+    "newerNoBackup": "Une version plus récente de NotaBene a enregistré cette bibliothèque : une sauvegarde faite ici serait incomplète. Mettez d’abord NotaBene à jour.",
+    "newerNoRestore": "Une version plus récente de NotaBene a enregistré cette bibliothèque. Mettez NotaBene à jour avant de restaurer une sauvegarde.",
+    "moveErrorNewer": "Une version plus récente de NotaBene a enregistré la bibliothèque de ce dossier. Mettez NotaBene à jour avant de l’utiliser."
   },
   "search": {
     "placeholder": "Rechercher des notes ou des commandes",

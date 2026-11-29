@@ -55,6 +55,8 @@ export interface LibraryAccessStatus {
   libraryDir: string;
   readOnly: boolean;
   lockOwner: LibraryLockOwner | null;
+  /** A newer NotaBene wrote the library, so this one only reads it. */
+  newerLibrary: boolean;
 }
 
 export interface BackupFile {

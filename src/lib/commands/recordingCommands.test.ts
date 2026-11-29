@@ -64,7 +64,7 @@ describe('startRecordingCommand', () => {
     vi.spyOn(recorder, 'supported').mockReturnValue(true);
     const start = vi.spyOn(recorder, 'start');
     useLibraryAccessStore.setState({
-      status: { libraryDir: '/x', readOnly: true, lockOwner: null },
+      status: { libraryDir: '/x', readOnly: true, lockOwner: null, newerLibrary: false },
     });
 
     const result = await startRecordingCommand({ noteId: note.id });

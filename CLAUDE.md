@@ -551,6 +551,9 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 
 Sources notes (1.6, plan §5) worth knowing before touching it:
 
+- A library with a newer `user_version` opens read-only (`Store::open`), with
+  `newerLibrary` on the access status. Backups and restores refuse it too: an
+  archive made by an older build drops fields and then rotates good ones out.
 - A wiki link can name a note that does not exist (purged, or later in the same
   import). `rebuild_links` stores it unresolved, never the id; a batch calls
   `resolve_id_links_in` at its end. Anything new that writes many notes must too.

@@ -106,12 +106,16 @@ export function StatusBar() {
       {access?.readOnly && (
         <span
           className="flex items-center gap-1.5 text-[var(--nb-danger)]"
-          title={t('storage.readOnlyOwner', {
-            host: access.lockOwner?.host ?? t('storage.anotherMac'),
-          })}
+          title={
+            access.newerLibrary
+              ? t('storage.newerBody')
+              : t('storage.readOnlyOwner', {
+                  host: access.lockOwner?.host ?? t('storage.anotherMac'),
+                })
+          }
         >
           <Lock size={12} aria-hidden />
-          {t('storage.readOnlyStatus')}
+          {t(access.newerLibrary ? 'storage.newerStatus' : 'storage.readOnlyStatus')}
         </span>
       )}
 

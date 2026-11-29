@@ -16,6 +16,7 @@ describe('library relocation command', () => {
         libraryDir: '/current',
         readOnly: false,
         lockOwner: null,
+        newerLibrary: false,
       },
     });
     useEditorStore.setState({ note: null, saveState: 'idle', error: null });
@@ -35,6 +36,7 @@ describe('library relocation command', () => {
         libraryDir: '/current',
         readOnly: true,
         lockOwner: { host: 'Lecture Mac', processId: 42, updatedAt: 'now' },
+        newerLibrary: false,
       },
     });
     const picker = vi.spyOn(dialog, 'openFolder');
