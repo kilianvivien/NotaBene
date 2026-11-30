@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as commands from '@/lib/commands';
 import { emptyDoc, type Note } from '@/lib/schema';
@@ -42,16 +42,18 @@ afterEach(() => {
 });
 
 describe('AskPanel', () => {
-  it('says what it will do, and follows the scope and the knowledge switch', () => {
+  it('turns AI knowledge on and off from the composer', () => {
     render(<AskPanel noteId="note-1" />);
-    expect(screen.getByText('Reads this note')).not.toBeNull();
-    expect(screen.getByText('Answers from your notes')).not.toBeNull();
+    const knowledge = screen.getByRole('switch', { name: /^Answer sources/ });
+    expect(knowledge.getAttribute('aria-checked')).toBe('false');
 
-    fireEvent.click(screen.getByRole('switch', { name: /^Answer sources/ }));
-    expect(screen.getByText('Adds AI knowledge')).not.toBeNull();
-
-    act(() => useAiStore.setState({ askScope: 'library' }));
-    expect(screen.getByText('Searches all notes')).not.toBeNull();
+    fireEvent.click(knowledge);
+    expect(useAiStore.getState().askMode).toBe('knowledge');
+    expect(
+      screen
+        .getByRole('switch', { name: /^Answer sources/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
   });
 
   it('asks a starter question at once, from its card', async () => {
@@ -73,8 +75,8 @@ describe('AskPanel', () => {
       ),
     );
     expect(await screen.findByText('Three points.')).not.toBeNull();
-    // The answer says what it rested on.
-    expect(screen.getByText('Notes only')).not.toBeNull();
+    // Only an answer that may use the model's own knowledge is marked as one.
+    expect(screen.queryByRole('img', { name: 'Notes + AI knowledge' })).toBeNull();
   });
 
   it('hands over to the agent from its tab', () => {

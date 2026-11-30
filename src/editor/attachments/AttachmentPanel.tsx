@@ -247,39 +247,48 @@ export function AttachmentPanel({
           event.target.value = '';
         }}
       />
-      <button
-        type="button"
-        className="nb-attachment-add"
-        disabled={busy}
-        onClick={() => input.current?.click()}
+      {/* One grouped list rather than three free-standing buttons: they are
+          three ways to do one thing, and stacked bordered buttons read as
+          three unrelated commands competing for the top of the tab. */}
+      <div
+        className="nb-attachment-actions"
+        role="group"
+        aria-label={t('inspector.attachmentsHeading')}
       >
-        <Plus size={14} />
-        {busy ? t('editor.addingAttachment') : t('editor.addAttachment')}
-      </button>
-      <button
-        type="button"
-        className="nb-attachment-add"
-        disabled={busy}
-        onClick={() => setLinkOpen(true)}
-      >
-        <Link2 size={14} />
-        {t('editor.addLink')}
-      </button>
-      {/* Wikipedia sits with the other two because what it produces is an
+        <button
+          type="button"
+          className="nb-attachment-add"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          <Plus size={14} />
+          {busy ? t('editor.addingAttachment') : t('editor.addAttachment')}
+        </button>
+        <button
+          type="button"
+          className="nb-attachment-add"
+          disabled={busy}
+          onClick={() => setLinkOpen(true)}
+        >
+          <Link2 size={14} />
+          {t('editor.addLink')}
+        </button>
+        {/* Wikipedia sits with the other two because what it produces is an
           attachment: `attachWikipediaArticleCommand` saves the article as the
           same `.md` a web link becomes, and this is where a student comes
           looking for it afterwards. The dialog itself lives with the editor,
           which is where its other half — inserting a link into the prose —
           has to be; opening it is a one-line request to the ui store. */}
-      <button
-        type="button"
-        className="nb-attachment-add"
-        disabled={busy}
-        onClick={() => useUiStore.getState().openWikipedia()}
-      >
-        <BookOpen size={14} />
-        {t('wikipedia.menu')}
-      </button>
+        <button
+          type="button"
+          className="nb-attachment-add"
+          disabled={busy}
+          onClick={() => useUiStore.getState().openWikipedia()}
+        >
+          <BookOpen size={14} />
+          {t('wikipedia.menu')}
+        </button>
+      </div>
       <AddWebLinkDialog
         open={linkOpen}
         noteId={noteId}

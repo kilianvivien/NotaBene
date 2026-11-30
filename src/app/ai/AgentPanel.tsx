@@ -17,7 +17,6 @@
 import {
   AlertCircle,
   AudioLines,
-  Bot,
   Check,
   ChevronRight,
   CornerDownRight,
@@ -501,16 +500,7 @@ function EmptyState({
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-3.5 px-0.5 pt-1">
-      {/* How a job goes, in four facts, where the panel used to say "nothing
-          changes until you approve it" — untrue since small jobs began to run
-          at once. */}
-      <PanelIntro
-        icon={Bot}
-        title={t('agent.emptyTitle')}
-        facts={(['plan', 'check', 'run', 'undo'] as const).map((step) =>
-          t(`agent.flow.${step}`),
-        )}
-      />
+      <PanelIntro title={t('agent.emptyTitle')} />
 
       <section>
         <Eyebrow>{t('agent.skills.heading')}</Eyebrow>

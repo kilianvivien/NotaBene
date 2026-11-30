@@ -1,5 +1,7 @@
 import {
   ArrowRight,
+  ChevronRight,
+  FileText,
   History,
   Info,
   ListChecks,
@@ -10,14 +12,15 @@ import {
   Plus,
   RotateCcw,
   Sparkles,
-  Tag,
   Unlink,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassButton, GlassSegmentedControl, GlassSelect } from '@/components/glass';
 import { AgentPanel } from '@/app/ai/AgentPanel';
+import { Eyebrow } from '@/app/ai/AiPanelParts';
 import { AskPanel } from '@/app/ai/AskPanel';
 import { AttachmentPanel } from '@/editor/attachments/AttachmentPanel';
 import { library } from '@/lib/adapters';
@@ -92,6 +95,7 @@ export function Inspector() {
   // gets the two tabs that mean anything there. Any other stored tab — the one
   // a note left behind — reads as the task itself.
   const taskTab: VisibleTab = visibleTab === 'ai' ? 'ai' : 'info';
+  const shownTab = showingTasks ? taskTab : visibleTab;
 
   return (
     <aside
@@ -100,7 +104,7 @@ export function Inspector() {
     >
       <GlassSegmentedControl<VisibleTab>
         label={t('inspector.details')}
-        value={showingTasks ? taskTab : visibleTab}
+        value={shownTab}
         onChange={setTab}
         options={
           showingTasks
@@ -129,36 +133,62 @@ export function Inspector() {
         fill
       />
 
-      {showingTasks ? (
-        // The AI tab in this view *is* the agent, whatever mode the note side
-        // was left in: Ask is about the note you are reading, and there is
-        // none here. An explanation of what is unavailable is not a panel.
-        taskTab === 'ai' ? (
-          <AgentPanel noteId={null} agentOnly />
-        ) : (
-          <TaskInspector />
-        )
-      ) : /* The agent is the one panel that works without an open note: its
+      {/* Keyed on the tab, not the note: a tab change is a change of subject
+          and eases in, while moving between notes on the same tab keeps the
+          pane still under the student's eye. */}
+      <div
+        key={`${showingTasks ? 'task' : 'note'}-${shownTab}-${agentMode}`}
+        className="nb-inspector-swap flex min-h-0 flex-1 flex-col"
+      >
+        {showingTasks ? (
+          // The AI tab in this view *is* the agent, whatever mode the note side
+          // was left in: Ask is about the note you are reading, and there is
+          // none here. An explanation of what is unavailable is not a panel.
+          taskTab === 'ai' ? (
+            <AgentPanel noteId={null} agentOnly />
+          ) : (
+            <TaskInspector />
+          )
+        ) : /* The agent is the one panel that works without an open note: its
              scope can be the whole library, and the shortcut that opens this
              tab is reachable from an empty editor. */
-      visibleTab === 'ai' && agentMode ? (
-        <AgentPanel noteId={note?.id ?? null} />
-      ) : !note ? (
-        <p className="text-[12px] text-nb-text-3">{t('editor.noSelection')}</p>
-      ) : visibleTab === 'ai' ? (
-        <AskPanel noteId={note.id} />
-      ) : visibleTab === 'review' ? (
-        <ReviewPanel readOnly={readOnly} />
-      ) : visibleTab === 'tasks' ? (
-        <NoteTasksPanel noteId={note.id} />
-      ) : visibleTab === 'links' ? (
-        <LinksPanel noteId={note.id} />
-      ) : visibleTab === 'versions' ? (
-        <VersionsPanel noteId={note.id} />
-      ) : (
-        <InfoPanel />
-      )}
+        visibleTab === 'ai' && agentMode ? (
+          <AgentPanel noteId={note?.id ?? null} />
+        ) : !note ? (
+          <PaneEmpty icon={FileText}>{t('editor.noSelection')}</PaneEmpty>
+        ) : visibleTab === 'ai' ? (
+          <AskPanel noteId={note.id} />
+        ) : visibleTab === 'review' ? (
+          <ReviewPanel readOnly={readOnly} />
+        ) : visibleTab === 'tasks' ? (
+          <NoteTasksPanel noteId={note.id} />
+        ) : visibleTab === 'links' ? (
+          <LinksPanel noteId={note.id} />
+        ) : visibleTab === 'versions' ? (
+          <VersionsPanel noteId={note.id} />
+        ) : (
+          <InfoPanel onShowVersions={() => setTab('versions')} />
+        )}
+      </div>
     </aside>
+  );
+}
+
+/**
+ * A whole tab with nothing in it yet. Centred with a quiet glyph, as a macOS
+ * source list says it, rather than a stray caption pinned under the tabs.
+ */
+function PaneEmpty({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 pb-10 text-center">
+      <span
+        aria-hidden
+        className="grid size-9 place-items-center rounded-full bg-[var(--nb-inset-surface)] text-nb-text-3"
+      >
+        <Icon size={16} />
+      </span>
+      <p className="text-[12px] leading-snug text-nb-text-3">{children}</p>
+    </div>
   );
 }
 
@@ -207,7 +237,7 @@ function VersionsPanel({ noteId }: { noteId: string }) {
   }
 
   if (!snapshots.length) {
-    return <p className="text-[12px] text-nb-text-3">{t('versions.empty')}</p>;
+    return <PaneEmpty icon={History}>{t('versions.empty')}</PaneEmpty>;
   }
 
   return (
@@ -400,7 +430,7 @@ function VersionComparison({
   );
 }
 
-function InfoPanel() {
+function InfoPanel({ onShowVersions }: { onShowVersions(): void }) {
   const { t, i18n } = useTranslation();
   const note = useEditorStore((state) => state.note)!;
   const courses = useLibraryStore((state) => state.courses);
@@ -456,45 +486,47 @@ function InfoPanel() {
 
   return (
     <div className="nb-details-panel">
-      <label className="block text-[12px] text-nb-text-3">
-        {t('inspector.course')}
-        <GlassSelect
-          label={t('inspector.course')}
-          size="sm"
-          className="mt-1 w-full"
-          value={note.courseId ?? ''}
-          onChange={(event) => void updateLocation(event.target.value || null, null)}
-        >
-          <option value="">{t('sidebar.inbox')}</option>
-          {courses.map((course) => (
-            <option key={course.id} value={course.id}>
-              {course.icon} {course.name}
-            </option>
-          ))}
-        </GlassSelect>
-      </label>
-      {note.courseId && (
-        <label className="mt-3 block text-[12px] text-nb-text-3">
-          {t('inspector.section')}
+      <div className="flex flex-col gap-2.5">
+        <label className="block text-[11.5px] text-nb-text-3">
+          {t('inspector.course')}
           <GlassSelect
-            label={t('inspector.section')}
+            label={t('inspector.course')}
             size="sm"
             className="mt-1 w-full"
-            value={note.sectionId ?? ''}
-            onChange={(event) =>
-              void updateLocation(note.courseId, event.target.value || null)
-            }
+            value={note.courseId ?? ''}
+            onChange={(event) => void updateLocation(event.target.value || null, null)}
           >
-            <option value="">—</option>
-            {sections.map((section) => (
-              <option key={section.id} value={section.id}>
-                {section.name}
+            <option value="">{t('sidebar.inbox')}</option>
+            {courses.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.icon} {course.name}
               </option>
             ))}
           </GlassSelect>
         </label>
-      )}
-      <dl className="mt-4">
+        {note.courseId && (
+          <label className="block text-[11.5px] text-nb-text-3">
+            {t('inspector.section')}
+            <GlassSelect
+              label={t('inspector.section')}
+              size="sm"
+              className="mt-1 w-full"
+              value={note.sectionId ?? ''}
+              onChange={(event) =>
+                void updateLocation(note.courseId, event.target.value || null)
+              }
+            >
+              <option value="">—</option>
+              {sections.map((section) => (
+                <option key={section.id} value={section.id}>
+                  {section.name}
+                </option>
+              ))}
+            </GlassSelect>
+          </label>
+        )}
+      </div>
+      <dl>
         <div>
           <dt>{t('inspector.created')}</dt>
           <dd>{formatTimestamp(note.createdAt, i18n.language)}</dd>
@@ -505,7 +537,23 @@ function InfoPanel() {
         </div>
         <div>
           <dt>{t('inspector.wordCount')}</dt>
-          <dd>{docStats(note.doc).words}</dd>
+          <dd className="tabular-nums">{docStats(note.doc).words}</dd>
+        </div>
+        {/* A count that opens the tab it counts — the sentence it used to be
+            said the same thing as the Versions tab beside it, at more length. */}
+        <div>
+          <dt>{t('inspector.versions')}</dt>
+          <dd>
+            <button
+              type="button"
+              onClick={onShowVersions}
+              title={t('inspector.versionCount', { count: versionCount })}
+              className="-mr-1 inline-flex items-center gap-0.5 rounded-nb-xs px-1 tabular-nums transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
+            >
+              {versionCount}
+              <ChevronRight size={11} aria-hidden className="text-nb-text-3" />
+            </button>
+          </dd>
         </div>
         {provenance && (
           <div>
@@ -517,17 +565,7 @@ function InfoPanel() {
         )}
       </dl>
       <section>
-        <h3>
-          <History size={13} />
-          {t('inspector.versions')}
-        </h3>
-        <p>{t('inspector.versionCount', { count: versionCount })}</p>
-      </section>
-      <section>
-        <h3>
-          <Tag size={13} />
-          {t('inspector.tags')}
-        </h3>
+        <PaneHeading>{t('inspector.tags')}</PaneHeading>
         <TagsPanel />
       </section>
     </div>
@@ -580,7 +618,7 @@ function TagsPanel() {
       <div className="flex gap-1">
         <input
           list="notabene-tag-options"
-          className="h-7 min-w-0 flex-1 rounded-nb-xs border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2 text-[12px]"
+          className="h-7 min-w-0 flex-1 rounded-nb-xs border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2 text-[12px] outline-none transition-[border-color,box-shadow] duration-[var(--nb-t-fast)] placeholder:text-nb-text-3 focus:border-[var(--nb-accent)] focus:shadow-[0_0_0_3px_var(--nb-accent-ring)]"
           value={value}
           placeholder={t('organization.addTag')}
           onChange={(event) => setValue(event.target.value)}
@@ -609,30 +647,31 @@ function TagsPanel() {
           ))}
         </datalist>
       </div>
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div className={selected.length ? 'mt-2.5 flex flex-wrap gap-1.5' : 'hidden'}>
         {selected.map((tag) => {
           const label = tagLabel(tag, t);
           return (
             <span
               key={tag.id}
               title={label.full}
-              className="inline-flex items-center gap-1.5 rounded-full border bg-[var(--nb-inset-surface)] px-2 py-1 text-[12px] text-nb-text-2"
-              style={{ borderColor: tag.color }}
+              className="nb-chip-in inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full border border-[var(--nb-divider-strong)] bg-[var(--nb-paper)] py-0.5 pl-2 pr-0.5 text-[12px] text-nb-text-2"
             >
               <span
                 aria-hidden
-                className="size-2 rounded-full"
+                className="size-2 shrink-0 rounded-full"
                 style={{ backgroundColor: tag.color }}
               />
               {label.facet && (
-                <span className="text-[10.5px] uppercase tracking-wide text-nb-text-3">
+                <span className="shrink-0 pt-px text-[10px] font-medium uppercase leading-none tracking-wide text-nb-text-3">
                   {label.facet}
                 </span>
               )}
-              {label.name}
+              <span className="min-w-0 break-words leading-tight">{label.name}</span>
               <button
                 type="button"
-                aria-label={t('common.delete')}
+                aria-label={`${t('common.delete')} ${label.full}`}
+                title={t('common.delete')}
+                className="grid size-5 shrink-0 place-items-center rounded-full text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text"
                 onClick={() => void apply(note.tagIds.filter((id) => id !== tag.id))}
               >
                 <X size={10} />
@@ -660,15 +699,11 @@ function LinksPanel({ noteId }: { noteId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <section>
-        <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-nb-text-3">
-          {t('inspector.attachmentsHeading')}
-        </h3>
+        <PaneHeading>{t('inspector.attachmentsHeading')}</PaneHeading>
         <AttachmentPanel noteId={noteId} compact />
       </section>
       <section>
-        <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-nb-text-3">
-          {t('inspector.backlinksHeading')}
-        </h3>
+        <PaneHeading>{t('inspector.backlinksHeading')}</PaneHeading>
         <BacklinksPanel noteId={noteId} revision={revision} />
       </section>
       <UnlinkedMentionsPanel
@@ -678,6 +713,14 @@ function LinksPanel({ noteId }: { noteId: string }) {
       />
       <RelatedPanel noteId={noteId} revision={revision} />
     </div>
+  );
+}
+
+function PaneHeading({ children }: { children: string }) {
+  return (
+    <h3 className="mb-1.5">
+      <Eyebrow>{children}</Eyebrow>
+    </h3>
   );
 }
 
@@ -705,17 +748,17 @@ function BacklinksPanel({ noteId, revision }: { noteId: string; revision: number
         <li key={link.sourceId}>
           <button
             type="button"
-            className="w-full rounded-nb-sm p-2 text-left hover:bg-[var(--nb-hover)]"
+            className="nb-inspector-row"
             onClick={() => {
               selectNote(link.sourceId);
               void openNote(link.sourceId);
             }}
           >
-            <span className="flex items-center gap-1 text-[12px] font-medium">
-              <Link2 size={11} />
+            <span className="flex items-start gap-1.5 text-[12px] font-medium leading-snug">
+              <Link2 size={11} aria-hidden className="mt-[3px] shrink-0 text-nb-text-3" />
               {link.sourceTitle || t('noteList.untitled')}
             </span>
-            <span className="mt-0.5 block truncate text-[12px] text-nb-text-3">
+            <span className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-nb-text-3">
               {link.snippet}
             </span>
           </button>
@@ -752,9 +795,7 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
   if (!related.length) return null;
   return (
     <section>
-      <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-nb-text-3">
-        {t('inspector.relatedHeading')}
-      </h3>
+      <PaneHeading>{t('inspector.relatedHeading')}</PaneHeading>
       <ul className="space-y-1">
         {related.map((row) => {
           // Only another course is worth naming: this one is on screen.
@@ -769,16 +810,16 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
             <li key={row.noteId}>
               <button
                 type="button"
-                className="w-full rounded-nb-sm p-2 text-left hover:bg-[var(--nb-hover)]"
+                className="nb-inspector-row"
                 onClick={() => {
                   selectNote(row.noteId);
                   void openNote(row.noteId);
                 }}
               >
-                <span className="block text-[12px] font-medium">
+                <span className="block text-[12px] font-medium leading-snug">
                   {row.title || t('noteList.untitled')}
                 </span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-nb-text-3">
+                <span className="mt-0.5 block text-[11.5px] leading-snug text-nb-text-3">
                   {course ? `${course} · ${reason}` : reason}
                 </span>
               </button>
@@ -852,12 +893,13 @@ function UnlinkedMentionsPanel({
 
   return (
     <section>
-      <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-nb-text-3">
-        {t('inspector.mentionsHeading')}
-      </h3>
+      <PaneHeading>{t('inspector.mentionsHeading')}</PaneHeading>
       <ul className="space-y-1">
         {mentions.map((mention) => (
-          <li key={mention.sourceId} className="rounded-nb-sm hover:bg-[var(--nb-hover)]">
+          <li
+            key={mention.sourceId}
+            className="rounded-nb-sm transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)]"
+          >
             <div className="flex items-start gap-1">
               <button
                 type="button"
@@ -867,13 +909,17 @@ function UnlinkedMentionsPanel({
                   void openNote(mention.sourceId);
                 }}
               >
-                <span className="flex items-center gap-1 text-[12px] font-medium">
-                  <Unlink size={11} />
-                  <span className="truncate">
+                <span className="flex items-start gap-1.5 text-[12px] font-medium leading-snug">
+                  <Unlink
+                    size={11}
+                    aria-hidden
+                    className="mt-[3px] shrink-0 text-nb-text-3"
+                  />
+                  <span className="min-w-0">
                     {mention.sourceTitle || t('noteList.untitled')}
                   </span>
                 </span>
-                <span className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-nb-text-3">
+                <span className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-nb-text-3">
                   {mention.snippet}
                 </span>
               </button>
