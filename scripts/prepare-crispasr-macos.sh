@@ -27,7 +27,11 @@ PATCH_FILE="$ROOT_DIR/scripts/patches/crispasr-voxtral-bounded-codec.patch"
 PATCH_SHA="$(shasum -a 256 "$PATCH_FILE" | awk '{print $1}')"
 
 CRISPASR_TAG="v0.8.23"
-CRISPASR_COMMIT="7d22deeca045f9c80020bf59e6a24564b1d66e5b"
+# Upstream rewrote this tag after release: it moved from 7d22deec to 617878ff,
+# which only replaces Kaggle account names in tooling and docs. src/, ggml and
+# CMake are byte-identical, and the patch applies to both. Pin what the tag
+# now names, since the old commit is unreachable and may be collected.
+CRISPASR_COMMIT="617878ff8dbc6282055eb8951133cbe46290c123"
 GGML_COMMIT="bfe8ea228d8134d03641c9fcf233a9931f3730de"
 STAMP_VALUE="$CRISPASR_TAG:$CRISPASR_COMMIT:$GGML_COMMIT:$PATCH_SHA:macos13-arm64-metal-noblas"
 
