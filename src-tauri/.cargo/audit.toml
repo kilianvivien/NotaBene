@@ -3,19 +3,8 @@
 # Re-read these whenever the dependency named in the reason changes.
 
 [advisories]
-ignore = [
-    # rmcp: its OAuth *client* can be sent to an internal address.
-    "RUSTSEC-2026-0457",
-    # rmcp: its Streamable HTTP *clients* buffer a response without a limit.
-    "RUSTSEC-2026-0462",
-]
-# Why the two rmcp advisories are unreachable (assessed 2026-11-29, 1.6):
-# NotaBene builds rmcp 2.2 with `server`, `macros` and
-# `transport-streamable-http-server` only (`cargo tree -e features -i rmcp`),
-# so neither client is compiled. The server's own request body is capped in
-# `mcp/server.rs`. Remove these when rmcp moves to >= 3.9, or at once if any
-# client or auth feature is enabled.
-#
+ignore = []
+
 # Not an ignore, a reminder: AnyDoc and pdf-inspector are linked only into
 # the `notabene-docparse` helper process since 1.6 (security finding 12). An
 # advisory against either is contained to that process -- it can no longer
