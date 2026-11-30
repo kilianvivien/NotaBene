@@ -36,7 +36,7 @@ export const AiMindMapPlanSchema = z
       1 + plan.branches.reduce((n, branch) => n + 1 + branch.children.length, 0);
     if (count > 18) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message:
           'Select at most 18 nodes including the root; merge or omit secondary details',
         path: ['branches'],
@@ -52,7 +52,7 @@ export const AiMindMapPlanSchema = z
     const normalized = labels.map((value) => value.toLocaleLowerCase());
     if (new Set(normalized).size !== labels.length) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Each concept must appear once; merge duplicate concepts',
         path: ['branches'],
       });
@@ -90,14 +90,14 @@ export const AiDiagramPlanSchema = z
     const ids = new Set(plan.nodes.map((node) => node.id));
     if (ids.size !== plan.nodes.length) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Node ids must be unique',
         path: ['nodes'],
       });
     }
     if (plan.kind === 'sequence' && plan.nodes.length > 6) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Use at most six sequence participants',
         path: ['nodes'],
       });
@@ -105,7 +105,7 @@ export const AiDiagramPlanSchema = z
     for (const [index, edge] of plan.edges.entries()) {
       if (!ids.has(edge.from) || !ids.has(edge.to)) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'Every relation must reference listed nodes',
           path: ['edges', index],
         });
@@ -123,7 +123,7 @@ export const AiDiagramPlanSchema = z
     }
     if (plan.nodes.some((node) => !reached.has(node.id))) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Connect all nodes to the chosen explanation; omit unrelated material',
         path: ['nodes'],
       });

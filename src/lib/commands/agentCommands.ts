@@ -1234,7 +1234,11 @@ function releaseModelCall(runId: string, cost: number): void {
 async function reviewCost(args: Record<string, unknown>): Promise<number> {
   const parsed = TOOL_ARGUMENT_SCHEMAS.review_lecture?.safeParse(args);
   // Arguments the handler will refuse cost nothing.
-  return parsed?.success ? estimateReviewForToolCommand(parsed.data) : 0;
+  return parsed?.success
+    ? estimateReviewForToolCommand(
+        parsed.data as Parameters<typeof estimateReviewForToolCommand>[0],
+      )
+    : 0;
 }
 
 function modelSourceNoteIds(

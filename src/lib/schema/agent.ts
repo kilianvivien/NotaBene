@@ -87,7 +87,7 @@ export type AgentPlan = z.infer<typeof AgentPlanSchema>;
 
 const AgentToolCallSchema = z.object({
   tool: AgentToolNameSchema,
-  arguments: z.record(z.unknown()).default({}),
+  arguments: z.record(z.string(), z.unknown()).default({}),
   rationale: z.string().trim().min(1).max(1_000),
 });
 
@@ -166,7 +166,7 @@ export type AgentBudget = z.infer<typeof AgentBudgetSchema>;
 export const AgentToolCallRecordSchema = z.object({
   id: z.string().min(1),
   tool: AgentToolNameSchema,
-  arguments: z.record(z.unknown()),
+  arguments: z.record(z.string(), z.unknown()),
   rationale: z.string(),
   status: z.enum(['running', 'succeeded', 'failed', 'cancelled']),
   resultPreview: z.string().optional(),
@@ -226,14 +226,14 @@ export const AgentChangesetSchema = z.object({
       z.object({
         id: z.string().min(1),
         tool: AgentToolNameSchema,
-        arguments: z.record(z.unknown()),
+        arguments: z.record(z.string(), z.unknown()),
       }),
     )
     .max(500),
   /** The `updatedAt` each note had after the run's own last write to it. At
    * apply time a note may have moved on from the version a staged call read
    * only by the run's own hand; anything else is somebody else's edit. */
-  noteVersions: z.record(z.string()).default({}),
+  noteVersions: z.record(z.string(), z.string()).default({}),
   /** Notes left out when applying because they changed outside the run. */
   skipped: z
     .array(z.object({ noteId: z.string().min(1), title: z.string() }))

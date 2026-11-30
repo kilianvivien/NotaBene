@@ -1,11 +1,12 @@
 /**
  * The size of a value, checked before Zod walks it.
  *
- * Zod 3 reads a `.max()` after visiting every element and makes an issue for
+ * Zod 3 read a `.max()` after visiting every element and made an issue for
  * each bad one: two megabytes of `[0,0,…]` sent as a note's document took nine
- * seconds. Zod 4.6.6 stops early at a bounded array and still walks an
- * unbounded one, which is what a library and a document are made of — so
- * upgrading would not replace this (GHSA-mrhx-c7xc-m3w5, plan §3 item 12).
+ * seconds. Zod 4.6.6, which NotaBene now uses, stops early at a bounded array
+ * but still walks an unbounded one, which is what a library and a document are
+ * made of — so the upgrade did not replace this (GHSA-mrhx-c7xc-m3w5, plan §3
+ * item 12).
  *
  * Iterative, and it stops at the first limit passed: the check must not be the
  * thing it protects against.

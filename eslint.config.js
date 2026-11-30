@@ -29,7 +29,11 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // The two classic rules only. Plugin 7's `recommended` adds the React
+      // Compiler rules (`set-state-in-effect`, `refs`, …), which flag over a
+      // hundred existing patterns and are a refactor of their own.
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       // Honour the `_`-prefix convention for intentionally unused args/vars.
       '@typescript-eslint/no-unused-vars': [

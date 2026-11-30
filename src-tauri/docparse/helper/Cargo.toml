@@ -20,4 +20,4 @@ anydoc = "0.2"
 # *whole* document, so recovering the readable pages after OCR means asking
 # page by page. This adds no parser -- it is the crate AnyDoc already depends
 # on, at the version already in the lock.
-pdf-inspector = "1.17"
+pdf-inspector = "1.26"

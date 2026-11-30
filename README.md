@@ -209,7 +209,7 @@ See also the [security policy](./SECURITY.md) and
 
 ## Build from source
 
-Requires macOS 13+, Node.js 20+, pnpm, a stable Rust toolchain, Xcode Command
+Requires macOS 13+, Node.js 22.22+ (or 24.15+), pnpm, a stable Rust toolchain, Xcode Command
 Line Tools, and CMake and Ninja (for the on-device speech runtime).
 
 ```bash
