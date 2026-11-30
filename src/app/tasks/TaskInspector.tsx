@@ -264,7 +264,7 @@ function TaskFields({ task }: { task: Task }) {
             {linked.map((link) => {
               const note = notes.find((entry) => entry.id === link.noteId);
               return (
-                <li key={link.noteId} className="flex items-center gap-1">
+                <li key={link.noteId} className="flex items-start gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -273,10 +273,14 @@ function TaskFields({ task }: { task: Task }) {
                       setView({ kind: 'all' });
                       selectNote(link.noteId);
                     }}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-nb-xs px-1.5 py-1 text-left text-[12px] text-nb-text-2 hover:bg-[var(--nb-hover)]"
+                    className="flex min-w-0 flex-1 items-start gap-1.5 rounded-nb-xs px-1.5 py-1 text-left text-[12px] leading-snug text-nb-text-2 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text"
                   >
-                    <FileText size={12} aria-hidden className="shrink-0" />
-                    <span className="truncate">
+                    <FileText
+                      size={12}
+                      aria-hidden
+                      className="mt-px shrink-0 text-nb-text-3"
+                    />
+                    <span className="min-w-0 break-words">
                       {note?.title || t('noteList.untitled')}
                     </span>
                   </button>

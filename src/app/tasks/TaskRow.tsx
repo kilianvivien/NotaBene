@@ -19,6 +19,7 @@ export function TaskRow({
   progress,
   linkedNoteCount,
   depth = 0,
+  wrapTitle = false,
   onOpen,
   onStatusChange,
   onContextMenu,
@@ -29,6 +30,9 @@ export function TaskRow({
   progress?: { done: number; total: number };
   linkedNoteCount: number;
   depth?: 0 | 1;
+  /** Let the title run to a second line instead of ellipsising — for the
+   * inspector's 280px column, where a task's name is most of what it says. */
+  wrapTitle?: boolean;
   onOpen(): void;
   onStatusChange(next: TaskStatus): void;
   onContextMenu(event: React.MouseEvent): void;
@@ -64,10 +68,12 @@ export function TaskRow({
         type="button"
         onClick={onOpen}
         aria-current={selected}
-        className="min-w-0 flex-1 text-left">
+        className="min-w-0 flex-1 text-left"
+      >
         <span
           className={cn(
-            'block truncate text-[13px] leading-snug',
+            'block text-[13px] leading-snug',
+            wrapTitle ? 'line-clamp-2 break-words' : 'truncate',
             done ? 'text-nb-text-3 line-through' : selected ? undefined : 'text-nb-text',
             task.priority === 'high' && !done && 'font-medium',
           )}

@@ -658,8 +658,6 @@
     "askScope": "Rechercher dans",
     "askScopeCourse": "Ce cours",
     "askScopeCourseDisabled": "Cette note n'appartient à aucun cours",
-    "askScopeHint_course": "Les réponses peuvent s’appuyer sur n’importe quelle note de ce cours, et indiqueront lesquelles.",
-    "askScopeHint_library": "Les réponses peuvent s’appuyer sur n’importe quelle note de votre bibliothèque, et indiqueront lesquelles.",
     "askScopeLibrary": "Toutes les notes",
     "askScopeNote": "Cette note",
     "askSearching": "Recherche dans vos notes…",
@@ -859,7 +857,6 @@
     "feature_vocabulary": "Révision du vocabulaire",
     "feature_proofread": "Vérifier le paragraphe",
     "askScopeLinked": "Cette note et ses liens",
-    "askScopeHint_linked": "Les réponses peuvent s’appuyer sur cette note et sur toutes celles qui lui sont liées, et indiqueront lesquelles ont servi.",
     "error_output_truncated": "Le modèle a atteint sa limite de sortie avant de terminer sa réponse. Réduisez la demande ou augmentez le nombre de tokens de sortie.",
     "feature_imageDrawing": "Image en dessin",
     "unavailable_vision_required": "Choisissez un modèle avec vision pour « Image en dessin » dans les réglages IA",
@@ -867,16 +864,6 @@
     "modeAsk": "Interroger",
     "modeAskHint": "Posez une question sur cette note, ses liens, son cours ou toutes vos notes. Il répond et n’écrit rien.",
     "modeLabel": "Poser une question ou confier une tâche",
-    "askFacts": {
-      "scope_note": "Lit cette note",
-      "scope_linked": "Lit aussi ses liens",
-      "scope_course": "Cherche dans le cours",
-      "scope_library": "Cherche partout",
-      "mode_note": "Répond avec vos notes",
-      "mode_knowledge": "Ajoute l’IA, signalée",
-      "cites": "Montre ses sources",
-      "writesNothing": "Enregistre sur demande"
-    },
     "askStartersHeading": "Pour commencer",
     "askStarter": {
       "summary": {
@@ -892,7 +879,6 @@
         "description": "Quelques questions pour vous tester."
       }
     },
-    "askOrType": "Ou tapez votre propre question ci-dessous — Entrée envoie, Maj-Entrée ajoute une ligne.",
     "answerHeading": "Réponse",
     "writing": "Rédaction…"
   },
@@ -1832,7 +1818,7 @@
       "openReview": "Comparer avec l’enregistrement",
       "afterLecture": {
         "name": "Après le cours",
-        "description": "Classer et étiqueter cette note, transformer ce qui a été annoncé en tâches, puis la comparer avec l’enregistrement.",
+        "description": "Classer, étiqueter, créer les tâches annoncées, puis comparer à l’enregistrement.",
         "needsNote": "Ouvrez d’abord la note du cours.",
         "summary": "Mettre en ordre après le cours « {{title}} »",
         "steps": {
@@ -1843,7 +1829,7 @@
       },
       "prepareExam": {
         "name": "Préparer un examen",
-        "description": "Une fiche de révision, des cartes mémoire et un planning de révision daté à partir des notes d’un cours.",
+        "description": "Fiche de révision, cartes mémoire et planning daté.",
         "summary": "Préparer l’examen de {{course}} du {{date}}",
         "steps": {
           "gather": "Rassembler les notes du cours",
@@ -1856,7 +1842,7 @@
       },
       "tidyCourse": {
         "name": "Ranger un cours",
-        "description": "Classer et étiqueter ses notes, fusionner les vrais doublons, relier les notes qui se citent.",
+        "description": "Classer, étiqueter, fusionner les doublons, relier les notes.",
         "summary": "Ranger le cours {{course}}",
         "steps": {
           "survey": "Parcourir les sections et les notes du cours",
@@ -1872,12 +1858,6 @@
         "examPast": "La date de l’examen doit être après aujourd’hui."
       },
       "startNamed": "Lancer : {{name}}"
-    },
-    "flow": {
-      "plan": "Il planifie",
-      "check": "Vous validez les gros travaux",
-      "run": "Il travaille",
-      "undo": "Tout s’annule"
     }
   },
   "reading": {

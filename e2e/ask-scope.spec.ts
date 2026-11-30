@@ -4,18 +4,20 @@ import { openApp } from './app';
 /**
  * The Ask panel's scope control, in a real browser.
  *
- * Runs against `pnpm dev` and therefore the in-memory store with no AI provider
- * configured, so this covers everything up to the provider call: that the
- * control renders, that both locales resolve, and that "This course" refuses a
- * note with no course. Answering and citations need a key and belong to manual
- * verification in the desktop build.
+ * Runs against `pnpm dev` and therefore the in-memory store. The scope control
+ * shows only once a provider is connected — until then the composer's one row
+ * is the way to connect one — so most tests store a placeholder key in the
+ * in-memory secrets first. Nothing is sent: this covers everything up to the
+ * provider call. Answering and citations belong to manual verification in the
+ * desktop build.
  *
  * The control is a pop-up button rather than a segmented control — three scope
  * labels do not fit across a 280px inspector — so a scope change here is the
  * two gestures a reader makes: open the menu, pick the row.
  */
-async function openAskPanel(page: Page, title: string) {
+async function openAskPanel(page: Page, title: string, connected = true) {
   await openApp(page);
+  if (connected) await connectProvider(page);
 
   await page.getByRole('button', { name: 'New note' }).click();
   await page.getByRole('textbox', { name: 'Note title' }).fill(title);
@@ -26,6 +28,19 @@ async function openAskPanel(page: Page, title: string) {
   // The inspector is collapsed on a fresh profile.
   await page.getByRole('button', { name: 'Show inspector' }).click();
   await page.getByRole('radio', { name: 'Ask', exact: true }).click();
+}
+
+/** A placeholder key in the dev build's in-memory secrets: enough for the
+ * panel to treat a provider as connected. */
+async function connectProvider(page: Page) {
+  await page.evaluate(async () => {
+    const adapters = '/src/lib/adapters/index.ts';
+    const store = '/src/lib/state/aiStore.ts';
+    const { secrets } = await import(/* @vite-ignore */ adapters);
+    const { useAiStore } = await import(/* @vite-ignore */ store);
+    await secrets.set('ai.anthropic.apiKey', 'placeholder');
+    await useAiStore.getState().refreshProviders();
+  });
 }
 
 function scopeButton(page: Page) {
@@ -64,34 +79,20 @@ test('refuses course scope for a note that is in no course', async ({ page }) =>
   await expect(course).toHaveAttribute('title', 'This note is not in a course');
 });
 
-test('explains what widening the scope means before the first question', async ({
+test('offers a way to connect a provider, and no scope, until there is one', async ({
   page,
 }) => {
-  await openAskPanel(page, 'Lecture 5');
+  await openAskPanel(page, 'Lecture 5', false);
 
-  // At note scope the panel promises nothing about searching, because it does
-  // not search.
-  await expect(
-    page.getByText(/Answers may draw on any note in your library/),
-  ).toHaveCount(0);
-
-  await scopeButton(page).click();
-  await page.getByRole('menuitemradio', { name: 'All notes' }).click();
-
-  await expect(
-    page.getByText(/Answers may draw on any note in your library/),
-  ).toBeVisible();
+  // Nothing can be sent, so the composer's row is the way in rather than a
+  // scope for a question that cannot be asked.
+  await expect(page.getByRole('textbox', { name: 'Ask' })).toBeDisabled();
+  await expect(page.getByText('Connect a provider').first()).toBeVisible();
+  await expect(scopeButton(page)).toHaveCount(0);
 });
 
 test('keeps a separate conversation per scope', async ({ page }) => {
   await openAskPanel(page, 'Lecture 6');
-
-  const composer = page.getByRole('textbox', { name: 'Ask' });
-
-  // No provider is configured in `pnpm dev`, so the composer is disabled and
-  // the panel says why — which is itself worth pinning.
-  await expect(composer).toBeDisabled();
-  await expect(page.getByText('Connect a provider').first()).toBeVisible();
 
   // Switching scope must not throw or blank the panel.
   await scopeButton(page).click();

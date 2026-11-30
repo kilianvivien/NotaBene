@@ -18,9 +18,9 @@ import {
   Copy,
   Eraser,
   FileText,
+  Globe,
   Lightbulb,
   ListChecks,
-  Sparkles,
   StickyNote,
   type LucideIcon,
 } from 'lucide-react';
@@ -41,7 +41,6 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
 import { aiErrorMessage } from './aiErrorMessage';
-import { AiModeSwitch } from './AiModeSwitch';
 import {
   AiComposer,
   AiModeTabs,
@@ -211,8 +210,6 @@ export function AskPanel({ noteId }: { noteId: string }) {
       <div className="-mx-0.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5">
         {empty ? (
           <EmptyState
-            mode={mode}
-            scope={scope}
             disabled={!availability.available || running}
             onAsk={(text) => void ask(text)}
           />
@@ -255,21 +252,6 @@ export function AskPanel({ noteId }: { noteId: string }) {
       </div>
 
       <div className="flex flex-col gap-1">
-        {/* A switch, because the choice is one thing being on or off: may the
-            model add what it knows, or is it held to the notes? It sits on the
-            composer's shoulder because it governs the next answer, as the scope
-            in the footer does — and at 280px the two cannot share one line
-            without one of them turning into an ellipsis. */}
-        <div className="flex items-center justify-end">
-          <AiModeSwitch
-            label={t('ai.askModeSwitch')}
-            ariaLabel={`${t('ai.askMode')}: ${t(`ai.askMode${knowledge ? 'Knowledge' : 'Note'}`)}`}
-            title={t(`ai.askIntro_${mode}`)}
-            checked={knowledge}
-            disabled={running}
-            onChange={(next) => setAskMode(next ? 'knowledge' : 'note')}
-          />
-        </div>
         <AiComposer
           inputRef={composerRef}
           feature="ask"
@@ -284,6 +266,33 @@ export function AskPanel({ noteId }: { noteId: string }) {
           submitLabel={t('ai.send')}
           stopLabel={t('ai.cancel')}
           scope={scopeControl}
+          // A switch, because the choice is one thing being on or off: may
+          // the model add what it knows, or is it held to the notes? An icon
+          // beside the scope rather than a labelled line above the box — it
+          // governs the next answer as the scope does, and its name and
+          // meaning are in the tooltip.
+          options={
+            <button
+              type="button"
+              role="switch"
+              aria-checked={knowledge}
+              aria-label={`${t('ai.askMode')}: ${t(`ai.askMode${knowledge ? 'Knowledge' : 'Note'}`)}`}
+              title={`${t('ai.askModeSwitch')} — ${t(`ai.askIntro_${mode}`)}`}
+              disabled={running}
+              onClick={() => setAskMode(knowledge ? 'note' : 'knowledge')}
+              className={cn(
+                'grid size-6 shrink-0 place-items-center rounded-nb-xs',
+                'transition-colors duration-[var(--nb-t-fast)]',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
+                'disabled:cursor-not-allowed disabled:opacity-50',
+                knowledge
+                  ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
+                  : 'text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2',
+              )}
+            >
+              <Globe size={13} aria-hidden />
+            </button>
+          }
           onChange={setQuestion}
           onSubmit={() => void ask()}
           onStop={() => cancelRun('ask')}
@@ -295,42 +304,20 @@ export function AskPanel({ noteId }: { noteId: string }) {
 
 /**
  * What the panel says before the first question — which is most of the time a
- * student spends looking at it. The same grammar as the agent's: a title, four
- * facts, then the things one click starts. The facts follow the controls, so
- * changing the scope or the knowledge switch changes what the panel promises.
+ * student spends looking at it. The same grammar as the agent's: a title, then
+ * the things one click starts.
  */
 function EmptyState({
-  mode,
-  scope,
   disabled,
   onAsk,
 }: {
-  mode: AskMode;
-  scope: AskScope;
   disabled: boolean;
   onAsk(question: string): void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-3.5 px-0.5 pt-1">
-      <PanelIntro
-        icon={Sparkles}
-        title={t('ai.askEmptyTitle')}
-        facts={[
-          t(`ai.askFacts.scope_${scope}`),
-          t(`ai.askFacts.mode_${mode}`),
-          t('ai.askFacts.cites'),
-          t('ai.askFacts.writesNothing'),
-        ]}
-      />
-      {/* The strip says *that* it searches; this says what that means —
-          another note may be used, and the answer will name it. At note scope
-          it promises nothing, because nothing is searched. */}
-      {scope !== 'note' && (
-        <p className="-mt-1.5 rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-1.5 text-[10.5px] leading-relaxed text-nb-text-3">
-          {t(`ai.askScopeHint_${scope}`)}
-        </p>
-      )}
+      <PanelIntro title={t('ai.askEmptyTitle')} />
       <section>
         <Eyebrow>{t('ai.askStartersHeading')}</Eyebrow>
         <ul className="mt-1.5 flex flex-col gap-1.5">
@@ -347,9 +334,6 @@ function EmptyState({
           ))}
         </ul>
       </section>
-      <p className="px-0.5 text-[11px] leading-relaxed text-nb-text-3">
-        {t('ai.askOrType')}
-      </p>
     </div>
   );
 }
@@ -410,60 +394,51 @@ function Bubble({
   const citations = sources && sources.length > 1 ? sources : undefined;
 
   return (
-    <div className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5">
-      {/* The answer's heading says what it may rest on, in the agent's section
-          shape: an eyebrow on the left, a state chip on the right. */}
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1 text-[var(--nb-accent)]">
-          <Sparkles size={10} aria-hidden />
-          <Eyebrow>{t('ai.answerHeading')}</Eyebrow>
-        </span>
-        {streaming ? (
-          <WaitingLine>{t('ai.writing')}</WaitingLine>
-        ) : (
-          <span className="shrink-0 rounded-full bg-[var(--nb-hover)] px-1.5 py-0.5 text-[10px] text-nb-text-3">
-            {t(`ai.askMode${mode === 'knowledge' ? 'Knowledge' : 'Note'}`)}
-          </span>
-        )}
-      </div>
+    <div className="nb-answer-in rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 pb-1.5 pt-2.5">
       <AiRichText markdown={content} />
 
-      {/* One footer for both — where the answer came from, and what you can do
-          with it. They were two stacked rows, the citations always open, which
-          in a 280px pane put more chrome under a short answer than the answer
-          itself took. `items-start` keeps the actions on the disclosure's line
-          when the citation list opens underneath it. */}
-      {(citations || onSave) && (
-        <div className="mt-2 flex items-start gap-1 border-t border-[var(--nb-divider)] pt-1.5">
-          {citations ? (
-            <Sources
-              sources={citations}
-              droppedCount={droppedCount ?? 0}
-              onOpen={onOpenSource}
+      {/* One quiet footer: where the answer came from, what it may rest on,
+          and what you can do with it. It used to open with an "Answer"
+          eyebrow and a "Notes + AI knowledge" chip — a label on the obvious
+          and a sentence repeating the composer's switch. The switch's globe
+          now marks an answer that may use the model's own knowledge. */}
+      <div className="mt-2 flex min-h-6 items-start gap-1 border-t border-[var(--nb-divider)] pt-1.5">
+        {streaming ? (
+          <span className="flex h-6 min-w-0 flex-1 items-center">
+            <WaitingLine>{t('ai.writing')}</WaitingLine>
+          </span>
+        ) : citations ? (
+          <Sources
+            sources={citations}
+            droppedCount={droppedCount ?? 0}
+            onOpen={onOpenSource}
+          />
+        ) : (
+          <span className="flex-1" />
+        )}
+        {mode === 'knowledge' && (
+          <span
+            role="img"
+            aria-label={t('ai.askModeKnowledge')}
+            title={t('ai.askModeKnowledge')}
+            className="grid size-6 shrink-0 place-items-center text-nb-text-3"
+          >
+            <Globe size={12} aria-hidden />
+          </span>
+        )}
+        {onSave && !streaming && (
+          <>
+            <BubbleAction
+              icon={copied ? Check : Copy}
+              label={copied ? t('common.copied') : t('common.copy')}
+              onClick={() => {
+                void navigator.clipboard?.writeText(content).then(() => setCopied(true));
+              }}
             />
-          ) : (
-            <span className="flex-1" />
-          )}
-          {onSave && (
-            <>
-              <BubbleAction
-                icon={copied ? Check : Copy}
-                label={copied ? t('common.copied') : t('common.copy')}
-                onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(content)
-                    .then(() => setCopied(true));
-                }}
-              />
-              <BubbleAction
-                icon={StickyNote}
-                label={t('ai.saveAsNote')}
-                onClick={onSave}
-              />
-            </>
-          )}
-        </div>
-      )}
+            <BubbleAction icon={StickyNote} label={t('ai.saveAsNote')} onClick={onSave} />
+          </>
+        )}
+      </div>
     </div>
   );
 }

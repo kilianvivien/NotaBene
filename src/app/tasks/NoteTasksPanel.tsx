@@ -38,11 +38,11 @@ export function NoteTasksPanel({ noteId }: { noteId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-0.5">
       {linked.length === 0 ? (
         // "Not linked to any note" is the sentence for the other direction —
         // this panel is the note's side of the same link.
-        <p className="text-[12px] text-nb-text-3">{t('tasks.noNoteTasks')}</p>
+        <p className="px-2 py-1 text-[12px] text-nb-text-3">{t('tasks.noNoteTasks')}</p>
       ) : (
         linked.map((task) => (
           <TaskRow
@@ -51,6 +51,7 @@ export function NoteTasksPanel({ noteId }: { noteId: string }) {
             selected={false}
             overdue={groupFor(task) === 'overdue'}
             linkedNoteCount={0}
+            wrapTitle
             onOpen={() => openTasksView({ taskId: task.id })}
             onStatusChange={(next) => statusChange(task, next)}
             onContextMenu={(event) => event.preventDefault()}

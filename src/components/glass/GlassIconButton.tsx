@@ -29,6 +29,7 @@ export function GlassIconButton({
         'text-nb-text-2 transition-colors duration-[var(--nb-t-fast)]',
         'hover:bg-[var(--nb-hover)] hover:text-nb-text',
         'active:bg-[var(--nb-active)] disabled:pointer-events-none disabled:opacity-40',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
         active && 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]',
         className,
       )}

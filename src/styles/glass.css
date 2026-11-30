@@ -86,6 +86,41 @@
     animation: nb-panel-in var(--nb-t-base) var(--nb-ease-out) both;
   }
 
+  /* The inspector's content when its tab changes. `backwards`, not
+   * `both`: a transform left on the wrapper after the animation would make
+   * it the containing block of every `position: fixed` popover inside. */
+  .nb-inspector-swap {
+    animation: nb-swap-in var(--nb-t-base) var(--nb-ease-out) backwards;
+  }
+
+  @keyframes nb-swap-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  }
+
+  /* A new turn in Ask settles into place rather than appearing. */
+  .nb-answer-in {
+    animation: nb-swap-in var(--nb-t-base) var(--nb-ease-out) backwards;
+  }
+
+  /* A course's sections unfolding under it. */
+  .nb-sidebar-reveal {
+    animation: nb-swap-in var(--nb-t-base) var(--nb-ease-out) backwards;
+  }
+
+  .nb-chip-in {
+    animation: nb-chip-in var(--nb-t-fast) var(--nb-ease-out) backwards;
+  }
+
+  @keyframes nb-chip-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+  }
+
   .panel-anim-out {
     animation: nb-panel-out var(--nb-t-fast) var(--nb-ease-out) both;
   }
@@ -144,4 +179,16 @@
       transform: translateY(3px) scale(0.96);
     }
   }
+}
+
+/* The segmented control's sliding selection. In dark mode the strong glass
+ * is a shade off the track, which left the chosen tab readable only by its
+ * icon; a hairline and the active fill give it an edge, as AppKit's does. */
+.nb-segment-thumb {
+  background: var(--nb-glass-strong);
+}
+
+html[data-theme='dark'] .nb-segment-thumb {
+  background: var(--nb-active);
+  box-shadow: inset 0 0 0 0.5px var(--nb-divider-strong);
 }

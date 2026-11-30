@@ -658,8 +658,6 @@
     "askScope": "Search",
     "askScopeCourse": "This course",
     "askScopeCourseDisabled": "This note is not in a course",
-    "askScopeHint_course": "Answers may draw on any note in this course, and will say which ones they used.",
-    "askScopeHint_library": "Answers may draw on any note in your library, and will say which ones they used.",
     "askScopeLibrary": "All notes",
     "askScopeNote": "This note",
     "askSearching": "Searching your notes…",
@@ -859,7 +857,6 @@
     "feature_vocabulary": "Vocabulary review",
     "feature_proofread": "Check paragraph",
     "askScopeLinked": "This note and its links",
-    "askScopeHint_linked": "Answers may draw on this note and every note linked to or from it, and will say which ones they used.",
     "error_output_truncated": "The model reached its output limit before finishing its answer. Try a shorter request or allow more output tokens.",
     "feature_imageDrawing": "Image to drawing",
     "unavailable_vision_required": "Choose a vision-capable model for Image to drawing in AI settings",
@@ -867,16 +864,6 @@
     "modeAsk": "Ask",
     "modeAskHint": "Ask a question about this note, its links, its course or all your notes. It answers and writes nothing.",
     "modeLabel": "Ask or give a job",
-    "askFacts": {
-      "scope_note": "Reads this note",
-      "scope_linked": "Reads its links too",
-      "scope_course": "Searches the course",
-      "scope_library": "Searches all notes",
-      "mode_note": "Answers from your notes",
-      "mode_knowledge": "Adds AI knowledge",
-      "cites": "Shows its sources",
-      "writesNothing": "Saves only on request"
-    },
     "askStartersHeading": "Start with",
     "askStarter": {
       "summary": {
@@ -892,7 +879,6 @@
         "description": "A few questions to test yourself."
       }
     },
-    "askOrType": "Or type your own question below — Enter sends, Shift-Enter adds a line.",
     "answerHeading": "Answer",
     "writing": "Writing…"
   },
@@ -1832,7 +1818,7 @@
       "openReview": "Review against the recording",
       "afterLecture": {
         "name": "After the lecture",
-        "description": "File and tag this note, turn what was announced into tasks, then review it against the recording.",
+        "description": "File and tag it, turn announcements into tasks, then check it against the recording.",
         "needsNote": "Open the lecture note first.",
         "summary": "Tidy up after the lecture “{{title}}”",
         "steps": {
@@ -1843,7 +1829,7 @@
       },
       "prepareExam": {
         "name": "Prepare an exam",
-        "description": "A revision sheet, flashcards and a dated study plan from a course’s notes.",
+        "description": "A revision sheet, flashcards and a dated study plan.",
         "summary": "Prepare the {{course}} exam on {{date}}",
         "steps": {
           "gather": "Gather the course’s notes",
@@ -1856,7 +1842,7 @@
       },
       "tidyCourse": {
         "name": "Tidy a course",
-        "description": "File and tag its notes, merge true duplicates, link the notes that mention each other.",
+        "description": "File and tag its notes, merge duplicates, link related notes.",
         "summary": "Tidy the course {{course}}",
         "steps": {
           "survey": "Look through the course’s sections and notes",
@@ -1872,12 +1858,6 @@
         "examPast": "The exam date has to be after today."
       },
       "startNamed": "Start: {{name}}"
-    },
-    "flow": {
-      "plan": "It plans",
-      "check": "You check big jobs",
-      "run": "It works",
-      "undo": "Undo anytime"
     }
   },
   "reading": {

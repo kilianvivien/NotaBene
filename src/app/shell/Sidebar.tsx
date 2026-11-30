@@ -3,7 +3,6 @@ import {
   Archive,
   BookText,
   CalendarClock,
-  ChevronDown,
   ChevronRight,
   FilePlus2,
   Files,
@@ -108,7 +107,7 @@ function sameView(a: ViewKind, b: ViewKind): boolean {
 }
 
 const rowClass =
-  'group flex h-7 w-full items-center gap-2 rounded-nb-xs px-2 text-[13px] transition-colors duration-[var(--nb-t-fast)]';
+  'group flex h-7 w-full items-center gap-2 rounded-nb-xs px-2 text-[13px] transition-colors duration-[var(--nb-t-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nb-accent-ring)]';
 
 /** How a row looks while an acceptable note is hovering over it. Deliberately
  * loud — a drop target you have to squint at is a drop target that gets missed,
@@ -449,7 +448,9 @@ export function Sidebar() {
                     }
                   >
                     <Search size={12} className="shrink-0" />
-                    <span className="truncate">{search.name}</span>
+                    <span className="truncate" title={search.name}>
+                      {search.name}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -506,7 +507,9 @@ export function Sidebar() {
                   }
                 >
                   <FileStack size={12} className="shrink-0" />
-                  <span className="truncate">{template.name}</span>
+                  <span className="truncate" title={template.name}>
+                    {template.name}
+                  </span>
                 </button>
               </li>
             ))}
@@ -730,15 +733,22 @@ function CourseRow({
 
   return (
     <li {...drop.handlers}>
-      <div className="flex items-center">
+      <div className="group/course relative flex items-center">
         <button
           type="button"
-          className="grid size-6 shrink-0 place-items-center text-nb-text-3"
+          className="grid size-6 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:text-nb-text-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
           aria-label={open ? t('organization.collapse') : t('organization.expand')}
           aria-expanded={open}
           onClick={onToggle}
         >
-          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          <ChevronRight
+            size={13}
+            aria-hidden
+            className={cn(
+              'transition-transform duration-[var(--nb-t-base)] ease-[var(--nb-ease-out)] motion-reduce:transition-none',
+              open && 'rotate-90',
+            )}
+          />
         </button>
         <button
           type="button"
@@ -817,7 +827,9 @@ function CourseRow({
           }
           className={cn(
             rowClass,
-            'min-w-0 flex-1 pl-1',
+            // Makes room for the hover action, so the name ellipsises short
+            // of it instead of running underneath.
+            'min-w-0 flex-1 pl-1 group-focus-within/course:pr-8 group-hover/course:pr-8',
             drop.active
               ? dropClass
               : selected
@@ -825,20 +837,35 @@ function CourseRow({
                 : 'text-nb-text-2 hover:bg-[var(--nb-hover)]',
           )}
         >
-          <span aria-hidden className="shrink-0">
-            {course.icon}
-          </span>
-          <span className="truncate">{course.name}</span>
+          {/* The course's colour tints its icon's tile, as a coloured folder
+              does in Finder, instead of a dot at the far end of the row that
+              took the room the name needed. */}
           <span
             aria-hidden
-            className="ml-auto size-2 shrink-0 rounded-full"
-            style={{ background: course.color }}
-          />
+            className="grid size-[18px] shrink-0 place-items-center rounded-[5px] text-[11px] leading-none"
+            style={{ background: `color-mix(in srgb, ${course.color} 22%, transparent)` }}
+          >
+            {course.icon}
+          </span>
+          <span className="truncate" title={course.name}>
+            {course.name}
+          </span>
+        </button>
+        {/* On hover rather than as a row under every open course: four
+            courses open meant four identical "New section" lines. */}
+        <button
+          type="button"
+          aria-label={t('organization.newSection')}
+          title={t('organization.newSection')}
+          onClick={onNewSection}
+          className="absolute right-0.5 top-0.5 grid size-6 place-items-center rounded-nb-xs text-nb-text-3 opacity-0 transition-[opacity,background-color,color] duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)] group-hover/course:opacity-100"
+        >
+          <FolderPlus size={12} aria-hidden />
         </button>
       </div>
 
-      {open && (
-        <ul className="ml-6 border-l border-[var(--nb-divider)] pl-1">
+      {open && sections.length > 0 && (
+        <ul className="nb-sidebar-reveal ml-[22px] mt-0.5 border-l border-[var(--nb-divider)] pl-1.5">
           {sections.map((section) => (
             <SectionRow
               key={section.id}
@@ -852,16 +879,6 @@ function CourseRow({
               closeMenu={closeMenu}
             />
           ))}
-          <li>
-            <button
-              type="button"
-              className={`${rowClass} text-[12px] text-nb-text-3 hover:bg-[var(--nb-hover)]`}
-              onClick={onNewSection}
-            >
-              <Plus size={11} className="shrink-0" />
-              <span className="truncate">{t('organization.newSection')}</span>
-            </button>
-          </li>
         </ul>
       )}
     </li>
@@ -967,7 +984,9 @@ function SectionRow({
           ))
         }
       >
-        <span className="truncate">{section.name}</span>
+        <span className="truncate" title={section.name}>
+          {section.name}
+        </span>
       </button>
       <button
         type="button"
@@ -1134,9 +1153,7 @@ function SidebarSection({
               !collapsed && 'rotate-90',
             )}
           />
-          <h2 className="min-w-0 truncate text-[12px] font-semibold uppercase tracking-wide">
-            {title}
-          </h2>
+          <h2 className="min-w-0 truncate text-[11.5px] font-semibold">{title}</h2>
           {collapsed && count > 0 && (
             <span className="ml-1 rounded-full bg-[var(--nb-hover)] px-1.5 text-[10.5px] font-medium tabular-nums text-nb-text-3">
               {count}

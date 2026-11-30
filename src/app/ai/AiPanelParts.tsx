@@ -16,6 +16,7 @@ import type { AiFeature } from '@/lib/ai';
 import { cn } from '@/lib/utils/cn';
 import { AiDisclosureButton } from './AiDisclosure';
 import { AiStatusPill } from './AiStatusPill';
+import { useAiAvailability } from './useAiAvailability';
 
 /** Enough for four or five lines; past that the thread or the run matters more. */
 const COMPOSER_MAX_HEIGHT = 108;
@@ -87,55 +88,19 @@ export function AiModeTabs({
 }
 
 /**
- * What a half of the tab is, before anything has happened in it: an icon, a
- * title, and four short facts in a two-by-two grid — how the agent works, or
- * how Ask answers. Four facts and not a paragraph, because a paragraph in a
- * 280px pane is the part everyone skips.
+ * What a half of the tab is, before anything has happened in it: its title,
+ * and nothing more. It carried four facts about how each half works — a
+ * numbered grid, then a run of dotted items — and both were read once and
+ * then skipped; the starter cards below already say what it can do, and the
+ * composer's controls say what it will read.
  */
-export function PanelIntro({
-  icon: Icon,
-  title,
-  facts,
-}: {
-  icon: LucideIcon;
-  title: string;
-  facts: string[];
-}) {
-  return (
-    <div>
-      <div className="flex items-center gap-2">
-        <span
-          aria-hidden
-          className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]"
-        >
-          <Icon size={14} />
-        </span>
-        <p className="text-[13px] font-semibold">{title}</p>
-      </div>
-      <ol
-        aria-label={title}
-        className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10.5px] leading-snug text-nb-text-3"
-      >
-        {facts.map((fact, index) => (
-          <li key={index} className="flex min-w-0 items-start gap-1.5">
-            <span
-              aria-hidden
-              className="mt-px grid size-[14px] shrink-0 place-items-center rounded-full bg-[var(--nb-inset-surface)] text-[8.5px] font-semibold text-nb-text-3"
-            >
-              {index + 1}
-            </span>
-            {/* Wraps rather than truncates: French runs a third longer. */}
-            <span className="min-w-0">{fact}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
+export function PanelIntro({ title }: { title: string }) {
+  return <p className="text-[13px] font-semibold leading-snug">{title}</p>;
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-nb-text-3">
+    <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-nb-text-3">
       {children}
     </p>
   );
@@ -167,8 +132,8 @@ export function StarterCard({
       className={cn(
         'group flex w-full items-start gap-2.5 rounded-nb-sm border px-2.5 py-2 text-left',
         'border-[var(--nb-divider)] bg-[var(--nb-paper)]',
-        'transition-colors duration-[var(--nb-t-fast)]',
-        'hover:border-[var(--nb-accent)] hover:bg-[var(--nb-hover)]',
+        'transition-[background-color,border-color,transform] duration-[var(--nb-t-fast)]',
+        'hover:border-[color-mix(in_srgb,var(--nb-accent)_45%,var(--nb-divider))] hover:bg-[var(--nb-hover)] active:scale-[0.99]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
         'disabled:pointer-events-none disabled:opacity-55',
       )}
@@ -222,6 +187,7 @@ export function AiComposer({
   submitLabel,
   stopLabel,
   scope,
+  options,
   onChange,
   onSubmit,
   onStop,
@@ -237,6 +203,9 @@ export function AiComposer({
   submitLabel: string;
   stopLabel: string;
   scope?: ReactNode;
+  /** Small icon controls that ride beside the scope, such as Ask's knowledge
+   * switch. Like the scope, they only appear once something can be sent. */
+  options?: ReactNode;
   onChange(value: string): void;
   onSubmit(): void;
   onStop(): void;
@@ -252,18 +221,26 @@ export function AiComposer({
     field.style.height = `${Math.min(field.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
   }, [inputRef, value]);
 
+  // Unconfigured, nothing can be sent, so what it would read is not yet a
+  // question: the footer's one line goes to the way in instead, and the scope
+  // comes back with the provider. Two controls that each need their words whole
+  // ("Cette note", "Connecter un fournisseur") never share 240px.
+  const connected = useAiAvailability(feature).available;
+  const showScope = scope !== undefined && (connected || busy);
+
   return (
     <div
       className={cn(
-        'rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] p-1.5',
-        'transition-colors duration-[var(--nb-t-fast)]',
-        'focus-within:border-[var(--nb-accent)]',
-        disabled && !busy && 'opacity-60',
+        'rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-1.5 pb-1.5 pt-1',
+        'transition-[border-color,box-shadow] duration-[var(--nb-t-fast)]',
+        'focus-within:border-[var(--nb-accent)] focus-within:shadow-[0_0_0_3px_var(--nb-accent-ring)]',
       )}
     >
       <textarea
         ref={inputRef}
-        rows={2}
+        // One line until there is more to hold — the box grows as it is typed
+        // into, so an empty composer does not spend a second line on nothing.
+        rows={1}
         value={value}
         disabled={disabled}
         placeholder={placeholder}
@@ -278,12 +255,27 @@ export function AiComposer({
             onSubmit();
           }
         }}
-        className="block w-full resize-none bg-transparent px-1 py-0.5 text-[12.5px] leading-relaxed outline-none placeholder:text-nb-text-3"
+        className="block w-full resize-none bg-transparent px-1 py-1 text-[12.5px] leading-relaxed outline-none placeholder:text-nb-text-3 disabled:cursor-not-allowed"
       />
-      <div className="mt-1 flex items-center justify-end gap-1.5">
-        {scope && <div className="-ml-0.5 mr-auto flex min-w-0">{scope}</div>}
-        <AiStatusPill feature={feature} modelOnly className="min-w-0" />
-        <AiDisclosureButton />
+      <div className="mt-0.5 flex items-center gap-1.5">
+        {showScope && (
+          <div className="-ml-0.5 flex shrink-0 items-center gap-0.5">
+            {scope}
+            {options}
+          </div>
+        )}
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 items-center gap-1',
+            showScope ? 'justify-end' : 'justify-start',
+          )}
+        >
+          {/* Connected, the provider is a detail you check, so it is the
+              glyph with the model in its tooltip; unconnected it stays in
+              words, because then it is the way in. */}
+          <AiStatusPill feature={feature} compact className="min-w-0" />
+          <AiDisclosureButton />
+        </div>
         <GlassButton
           size="sm"
           variant={busy ? 'default' : 'accent'}
@@ -291,7 +283,7 @@ export function AiComposer({
           title={busy ? stopLabel : submitLabel}
           disabled={!busy && (!value.trim() || disabled)}
           onClick={() => (busy ? onStop() : onSubmit())}
-          className="size-7 shrink-0 rounded-full px-0"
+          className="size-7 shrink-0 rounded-full px-0 transition-[background-color,opacity,transform] active:scale-95"
         >
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
         </GlassButton>

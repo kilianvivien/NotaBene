@@ -1859,19 +1859,32 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
 }
 
 .nb-details-panel h3 {
-  display: flex;
   margin: 0 0 8px;
-  align-items: center;
-  gap: 6px;
-  color: var(--nb-text-2);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .nb-details-panel section p {
   margin: 0;
   color: var(--nb-text-3);
   font-size: 12px;
+}
+
+/* A note the inspector points at: backlinks, related notes. */
+.nb-inspector-row {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--nb-radius-sm);
+  text-align: left;
+  transition: background-color var(--nb-t-fast) ease;
+}
+
+.nb-inspector-row:hover {
+  background: var(--nb-hover);
+}
+
+.nb-inspector-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--nb-accent-ring);
 }
 
 .nb-tag-list {
@@ -1889,18 +1902,58 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
   font-size: 11px;
 }
 
-.nb-attachment-add {
-  display: inline-flex;
-  height: 30px;
-  padding: 0 10px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+.nb-attachment-actions {
+  display: flex;
+  overflow: hidden;
   border: 1px solid var(--nb-control-border);
-  border-radius: 7px;
-  color: var(--nb-text-2);
+  border-radius: 8px;
   background: var(--nb-control-surface);
+  flex-direction: column;
+}
+
+.nb-attachment-add {
+  display: flex;
+  min-height: 30px;
+  padding: 6px 10px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  color: var(--nb-text-2);
+  background: transparent;
   font-size: 12px;
+  line-height: 1.3;
+  text-align: left;
+  transition:
+    background-color var(--nb-t-fast) ease,
+    color var(--nb-t-fast) ease;
+}
+
+.nb-attachment-add + .nb-attachment-add {
+  border-top: 1px solid var(--nb-divider);
+}
+
+.nb-attachment-add svg {
+  flex-shrink: 0;
+  color: var(--nb-text-3);
+  transition: color var(--nb-t-fast) ease;
+}
+
+.nb-attachment-add:hover:not(:disabled) {
+  color: var(--nb-text);
+  background: var(--nb-hover);
+}
+
+.nb-attachment-add:hover:not(:disabled) svg {
+  color: var(--nb-accent);
+}
+
+.nb-attachment-add:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--nb-accent-ring);
+}
+
+.nb-attachment-add:disabled {
+  opacity: 0.55;
 }
 
 .nb-attachment-add-error {
