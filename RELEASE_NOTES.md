@@ -1,5 +1,57 @@
 # Release notes
 
+## NotaBene 1.6.0 — 30 November 2026
+
+Bring annotated sources into your library, find the notes that go with them,
+and keep larger libraries backed up.
+
+- **Bring in PDF highlights from Preview or your iPad.** NotaBene reads
+  existing highlights, underlines, strikeouts and comments when you attach a
+  PDF. You can read them again from a newer copy. Edits and deletions you make
+  in NotaBene are preserved.
+- **Open large PDFs with less waiting.** The reader and slide pane can request
+  the parts they need first. The reader and document converter also give
+  clearer loading and error messages, with a retry or another-file option
+  where appropriate.
+- **Back up larger libraries with less memory.** The Mac app streams
+  attachments from disk when backing up or restoring. It verifies each new
+  archive before saving it in its final location. This release also fixes
+  restores and imports that could fail when a note linked to a missing note
+  or to a note imported later in the same batch.
+- **Ask and Agent share one inspector tab.** Built-in Agent skills can file
+  a lecture, prepare an exam, or tidy a course. Related notes are available
+  to Agent and MCP with a reason for each match. MCP can also propose a
+  lecture review for you to consider.
+- **Quick actions in the macOS menu bar.** Create a note or task, start a
+  lecture, control recording, or open Ask or Agent. With the menu-bar icon
+  enabled, closing the window keeps reminders running. Quit to end the app.
+- **Live text on your Mac during a recording.** This preview uses Apple's
+  on-device speech recognition. It is off by default and requires macOS 26.
+- Long-note editing does less work, and the inspector and sidebar fit more
+  comfortably in narrow windows. Document conversion runs in a separate
+  process so a parser failure can be reported without closing the app.
+
+**Before you update.** Make a backup (⌘⇧B). NotaBene 1.6.0 upgrades your
+library to schema 11. Keep your pre-upgrade backup if you need to go back.
+Opening an upgraded library in 1.5.0 can lose annotation data because that
+version can still write to it. Starting with 1.6.0, a library from a newer
+version opens read-only.
+
+The Apple silicon build runs on macOS 13 or newer. Copies of 1.4.9 or later
+can update in the app. The app is ad-hoc signed and distributed without Apple
+notarization. If Gatekeeper blocks it, open System Settings → Privacy &
+Security and choose **Open Anyway**.
+
+**Verification.** The production web build, lint, 1,668 JavaScript tests, 43
+browser tests, and 224 Rust workspace tests passed. The Rust suite passed
+serially. The dependency audits passed with seven informational RustSec
+warnings. The native macOS interface and live microphone preview still
+await manual verification.
+
+**Download** [NotaBene 1.6.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.6.0/NotaBene_1.6.0_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v1.5.0...v1.6.0)
+
 ## NotaBene 1.5.0 — 29 November 2026
 
 The lecture, end to end: before, during and after.
