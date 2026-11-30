@@ -253,6 +253,7 @@ pub fn run() {
             asr::live::asr_live_stop,
             asr::live::asr_live_cancel,
             asr::live::asr_live_transcript,
+            asr::live::asr_live_unwritten,
             asr::live::asr_live_discard,
             apple_fm::apple_fm_preflight,
             apple_fm::apple_fm_start,

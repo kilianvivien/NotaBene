@@ -166,6 +166,22 @@ func transcribe(file: URL, locale: Locale, context: [String]) async throws -> Tr
 /// the parent's (`asr/live.rs`); a larger frame is a protocol error.
 let maxFrameBytes = 64_000
 
+/// How far recognition may fall behind what it was given. Past this the
+/// reader stops reading, the pipe fills, and the parent's own bounds decide;
+/// the analyzer itself would take any amount of audio and hold it.
+let maxBacklogSeconds = 30.0
+
+/// How far the analyzer has got. It moves through silence too, which results
+/// do not, so it is the only honest measure of a backlog.
+final class Progress: @unchecked Sendable {
+  private let lock = NSLock()
+  private var seconds = 0.0
+  var analysed: Double {
+    get { lock.withLock { seconds } }
+    set { lock.withLock { seconds = max(seconds, newValue) } }
+  }
+}
+
 func readExactly(_ handle: FileHandle, _ count: Int) -> Data? {
   var data = Data()
   while data.count < count {
@@ -199,10 +215,17 @@ func live(locale: Locale, context: [String]) async throws {
   else { throw Failure(code: "audio_format", message: "no usable audio format") }
 
   let (inputs, feed) = AsyncStream<AnalyzerInput>.makeStream()
+  // A recogniser that fails mid-lecture says so now: the main path below is
+  // waiting for the end of the input, which may be an hour away.
   let collector = Task {
+   do {
     for try await result in module.results {
       let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-      if text.isEmpty { continue }
+      if text.isEmpty {
+        // What it thought it heard turned out to be nothing.
+        emit(["type": "retract"])
+        continue
+      }
       var line: [String: Any] = [
         "type": result.isFinal ? "final" : "volatile",
         "text": text,
@@ -224,20 +247,39 @@ func live(locale: Locale, context: [String]) async throws {
       }
       emit(line)
     }
+   } catch {
+    fail(Failure(code: "failed", message: error.localizedDescription))
+   }
   }
   try await analyzer.start(inputSequence: inputs)
   emit(["type": "ready"])
 
+  let progress = Progress()
+  let watching = Task {
+    while !Task.isCancelled {
+      if let end = await analyzer.volatileRange?.end.seconds, end.isFinite {
+        progress.analysed = end
+      }
+      try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+  }
+
   // Blocking reads off the cooperative pool.
   let reading = Thread {
     let input = FileHandle.standardInput
+    var fed = 0.0
+    // Ending early on a bad frame must not look like a finished lecture.
+    func broken(_ message: String) -> Never {
+      fail(Failure(code: "failed", message: message))
+    }
     while let header = readExactly(input, 4) {
       let count = Int(header.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian })
-      if count == 0 || count > maxFrameBytes || count % 2 != 0 { break }
+      if count == 0 { break }
+      if count > maxFrameBytes || count % 2 != 0 { broken("bad frame length") }
       guard let pcm = readExactly(input, count),
         let buffer = AVAudioPCMBuffer(
           pcmFormat: source, frameCapacity: AVAudioFrameCount(count / 2))
-      else { break }
+      else { broken("the audio ended inside a frame") }
       buffer.frameLength = AVAudioFrameCount(count / 2)
       pcm.withUnsafeBytes { bytes in
         buffer.int16ChannelData![0].update(
@@ -246,7 +288,7 @@ func live(locale: Locale, context: [String]) async throws {
       let ratio = target.sampleRate / source.sampleRate
       guard let converted = AVAudioPCMBuffer(
         pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(count / 2) * ratio) + 32)
-      else { break }
+      else { broken("no audio buffer") }
       var supplied = false
       var error: NSError?
       converter.convert(to: converted, error: &error) { _, status in
@@ -258,15 +300,20 @@ func live(locale: Locale, context: [String]) async throws {
         status.pointee = .haveData
         return buffer
       }
-      if error != nil { break }
+      if let error { broken(error.localizedDescription) }
       feed.yield(AnalyzerInput(buffer: converted))
+      fed += Double(count / 2) / source.sampleRate
+      while fed - progress.analysed > maxBacklogSeconds {
+        Thread.sleep(forTimeInterval: 0.05)
+      }
     }
     feed.finish()
   }
   reading.start()
 
   try await analyzer.finalizeAndFinishThroughEndOfInput()
-  try await collector.value
+  await collector.value
+  watching.cancel()
   emit(["type": "done"])
 }
 

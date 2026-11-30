@@ -120,10 +120,19 @@ async function live(pcm) {
       ? finals.map((final) => final.arrivedMs - (fedFrom + final.end * 1000))
       : [];
   delays.sort((a, b) => a - b);
+  // What a student waits: from a final's first word to the final. A final can
+  // hold a minute of speech, which the delay after its end does not show.
+  const waits =
+    pace === 'realtime'
+      ? finals.map((final) => final.arrivedMs - (fedFrom + final.start * 1000))
+      : [];
+  waits.sort((a, b) => a - b);
   return {
     text: finals.map((final) => final.text).join(' '),
     ms: performance.now() - started,
     finals: finals.length,
+    medianWaitMs: waits.length ? Math.round(waits[Math.floor(waits.length / 2)]) : null,
+    maxWaitMs: waits.length ? Math.round(waits.at(-1)) : null,
     medianDelayMs: delays.length
       ? Math.round(delays[Math.floor(delays.length / 2)])
       : null,
@@ -157,6 +166,8 @@ for (const file of readdirSync(cases)
       wer: wordErrorRate(reference, l.text),
       rtf: pace === 'fast' ? l.ms / audioMs : null,
       finals: l.finals,
+      medianWaitMs: l.medianWaitMs,
+      maxWaitMs: l.maxWaitMs,
       medianDelayMs: l.medianDelayMs,
       p90DelayMs: l.p90DelayMs,
     },
@@ -165,7 +176,7 @@ for (const file of readdirSync(cases)
   console.log(
     `${name.padEnd(24)} ${String(row.audioS).padStart(5)} s  batch WER ${(row.batch.wer * 100).toFixed(1)}% RTF ${row.batch.rtf.toFixed(3)}  ` +
       `live WER ${(row.live.wer * 100).toFixed(1)}%${row.live.rtf === null ? '' : ` RTF ${row.live.rtf.toFixed(3)}`}` +
-      `${row.live.medianDelayMs === null ? '' : `  final delay median ${row.live.medianDelayMs} ms, p90 ${row.live.p90DelayMs} ms`}`,
+      `${row.live.medianDelayMs === null ? '' : `  final delay median ${row.live.medianDelayMs} ms, p90 ${row.live.p90DelayMs} ms; wait from its first word median ${row.live.medianWaitMs} ms, max ${row.live.maxWaitMs} ms`}`,
   );
 }
 mkdirSync('asr-eval', { recursive: true });

@@ -27,6 +27,7 @@ import {
   listInterruptedRecordingsCommand,
   recoverJournalCommand,
   recoverLiveTranscriptCommand,
+  resumeLiveTranscriptsCommand,
   recoverRecordingCommand,
   type InterruptedRecording,
 } from '@/lib/commands';
@@ -46,6 +47,7 @@ export function RecoveryPrompt() {
   // leaves it out.
   useEffect(() => {
     void listInterruptedRecordingsCommand().then(setRecordings);
+    void resumeLiveTranscriptsCommand();
   }, []);
 
   async function onKeepRecording(recording: InterruptedRecording) {

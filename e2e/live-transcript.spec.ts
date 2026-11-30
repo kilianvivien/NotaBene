@@ -83,7 +83,8 @@ async function fakePlatform(page: Page, mode: 'speaks' | 'crashes') {
           cancel: () => undefined,
         };
       },
-      transcript: async () => [],
+      transcript: async () => ({ noteId: null, locale: null, finals: [] }),
+      unwritten: async () => [],
       discard: async (id: string) => {
         log.discarded.push(id);
       },

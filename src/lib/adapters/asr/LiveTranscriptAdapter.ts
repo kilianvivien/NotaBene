@@ -3,7 +3,7 @@
  * `notabene-speech live` behind `src-tauri/src/asr/live.rs`. On-device only —
  * there is no hosted live engine, by decision.
  */
-import type { LiveFinal, LiveTranscriptEvent } from '@/lib/schema/transcript';
+import type { LiveTranscriptEvent, SavedLiveTranscript } from '@/lib/schema/transcript';
 
 export interface LiveTranscriptRequest {
   /** The recording this text belongs to; its file sits beside the audio. */
@@ -31,7 +31,9 @@ export interface LiveTranscriptAdapter {
   supported(): boolean;
   start(request: LiveTranscriptRequest): LiveTranscriptSession;
   /** The finals written beside a recording — for one recovered after a crash. */
-  transcript(recordingId: string): Promise<LiveFinal[]>;
+  transcript(recordingId: string): Promise<SavedLiveTranscript>;
+  /** Recordings whose audio was kept but whose text never reached a note. */
+  unwritten(): Promise<string[]>;
   /** Forget them, once they are in a note or were declined. */
   discard(recordingId: string): Promise<void>;
 }
@@ -41,6 +43,7 @@ export const unavailableLiveTranscriptAdapter: LiveTranscriptAdapter = {
   start() {
     throw new Error('ASR_UNSUPPORTED');
   },
-  transcript: async () => [],
+  transcript: async () => ({ noteId: null, locale: null, finals: [] }),
+  unwritten: async () => [],
   discard: async () => undefined,
 };

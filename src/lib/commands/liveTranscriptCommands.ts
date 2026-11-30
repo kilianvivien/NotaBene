@@ -22,7 +22,11 @@ import i18n from '@/lib/i18n';
 import type { LiveFinal } from '@/lib/schema/transcript';
 import { useLiveTranscriptStore } from '@/lib/state/liveTranscriptStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
-import { asrCode, writeLiveTranscriptCommand } from './transcriptionCommands';
+import {
+  asrCode,
+  findTranscriptCommand,
+  writeLiveTranscriptCommand,
+} from './transcriptionCommands';
 import { fail, ok, type CommandResult } from './types';
 
 /** A quarter second at 16 kHz. */
@@ -31,6 +35,9 @@ const FRAME_SAMPLES = 4_000;
 const MAX_BUFFERED_SAMPLES = 30 * 16_000;
 /** Frames sent and not yet acknowledged. Past this the helper is behind. */
 const MAX_IN_FLIGHT = 32;
+/** What draining may take in all. The helper's own deadline is ten seconds;
+ * this is for when not even that answers. Stop must always end. */
+const FINISH_MS = 20_000;
 const LANGUAGE_KEY = 'notabene.liveLanguage.';
 
 export function liveTranscriptWanted(): boolean {
@@ -109,6 +116,8 @@ export function createLiveFeed(courseId: string | null): LiveFeed {
   let session: LiveTranscriptSession | null = null;
   let stopped = false;
   let failed = false;
+  let failure = '';
+  let startedId: string | null = null;
   let pending: Float32Array[] = [];
   let pendingSamples = 0;
   let frame = new Float32Array(FRAME_SAMPLES);
@@ -122,7 +131,21 @@ export function createLiveFeed(courseId: string | null): LiveFeed {
     failed = true;
     session?.cancel();
     const message = error instanceof Error ? error.message : String(error);
-    store().failed(asrCode(message) ?? 'ASR_LIVE_FAILED');
+    failure = asrCode(message) ?? 'ASR_LIVE_FAILED';
+    store().failed(failure);
+  };
+
+  /** Everything heard, from the file beside the audio: the last results can
+   * still be on their way over the channel when the helper has ended, and
+   * after a failure only the file has the words it had not decided on. */
+  const heard = async (): Promise<LiveFinal[]> => {
+    if (!startedId) return finals;
+    try {
+      const saved = await liveTranscriber.transcript(startedId);
+      return saved.finals.length >= finals.length ? saved.finals : finals;
+    } catch {
+      return finals;
+    }
   };
 
   const send = (samples: Float32Array) => {
@@ -179,8 +202,15 @@ export function createLiveFeed(courseId: string | null): LiveFeed {
       );
     },
     connect(recordingId, noteId, context) {
-      if (failed || stopped) return;
+      if (stopped) return;
       store().begin(recordingId, noteId);
+      if (failed) {
+        // The tap opens before the recording has an id, so a tap that failed
+        // has had no strip to say so in until now.
+        store().failed(failure);
+        return;
+      }
+      startedId = recordingId;
       try {
         session = liveTranscriber.start({
           recordingId,
@@ -189,6 +219,7 @@ export function createLiveFeed(courseId: string | null): LiveFeed {
           onEvent(event) {
             if (event.type === 'ready') store().ready();
             else if (event.type === 'volatile') store().heard(event.text);
+            else if (event.type === 'retract') store().heard(null);
             else {
               finals.push(event);
               store().final(event);
@@ -209,20 +240,21 @@ export function createLiveFeed(courseId: string | null): LiveFeed {
       if (stopped) return finals;
       if (failed || !session) {
         stopped = true;
-        return finals;
+        return heard();
       }
+      const current = session;
       store().finishing();
       if (filled) send(frame.subarray(0, filled));
       try {
-        await queue;
-        stopped = true;
-        await session.stop();
+        await within(
+          queue.then(() => current.stop()),
+          FINISH_MS,
+        );
       } catch (error) {
-        stopped = false;
         fail(error);
-        stopped = true;
       }
-      return finals;
+      stopped = true;
+      return heard();
     },
     cancel() {
       stopped = true;
@@ -230,6 +262,14 @@ export function createLiveFeed(courseId: string | null): LiveFeed {
       store().clear();
     },
   };
+}
+
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('ASR_LIVE_DRAIN')), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -257,7 +297,12 @@ export async function keepLiveTranscriptCommand(input: {
     useCourseVocabulary:
       useSettingsStore.getState().settings.recording.transcription.useCourseVocabulary,
   });
-  if (!written.ok) return written;
+  if (!written.ok) {
+    // Nothing was said: there is no note to owe it to.
+    if (written.message === 'ASR_NO_SPEECH')
+      await discardLiveTranscriptCommand(input.recordingId);
+    return written;
+  }
   const note = await library.getNote(input.noteId);
   rememberLiveLanguage(note?.courseId ?? null, input.language);
   await liveTranscriber.discard(input.recordingId).catch(() => undefined);
@@ -270,8 +315,9 @@ export async function recoverLiveTranscriptCommand(input: {
   recordingId: string;
 }): Promise<CommandResult<{ noteId: string } | null>> {
   let finals: LiveFinal[];
+  let locale: string | null;
   try {
-    finals = await liveTranscriber.transcript(input.recordingId);
+    ({ finals, locale } = await liveTranscriber.transcript(input.recordingId));
   } catch (error) {
     return fail('storage_failed', String(error));
   }
@@ -280,9 +326,45 @@ export async function recoverLiveTranscriptCommand(input: {
   return keepLiveTranscriptCommand({
     ...input,
     finals,
-    language: liveLanguage(note?.courseId ?? null),
+    language: languageOf(locale) ?? liveLanguage(note?.courseId ?? null),
     durationMs: last ? Math.round(last.end * 1000) : 0,
   });
+}
+
+function languageOf(locale: string | null): AsrLanguage | null {
+  const language = locale?.slice(0, 2);
+  return language === 'fr' || language === 'en' ? language : null;
+}
+
+/**
+ * At launch: text the student already asked to keep, whose audio is on its
+ * note but which never got there — the app quit, or the write failed, in
+ * between. Nobody is asked again. What cannot be written yet stays for the
+ * next launch; what has nowhere to go (its recording was deleted, or it was
+ * written after all) is forgotten.
+ */
+export async function resumeLiveTranscriptsCommand(): Promise<number> {
+  let written = 0;
+  for (const recordingId of await liveTranscriber.unwritten().catch(() => [])) {
+    try {
+      const { noteId } = await liveTranscriber.transcript(recordingId);
+      const note = noteId ? await library.getNote(noteId) : null;
+      // Not found may only mean that another library is open. Keep it.
+      if (!note || note.trashedAt) continue;
+      const attachment = (await library.listAttachments(note.id)).find(
+        (candidate) => candidate.id === recordingId,
+      );
+      if (!attachment || (await findTranscriptCommand(note.id, attachment.assetId))) {
+        await liveTranscriber.discard(recordingId);
+        continue;
+      }
+      const result = await recoverLiveTranscriptCommand({ noteId: note.id, recordingId });
+      if (result.ok && result.value) written += 1;
+    } catch {
+      // Still on disk, and tried again at the next launch.
+    }
+  }
+  return written;
 }
 
 /** Declined with its recording. */

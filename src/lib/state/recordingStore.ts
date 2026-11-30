@@ -92,7 +92,10 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
       return fail('conflict', i18n.t('recording.alreadyRunning'));
     set({ ...IDLE, justKept: null, status: 'starting', noteId, noteTitle });
     // Off by default; when off, nothing below differs from 1.5.
-    const liveContext = liveTranscriptWanted() ? await liveContextFor(noteId) : null;
+    const liveContext = liveTranscriptWanted()
+      ? // Live text is an extra: not knowing the course must not stop a recording.
+        await liveContextFor(noteId).catch(() => ({ courseId: null, terms: [] }))
+      : null;
     const feed = liveContext ? createLiveFeed(liveContext.courseId) : null;
     live = feed;
     const started = await startRecordingCommand({
@@ -143,6 +146,7 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
       return fail('not_found', i18n.t('recording.notRunning'));
     }
     set({ status: 'stopping', level: 0 });
+    const durationMs = Date.now() - current.startedAt;
     const kept = await keepRecordingCommand(current, noteId);
     session = null;
     const feed = live;
@@ -156,7 +160,7 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
           recordingId: current.id,
           finals,
           language: feed.language,
-          durationMs: Date.now() - current.startedAt,
+          durationMs,
         }).then((written) => {
           useLiveTranscriptStore.getState().clear();
           if (!written.ok) notice(i18n.t('liveTranscript.saveFailed'));

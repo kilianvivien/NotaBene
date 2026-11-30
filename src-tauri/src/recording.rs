@@ -141,6 +141,11 @@ fn read_meta(dir: &Path, id: &str) -> DbResult<RecordingMeta> {
     serde_json::from_str(&text).map_err(|error| DbError::Other(error.to_string()))
 }
 
+/// The note a recording in progress belongs to.
+pub(crate) fn note_of(dir: &Path, id: &str) -> DbResult<String> {
+    Ok(read_meta(dir, id)?.note_id)
+}
+
 fn begin_in(dir: &Path, meta: &RecordingMeta) -> DbResult<()> {
     fs::create_dir_all(dir).map_err(io)?;
     let part = part_path(dir, &meta.id);

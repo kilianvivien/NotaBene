@@ -8,7 +8,8 @@
 //! with it, cancel, an idle deadline, and a drain deadline after Stop. The
 //! child is killed on cancel, on any deadline, and on quit.
 //!
-//! Each final result is appended to `recordings/{id}.transcript.jsonl`, beside
+//! Each final result, and every couple of seconds the words still being
+//! decided (a final can be a minute in coming), is appended to `recordings/{id}.transcript.jsonl`, beside
 //! the audio, and flushed before it is shown — so a crash at minute 79 keeps
 //! 79 minutes of text as well as of sound, and the recovery prompt offers both
 //! back. The `MediaRecorder` file stays the source of truth: live text is only
@@ -21,7 +22,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -36,8 +37,9 @@ use super::apple;
 /// Two seconds of 16 kHz mono s16. The webview sends about a quarter second.
 pub const MAX_FRAME_BYTES: usize = 64_000;
 /// Frames waiting for the helper. Past this it is not keeping up, and live
-/// text stops rather than holding the lecture in memory.
-const QUEUE_FRAMES: usize = 64;
+/// text stops rather than holding the lecture in memory. Thirty-two seconds:
+/// as long as `START_TIMEOUT` gives the model to load.
+const QUEUE_FRAMES: usize = 128;
 /// No audio for this long while not stopping: the webview is gone.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 /// From start to the helper's `ready` (the model loads).
@@ -45,9 +47,16 @@ const START_TIMEOUT: Duration = Duration::from_secs(30);
 /// From Stop to the helper's `done`: the last words are worth a few seconds,
 /// not a hung window.
 const DRAIN_DEADLINE: Duration = Duration::from_secs(10);
-const MAX_LINE_BYTES: usize = 64 * 1024;
-const MAX_TEXT_CHARS: usize = 4_000;
-const MAX_WORDS: usize = 400;
+/// A single write to the helper stuck for this long: it has stopped reading.
+const WRITE_DEADLINE: Duration = Duration::from_secs(15);
+/// How often the undecided words are saved. The recogniser can go a minute
+/// between finals, and a crash must not cost that minute.
+const SNAPSHOT_EVERY: Duration = Duration::from_secs(2);
+// A final over these is dropped, so they sit far above the minute or so of
+// speech a final has been seen to hold.
+const MAX_LINE_BYTES: usize = 1024 * 1024;
+const MAX_TEXT_CHARS: usize = 20_000;
+const MAX_WORDS: usize = 4_000;
 /// A transcript file larger than this is not one we wrote.
 const MAX_TRANSCRIPT_BYTES: u64 = 32 * 1024 * 1024;
 const STDERR_TAIL_BYTES: usize = 4096;
@@ -62,9 +71,35 @@ pub enum Frame {
 pub struct Control {
     child: Mutex<Option<Child>>,
     cancelled: AtomicBool,
+    /// When Stop was asked for. Not when the writer delivered it: a helper
+    /// that has stopped reading never lets the writer get that far, and the
+    /// drain deadline has to run all the same.
+    ended: Mutex<Option<Instant>>,
+    /// When the write in progress began.
+    writing: Mutex<Option<Instant>>,
+}
+
+fn older_than(since: &Mutex<Option<Instant>>, limit: Duration) -> bool {
+    since
+        .lock()
+        .ok()
+        .and_then(|since| *since)
+        .is_some_and(|since| since.elapsed() > limit)
 }
 
 impl Control {
+    pub fn end(&self) {
+        if let Ok(mut ended) = self.ended.lock() {
+            ended.get_or_insert_with(Instant::now);
+        }
+    }
+
+    fn writing(&self, since: Option<Instant>) {
+        if let Ok(mut writing) = self.writing.lock() {
+            *writing = since;
+        }
+    }
+
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
         if let Ok(mut child) = self.child.lock() {
@@ -93,12 +128,12 @@ impl LiveTranscripts {
             .unwrap_or(false)
     }
 
-    fn sender(&self, id: &str) -> Result<SyncSender<Frame>, String> {
+    fn handles(&self, id: &str) -> Result<(SyncSender<Frame>, Arc<Control>), String> {
         let session = self.0.lock().map_err(|_| "ASR_LIVE_STATE")?;
         session
             .as_ref()
             .filter(|session| session.id == id)
-            .map(|session| session.frames.clone())
+            .map(|session| (session.frames.clone(), session.control.clone()))
             .ok_or_else(|| "ASR_LIVE_CLOSED".into())
     }
 
@@ -143,6 +178,7 @@ pub fn checked_event(line: &str) -> Option<Value> {
     match value.get("type")?.as_str()? {
         "ready" => Some(json!({ "type": "ready" })),
         "done" => Some(json!({ "type": "done" })),
+        "retract" => Some(json!({ "type": "retract" })),
         kind @ ("volatile" | "final") => {
             let start = number(value.get("start")?)?;
             let end = number(value.get("end")?)?.max(start);
@@ -226,7 +262,7 @@ pub struct LiveRun<'a> {
 pub fn run(
     live: LiveRun<'_>,
     frames: Receiver<Frame>,
-    control: &Control,
+    control: &Arc<Control>,
     emit: impl Fn(Value) + Send + Sync,
 ) -> Result<(), String> {
     let mut child = Command::new(live.program)
@@ -256,33 +292,29 @@ pub fn run(
     let idle = Arc::new(AtomicBool::new(false));
     let ready = Arc::new(AtomicBool::new(false));
     let done = Arc::new(AtomicBool::new(false));
-    // Milliseconds after `started` at which the end of input was sent; 0 = not yet.
-    let ended_at = Arc::new(AtomicU64::new(0));
 
     // Writer: detached, because a frame queue the webview still holds can
     // keep it waiting; it ends when the queue closes or the pipe does.
     {
-        let (idle, ended_at) = (idle.clone(), ended_at.clone());
+        let (idle, control) = (idle.clone(), control.clone());
         std::thread::spawn(move || loop {
             match frames.recv_timeout(IDLE_TIMEOUT) {
                 Ok(Frame::Pcm(pcm)) => {
                     let header = (pcm.len() as u32).to_le_bytes();
-                    if stdin
+                    control.writing(Some(Instant::now()));
+                    let written = stdin
                         .write_all(&header)
-                        .and_then(|()| stdin.write_all(&pcm))
-                        .is_err()
-                    {
+                        .and_then(|()| stdin.write_all(&pcm));
+                    control.writing(None);
+                    if written.is_err() {
                         return;
                     }
                 }
                 Ok(Frame::End) => {
+                    control.end();
                     let _ = stdin
                         .write_all(&0u32.to_le_bytes())
                         .and_then(|()| stdin.flush());
-                    ended_at.store(
-                        started.elapsed().as_millis().max(1) as u64,
-                        Ordering::SeqCst,
-                    );
                     return;
                 }
                 Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => {
@@ -302,6 +334,13 @@ pub fn run(
                 .map_err(|error| format!("ASR_LIVE_STORAGE: {error}"))?;
             let mut reader = BufReader::new(stdout);
             let mut line = Vec::new();
+            let mut undecided: Option<Value> = None;
+            let mut saved = Instant::now();
+            let mut save = |event: &Value| {
+                writeln!(file, "{event}")
+                    .and_then(|()| file.flush())
+                    .map_err(|error| format!("ASR_LIVE_STORAGE: {error}"))
+            };
             while read_line(&mut reader, &mut line).map_err(|e| format!("ASR_LIVE_FAILED: {e}"))?
                 > 0
             {
@@ -312,19 +351,37 @@ pub fn run(
                     Some("ready") => ready.store(true, Ordering::SeqCst),
                     Some("done") => {
                         done.store(true, Ordering::SeqCst);
+                        undecided = None;
+                        save(&event)?;
                         continue;
                     }
                     Some("final") => {
                         // On disk before it is on screen.
-                        writeln!(file, "{event}")
-                            .and_then(|()| file.flush())
-                            .map_err(|error| format!("ASR_LIVE_STORAGE: {error}"))?;
+                        undecided = None;
+                        save(&event)?;
+                    }
+                    Some("retract") => {
+                        undecided = None;
+                        save(&event)?;
+                    }
+                    Some("volatile") => {
+                        undecided = Some(event.clone());
+                        if saved.elapsed() >= SNAPSHOT_EVERY {
+                            saved = Instant::now();
+                            if let Some(words) = undecided.take() {
+                                save(&words)?;
+                            }
+                        }
                     }
                     _ => {}
                 }
                 emit(event);
             }
-            Ok(())
+            // The helper ended with words it had not made up its mind about.
+            match undecided {
+                Some(words) => save(&words),
+                None => Ok(()),
+            }
         });
         let tail = scope.spawn(move || {
             let mut tail = Vec::new();
@@ -341,7 +398,7 @@ pub fn run(
             String::from_utf8_lossy(&tail).into_owned()
         });
 
-        let status = supervise(control, started, &idle, &ready, &ended_at);
+        let status = supervise(control, started, &idle, &ready);
         let read = reader
             .join()
             .unwrap_or_else(|_| Err("ASR_LIVE_FAILED".into()));
@@ -365,7 +422,6 @@ fn supervise(
     started: Instant,
     idle: &AtomicBool,
     ready: &AtomicBool,
-    ended_at: &AtomicU64,
 ) -> Result<ExitStatus, String> {
     loop {
         {
@@ -380,14 +436,14 @@ fn supervise(
                 slot.take();
                 return Ok(status);
             }
-            let ended = ended_at.load(Ordering::SeqCst);
             let failure = if idle.load(Ordering::SeqCst) {
                 Some("ASR_LIVE_TIMEOUT: no audio arrived")
             } else if !ready.load(Ordering::SeqCst) && started.elapsed() > START_TIMEOUT {
                 Some("ASR_LIVE_TIMEOUT: the speech helper did not start")
-            } else if ended > 0 && started.elapsed() > Duration::from_millis(ended) + DRAIN_DEADLINE
-            {
+            } else if older_than(&control.ended, DRAIN_DEADLINE) {
                 Some("ASR_LIVE_DRAIN: the last words did not arrive in time")
+            } else if ready.load(Ordering::SeqCst) && older_than(&control.writing, WRITE_DEADLINE) {
+                Some("ASR_LIVE_BACKPRESSURE: the speech helper stopped reading")
             } else {
                 None
             };
@@ -414,7 +470,8 @@ fn describe(status: &ExitStatus) -> String {
     format!("the speech helper stopped ({status})")
 }
 
-/// The finals written for a recording, in order. A torn last line (the crash
+/// What was said, in order: the finals, then the last undecided words saved
+/// if no final replaced them (as a line without word timings). A torn last line (the crash
 /// itself) and anything that does not check out are skipped.
 pub fn read_transcript(path: &Path) -> Result<Vec<Value>, String> {
     let file = match fs::File::open(path) {
@@ -425,12 +482,25 @@ pub fn read_transcript(path: &Path) -> Result<Vec<Value>, String> {
     let mut reader = BufReader::new(file.take(MAX_TRANSCRIPT_BYTES));
     let mut line = Vec::new();
     let mut finals = Vec::new();
+    let mut undecided: Option<Value> = None;
     while read_line(&mut reader, &mut line).map_err(|e| format!("ASR_LIVE_STORAGE: {e}"))? > 0 {
         if let Some(event) = checked_event(String::from_utf8_lossy(&line).trim()) {
-            if event["type"] == "final" {
-                finals.push(event);
+            match event["type"].as_str() {
+                Some("final") => {
+                    undecided = None;
+                    finals.push(event);
+                }
+                Some("volatile") => undecided = Some(event),
+                // Taken back, or the lecture ended with everything decided.
+                Some("retract" | "done") => undecided = None,
+                _ => {}
             }
         }
+    }
+    if let Some(mut words) = undecided {
+        words["type"] = "final".into();
+        words["words"] = json!([]);
+        finals.push(words);
     }
     Ok(finals)
 }
@@ -439,6 +509,66 @@ pub fn count_transcript_lines(path: &Path) -> u32 {
     read_transcript(path)
         .map(|finals| finals.len() as u32)
         .unwrap_or(0)
+}
+
+/// The first line of a transcript file: whose lecture it is and the language
+/// listened in, so that the text can be put in its note without the recording's
+/// own bookkeeping, which goes once the audio is kept.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "type", rename = "session", rename_all = "camelCase")]
+struct Header {
+    note_id: String,
+    locale: String,
+}
+
+fn read_header(path: &Path) -> Option<Header> {
+    let mut reader = BufReader::new(fs::File::open(path).ok()?);
+    let mut line = Vec::new();
+    read_line(&mut reader, &mut line).ok()?;
+    let header: Header = serde_json::from_slice(line.trim_ascii()).ok()?;
+    (crate::recording::check_id(&header.note_id).is_ok()
+        && apple::check_locale(&header.locale).is_ok())
+    .then_some(header)
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedTranscript {
+    id: String,
+    note_id: Option<String>,
+    locale: Option<String>,
+    finals: Vec<Value>,
+}
+
+fn saved_in(dir: &Path, id: &str) -> Result<SavedTranscript, String> {
+    let path = transcript_path(dir, id);
+    let header = read_header(&path);
+    Ok(SavedTranscript {
+        id: id.into(),
+        note_id: header.as_ref().map(|header| header.note_id.clone()),
+        locale: header.map(|header| header.locale),
+        finals: read_transcript(&path)?,
+    })
+}
+
+/// Text whose audio was kept but which never reached its note: the app quit,
+/// or the write failed, in between. `.json` still there means the recording
+/// itself is waiting on the recovery prompt, which offers both.
+fn unwritten_in(dir: &Path, active: impl Fn(&str) -> bool) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let id = name.strip_suffix(".transcript.jsonl")?.to_string();
+            (crate::recording::check_id(&id).is_ok()
+                && !active(&id)
+                && !dir.join(format!("{id}.json")).exists())
+            .then_some(id)
+        })
+        .collect()
 }
 
 fn recordings_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -478,7 +608,13 @@ pub async fn asr_live_start(
         return Err("ASR_LIVE_BUSY".into());
     }
     let program = apple::helper_path()?;
-    let transcript = transcript_path(&recordings_dir(&app)?, &id);
+    let dir = recordings_dir(&app)?;
+    let transcript = transcript_path(&dir, &id);
+    let header = Header {
+        note_id: crate::recording::note_of(&dir, &id)
+            .map_err(|error| format!("ASR_LIVE_STORAGE: {error}"))?,
+        locale: locale.clone(),
+    };
     let (frames, queue) = mpsc::sync_channel(QUEUE_FRAMES);
     let control = Arc::new(Control::default());
     {
@@ -486,6 +622,9 @@ pub async fn asr_live_start(
         if session.is_some() {
             return Err("ASR_LIVE_BUSY".into());
         }
+        let line = serde_json::to_string(&header).map_err(|_| "ASR_LIVE_STATE")?;
+        fs::write(&transcript, format!("{line}\n"))
+            .map_err(|error| format!("ASR_LIVE_STORAGE: {error}"))?;
         *session = Some(Session {
             id: id.clone(),
             frames,
@@ -536,7 +675,7 @@ pub fn asr_live_audio(
     if pcm.is_empty() || pcm.len() % 2 != 0 || pcm.len() > MAX_FRAME_BYTES {
         return Err("ASR_LIVE_INPUT: not 16-bit PCM".into());
     }
-    match state.sender(&id)?.try_send(Frame::Pcm(pcm)) {
+    match state.handles(&id)?.0.try_send(Frame::Pcm(pcm)) {
         Ok(()) => Ok(()),
         // The helper is not keeping up. Stop live text rather than hold the
         // lecture in memory; the recording is unaffected.
@@ -551,7 +690,8 @@ pub fn asr_live_audio(
 /// End of input: the helper finishes the last words, within `DRAIN_DEADLINE`.
 #[tauri::command]
 pub async fn asr_live_stop(state: State<'_, LiveTranscripts>, id: String) -> Result<(), String> {
-    let sender = state.sender(&id)?;
+    let (sender, control) = state.handles(&id)?;
+    control.end();
     tauri::async_runtime::spawn_blocking(move || sender.send(Frame::End))
         .await
         .map_err(|error| format!("ASR_LIVE_FAILED: {error}"))?
@@ -565,9 +705,20 @@ pub fn asr_live_cancel(state: State<'_, LiveTranscripts>, id: String) {
 
 /// The finals on disk for a recording: the recovery prompt's second half.
 #[tauri::command]
-pub fn asr_live_transcript(app: AppHandle, id: String) -> Result<Vec<Value>, String> {
+pub fn asr_live_transcript(app: AppHandle, id: String) -> Result<SavedTranscript, String> {
     crate::recording::check_id(&id).map_err(|_| "ASR_LIVE_INPUT: invalid recording id")?;
-    read_transcript(&transcript_path(&recordings_dir(&app)?, &id))
+    saved_in(&recordings_dir(&app)?, &id)
+}
+
+/// Ids of transcripts still owed to a note (`unwritten_in`).
+#[tauri::command]
+pub fn asr_live_unwritten(
+    app: AppHandle,
+    recordings: State<'_, crate::recording::ActiveRecordings>,
+) -> Result<Vec<String>, String> {
+    Ok(unwritten_in(&recordings_dir(&app)?, |id| {
+        recordings.contains(id)
+    }))
 }
 
 /// Forget a recording's live text once it is in a note (or was declined).
@@ -701,6 +852,78 @@ mod tests {
     }
 
     #[test]
+    fn stop_ends_a_helper_that_stopped_reading() {
+        let dir = temp_dir("stuck");
+        let (frames, control, handle, _) = start("hang", &dir.0);
+        // More than a pipe holds: the writer is stuck before it reaches End.
+        for _ in 0..40 {
+            frames.send(Frame::Pcm(vec![0u8; 8000])).unwrap();
+        }
+        control.end();
+        let _ = frames.send(Frame::End);
+        let started = Instant::now();
+        let error = handle.join().unwrap().unwrap_err();
+        assert!(error.starts_with("ASR_LIVE_DRAIN"), "{error}");
+        assert!(started.elapsed() < DRAIN_DEADLINE + Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_helper_that_stops_reading_mid_lecture_is_ended() {
+        let dir = temp_dir("unread");
+        let (frames, _control, handle, _) = start("hang", &dir.0);
+        for _ in 0..20 {
+            frames.send(Frame::Pcm(vec![0u8; 8000])).unwrap();
+        }
+        let error = handle.join().unwrap().unwrap_err();
+        assert!(error.starts_with("ASR_LIVE_BACKPRESSURE"), "{error}");
+    }
+
+    #[test]
+    fn undecided_words_survive_a_crash_unless_a_final_replaced_them() {
+        let dir = temp_dir("undecided");
+        let path = transcript_path(&dir.0, "rec-1");
+        let session = r#"{"type":"session","noteId":"note-1","locale":"fr-FR"}"#;
+        let undecided = r#"{"type":"volatile","text":"le cycle","start":1,"end":2}"#;
+        let decided = r#"{"type":"final","text":"Le cycle.","start":1,"end":2,"words":[]}"#;
+        fs::write(&path, format!("{session}\n{undecided}\n{decided}\n")).unwrap();
+        assert_eq!(read_transcript(&path).unwrap().len(), 1);
+        fs::write(&path, format!("{session}\n{decided}\n{undecided}\n")).unwrap();
+        fs::write(
+            &path,
+            format!("{decided}\n{undecided}\n{{\"type\":\"retract\"}}\n"),
+        )
+        .unwrap();
+        assert_eq!(read_transcript(&path).unwrap().len(), 1);
+        fs::write(&path, format!("{session}\n{decided}\n{undecided}\n")).unwrap();
+        let saved = saved_in(&dir.0, "rec-1").unwrap();
+        assert_eq!(saved.finals.len(), 2);
+        assert_eq!(saved.finals[1]["type"], "final");
+        assert_eq!(saved.finals[1]["text"], "le cycle");
+        assert_eq!(saved.note_id.as_deref(), Some("note-1"));
+        assert_eq!(saved.locale.as_deref(), Some("fr-FR"));
+    }
+
+    #[test]
+    fn a_crash_between_finals_keeps_the_words_on_screen() {
+        let dir = temp_dir("between");
+        let (frames, _control, handle, _) = start("crash_undecided", &dir.0);
+        frames.send(Frame::Pcm(vec![0u8; 320])).unwrap();
+        assert!(handle.join().unwrap().is_err());
+        let finals = read_transcript(&transcript_path(&dir.0, "rec-1")).unwrap();
+        assert_eq!(finals[0]["text"], "not decided yet");
+    }
+
+    #[test]
+    fn only_text_whose_audio_was_kept_is_owed_to_a_note() {
+        let dir = temp_dir("unwritten");
+        for id in ["kept", "interrupted", "running"] {
+            fs::write(transcript_path(&dir.0, id), "").unwrap();
+        }
+        fs::write(dir.0.join("interrupted.json"), "{}").unwrap();
+        assert_eq!(unwritten_in(&dir.0, |id| id == "running"), ["kept"]);
+    }
+
+    #[test]
     fn stop_drains_then_kills_a_helper_that_never_finishes() {
         let dir = temp_dir("drain");
         let (frames, _control, handle, events) = start("never_done", &dir.0);
@@ -824,6 +1047,16 @@ mod tests {
         say(json!({"type":"ready"}));
         frames_from_stdin(|_| {
             say(json!({"type":"final","text":"before the crash","start":0.0,"end":0.1,"words":[]}));
+            std::process::abort();
+        });
+    }
+
+    #[test]
+    #[ignore = "stand-in helper, run as a child process"]
+    fn stand_in_crash_undecided() {
+        say(json!({"type":"ready"}));
+        frames_from_stdin(|_| {
+            say(json!({"type":"volatile","text":"not decided yet","start":0.0,"end":0.1}));
             std::process::abort();
         });
     }

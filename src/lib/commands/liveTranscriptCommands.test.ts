@@ -11,7 +11,7 @@ import type {
   LiveTranscriptSession,
 } from '@/lib/adapters/asr/LiveTranscriptAdapter';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
-import type { Asset } from '@/lib/schema';
+import type { Asset, Attachment } from '@/lib/schema';
 import type { LiveFinal } from '@/lib/schema/transcript';
 import { useLiveTranscriptStore } from '@/lib/state/liveTranscriptStore';
 import { useRecordingStore } from '@/lib/state/recordingStore';
@@ -20,6 +20,7 @@ import {
   createLiveFeed,
   liveLanguage,
   rememberLiveLanguage,
+  resumeLiveTranscriptsCommand,
 } from './liveTranscriptCommands';
 import { isTranscriptNote } from '@/lib/review/lecture';
 
@@ -160,6 +161,55 @@ describe('the live feed', () => {
     expect(helper.cancel).toHaveBeenCalled();
   });
 
+  it('a tap that fails before the recording has an id is still said', () => {
+    fakeHelper();
+    const feed = createLiveFeed(null);
+    feed.tapFailed(new Error('no worklet'));
+    feed.connect('rec-1', 'note-1', []);
+    expect(useLiveTranscriptStore.getState()).toMatchObject({
+      status: 'failed',
+      failure: 'ASR_LIVE_TAP',
+      noteId: 'note-1',
+    });
+    expect(liveTranscriber.start).not.toHaveBeenCalled();
+  });
+
+  it('Stop ends even when the helper never answers', async () => {
+    const helper = fakeHelper();
+    const feed = createLiveFeed(null);
+    feed.connect('rec-1', 'note-1', []);
+    helper.event(final('avant', 0));
+    helper.stop.mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers();
+    const finishing = feed.finish();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await finishing).map((line) => line.text)).toEqual(['avant']);
+    expect(useLiveTranscriptStore.getState().failure).toBe('ASR_LIVE_DRAIN');
+    expect(helper.cancel).toHaveBeenCalled();
+  });
+
+  it('takes what was said from the file, which the channel may lag behind', async () => {
+    const helper = fakeHelper();
+    vi.spyOn(liveTranscriber, 'transcript').mockResolvedValue({
+      noteId: 'note-1',
+      locale: 'fr-FR',
+      finals: [final('un', 0), final('deux', 2)],
+    });
+    const feed = createLiveFeed(null);
+    feed.connect('rec-1', 'note-1', []);
+    helper.event(final('un', 0));
+    expect((await feed.finish()).map((line) => line.text)).toEqual(['un', 'deux']);
+  });
+
+  it('takes back undecided words that came to nothing', () => {
+    const helper = fakeHelper();
+    createLiveFeed(null).connect('rec-1', 'note-1', []);
+    helper.event({ type: 'ready' });
+    helper.event({ type: 'volatile', text: 'C’', start: 0, end: 1 });
+    helper.event({ type: 'retract' });
+    expect(useLiveTranscriptStore.getState().volatile).toBeNull();
+  });
+
   it('never listens in "automatic": the setting, else the course’s last, else the app’s', async () => {
     expect(liveLanguage('course-1')).toBe('fr');
     await useSettingsStore.getState().update({
@@ -241,5 +291,70 @@ describe('recording with live text', () => {
     expect(json).toContain('highlight');
     expect(discard).toHaveBeenCalledWith(request.id);
     expect(useLiveTranscriptStore.getState().status).toBe('off');
+  });
+
+  it('records even when the lecture’s course cannot be read', async () => {
+    const { settings, update } = useSettingsStore.getState();
+    await update({
+      recording: {
+        ...settings.recording,
+        transcription: { ...settings.recording.transcription, live: true },
+      },
+    });
+    fakeRecorder();
+    fakeHelper();
+    const note = memoryLibraryAdapter.seedNote({ title: 'Cours' });
+    vi.spyOn(library, 'listCourseTerms').mockRejectedValue(new Error('io'));
+    vi.spyOn(library, 'getNote').mockRejectedValueOnce(new Error('io'));
+    const started = await useRecordingStore.getState().start(note.id, 'Cours');
+    expect(started.ok).toBe(true);
+    expect(useRecordingStore.getState().status).toBe('recording');
+    await useRecordingStore.getState().cancel();
+  });
+});
+
+describe('text whose audio was kept but which never reached its note', () => {
+  async function kept(attached = true) {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Cours 6' });
+    const attachment: Attachment = {
+      id: 'rec-9',
+      noteId: note.id,
+      assetId: 'b'.repeat(64),
+      name: 'Cours.m4a',
+      createdAt: '2026-11-27T08:00:00.000Z',
+      annotations: [],
+      url: null,
+      fetchedAt: null,
+      importedAnnotationKeys: [],
+    };
+    if (attached) await library.upsertAttachment(attachment);
+    vi.spyOn(liveTranscriber, 'unwritten').mockResolvedValue(['rec-9']);
+    vi.spyOn(liveTranscriber, 'transcript').mockResolvedValue({
+      noteId: note.id,
+      locale: 'en-US',
+      finals: [final('The Calvin cycle fixes carbon.', 1)],
+    });
+    return vi.spyOn(liveTranscriber, 'discard').mockResolvedValue();
+  }
+
+  it('is written at the next launch, once', async () => {
+    const discard = await kept();
+    expect(await resumeLiveTranscriptsCommand()).toBe(1);
+    expect(discard).toHaveBeenCalledWith('rec-9');
+    expect(await resumeLiveTranscriptsCommand()).toBe(0);
+    expect(await library.queryNotes({ scope: 'all', limit: 9 })).toHaveLength(2);
+  });
+
+  it('is forgotten with its recording', async () => {
+    const discard = await kept(false);
+    expect(await resumeLiveTranscriptsCommand()).toBe(0);
+    expect(discard).toHaveBeenCalledWith('rec-9');
+  });
+
+  it('waits when its note is not in this library', async () => {
+    const discard = await kept();
+    vi.spyOn(library, 'getNote').mockResolvedValue(null);
+    expect(await resumeLiveTranscriptsCommand()).toBe(0);
+    expect(discard).not.toHaveBeenCalled();
   });
 });

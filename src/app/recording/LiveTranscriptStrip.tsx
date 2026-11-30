@@ -50,12 +50,10 @@ export function LiveTranscriptStrip({ noteId }: { noteId: string }) {
 
   function play(startSeconds: number) {
     if (!playable || !live.recordingId) return;
-    void useLecturePlaybackStore
-      .getState()
-      .playAnchor({
-        recordingId: live.recordingId,
-        offsetMs: Math.round(startSeconds * 1000),
-      });
+    void useLecturePlaybackStore.getState().playAnchor({
+      recordingId: live.recordingId,
+      offsetMs: Math.round(startSeconds * 1000),
+    });
   }
 
   const body = (
@@ -112,7 +110,7 @@ export function LiveTranscriptStrip({ noteId }: { noteId: string }) {
       {expanded ? (
         <GlassScrollArea className="nb-live-scroll">{body}</GlassScrollArea>
       ) : (
-        body
+        <div className="nb-live-recent">{body}</div>
       )}
     </section>
   );

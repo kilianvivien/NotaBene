@@ -439,6 +439,20 @@
   list-style: none;
 }
 
+/* A line can hold a minute of speech. Collapsed, the strip shows the end of
+   it and stays out of the way of the note being typed. */
+.nb-live-recent {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-height: 84px;
+  overflow: hidden;
+}
+
+.nb-live-recent > .nb-live-lines {
+  flex-shrink: 0;
+}
+
 .nb-live-scroll {
   max-height: 220px;
 }

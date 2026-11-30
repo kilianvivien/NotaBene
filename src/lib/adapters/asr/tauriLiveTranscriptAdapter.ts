@@ -1,6 +1,9 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { z } from 'zod';
-import { LiveFinalSchema, LiveTranscriptEventSchema } from '@/lib/schema/transcript';
+import {
+  LiveTranscriptEventSchema,
+  SavedLiveTranscriptSchema,
+} from '@/lib/schema/transcript';
 import type { LiveTranscriptAdapter } from './LiveTranscriptAdapter';
 
 function base64(bytes: Uint8Array): string {
@@ -44,8 +47,13 @@ export const tauriLiveTranscriptAdapter: LiveTranscriptAdapter = {
   },
 
   async transcript(recordingId) {
-    const lines = await invoke<unknown>('asr_live_transcript', { id: recordingId });
-    return z.array(LiveFinalSchema).parse(lines);
+    return SavedLiveTranscriptSchema.parse(
+      await invoke<unknown>('asr_live_transcript', { id: recordingId }),
+    );
+  },
+
+  async unwritten() {
+    return z.array(z.string()).parse(await invoke<unknown>('asr_live_unwritten'));
   },
 
   async discard(recordingId) {

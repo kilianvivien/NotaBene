@@ -591,11 +591,13 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
 
 - `review_lecture` (MCP and agent) is **propose-only**:
   `reviewLectureForToolCommand` returns rows with `why` and `at` and
-  `written: false`, and there is no tool that applies a review — whether a
-  client may is the owner's open question. It refuses a note without a
+  `written: false`, and there is no tool that applies a review — by the
+  owner's decision, over MCP as in the app. It refuses a note without a
   transcribed recording before any model call, in words a model can act on.
-  It is a model call, so it is in `MODEL_TOOLS` (`modelCallFits` counts the
-  transcript) and MCP asks for write access, like `define`.
+  It is several model calls, so `modelCallFits` prices it from the prompts it
+  would send (`estimateLectureReview`) and holds that price while it runs;
+  spending is reported per exchange (`AiRunOptions.onUsage`, failures too);
+  its result gets a note body's room in the transcript. And MCP asks for write access, like `define`.
 - `find_related` is measured on the labelled corpus by
   `related/findRelatedTool.measure.test.ts`, separately from the inspector's
   list, because the tool adds links and mentions. Floors, not targets.
@@ -635,11 +637,19 @@ Live transcript notes (1.6, **off by default**, gated on the owner's
 microphone checks and battery spike) worth knowing before touching it:
 
 - `notabene-speech live` reads framed PCM on stdin (u32 LE byte count, then
-  16 kHz mono s16; 0 ends) and prints `ready`, `volatile`, `final`, `done`.
-  `asr/live.rs` owns the child: bounded queue (64 frames of ≤ 64,000 bytes),
-  idle, start and drain deadlines, kill on cancel and quit, and every line is
+  16 kHz mono s16; 0 ends) and prints `ready`, `volatile`, `retract`, `final`,
+  `done`. It stops reading when it is 30 s behind `volatileRange`: the
+  analyzer itself buffers without bound, so nothing else is backpressure.
+  `asr/live.rs` owns the child: bounded queue (128 frames of ≤ 64,000 bytes),
+  idle, start, write and drain deadlines (drain runs from the *request* to
+  stop, which a helper that stopped reading cannot delay), kill on cancel and quit, and every line is
   rebuilt by `checked_event` before it is used. Each final is appended to
-  `recordings/{id}.transcript.jsonl` and flushed *before* it is shown;
+  `recordings/{id}.transcript.jsonl` and flushed *before* it is shown, and
+  so are the undecided words every 2 s, because a final can be a minute in
+  coming. At Stop the file, not the channel, is what the note is written from.
+  Its first line names the note and locale, so text whose audio was kept but
+  which never reached a note is written at the next launch
+  (`resumeLiveTranscriptsCommand`).
   `recording_finish` keeps that file (the webview writes the note, then
   `asr_live_discard`), `recording_discard` removes it, and the recovery
   prompt offers it with the audio.

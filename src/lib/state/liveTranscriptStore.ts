@@ -21,7 +21,7 @@ interface LiveTranscriptState {
   failure: string | null;
   begin(recordingId: string, noteId: string): void;
   ready(): void;
-  heard(text: string): void;
+  heard(text: string | null): void;
   final(line: LiveFinal): void;
   finishing(): void;
   failed(code: string): void;
