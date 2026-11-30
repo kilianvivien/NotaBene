@@ -316,7 +316,7 @@ export async function lectureForToolCommand(
  * The lecture review for MCP and the agent. **Propose-only**: it runs the
  * same review the Review tab does and returns what it found. Nothing is
  * written — there is no tool to apply a review; the student does that in the
- * app (an open question for the owner, see the 1.6 PR).
+ * app, by the owner's decision.
  */
 export async function reviewLectureForToolCommand(
   input: ReviewLectureToolInput,

@@ -94,6 +94,14 @@ impl Control {
         }
     }
 
+    fn restart_write(&self) {
+        if let Ok(mut writing) = self.writing.lock() {
+            if writing.is_some() {
+                *writing = Some(Instant::now());
+            }
+        }
+    }
+
     fn writing(&self, since: Option<Instant>) {
         if let Ok(mut writing) = self.writing.lock() {
             *writing = since;
@@ -348,7 +356,12 @@ pub fn run(
                     continue;
                 };
                 match event["type"].as_str() {
-                    Some("ready") => ready.store(true, Ordering::SeqCst),
+                    Some("ready") => {
+                        // A write that was waiting for the model to load has
+                        // not been stuck; its time starts here.
+                        control.restart_write();
+                        ready.store(true, Ordering::SeqCst);
+                    }
                     Some("done") => {
                         done.store(true, Ordering::SeqCst);
                         undecided = None;

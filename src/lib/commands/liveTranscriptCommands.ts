@@ -343,7 +343,17 @@ function languageOf(locale: string | null): AsrLanguage | null {
  * next launch; what has nowhere to go (its recording was deleted, or it was
  * written after all) is forgotten.
  */
-export async function resumeLiveTranscriptsCommand(): Promise<number> {
+export function resumeLiveTranscriptsCommand(): Promise<number> {
+  // Asked twice at once (a remount), it must not write two notes.
+  resuming ??= resumeUnwritten().finally(() => {
+    resuming = null;
+  });
+  return resuming;
+}
+
+let resuming: Promise<number> | null = null;
+
+async function resumeUnwritten(): Promise<number> {
   let written = 0;
   for (const recordingId of await liveTranscriber.unwritten().catch(() => [])) {
     try {

@@ -339,7 +339,8 @@ describe('text whose audio was kept but which never reached its note', () => {
 
   it('is written at the next launch, once', async () => {
     const discard = await kept();
-    expect(await resumeLiveTranscriptsCommand()).toBe(1);
+    const both = [resumeLiveTranscriptsCommand(), resumeLiveTranscriptsCommand()];
+    expect(await Promise.all(both)).toEqual([1, 1]);
     expect(discard).toHaveBeenCalledWith('rec-9');
     expect(await resumeLiveTranscriptsCommand()).toBe(0);
     expect(await library.queryNotes({ scope: 'all', limit: 9 })).toHaveLength(2);
