@@ -46,18 +46,6 @@ export interface RasterisedPage {
   image: Blob;
 }
 
-/** How many pages the document has, without rendering any of them. */
-export async function pdfPageCount(bytes: Blob): Promise<number> {
-  const pdfjs = await loadPdfjs();
-  const task = pdfjs.getDocument({ data: new Uint8Array(await bytes.arrayBuffer()) });
-  const document = await task.promise;
-  try {
-    return document.numPages;
-  } finally {
-    await task.destroy();
-  }
-}
-
 /**
  * Render the named pages, one at a time, handing each to `onPage` as it is
  * ready.

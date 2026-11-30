@@ -187,8 +187,6 @@ export const asrRegistry = createAsrEngineRegistry(
   createMistralAsrEngine(aiTransport, secrets),
   createAlbertAsrEngine(aiTransport, secrets),
 );
-/** Compatibility alias while callers migrate to the registry. */
-export const tts = activeSystemTtsEngine;
 
 export type {
   ImportedNoteRef,

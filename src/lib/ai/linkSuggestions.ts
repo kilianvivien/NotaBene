@@ -18,13 +18,8 @@ import { linkSuggestionPrompt } from './prompts';
 import type { ResolvedProvider } from './protocols';
 import { runStructured } from './structured';
 
-/** The most notes shown to the model at once. Past this the excerpts stop
- * fitting a small context window, and the model stops reading the far end. */
-export const MAX_LINK_SUGGESTION_NOTES = DEFAULT_SETTINGS.graph.maxNotes;
 /** The most suggestions kept. A list longer than this is not read. */
 export const MAX_LINK_SUGGESTIONS = DEFAULT_SETTINGS.graph.maxSuggestions;
-/** How much of each note the model sees. */
-export const LINK_EXCERPT_CHARS = DEFAULT_SETTINGS.graph.excerptChars;
 
 // JSON mode alone only guarantees syntax. Providers such as Mistral and
 // Apple Intelligence need the shape too, before downstream Zod validation.

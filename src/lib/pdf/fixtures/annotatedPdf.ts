@@ -63,5 +63,3 @@ export function annotatedPdf(options: AnnotatedPdfOptions = {}): Uint8Array {
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return new TextEncoder().encode(body);
 }
-
-export const ANNOTATED_LINES = [LINE_1, LINE_2] as const;
