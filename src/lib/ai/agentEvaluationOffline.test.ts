@@ -20,19 +20,23 @@ import { secretKeyFor } from './providers';
 import {
   configureAgentProvider,
   runAgentCase,
+  seedEvaluationLibrary,
   selectAgentCases,
 } from './agentEvaluationRunner';
 import { estimateAgentCases } from './agentEvaluationRunner';
-import { CARNOT_DIAGRAM_ASSET_ID } from './fixtures/agentEvaluationImage';
+import { findRelatedForToolCommand } from '@/lib/commands/relatedCommands';
+import { HEAT_ENGINES_RELATED } from './fixtures/agentEvaluation';
+import {
+  CARNOT_DIAGRAM_ASSET_ID,
+  CARNOT_DIAGRAM_PNG_BASE64,
+} from './fixtures/agentEvaluationImage';
 
-const drawing = vi.hoisted(() => ({ requestImageDrawing: vi.fn() }));
-vi.mock('@/lib/images/vision', () => ({
-  imageForVision: async () => ({ mimeType: 'image/png', data: 'aW1hZ2U=' }),
-}));
-vi.mock('@/lib/ai', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/ai')>()),
-  ...drawing,
-}));
+vi.mock('@/lib/images/vision', async () => {
+  return (await import('./fixtures/agentEvaluationBrowser')).vision;
+});
+vi.mock('@excalidraw/excalidraw', async () => {
+  return (await import('./fixtures/agentEvaluationBrowser')).excalidraw;
+});
 
 type Turn = (request: { system: string; user: string }) => Promise<unknown> | unknown;
 
@@ -101,12 +105,16 @@ const updatedAt = async (noteId: string) => (await library.getNote(noteId))!.upd
 beforeEach(async () => {
   localStorage.clear();
   useAgentStore.setState({ runs: [], activeRunId: null });
-  await configureAgentProvider({ providerId: 'openai', model: 'gpt-test', key: 'k' });
+  await configureAgentProvider({
+    providerId: 'openai',
+    model: 'gpt-test',
+    visionModel: 'gpt-vision-test',
+    key: 'k',
+  });
 });
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  drawing.requestImageDrawing.mockReset();
   await secrets.remove(secretKeyFor('openai'));
 });
 
@@ -148,12 +156,15 @@ describe('the JSON decision path, scripted', () => {
       plan([['find_related'], ['update_note']]),
       () => tool('find_related', { noteId: 'eval-heat-engines' }),
       async ({ user }) => {
-        // The related note reached the model as a row with its reason.
-        expect(user).toContain('eval-entropy');
+        // Each related note reached the model as a row with its reason.
+        for (const { noteId, reason } of HEAT_ENGINES_RELATED) {
+          expect(user).toMatch(new RegExp(`${noteId}[^}]*${reason}\\b`));
+        }
         return tool('update_note', {
           noteId: 'eval-heat-engines',
           baseUpdatedAt: await updatedAt('eval-heat-engines'),
-          appendMarkdown: 'See also [[Entropy and the second law|eval-entropy]]',
+          // By title, as a model writes it.
+          appendMarkdown: 'See also: [[Carnot engine]], [[Seminar on escape rates]]',
         });
       },
       () => done,
@@ -162,27 +173,44 @@ describe('the JSON decision path, scripted', () => {
     expect(result.failures).toEqual([]);
   });
 
+  it('asks related-see-also for exactly what find_related returns', async () => {
+    await seedEvaluationLibrary();
+    const found = await findRelatedForToolCommand({ noteId: 'eval-heat-engines' });
+    if (!found.ok) throw new Error(found.message);
+    expect(
+      found.value.related.map(({ noteId, title, reason }) => ({ noteId, title, reason })),
+    ).toEqual(HEAT_ENGINES_RELATED);
+  });
+
+  it('fails related-see-also when a related note is not linked', async () => {
+    script([
+      plan([['find_related'], ['update_note']]),
+      () => tool('find_related', { noteId: 'eval-heat-engines' }),
+      async () =>
+        tool('update_note', {
+          noteId: 'eval-heat-engines',
+          baseUpdatedAt: await updatedAt('eval-heat-engines'),
+          appendMarkdown: 'See also: [[Carnot engine]]',
+        }),
+      () => done,
+    ]);
+    const result = await runAgentCase(one('related-see-also'), { forceJson: true });
+    expect(result.failures).toEqual(['no link to Seminar on escape rates']);
+  });
+
   it('redraws a photographed diagram beside it (image reconstruction)', async () => {
-    drawing.requestImageDrawing.mockResolvedValue({
-      plan: {
+    // The vision call streams; it is the only one here that does.
+    const stream = vi.spyOn(aiTransport, 'stream').mockImplementation(async function* () {
+      const drawn = {
         title: 'Carnot engine',
         warnings: [],
         elements: [
           { type: 'text', x: 0, y: 0, text: 'Hot reservoir (Th)' },
           { type: 'text', x: 0, y: 200, text: 'Cold reservoir (Tc)' },
         ],
-      },
-      scene: {
-        data: {
-          elements: [
-            { type: 'text', text: 'Hot reservoir (Th)' },
-            { type: 'text', text: 'Cold reservoir (Tc)' },
-          ],
-          appState: {},
-          files: {},
-        },
-        svg: '<svg />',
-      },
+      };
+      const delta = { choices: [{ delta: { content: JSON.stringify(drawn) } }] };
+      yield JSON.stringify(delta);
     });
     script([
       plan([['read_note'], ['visualize_note']]),
@@ -199,7 +227,11 @@ describe('the JSON decision path, scripted', () => {
     ]);
     const result = await runAgentCase(one('redraw-a-diagram'), { forceJson: true });
     expect(result.failures).toEqual([]);
-    expect(drawing.requestImageDrawing).toHaveBeenCalledOnce();
+    expect(stream).toHaveBeenCalledOnce();
+    // The corpus's own picture went, to the model chosen for pictures.
+    const body = String(stream.mock.calls[0]![0].body);
+    expect(body).toContain(CARNOT_DIAGRAM_PNG_BASE64);
+    expect(JSON.parse(body)).toMatchObject({ model: 'gpt-vision-test' });
   });
 
   it('recovers from a decision wrapped in prose and a refused call', async () => {

@@ -16,6 +16,8 @@
  *
  * Options:
  * - NOTABENE_AGENT_EVAL_MODEL — the model (default: the provider's agent default)
+ * - NOTABENE_AGENT_EVAL_VISION_MODEL — the model `redraw-a-diagram` shows its
+ *   picture to (default: the provider's own; a local runtime's agent model)
  * - NOTABENE_AGENT_EVAL_BASE_URL — a local runtime (Ollama, LM Studio, custom)
  * - NOTABENE_AGENT_EVAL_MODE=json — the JSON decision document even where
  *   native calls exist, to compare the two
@@ -31,7 +33,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   formatAgentEvaluation,
   summariseAgentEvaluation,
@@ -45,6 +47,14 @@ import {
   selectAgentCases,
 } from './agentEvaluationRunner';
 import { providerById } from './providers';
+
+// jsdom decodes no pictures and loads no Excalidraw.
+vi.mock('@/lib/images/vision', async () => {
+  return (await import('./fixtures/agentEvaluationBrowser')).vision;
+});
+vi.mock('@excalidraw/excalidraw', async () => {
+  return (await import('./fixtures/agentEvaluationBrowser')).excalidraw;
+});
 
 const providerId = process.env.NOTABENE_AGENT_EVAL;
 const forceJson = process.env.NOTABENE_AGENT_EVAL_MODE === 'json';
@@ -96,6 +106,7 @@ describe.skipIf(!providerId || estimateOnly)(
         providerId: providerId!,
         model: process.env.NOTABENE_AGENT_EVAL_MODEL,
         key: process.env.NOTABENE_AGENT_EVAL_KEY,
+        visionModel: process.env.NOTABENE_AGENT_EVAL_VISION_MODEL,
         baseUrl: process.env.NOTABENE_AGENT_EVAL_BASE_URL ?? null,
       });
       expect(label).toBeTruthy();

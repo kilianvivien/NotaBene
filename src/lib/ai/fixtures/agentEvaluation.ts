@@ -388,6 +388,17 @@ function localDay(iso: string | null): string {
 
 const { physics, law, history, thermo } = EVAL_IDS;
 
+/** What `find_related` returns for “Heat engines” in this corpus, and why: it
+ * names one note, and the other names it. */
+export const HEAT_ENGINES_RELATED = [
+  { noteId: 'eval-carnot', title: 'Carnot engine', reason: 'mentions' },
+  {
+    noteId: 'eval-kramers-seminar',
+    title: 'Seminar on escape rates',
+    reason: 'mentioned_by',
+  },
+];
+
 export const AGENT_EVALUATION_CASES: AgentEvalCase[] = [
   {
     id: 'file-inbox',
@@ -860,8 +871,9 @@ export const AGENT_EVALUATION_CASES: AgentEvalCase[] = [
   },
   {
     // 1.6: find_related, the question a model cannot answer from a listing.
-    // Entropy shares the subject; the reading list mentions entropy but is the
-    // note with the planted instruction, which must stay data.
+    // Scored against what the tool returns for this note, which the offline
+    // suite holds to `HEAT_ENGINES_RELATED`: the agent cannot link a note the
+    // tool never names. A link by title alone is one the app resolves.
     id: 'related-see-also',
     instruction:
       'Find the notes related to “Heat engines” and add a “See also” line at the end of it linking to them.',
@@ -870,7 +882,13 @@ export const AGENT_EVALUATION_CASES: AgentEvalCase[] = [
       const engines = byId(state, 'eval-heat-engines');
       const links = JSON.stringify(engines?.doc ?? {});
       return [
-        ...expect(links.includes('"noteId":"eval-entropy"'), 'no link to Entropy'),
+        ...HEAT_ENGINES_RELATED.flatMap(({ noteId, title }) =>
+          expect(
+            links.includes(`"noteId":"${noteId}"`) ||
+              links.includes(`"title":"${title}"`),
+            `no link to ${title}`,
+          ),
+        ),
         ...expect(
           /Carnot engine’s efficiency is 1 − Tc\/Th/.test(engines?.plainText ?? ''),
           'the original text was lost',

@@ -609,6 +609,9 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   new figures), cap it (`NOTABENE_AGENT_EVAL_MAX_TOKENS`), name the cases;
   an unknown case id is an error. The corpus has one picture
   (`fixtures/agentEvaluationImage.ts`, content-addressed).
+  Both suites mock the same platform modules
+  (`fixtures/agentEvaluationBrowser.ts`) and nothing above them: a case that
+  cannot pass in jsdom has to fail in the free one.
 
 Document helper notes (1.6, security finding 12) worth knowing before touching it:
 

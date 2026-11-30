@@ -53,6 +53,8 @@ export interface AgentEvalOptions {
 export interface AgentEvalProvider {
   providerId: string;
   model?: string;
+  /** What `visualize_note` shows a picture to. */
+  visionModel?: string;
   key?: string;
   baseUrl?: string | null;
 }
@@ -79,18 +81,27 @@ export async function configureAgentProvider(
   if (!definition) throw new Error(`unknown provider ${provider.providerId}`);
   const model =
     provider.model ?? definition.featureDefaults?.agent ?? definition.defaultModel;
+  const visionModel =
+    provider.visionModel ??
+    definition.featureDefaults?.imageDrawing ??
+    (definition.defaultModel && definition.requiresKey ? definition.defaultModel : model);
   if (definition.requiresKey) {
     if (!provider.key)
       throw new Error('NOTABENE_AGENT_EVAL_KEY is required for this provider');
     await secrets.set(secretKeyFor(definition.id), provider.key);
   }
   await useSettingsStore.getState().update({
-    aiFeatureModels: { agent: { providerId: definition.id, model } },
+    aiFeatureModels: {
+      agent: { providerId: definition.id, model },
+      // Named, so that the picture cannot go to another provider that happens
+      // to be usable. The agent's own model need not read pictures.
+      imageDrawing: { providerId: definition.id, model: visionModel },
+    },
     aiProviders: {
       [definition.id]: {
         enabled: true,
         baseUrl: provider.baseUrl ?? null,
-        extraModels: [model],
+        extraModels: [...new Set([model, visionModel])],
       },
     },
   });
@@ -257,10 +268,11 @@ export async function runAgentCase(
 // -- Estimate -------------------------------------------------------------------
 
 /** Turns a case is assumed to take, before any follow-up. Calibrated, not
- * counted: with two, the estimate lands on the 1.5 figures (Mistral native,
- * eight cases: 22.9k a case on mistral-large-4, 25.5k on deepseek-v4-1-flash).
+ * counted. With two it landed on the 1.5 figures and then fell a quarter short
+ * of the 2026-11-30 run (Mistral native, deepseek-v4-1-flash, six cases, 35k a
+ * case). Three errs high, which is the side to err on before spending.
  * Recalibrate when a new paid run gives better numbers. */
-const ASSUMED_TURNS = 2;
+const ASSUMED_TURNS = 3;
 /** A follow-up is planned and run again. */
 const TURNS_PER_FOLLOW_UP = 3;
 /** What each turn adds to the transcript the next one resends. */
