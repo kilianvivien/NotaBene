@@ -38,6 +38,7 @@ import {
   GlassSelect,
   ModalOverlay,
 } from '@/components/glass';
+import { platformRuntime } from '@/lib/platform/runtime';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { GraphSettings } from './GraphSettings';
 import { useUiStore, type SettingsTab } from '@/lib/state/uiStore';
@@ -303,6 +304,21 @@ export function SettingsWindow() {
                       onChange={(checked) => set('checkForUpdates', checked)}
                     />
                   </FieldRow>
+                  {/* Only the desktop app has a menu bar to sit in. The hint says
+                    what the switch also changes: closing the window. */}
+                  {platformRuntime.capabilities.nativeMenus && (
+                    <FieldRow
+                      label={t('settings.menuBarIcon')}
+                      hint={t('settings.menuBarIconHint')}
+                      align="end"
+                    >
+                      <FieldToggle
+                        label={t('settings.menuBarIcon')}
+                        checked={settings.menuBarIcon}
+                        onChange={(checked) => set('menuBarIcon', checked)}
+                      />
+                    </FieldRow>
+                  )}
                   {/* The hint is not decoration: reminders cannot fire while the
                     app is closed, and a student should read that here rather
                     than discover it the morning an essay is due. */}

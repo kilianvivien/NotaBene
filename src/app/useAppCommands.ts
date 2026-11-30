@@ -18,8 +18,10 @@ import {
   setConcentrationMode,
   type AppCommandId,
 } from '@/lib/commands';
+import { useSettingsStore } from '@/lib/state/settingsStore';
 import { isOverlayOpen, useUiStore } from '@/lib/state/uiStore';
 import { buildMenuBar } from './menuBar';
+import { buildTrayMenu } from './trayMenu';
 
 function isAppCommandId(value: string): value is AppCommandId {
   return value in APP_COMMANDS;
@@ -62,6 +64,16 @@ export function useAppCommands(): void {
     if (!nativeMenus) return;
     void appMenu.apply(buildMenuBar((key) => t(key)));
   }, [nativeMenus, t, i18n.language]);
+
+  // The menu-bar icon follows its setting and, like the menu bar, the language.
+  // Nothing until the settings have loaded: the default is on, and a student
+  // who turned it off should not see it flash at every launch.
+  const settingsLoaded = useSettingsStore((state) => state.loaded);
+  const menuBarIcon = useSettingsStore((state) => state.settings.menuBarIcon);
+  useEffect(() => {
+    if (!nativeMenus || !settingsLoaded) return;
+    void appMenu.applyTray(menuBarIcon ? buildTrayMenu((key) => t(key)) : null);
+  }, [nativeMenus, settingsLoaded, menuBarIcon, t, i18n.language]);
 
   useEffect(() => {
     if (nativeMenus) return;
