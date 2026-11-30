@@ -42,7 +42,7 @@ chrono = { version = "0.4", features = ["serde"] }
 
 # The note store. `bundled` compiles SQLite in, so the app never depends on the
 # system library version — FTS5 availability in particular is not negotiable.
-rusqlite = { version = "0.41", features = ["bundled", "backup"] }
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 
 # Embedded MCP server for local agents (loopback Streamable HTTP), same
 # lineage as Calqo's.
