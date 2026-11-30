@@ -48,7 +48,7 @@ rusqlite = { version = "0.41", features = ["bundled", "backup"] }
 
 # Embedded MCP server for local agents (loopback Streamable HTTP), same
 # lineage as Calqo's.
-rmcp = { version = "2.0", default-features = false, features = [
+rmcp = { version = "3.10", default-features = false, features = [
     "server",
     "macros",
     "transport-streamable-http-server",
