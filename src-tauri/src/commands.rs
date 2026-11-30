@@ -404,6 +404,44 @@ pub fn assets_stat(store: State<'_, Store>, asset_id: String) -> DbResult<Option
     assets::stat(&store, &asset_id)
 }
 
+/// Read a bounded slice of an existing asset. PDF.js requests only the ranges
+/// it needs to open and draw the current page.
+#[tauri::command]
+pub async fn assets_read_range(
+    store: State<'_, Store>,
+    access: State<'_, LibraryAccess>,
+    asset_id: String,
+    start: u64,
+    end: u64,
+) -> DbResult<tauri::ipc::Response> {
+    const MAX_RANGE: u64 = 1024 * 1024;
+    let length = end.saturating_sub(start);
+    if length == 0 || length > MAX_RANGE {
+        return Err(DbError::Other("invalid asset byte range".into()));
+    }
+    let path = asset_file_path(&access, &asset_id)?;
+    let store = store.inner().clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        use std::io::{Read, Seek, SeekFrom};
+
+        let asset = assets::stat(&store, &asset_id)?;
+        if !asset.is_some_and(|asset| u64::try_from(asset.bytes).is_ok_and(|size| end <= size)) {
+            return Err(DbError::Other("asset range is unavailable".into()));
+        }
+        let mut file =
+            std::fs::File::open(path).map_err(|error| DbError::Other(error.to_string()))?;
+        file.seek(SeekFrom::Start(start))
+            .map_err(|error| DbError::Other(error.to_string()))?;
+        let mut bytes = vec![0; length as usize];
+        file.read_exact(&mut bytes)
+            .map_err(|error| DbError::Other(error.to_string()))?;
+        Ok(bytes)
+    })
+    .await
+    .map_err(|error| DbError::Other(error.to_string()))??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetGarbageResult {

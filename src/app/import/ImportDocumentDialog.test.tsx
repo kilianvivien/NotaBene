@@ -208,6 +208,30 @@ describe('ImportDocumentDialog reformatting', () => {
   });
 });
 
+it('offers a retry when document extraction times out', async () => {
+  extractDocumentCommand.mockResolvedValueOnce({ ok: false, message: 'parser_timeout' });
+  render(<ImportDocumentDialog />);
+  expect((await screen.findByRole('alert')).textContent).toContain('took too long');
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('It converts light into chemical energy.')).toBeTruthy();
+  expect(extractDocumentCommand).toHaveBeenCalledTimes(2);
+});
+
+it('offers another file when extraction finds nothing to import', async () => {
+  extractDocumentCommand.mockResolvedValueOnce({
+    ok: true,
+    value: { ...imported, markdown: ' ' },
+  });
+  render(<ImportDocumentDialog />);
+  expect(
+    await screen.findByText('There is no readable content to turn into a note.'),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Choose another file…' })).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'Create note' }).hasAttribute('disabled'),
+  ).toBe(true);
+});
+
 describe('ImportDocumentDialog parser process', () => {
   it('says the document reader crashed, in words, rather than a generic failure', async () => {
     extractDocumentCommand.mockResolvedValue({

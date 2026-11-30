@@ -2729,13 +2729,6 @@ html[data-nb-find] {
   opacity: 0.5;
 }
 
-.nb-pdf-highlights-empty {
-  margin: 18px 8px;
-  color: var(--nb-text-3);
-  font-size: 12px;
-  text-align: center;
-}
-
 .nb-pdf-highlights ul {
   display: flex;
   margin: 0;

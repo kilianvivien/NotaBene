@@ -14,6 +14,8 @@ pub mod migrations;
 pub mod model;
 pub mod notes;
 pub mod organization;
+#[cfg(test)]
+mod source_benchmark;
 pub mod tasks;
 pub mod transfer;
 pub mod vocabulary;

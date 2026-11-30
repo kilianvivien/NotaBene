@@ -23,6 +23,9 @@ export const tauriAssetAdapter: AssetAdapter = {
       : null;
   },
 
+  readRange: (assetId, start, end) =>
+    invoke<ArrayBuffer>('assets_read_range', { assetId, start, end }),
+
   async urlFor(assetId) {
     const blob = await this.get(assetId);
     return blob ? URL.createObjectURL(blob) : null;

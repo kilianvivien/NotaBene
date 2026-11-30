@@ -253,6 +253,10 @@
     "uncertain": "The model is not confident about this one. Check it before you keep it."
   },
   "pdf": {
+    "drawingPage": "Drawing page…",
+    "openFailed": "This PDF could not be opened.",
+    "pageFailed": "This PDF page could not be displayed.",
+    "retry": "Try again",
     "loading": "Loading PDF…",
     "missingFile": "The PDF file is missing from the library.",
     "search": "Search this PDF",
@@ -1508,6 +1512,9 @@
     "nextSlide": "Next Slide"
   },
   "import": {
+    "chooseAnother": "Choose another file…",
+    "noContent": "There is no readable content to turn into a note.",
+    "pickFailed": "The file picker could not be opened.",
     "attachmentMissing": "The attachment data could not be found.",
     "attachmentWarning": "The note was created, but NotaBene could not attach the original file. You can close this window and add it again from Attachments.",
     "createFailed": "The converted note could not be created.",
@@ -1544,7 +1551,6 @@
     "ocrRun": "Read the scanned pages",
     "ocrRunning": "Reading page {{done}} of {{total}}…",
     "preview": "Note preview",
-    "reading": "Reading document…",
     "reformat": "Let AI lay the note out",
     "reformatHint": "Adds headings, paragraphs and lists. The document's wording is never changed, and this step sends the text to your configured provider.",
     "study": "Turn it into study notes",

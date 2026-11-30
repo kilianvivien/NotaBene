@@ -158,6 +158,7 @@ export const useEditorStore = create<EditorState>()(
 
         const { note, saveState, lastSnapshotAt } = get();
         if (!note || saveState !== 'dirty') return;
+        const started = performance.now();
 
         set((state) => {
           state.saveState = 'saving';
@@ -213,6 +214,7 @@ export const useEditorStore = create<EditorState>()(
           // The list renders titles and snippets from summaries, so it goes
           // stale the moment a save lands unless it is told to re-read.
           await useLibraryStore.getState().refreshCurrentView();
+          performance.measure('notabene-editor-autosave', { start: started });
         } catch (error) {
           set((state) => {
             if (state.note?.id !== note.id) return;

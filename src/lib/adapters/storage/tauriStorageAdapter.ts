@@ -3,6 +3,7 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { decodeBase64 } from '@/lib/archive/base64';
 import type {
   BackupFile,
+  BackupInspection,
   IntegrityReport,
   LibraryAccessStatus,
   StorageAdapter,
@@ -22,6 +23,10 @@ export const tauriStorageAdapter: StorageAdapter = {
     new Blob([await decodeBase64(await invoke<string>('backups_read', { path }))], {
       type: 'application/x-notabene-backup',
     }),
+  writeBackup: (destination) => invoke<string[]>('backups_write', { destination }),
+  inspectBackup: (path) => invoke<BackupInspection>('backups_inspect', { path }),
+  restoreBackupAssets: (path, fingerprint) =>
+    invoke<void>('backups_restore_assets', { path, fingerprint }),
   pruneBackups: (keep: number) => invoke<number>('backups_prune', { keep }),
   reveal: (path: string) => revealItemInDir(path),
 };

@@ -1,0 +1,531 @@
+//! Version 1 archives. Only metadata crosses IPC. Asset hashes are checked
+//! against bytes read back from disk before publication and during restore.
+
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, State};
+use tempfile::NamedTempFile;
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
+
+use crate::db::{location::LibraryAccess, model::Library, transfer, DbError, DbResult, Store};
+use crate::grants::Grants;
+
+const MAX_METADATA: u64 = 512 * 1024 * 1024;
+const MAX_ENTRIES: usize = 250_000;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Manifest {
+    format: String,
+    format_version: u32,
+    created_at: String,
+    app_version: String,
+    schema_version: i64,
+    library_path: String,
+    library_sha256: Option<String>,
+    assets: Vec<Entry>,
+    #[serde(default)]
+    missing_assets: Vec<String>,
+    counts: Counts,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Counts {
+    courses: usize,
+    notes: usize,
+    assets: usize,
+    snapshots: usize,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    id: String,
+    path: String,
+    mime: String,
+    bytes: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inspection {
+    manifest_json: String,
+    library_json: String,
+    fingerprint: String,
+}
+
+fn failure(error: impl std::fmt::Display) -> DbError {
+    DbError::Other(error.to_string())
+}
+
+fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn asset_path(id: &str) -> DbResult<String> {
+    if id.len() != 64
+        || !id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(failure("invalid backup asset id"));
+    }
+    Ok(format!("{}/{id}", &id[..2]))
+}
+
+fn backup_destination(path: &str) -> DbResult<&Path> {
+    if !path.ends_with(".notabene-backup") {
+        return Err(failure("invalid backup filename"));
+    }
+    Ok(Path::new(path))
+}
+
+fn read_metadata(archive: &mut ZipArchive<File>, name: &str) -> DbResult<String> {
+    let entry = archive.by_name(name).map_err(failure)?;
+    if entry.size() > MAX_METADATA {
+        return Err(failure(format!("Backup {name} is too large")));
+    }
+    let mut text = String::new();
+    entry
+        .take(MAX_METADATA + 1)
+        .read_to_string(&mut text)
+        .map_err(failure)?;
+    if text.len() as u64 > MAX_METADATA {
+        return Err(failure(format!("Backup {name} is too large")));
+    }
+    Ok(text)
+}
+
+fn inspect_metadata(archive: &mut ZipArchive<File>) -> DbResult<(Manifest, Inspection)> {
+    let manifest_json = read_metadata(archive, "manifest.json")?;
+    let manifest: Manifest = serde_json::from_str(&manifest_json)?;
+    if manifest.format != "notabene-backup"
+        || manifest.format_version != 1
+        || manifest.library_path != "library.json"
+        || manifest.assets.len() > MAX_ENTRIES
+    {
+        return Err(failure("Invalid NotaBene backup manifest"));
+    }
+    let library_json = read_metadata(archive, &manifest.library_path)?;
+    let library_hash = digest(library_json.as_bytes());
+    if manifest
+        .library_sha256
+        .as_ref()
+        .is_some_and(|expected| *expected != library_hash)
+    {
+        return Err(failure("Backup library failed integrity validation"));
+    }
+    let fingerprint = format!("{}:{library_hash}", digest(manifest_json.as_bytes()));
+    Ok((
+        manifest,
+        Inspection {
+            manifest_json,
+            library_json,
+            fingerprint,
+        },
+    ))
+}
+
+fn open_archive(file: File) -> DbResult<ZipArchive<File>> {
+    let archive = ZipArchive::new(file).map_err(failure)?;
+    if archive.len() > MAX_ENTRIES + 2 {
+        return Err(failure("Backup contains too many entries"));
+    }
+    Ok(archive)
+}
+
+fn verify_asset(
+    archive: &mut ZipArchive<File>,
+    entry: &Entry,
+    mut output: impl Write,
+) -> DbResult<()> {
+    let file = archive.by_name(&entry.path).map_err(failure)?;
+    if file.size() != entry.bytes {
+        return Err(failure(format!(
+            "Backup asset {} has the wrong length",
+            entry.id
+        )));
+    }
+    let mut hash = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    let mut file = file.take(entry.bytes.saturating_add(1));
+    let mut size = 0;
+    loop {
+        let read = file.read(&mut buffer).map_err(failure)?;
+        if read == 0 {
+            break;
+        }
+        size += read as u64;
+        if size > entry.bytes {
+            return Err(failure(format!(
+                "Backup asset {} exceeded its declared length",
+                entry.id
+            )));
+        }
+        hash.update(&buffer[..read]);
+        output.write_all(&buffer[..read]).map_err(failure)?;
+    }
+    if size != entry.bytes || format!("{:x}", hash.finalize()) != entry.id {
+        return Err(failure(format!(
+            "Backup asset {} failed integrity validation",
+            entry.id
+        )));
+    }
+    Ok(())
+}
+
+fn verify_assets(archive: &mut ZipArchive<File>, manifest: &Manifest) -> DbResult<()> {
+    let mut ids = HashSet::new();
+    for asset in &manifest.assets {
+        asset_path(&asset.id)?;
+        if !ids.insert(&asset.id) {
+            return Err(failure("Backup contains a duplicate asset"));
+        }
+        verify_asset(archive, asset, io::sink())?;
+    }
+    Ok(())
+}
+
+/// Exports use several reads. If a delete or move interleaves with them,
+/// refuse an inconsistent snapshot before it can replace a good archive.
+fn validate_references(library: &Library) -> DbResult<()> {
+    let courses: HashSet<_> = library
+        .courses
+        .iter()
+        .map(|item| item.id.as_str())
+        .collect();
+    let sections: HashSet<_> = library
+        .sections
+        .iter()
+        .map(|item| item.id.as_str())
+        .collect();
+    let notes: HashSet<_> = library.notes.iter().map(|item| item.id.as_str()).collect();
+    let tags: HashSet<_> = library.tags.iter().map(|item| item.id.as_str()).collect();
+    let assets: HashSet<_> = library.assets.iter().map(|item| item.id.as_str()).collect();
+    let has_course = |id: &Option<String>| id.as_deref().is_none_or(|id| courses.contains(id));
+    let has_tags = |ids: &[String]| ids.iter().all(|id| tags.contains(id.as_str()));
+    if library
+        .sections
+        .iter()
+        .any(|item| !courses.contains(item.course_id.as_str()))
+        || library.notes.iter().any(|item| {
+            !has_course(&item.course_id)
+                || item
+                    .section_id
+                    .as_deref()
+                    .is_some_and(|id| !sections.contains(id))
+                || !has_tags(&item.tag_ids)
+        })
+        || library.attachments.iter().any(|item| {
+            !notes.contains(item.note_id.as_str()) || !assets.contains(item.asset_id.as_str())
+        })
+        || library
+            .snapshots
+            .iter()
+            .any(|item| !notes.contains(item.note_id.as_str()))
+        || library
+            .templates
+            .iter()
+            .any(|item| !has_course(&item.course_id) || !has_tags(&item.tag_ids))
+    {
+        return Err(failure("Backup contains broken entity references"));
+    }
+    Ok(())
+}
+
+pub(crate) fn write_archive(
+    library: &Library,
+    assets: &Path,
+    target: &Path,
+) -> DbResult<Vec<String>> {
+    validate_references(library)?;
+    let parent = target
+        .parent()
+        .ok_or_else(|| failure("backup has no parent folder"))?;
+    let mut temp = NamedTempFile::new_in(parent).map_err(failure)?;
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .compression_level(Some(1));
+    let mut archive = ZipWriter::new(temp.as_file_mut());
+    let library_json = serde_json::to_vec(library)?;
+    if library_json.len() as u64 > MAX_METADATA || library.assets.len() > MAX_ENTRIES {
+        return Err(failure("Library metadata exceeds the backup limit"));
+    }
+    let mut manifest = Manifest {
+        format: "notabene-backup".into(),
+        format_version: 1,
+        created_at: chrono::Utc::now().to_rfc3339(),
+        app_version: library.app_version.clone(),
+        schema_version: library.schema_version,
+        library_path: "library.json".into(),
+        library_sha256: Some(digest(&library_json)),
+        assets: Vec::new(),
+        missing_assets: Vec::new(),
+        counts: Counts {
+            courses: library.courses.len(),
+            notes: library.notes.len(),
+            snapshots: library.snapshots.len(),
+            assets: library.assets.len(),
+        },
+    };
+    archive
+        .start_file(&manifest.library_path, options)
+        .map_err(failure)?;
+    archive.write_all(&library_json).map_err(failure)?;
+    drop(library_json);
+    'asset: for asset in &library.assets {
+        let relative = asset_path(&asset.id)?;
+        let Ok((mut file, bytes)) = File::open(assets.join(&relative)).and_then(|file| {
+            let metadata = file.metadata()?;
+            if !metadata.is_file() {
+                return Err(io::Error::other("asset is not a file"));
+            }
+            Ok((file, metadata.len()))
+        }) else {
+            manifest.missing_assets.push(asset.id.clone());
+            continue;
+        };
+        let path = format!("assets/{relative}");
+        // PDFs and encoded media are usually compressed already. Storing them
+        // directly also avoids spending CPU compressing long recordings twice.
+        let file_options = if asset.mime == "application/pdf"
+            || (asset.mime.starts_with("image/") && asset.mime != "image/bmp")
+            || (asset.mime.starts_with("audio/") && !asset.mime.contains("wav"))
+            || asset.mime.starts_with("video/")
+        {
+            options
+                .compression_method(CompressionMethod::Stored)
+                .compression_level(None)
+        } else {
+            options
+        };
+        archive
+            .start_file(
+                &path,
+                file_options.large_file(bytes >= 3 * 1024 * 1024 * 1024),
+            )
+            .map_err(failure)?;
+        let mut written = 0;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            match file.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    archive.write_all(&buffer[..read]).map_err(failure)?;
+                    written += read as u64;
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => {
+                    // Preserve the existing missing-asset policy. A failed
+                    // destination write, in contrast, invalidates the archive.
+                    archive.abort_file().map_err(failure)?;
+                    manifest.missing_assets.push(asset.id.clone());
+                    continue 'asset;
+                }
+            }
+        }
+        if written != bytes {
+            return Err(failure("Asset changed during backup"));
+        }
+        manifest.assets.push(Entry {
+            id: asset.id.clone(),
+            path,
+            mime: asset.mime.clone(),
+            bytes,
+        });
+    }
+    archive
+        .start_file("manifest.json", options)
+        .map_err(failure)?;
+    serde_json::to_writer(&mut archive, &manifest)?;
+    archive.finish().map_err(failure)?;
+    temp.as_file().sync_all().map_err(failure)?;
+
+    // Reopen the file instead of trusting the inputs to ZipWriter. A failed
+    // check leaves any previous backup at `target` intact.
+    let mut archive = open_archive(temp.reopen().map_err(failure)?)?;
+    let (read_back, _) = inspect_metadata(&mut archive)?;
+    if read_back.library_sha256 != manifest.library_sha256
+        || read_back.assets.len() != manifest.assets.len()
+    {
+        return Err(failure("Backup does not match the library"));
+    }
+    verify_assets(&mut archive, &read_back)?;
+    drop(archive);
+    temp.persist(target).map_err(failure)?;
+    Ok(manifest.missing_assets)
+}
+
+fn restore_assets(path: &Path, fingerprint: &str, root: &Path) -> DbResult<()> {
+    let mut archive = open_archive(File::open(path).map_err(failure)?)?;
+    let (manifest, inspection) = inspect_metadata(&mut archive)?;
+    if inspection.fingerprint != fingerprint {
+        return Err(failure("Backup changed after preview"));
+    }
+    fs::create_dir_all(root).map_err(failure)?;
+    let root = fs::canonicalize(root).map_err(failure)?;
+    for asset in &manifest.assets {
+        let destination = root.join(asset_path(&asset.id)?);
+        let parent = destination.parent().expect("asset directory");
+        fs::create_dir_all(parent).map_err(failure)?;
+        if fs::canonicalize(parent).map_err(failure)? != parent {
+            return Err(failure("Invalid backup asset directory"));
+        }
+        let mut temp = NamedTempFile::new_in(parent).map_err(failure)?;
+        verify_asset(&mut archive, asset, temp.as_file_mut())?;
+        temp.as_file().sync_all().map_err(failure)?;
+        temp.persist(destination).map_err(failure)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn backups_write(
+    app: AppHandle,
+    grants: State<'_, Grants>,
+    store: State<'_, Store>,
+    access: State<'_, LibraryAccess>,
+    destination: String,
+) -> DbResult<Vec<String>> {
+    let target = grants
+        .writable(&app, backup_destination(&destination)?)
+        .map_err(failure)?;
+    let assets = access.assets_path();
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if store.is_newer()? {
+            return Err(DbError::ReadOnly);
+        }
+        write_archive(&transfer::export_library(&store)?, &assets, &target)
+    })
+    .await
+    .map_err(failure)?
+}
+
+#[tauri::command]
+pub async fn backups_inspect(
+    app: AppHandle,
+    grants: State<'_, Grants>,
+    path: String,
+) -> DbResult<Inspection> {
+    let path = grants
+        .readable_backup(&app, backup_destination(&path)?)
+        .map_err(failure)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut archive = open_archive(File::open(path).map_err(failure)?)?;
+        let (manifest, inspection) = inspect_metadata(&mut archive)?;
+        verify_assets(&mut archive, &manifest)?;
+        Ok(inspection)
+    })
+    .await
+    .map_err(failure)?
+}
+
+#[tauri::command]
+pub async fn backups_restore_assets(
+    app: AppHandle,
+    grants: State<'_, Grants>,
+    store: State<'_, Store>,
+    access: State<'_, LibraryAccess>,
+    path: String,
+    fingerprint: String,
+) -> DbResult<()> {
+    store.ensure_writable()?;
+    let path = grants
+        .readable_backup(&app, backup_destination(&path)?)
+        .map_err(failure)?;
+    let assets = access.assets_path();
+    tauri::async_runtime::spawn_blocking(move || restore_assets(&path, &fingerprint, &assets))
+        .await
+        .map_err(failure)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{assets, model::Asset};
+    use std::sync::{atomic::AtomicBool, Arc};
+
+    #[test]
+    fn verified_archive_round_trips_and_failed_replacement_preserves_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open(
+            &temp.path().join("library.sqlite"),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .unwrap();
+        let root = temp.path().join("assets");
+        let content = b"The source document";
+        let id = digest(content);
+        let missing = digest(b"missing asset");
+        for asset_id in [&id, &missing] {
+            assets::upsert_asset(
+                &store,
+                &Asset {
+                    id: asset_id.clone(),
+                    mime: "text/plain".into(),
+                    bytes: content.len() as i64,
+                    width: None,
+                    height: None,
+                    created_at: "2026-11-30T00:00:00Z".into(),
+                },
+            )
+            .unwrap();
+        }
+        let original = root.join(asset_path(&id).unwrap());
+        fs::create_dir_all(original.parent().unwrap()).unwrap();
+        fs::write(&original, content).unwrap();
+        let target = temp.path().join("archive.notabene-backup");
+        let library = transfer::export_library(&store).unwrap();
+        assert_eq!(
+            write_archive(&library, &root, &target).unwrap(),
+            vec![missing]
+        );
+        let valid_archive = fs::read(&target).unwrap();
+        let mut archive = open_archive(File::open(&target).unwrap()).unwrap();
+        let (manifest, inspection) = inspect_metadata(&mut archive).unwrap();
+        assert_eq!(manifest.format_version, 1);
+        assert_eq!(manifest.counts.assets, 2);
+        assert_eq!(manifest.assets.len(), 1);
+        verify_assets(&mut archive, &manifest).unwrap();
+        let restored = temp.path().join("restored");
+        assert!(restore_assets(&target, "different fingerprint", &restored).is_err());
+        assert!(!restored.exists());
+        restore_assets(&target, &inspection.fingerprint, &restored).unwrap();
+        assert_eq!(
+            fs::read(restored.join(asset_path(&id).unwrap())).unwrap(),
+            content
+        );
+        fs::write(&original, vec![0; content.len()]).unwrap();
+        assert!(write_archive(&library, &root, &target).is_err());
+        assert_eq!(fs::read(target).unwrap(), valid_archive);
+    }
+
+    #[test]
+    fn reads_legacy_manifest_without_newer_optional_fields() {
+        let temp = tempfile::tempfile().unwrap();
+        let mut writer = ZipWriter::new(temp);
+        let options = SimpleFileOptions::default();
+        writer.start_file("library.json", options).unwrap();
+        writer.write_all(br#"{"schemaVersion":9}"#).unwrap();
+        writer.start_file("manifest.json", options).unwrap();
+        writer
+            .write_all(
+                br#"{
+            "format": "notabene-backup", "formatVersion": 1, "createdAt": "2026-01-01T00:00:00Z",
+            "appVersion": "1.4.0", "schemaVersion": 9, "libraryPath": "library.json", "assets": [],
+            "counts": {"courses": 0, "notes": 0, "assets": 0, "snapshots": 0}
+        }"#,
+            )
+            .unwrap();
+        let mut archive = open_archive(writer.finish().unwrap()).unwrap();
+        let (manifest, inspection) = inspect_metadata(&mut archive).unwrap();
+        assert!(manifest.library_sha256.is_none());
+        assert!(manifest.missing_assets.is_empty());
+        assert_eq!(inspection.library_json, r#"{"schemaVersion":9}"#);
+    }
+}

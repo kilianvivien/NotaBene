@@ -8,6 +8,7 @@
 mod ai;
 mod apple_fm;
 mod asr;
+mod backup;
 mod commands;
 mod db;
 mod dictation;
@@ -171,6 +172,9 @@ pub fn run() {
             storage::backups_list,
             storage::backups_read,
             storage::backups_prune,
+            backup::backups_write,
+            backup::backups_inspect,
+            backup::backups_restore_assets,
             commands::library_init,
             commands::library_list_courses,
             commands::library_upsert_course,
@@ -213,6 +217,7 @@ pub fn run() {
             commands::library_list_assets,
             commands::assets_put,
             commands::assets_get,
+            commands::assets_read_range,
             commands::assets_stat,
             commands::assets_collect_garbage,
             commands::library_list_saved_searches,

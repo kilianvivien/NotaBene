@@ -5,6 +5,7 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useImageDrawingStore } from '@/lib/state/imageDrawingStore';
 import { forgetImageDrawingCommand } from '@/lib/commands/imageDrawingCommands';
 import type { NoteDoc } from '@/lib/schema';
+import { useState } from 'react';
 import { RichTextEditor } from './RichTextEditor';
 
 const doc: NoteDoc = {
@@ -46,6 +47,38 @@ describe('RichTextEditor change tracking', () => {
       expect(onChange).toHaveBeenCalledWith(
         expect.objectContaining({ attrs: { writingTarget: 250 } }),
       ),
+    );
+  });
+
+  it('can undo an echoed edit while keeping external document metadata', async () => {
+    const changed = vi.fn();
+    function ControlledEditor() {
+      const [value, setValue] = useState<NoteDoc>({
+        ...doc,
+        attrs: { writingTarget: 250 },
+      });
+      return (
+        <RichTextEditor
+          doc={value}
+          onChange={(next) => {
+            changed(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    const { container } = render(<ControlledEditor />);
+    await screen.findByText('Original');
+    fireEvent.click(screen.getByRole('button', { name: 'Bulleted list' }));
+    expect(container.querySelector('.nb-prosemirror ul')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('textbox'), {
+      key: 'z',
+      code: 'KeyZ',
+      ctrlKey: true,
+    });
+    expect(container.querySelector('.nb-prosemirror ul')).toBeNull();
+    expect(changed).toHaveBeenLastCalledWith(
+      expect.objectContaining({ attrs: { writingTarget: 250 } }),
     );
   });
 });

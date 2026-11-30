@@ -13,6 +13,8 @@ export interface AssetAdapter {
    * bytes returns the existing asset rather than a duplicate. */
   put(bytes: Blob, meta?: { mime?: string }): Promise<Asset>;
   get(assetId: string): Promise<Blob | null>;
+  /** Optional native binary read. End is exclusive; each call is at most 1 MiB. */
+  readRange?(assetId: string, start: number, end: number): Promise<ArrayBuffer>;
   /** A URL the webview can render (`blob:` in the browser, `asset:` under
    * Tauri). Callers must revoke browser URLs they no longer need. */
   urlFor(assetId: string): Promise<string | null>;

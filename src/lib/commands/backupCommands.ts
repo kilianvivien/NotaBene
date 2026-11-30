@@ -14,7 +14,12 @@
  */
 import i18n from '@/lib/i18n';
 import { assets, dialog, exporter, library, storage } from '@/lib/adapters';
-import { createBackupArchive, parseBackupArchive, type ParsedBackup } from '@/lib/backup';
+import {
+  createBackupArchive,
+  parseBackupArchive,
+  parseNativeBackup,
+  type ParsedBackup,
+} from '@/lib/backup';
 import type { Library } from '@/lib/schema';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
@@ -117,36 +122,41 @@ async function verifyArchive(path: string, source: Library): Promise<string | nu
 const libraryIsNewer = () =>
   useLibraryAccessStore.getState().status?.newerLibrary === true;
 
+async function writeArchive(destination?: string): Promise<BackupOutcome> {
+  if (destination && storage.writeBackup) {
+    return { path: destination, missingAssets: await storage.writeBackup(destination) };
+  }
+  const exported = await library.exportLibrary();
+  const { blob, missingAssets } = await createBackupArchive(exported);
+  const name = backupName();
+  const result = await exporter.write({
+    format: 'backup',
+    destination,
+    suggestedName: name,
+    files: [{ path: destination ?? name, contents: blob }],
+  });
+  if (!result.ok) throw new Error(result.error ?? 'Backup failed');
+  // The browser hands the file to the download manager and never sees it again.
+  if (result.path) {
+    const problem = await verifyArchive(result.path, exported);
+    if (problem) throw new Error(problem);
+  }
+  return { path: result.path, missingAssets };
+}
+
 export async function writeBackupCommand(
   destination?: string,
 ): Promise<CommandResult<BackupOutcome>> {
   if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoBackup'));
   try {
-    const exported = await library.exportLibrary();
-    const { blob, missingAssets } = await createBackupArchive(exported);
-    const name = backupName();
-    const result = await exporter.write({
-      format: 'backup',
-      destination,
-      suggestedName: name,
-      files: [{ path: destination ?? name, contents: blob }],
-    });
-    if (!result.ok) return recordFailure(result.error ?? 'Backup failed');
-
-    // Only where the platform gave us a path to read back. The browser build
-    // hands the file to the download manager and never sees it again.
-    if (result.path) {
-      const problem = await verifyArchive(result.path, exported);
-      if (problem) return recordFailure(problem);
-    }
-
+    const outcome = await writeArchive(destination);
     await useSettingsStore.getState().update({
       lastBackupAt: new Date().toISOString(),
-      lastBackupPath: result.path ?? null,
+      lastBackupPath: outcome.path ?? null,
       lastBackupError: null,
       lastBackupErrorAt: null,
     });
-    return ok({ path: result.path, missingAssets });
+    return ok(outcome);
   } catch (error) {
     return recordFailure(error instanceof Error ? error.message : String(error));
   }
@@ -174,6 +184,8 @@ export async function readBackupCommand(
   path: string,
 ): Promise<CommandResult<ParsedBackup>> {
   try {
+    if (storage.inspectBackup)
+      return ok(parseNativeBackup(path, await storage.inspectBackup(path)));
     return ok(await parseBackupArchive(await readArchive(path)));
   } catch (error) {
     return fail('invalid_input', error instanceof Error ? error.message : String(error));
@@ -215,9 +227,18 @@ export async function restoreBackupCommand(
       safetyPath = safety.value;
     }
 
-    for (const [id, blob] of backup.assetBlobs) {
-      const restored = await assets.put(blob, { mime: blob.type });
-      if (restored.id !== id) throw new Error(`Asset ${id} changed while restoring`);
+    if (backup.nativeSource) {
+      if (!storage.restoreBackupAssets)
+        throw new Error('Native backup restore is unavailable');
+      await storage.restoreBackupAssets(
+        backup.nativeSource.path,
+        backup.nativeSource.fingerprint,
+      );
+    } else {
+      for (const [id, blob] of backup.assetBlobs) {
+        const restored = await assets.put(blob, { mime: blob.type });
+        if (restored.id !== id) throw new Error(`Asset ${id} changed while restoring`);
+      }
     }
     await library.importLibrary(backup.library, mode);
     invalidateVocabulary();
@@ -230,18 +251,8 @@ export async function restoreBackupCommand(
 
 async function writeSafetyArchive(folder: string): Promise<CommandResult<string>> {
   try {
-    const exported = await library.exportLibrary();
-    const { blob } = await createBackupArchive(exported);
     const path = joinPath(folder, backupName(new Date(), SAFETY_PREFIX));
-    const result = await exporter.write({
-      format: 'backup',
-      destination: path,
-      files: [{ path, contents: blob }],
-    });
-    if (!result.ok) return fail('storage_failed', result.error ?? 'write failed');
-    const problem = result.path ? await verifyArchive(result.path, exported) : null;
-    if (problem) return fail('storage_failed', problem);
-    return ok(result.path ?? path);
+    return ok((await writeArchive(path)).path ?? path);
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }

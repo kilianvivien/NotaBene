@@ -1,7 +1,12 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { z } from 'zod';
 import { assets } from '@/lib/adapters';
-import { LIBRARY_BOUNDS, overBounds, safeImportLibrary, type Library } from '@/lib/schema';
+import {
+  LIBRARY_BOUNDS,
+  overBounds,
+  safeImportLibrary,
+  type Library,
+} from '@/lib/schema';
 import { unzipFiles, zipFiles } from '@/lib/archive/zip';
 
 const BackupManifestSchema = z.object({
@@ -53,6 +58,7 @@ export interface ParsedBackup {
   manifest: BackupManifest;
   library: Library;
   assetBlobs: Map<string, Blob>;
+  nativeSource?: { path: string; fingerprint: string };
 }
 
 async function digestBytes(bytes: Uint8Array): Promise<string> {
@@ -105,6 +111,41 @@ function assertReferences(library: Library): void {
         entry.tagIds.some((id) => !tagIds.has(id)),
     );
   if (invalid) throw new Error('Backup contains broken entity references');
+}
+
+function parseManifest(text: string): BackupManifest {
+  const declared: unknown = JSON.parse(text);
+  const excess = overBounds(declared, LIBRARY_BOUNDS);
+  if (excess) throw new Error(`The backup’s manifest is too large: ${excess}`);
+  return BackupManifestSchema.parse(declared);
+}
+
+function parseLibrary(text: string): Library {
+  const imported = safeImportLibrary(JSON.parse(text));
+  if (!imported.ok) throw new Error(imported.error);
+  assertReferences(imported.library);
+  return imported.library;
+}
+
+/** Disk inspection already verified the original bytes and every asset hash. */
+export function parseNativeBackup(
+  path: string,
+  {
+    manifestJson,
+    libraryJson,
+    fingerprint,
+  }: {
+    manifestJson: string;
+    libraryJson: string;
+    fingerprint: string;
+  },
+): ParsedBackup {
+  return {
+    manifest: parseManifest(manifestJson),
+    library: parseLibrary(libraryJson),
+    assetBlobs: new Map(),
+    nativeSource: { path, fingerprint },
+  };
 }
 
 export async function createBackupArchive(library: Library): Promise<CreatedBackup> {
@@ -169,10 +210,7 @@ export async function parseBackupArchive(blob: Blob): Promise<ParsedBackup> {
     throw new Error('Backup is missing its manifest or library');
   }
 
-  const declared: unknown = JSON.parse(strFromU8(manifestBytes));
-  const excess = overBounds(declared, LIBRARY_BOUNDS);
-  if (excess) throw new Error(`The backup’s manifest is too large: ${excess}`);
-  const manifest = BackupManifestSchema.parse(declared);
+  const manifest = parseManifest(strFromU8(manifestBytes));
   // Only when the archive carries one: older backups predate the field, and
   // refusing them would turn a hardening change into data loss.
   if (
@@ -181,9 +219,7 @@ export async function parseBackupArchive(blob: Blob): Promise<ParsedBackup> {
   ) {
     throw new Error('Backup library failed integrity validation');
   }
-  const imported = safeImportLibrary(JSON.parse(strFromU8(libraryBytes)));
-  if (!imported.ok) throw new Error(imported.error);
-  assertReferences(imported.library);
+  const library = parseLibrary(strFromU8(libraryBytes));
 
   const assetBlobs = new Map<string, Blob>();
   for (const entry of manifest.assets) {
@@ -199,5 +235,5 @@ export async function parseBackupArchive(blob: Blob): Promise<ParsedBackup> {
     }
     assetBlobs.set(entry.id, asset);
   }
-  return { manifest, library: imported.library, assetBlobs };
+  return { manifest, library, assetBlobs };
 }

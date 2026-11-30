@@ -73,6 +73,12 @@ export interface IntegrityReport {
   problems: string[];
 }
 
+export interface BackupInspection {
+  manifestJson: string;
+  libraryJson: string;
+  fingerprint: string;
+}
+
 export interface StorageAdapter {
   /** Null where the platform has no durable storage to describe. */
   summary(): Promise<StorageSummary | null>;
@@ -99,6 +105,10 @@ export interface StorageAdapter {
    * archive went, or it silently stops verifying.
    */
   readBackup(path: string): Promise<Blob | null>;
+  /** Native archives stream to and from disk; only their metadata crosses IPC. */
+  writeBackup?(destination: string): Promise<string[]>;
+  inspectBackup?(path: string): Promise<BackupInspection>;
+  restoreBackupAssets?(path: string, fingerprint: string): Promise<void>;
   /**
    * Delete all but the newest `keep` archives from the managed folder. It takes
    * no folder argument on purpose — a folder the user chose holds their files,

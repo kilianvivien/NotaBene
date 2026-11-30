@@ -45,7 +45,9 @@ import type {
   RenderTask,
   TextLayer,
 } from 'pdfjs-dist';
-import { assets, dialog } from '@/lib/adapters';
+import { dialog } from '@/lib/adapters';
+import { loadAssetPdf, MissingPdfError } from '@/lib/pdf/assetDocument';
+import { FileStatus } from '@/components/glass/FileStatus';
 import { attachmentKindLabel } from '@/lib/attachments/previewSupport';
 import { DocumentFindBar } from './DocumentFindBar';
 import { clearDocumentMatches, paintDocumentMatches } from './useDocumentSearch';
@@ -226,6 +228,9 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
   const [viewport, setViewport] = useState<PageViewport | null>(null);
   /** Drawn, not merely measured — the page only shows once there is ink on it. */
   const [rendered, setRendered] = useState(false);
+  const [pageError, setPageError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const firstPageStarted = useRef<number | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [selectable, setSelectable] = useState(true);
@@ -267,36 +272,49 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
   }, []);
 
   useEffect(() => {
-    let disposed = false;
+    const controller = new AbortController();
     let loadingTask: PDFDocumentLoadingTask | null = null;
     textCache.current.clear();
+    firstPageStarted.current = performance.now();
     setPdf(null);
-    setError('');
+    setViewport(null);
+    setRendered(false);
+    setPageError('');
+    function failed(cause: unknown) {
+      if (controller.signal.aborted) return;
+      setPageError(
+        t(cause instanceof MissingPdfError ? 'pdf.missingFile' : 'pdf.openFailed'),
+      );
+    }
     void (async () => {
       try {
-        // The live attachment's: *Update from a newer copy* changes it.
-        const blob = await assets.get(attachment.assetId);
-        if (!blob) throw new Error(t('pdf.missingFile'));
-        const pdfjs = await loadPdfjs();
-        loadingTask = pdfjs.getDocument({
-          data: new Uint8Array(await blob.arrayBuffer()),
-        });
-        const loaded = await loadingTask.promise;
-        if (disposed) {
+        loadingTask = await loadAssetPdf(
+          attachment.assetId,
+          controller.signal,
+          (cause) => {
+            failed(cause);
+            controller.abort();
+            setPdf(null);
+            void loadingTask?.destroy().catch(() => {});
+          },
+        );
+        if (controller.signal.aborted) {
           await loadingTask.destroy();
           return;
         }
+        const loaded = await loadingTask.promise;
+        if (controller.signal.aborted) return;
         setPdf(loaded);
         setPage((current) => Math.min(Math.max(1, current), loaded.numPages));
       } catch (cause) {
-        if (!disposed) setError(String(cause));
+        failed(cause);
       }
     })();
     return () => {
-      disposed = true;
-      if (loadingTask) void loadingTask.destroy();
+      controller.abort();
+      void loadingTask?.destroy().catch(() => {});
     };
-  }, [attachment.assetId, t]);
+  }, [attachment.assetId, attempt, t]);
 
   useEffect(() => {
     if (!pdf || !canvasRef.current || !textLayerRef.current || !stageWidth) return;
@@ -304,7 +322,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
     let renderTask: RenderTask | null = null;
     let textLayer: TextLayer | null = null;
     setPending(null);
-    setError('');
+    setPageError('');
     setRendered(false);
     void (async () => {
       try {
@@ -334,22 +352,30 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
           transform:
             outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
         });
-        const textContent = await pdfPage.getTextContent();
-        textCache.current.set(
-          page,
-          textContent.items
-            .map((item) => ('str' in item ? item.str : ''))
-            .join(' ')
-            .toLocaleLowerCase(),
-        );
         await renderTask.promise;
         if (disposed || !textLayerRef.current) return;
         setRendered(true);
+        if (firstPageStarted.current !== null) {
+          performance.measure('notabene-pdf-first-page', {
+            start: firstPageStarted.current,
+          });
+          firstPageStarted.current = null;
+        }
         // The text layer is what makes a selection possible, and nothing more:
         // when it fails, the page is still perfectly readable, so it degrades
         // to "you cannot highlight here" instead of replacing the page with an
         // error.
         try {
+          setSelectable(false);
+          const textContent = await pdfPage.getTextContent();
+          if (disposed || !textLayerRef.current) return;
+          textCache.current.set(
+            page,
+            textContent.items
+              .map((item) => ('str' in item ? item.str : ''))
+              .join(' ')
+              .toLocaleLowerCase(),
+          );
           const textContainer = textLayerRef.current;
           textContainer.replaceChildren();
           textContainer.style.setProperty('--scale-factor', String(nextViewport.scale));
@@ -377,7 +403,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
           !disposed &&
           (cause as { name?: string }).name !== 'RenderingCancelledException'
         ) {
-          setError(String(cause));
+          setPageError(t('pdf.pageFailed'));
         }
       }
     })();
@@ -386,7 +412,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
       renderTask?.cancel();
       textLayer?.cancel();
     };
-  }, [pdf, stageWidth, page, zoom]);
+  }, [pdf, stageWidth, page, zoom, t]);
 
   /**
    * Matches are painted on the page that is showing. `matches` holds one entry
@@ -912,7 +938,23 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
               }
             }}
           >
-            {!pdf && !error && <p className="nb-pdf-state">{t('pdf.loading')}</p>}
+            {pageError ? (
+              <FileStatus
+                state="error"
+                message={pageError}
+                action={{
+                  label: t('pdf.retry'),
+                  run: () => setAttempt((value) => value + 1),
+                }}
+              />
+            ) : (
+              !rendered && (
+                <FileStatus
+                  state="loading"
+                  message={t(pdf ? 'pdf.drawingPage' : 'pdf.loading')}
+                />
+              )
+            )}
             {error && (
               <p className="nb-pdf-state" data-tone="danger" role="alert">
                 {error}
@@ -1064,7 +1106,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
         {listOpen && (
           <aside className="nb-pdf-highlights" aria-label={t('pdf.annotations')}>
             {attachment.annotations.length === 0 ? (
-              <p className="nb-pdf-highlights-empty">{t('pdf.noAnnotations')}</p>
+              <FileStatus state="empty" message={t('pdf.noAnnotations')} />
             ) : (
               <ul>
                 {attachment.annotations.map((annotation) => (

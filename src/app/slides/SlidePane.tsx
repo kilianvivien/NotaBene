@@ -12,8 +12,7 @@ import { useTranslation } from 'react-i18next';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import './slides.css';
 import { GlassIconButton, GlassSelect } from '@/components/glass';
-import { assets } from '@/lib/adapters';
-import { loadPdfjs } from '@/lib/pdf/loadPdfjs';
+import { loadAssetPdf, MissingPdfError } from '@/lib/pdf/assetDocument';
 import { useSlidesStore } from '@/lib/state/slidesStore';
 import { useUiStore, type SlideView } from '@/lib/state/uiStore';
 
@@ -67,27 +66,38 @@ export function SlidePane({ slides }: { slides: SlideView }) {
     setDrawn(null);
     setError('');
     if (!assetId || !deckId) return;
-    let disposed = false;
+    const controller = new AbortController();
     let task: PDFDocumentLoadingTask | null = null;
+    function failed(cause: unknown) {
+      if (!controller.signal.aborted) {
+        setError(
+          t(cause instanceof MissingPdfError ? 'pdf.missingFile' : 'pdf.openFailed'),
+        );
+      }
+    }
     void (async () => {
       try {
-        const blob = await assets.get(assetId);
-        if (!blob) throw new Error(t('pdf.missingFile'));
-        const pdfjs = await loadPdfjs();
-        const data = new Uint8Array(await blob.arrayBuffer());
-        if (disposed) return;
-        task = pdfjs.getDocument({ data });
+        task = await loadAssetPdf(assetId, controller.signal, (cause) => {
+          failed(cause);
+          controller.abort();
+          setPdf(null);
+          void task?.destroy().catch(() => {});
+        });
+        if (controller.signal.aborted) {
+          await task.destroy();
+          return;
+        }
         const loaded = await task.promise;
-        if (disposed) return;
+        if (controller.signal.aborted) return;
         setPdf(loaded);
         useUiStore.getState().setSlideCount(deckId, loaded.numPages);
       } catch (cause) {
-        if (!disposed) setError(cause instanceof Error ? cause.message : String(cause));
+        failed(cause);
       }
     })();
     return () => {
-      disposed = true;
-      void task?.destroy();
+      controller.abort();
+      void task?.destroy().catch(() => {});
     };
   }, [assetId, deckId, t]);
 

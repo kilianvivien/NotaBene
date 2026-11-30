@@ -13,7 +13,9 @@ import {
   GlassButton,
   GlassSelect,
 } from '@/components/glass';
+import { FileStatus } from '@/components/glass/FileStatus';
 import {
+  beginDocumentImportCommand,
   createImportedNoteCommand,
   extractDocumentCommand,
   ocrAvailableCommand,
@@ -107,7 +109,9 @@ export function ImportDocumentDialog() {
   const studyAvailability = useAiAvailability('rewrite');
   const formatting = useAiStore((state) => state.running) === 'importFormat';
   const [document, setDocument] = useState<ImportedDocument | null>(null);
-  const [extracting, setExtracting] = useState(false);
+  const [extracting, setExtracting] = useState(true);
+  const [extractionError, setExtractionError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [creating, setCreating] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [keepOriginal, setKeepOriginal] = useState(true);
@@ -159,6 +163,7 @@ export function ImportDocumentDialog() {
     if (!source) return;
     let active = true;
     setDocument(null);
+    setExtractionError('');
     setError('');
     setWarning('');
     setCompleted(false);
@@ -191,13 +196,20 @@ export function ImportDocumentDialog() {
         setOcrNeeded(result.details);
         return;
       }
-      setError(t(EXTRACTION_MESSAGES[result.message] ?? 'import.failed'));
+      setExtractionError(result.message);
     });
     return () => {
       active = false;
       extraction.abort();
     };
-  }, [source, t]);
+  }, [source, attempt]);
+
+  async function chooseAnotherFile() {
+    const result = await beginDocumentImportCommand();
+    if (!result.ok && useUiStore.getState().documentImportSource === source) {
+      setError(t('import.pickFailed'));
+    }
+  }
 
   /**
    * Leave the dialog, handing off to the study pass if one was asked for.
@@ -378,6 +390,13 @@ export function ImportDocumentDialog() {
   }
 
   const preview = reformat && formatted !== null ? formatted : (document?.markdown ?? '');
+  const empty = document !== null && !document.markdown.trim();
+  const chooseFile = {
+    label: t('import.chooseAnother'),
+    run: () => void chooseAnotherFile(),
+  };
+  const canRetry =
+    extractionError === 'parser_timeout' || extractionError === 'parser_crashed';
 
   return (
     <Dialog
@@ -393,7 +412,9 @@ export function ImportDocumentDialog() {
           <GlassButton
             size="sm"
             variant="accent"
-            disabled={!document || extracting || creating || completed || formatting}
+            disabled={
+              !document || empty || extracting || creating || completed || formatting
+            }
             onClick={() => void create()}
           >
             {creating ? t('import.creating') : t('import.createNote')}
@@ -411,7 +432,7 @@ export function ImportDocumentDialog() {
               {source?.kind === 'attachment' ? source.attachment.name : source?.name}
             </p>
             <p className="text-[11px] text-[var(--nb-text-3)]">
-              {document ? formatLabel(document.source.format) : t('import.reading')}
+              {document ? formatLabel(document.source.format) : null}
             </p>
           </div>
           <span className="flex items-center gap-1 text-[10px] text-[var(--nb-text-3)]">
@@ -420,7 +441,21 @@ export function ImportDocumentDialog() {
           </span>
         </div>
 
-        {extracting && <FieldNote>{t('import.extracting')}</FieldNote>}
+        {extracting && <FileStatus state="loading" message={t('import.extracting')} />}
+        {extractionError && (
+          <FileStatus
+            state="error"
+            message={t(EXTRACTION_MESSAGES[extractionError] ?? 'import.failed')}
+            action={
+              canRetry
+                ? { label: t('pdf.retry'), run: () => setAttempt((value) => value + 1) }
+                : chooseFile
+            }
+          />
+        )}
+        {empty && (
+          <FileStatus state="empty" message={t('import.noContent')} action={chooseFile} />
+        )}
         {error && <FieldNote tone="danger">{error}</FieldNote>}
         {warning && <FieldNote tone="danger">{warning}</FieldNote>}
 
@@ -491,7 +526,7 @@ export function ImportDocumentDialog() {
           </FieldNote>
         )}
 
-        {document && (
+        {document && !empty && (
           <>
             <FieldRow label={t('import.keepOriginal')} align="end">
               <FieldToggle

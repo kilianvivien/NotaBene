@@ -535,6 +535,26 @@ pub fn upsert_many(store: &Store, notes: &[Note]) -> DbResult<()> {
 /// caller read. Imports and recovery continue to use unconditional `upsert`.
 pub fn upsert_if_unchanged(store: &Store, note: &Note, base_updated_at: &str) -> DbResult<bool> {
     store.transact(|transaction| {
+        // Editing formatting or a note's other non-searchable metadata need
+        // not tokenize the whole note again. Recheck the tags after a match.
+        let Some(search_text_matches) = transaction
+            .query_row(
+                "SELECT title = ?3 COLLATE BINARY AND plain_text = ?4 AND course_id IS ?5
+             FROM notes WHERE id = ?1 AND updated_at = ?2",
+                rusqlite::params![
+                    note.id,
+                    base_updated_at,
+                    note.title,
+                    note.plain_text,
+                    note.course_id
+                ],
+                |row| row.get::<_, bool>(0),
+            )
+            .optional()?
+        else {
+            return Ok(false);
+        };
+        let search_unchanged = search_text_matches && same_note_tags(transaction, note)?;
         let doc_json = serde_json::to_string(&note.doc)?;
         let (has_image, has_drawing, has_table) = doc_features(&note.doc);
         let changed = transaction.execute(
@@ -582,11 +602,25 @@ pub fn upsert_if_unchanged(store: &Store, note: &Note, base_updated_at: &str) ->
              WHERE target_id IS NULL AND target_title = ?2 COLLATE NOCASE",
             rusqlite::params![note.id, note.title],
         )?;
-        reindex_note(transaction, &note.id)?;
+        if !search_unchanged {
+            reindex_note(transaction, &note.id)?;
+        }
         super::tasks::rebuild_mentions_in(transaction, &note.id, &note.doc)?;
         transaction.execute("DELETE FROM editor_journal WHERE note_id = ?", [&note.id])?;
         Ok(true)
     })
+}
+
+fn same_note_tags(connection: &Connection, note: &Note) -> DbResult<bool> {
+    let mut statement = connection
+        .prepare_cached("SELECT tag_id FROM note_tags WHERE note_id = ? ORDER BY tag_id")?;
+    let existing = statement
+        .query_map([&note.id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut incoming: Vec<&str> = note.tag_ids.iter().map(String::as_str).collect();
+    incoming.sort_unstable();
+    incoming.dedup();
+    Ok(existing.iter().map(String::as_str).eq(incoming))
 }
 
 pub(crate) fn upsert_in(transaction: &Connection, note: &Note) -> DbResult<()> {
@@ -1472,6 +1506,55 @@ mod tests {
         stale_writer.updated_at = "2026-07-27T00:02:00.000Z".into();
         assert!(!upsert_if_unchanged(store, &stale_writer, &original.updated_at).unwrap());
         assert_eq!(get(store, "shared").unwrap().unwrap().title, "First writer");
+    }
+
+    #[test]
+    fn formatting_save_keeps_search_and_retires_the_recovery_entry() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let original = note_with("source", "Original", "photosynthesis");
+        upsert(store, &original).unwrap();
+        let mut formatted = original.clone();
+        formatted.doc["content"][0]["content"][0]["marks"] =
+            serde_json::json!([{ "type": "bold" }]);
+        formatted.updated_at = "2026-07-27T00:01:00.000Z".into();
+        crate::db::journal::write(
+            store,
+            &crate::db::journal::JournalEntry {
+                note_id: formatted.id.clone(),
+                doc: formatted.doc.clone(),
+                title: formatted.title.clone(),
+                written_at: formatted.updated_at.clone(),
+            },
+        )
+        .unwrap();
+        let query = NoteQuery {
+            text: Some("photosynthesis".into()),
+            ..NoteQuery::default()
+        };
+        assert!(upsert_if_unchanged(store, &formatted, &original.updated_at).unwrap());
+        assert_eq!(search(store, &query).unwrap().len(), 1);
+        assert_eq!(get(store, "source").unwrap().unwrap().doc, formatted.doc);
+        assert!(crate::db::journal::pending(store).unwrap().is_empty());
+
+        let mut edited = formatted.clone();
+        edited.doc["content"][0]["content"][0]["text"] = serde_json::json!("respiration");
+        edited.plain_text = "respiration".into();
+        edited.updated_at = "2026-07-27T00:02:00.000Z".into();
+        assert!(upsert_if_unchanged(store, &edited, &formatted.updated_at).unwrap());
+        assert!(search(store, &query).unwrap().is_empty());
+        assert_eq!(
+            search(
+                store,
+                &NoteQuery {
+                    text: Some("respiration".into()),
+                    ..query
+                }
+            )
+            .unwrap()
+            .len(),
+            1
+        );
     }
 
     #[test]

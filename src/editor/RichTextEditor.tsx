@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
 import type { DocNode, NoteDoc } from '@/lib/schema';
@@ -118,6 +119,7 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
   const editorRef = useRef<Editor | null>(null);
   const docRef = useRef(doc);
   docRef.current = doc;
+  const lastEmitted = useRef<{ json: NoteDoc; node: ProseMirrorNode } | null>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [wikiLink, setWikiLink] = useState<WikiLinkState | null>(null);
   const taskPickerOpen = useUiStore((state) => state.taskPickerOpen);
@@ -385,11 +387,11 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
     onUpdate({ editor: current }) {
       const next = current.getJSON() as NoteDoc;
       const externalAttrs = docRef.current.attrs;
-      onChange(
-        externalAttrs
-          ? { ...next, attrs: { ...(next.attrs ?? {}), ...externalAttrs } }
-          : next,
-      );
+      const json = externalAttrs
+        ? { ...next, attrs: { ...(next.attrs ?? {}), ...externalAttrs } }
+        : next;
+      lastEmitted.current = { json, node: current.state.doc };
+      onChange(json);
     },
     onTransaction() {
       refresh((value) => value + 1);
@@ -406,6 +408,15 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
 
   useEffect(() => {
     if (!editor) return;
+    // The store gives the editor back the exact object it just emitted.
+    // Re-serializing both trees on this path made every edit proportional to
+    // the entire note, and could reset the editor when attrs live outside it.
+    if (
+      lastEmitted.current?.json === doc &&
+      lastEmitted.current.node === editor.state.doc
+    ) {
+      return;
+    }
     const current = JSON.stringify(editor.getJSON());
     const incoming = JSON.stringify(doc);
     if (current !== incoming) editor.commands.setContent(doc, { emitUpdate: false });

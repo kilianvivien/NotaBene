@@ -253,6 +253,10 @@
     "uncertain": "Le modèle n’est pas sûr de lui. Vérifiez avant de conserver cette définition."
   },
   "pdf": {
+    "drawingPage": "Affichage de la page…",
+    "openFailed": "Impossible d’ouvrir ce PDF.",
+    "pageFailed": "Impossible d’afficher cette page du PDF.",
+    "retry": "Réessayer",
     "loading": "Chargement du PDF…",
     "missingFile": "Le fichier PDF est absent de la bibliothèque.",
     "search": "Rechercher dans ce PDF",
@@ -1508,6 +1512,9 @@
     "nextSlide": "Diapositive suivante"
   },
   "import": {
+    "chooseAnother": "Choisir un autre fichier…",
+    "noContent": "Le document ne contient aucun contenu lisible à convertir en note.",
+    "pickFailed": "Impossible d’ouvrir le sélecteur de fichiers.",
     "attachmentMissing": "Les données de la pièce jointe sont introuvables.",
     "attachmentWarning": "La note a été créée, mais NotaBene n’a pas pu joindre le fichier original. Fermez cette fenêtre puis ajoutez-le à nouveau depuis les pièces jointes.",
     "createFailed": "Impossible de créer la note convertie.",
@@ -1544,7 +1551,6 @@
     "ocrRun": "Lire les pages numérisées",
     "ocrRunning": "Lecture de la page {{done}} sur {{total}}…",
     "preview": "Aperçu de la note",
-    "reading": "Lecture du document…",
     "reformat": "Laisser l’IA mettre la note en forme",
     "reformatHint": "Ajoute titres, paragraphes et listes. Le texte du document n’est jamais modifié, et cette étape l’envoie au fournisseur que vous avez configuré.",
     "study": "En faire une fiche de révision",
