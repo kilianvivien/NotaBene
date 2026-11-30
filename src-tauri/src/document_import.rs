@@ -15,7 +15,7 @@
 //! translates. There is no fallback to parsing here; the app does not link a
 //! parser to fall back to.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
 use base64::Engine;
@@ -29,7 +29,14 @@ const HELPER: &str = "notabene-docparse";
 /// The conversions in flight, by the id the webview chose for each, so
 /// `document_import_cancel` and quitting can kill them.
 #[derive(Default)]
-pub struct DocumentJobs(Mutex<HashMap<String, Slot>>);
+pub struct DocumentJobs(
+    Mutex<HashMap<String, Slot>>,
+    /// Cancels that named no running job: the job may be about to start (its
+    /// document is still crossing IPC) or have just finished. Bounded.
+    Mutex<VecDeque<String>>,
+);
+
+const REMEMBERED_CANCELS: usize = 32;
 
 impl DocumentJobs {
     fn register(&self, job_id: &str) -> Result<Slot, String> {
@@ -42,6 +49,12 @@ impl DocumentJobs {
         if jobs.contains_key(job_id) {
             return Err("read_failed:that import is already running".into());
         }
+        if let Ok(mut early) = self.1.lock() {
+            if let Some(index) = early.iter().position(|id| id == job_id) {
+                early.remove(index);
+                slot.cancel();
+            }
+        }
         jobs.insert(job_id.to_string(), slot.clone());
         Ok(slot)
     }
@@ -53,13 +66,17 @@ impl DocumentJobs {
     }
 
     fn cancel(&self, job_id: &str) {
-        let slot = self
-            .0
-            .lock()
-            .ok()
-            .and_then(|jobs| jobs.get(job_id).cloned());
-        if let Some(slot) = slot {
+        // The lock is held while an unknown id is remembered, so a job cannot
+        // register in between and miss it.
+        let Ok(jobs) = self.0.lock() else { return };
+        if let Some(slot) = jobs.get(job_id).cloned() {
+            drop(jobs);
             slot.cancel();
+        } else if let Ok(mut early) = self.1.lock() {
+            if early.len() == REMEMBERED_CANCELS {
+                early.pop_front();
+            }
+            early.push_back(job_id.to_string());
         }
     }
 
@@ -208,6 +225,9 @@ pub async fn document_import_pdf_ocr(
 /// run may have finished a moment ago.
 #[tauri::command]
 pub fn document_import_cancel(jobs: State<'_, DocumentJobs>, job_id: String) {
+    if check_job_id(&job_id).is_err() {
+        return;
+    }
     jobs.cancel(&job_id);
 }
 
@@ -269,6 +289,21 @@ mod tests {
         assert!(error.starts_with("cancelled:"), "{error}");
         jobs.finish("job-1");
         assert!(jobs.register("job-1").is_ok());
+    }
+
+    #[test]
+    fn a_cancel_that_arrives_before_its_job_still_stops_it() {
+        let jobs = DocumentJobs::default();
+        jobs.cancel("early");
+        let slot = jobs.register("early").unwrap();
+        let request = Request::Convert {
+            filename: "a.md".into(),
+            length: 1,
+        };
+        let limits = Limits::default();
+        let error =
+            supervisor::run(&helper().unwrap(), &request, b"a", &limits, &slot).unwrap_err();
+        assert!(error.starts_with("cancelled:"), "{error}");
     }
 
     #[test]

@@ -22,6 +22,8 @@ async function convert(
 ): Promise<ImportedDocument> {
   if (signal?.aborted) throw new Error('cancelled:the import was cancelled');
   const args = await encode();
+  // Encoding a large document takes a moment, and nothing was listening.
+  if (signal?.aborted) throw new Error('cancelled:the import was cancelled');
   const jobId = `import-${nanoid(12)}`;
   const cancel = () =>
     void invoke('document_import_cancel', { jobId }).catch(() => undefined);

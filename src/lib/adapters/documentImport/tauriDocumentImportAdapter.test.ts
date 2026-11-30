@@ -73,4 +73,14 @@ describe('tauriDocumentImportAdapter', () => {
     controller.abort();
     expect(bridge.invoke).toHaveBeenCalledTimes(1);
   });
+
+  it('never starts a conversion cancelled while its document was encoded', async () => {
+    const controller = new AbortController();
+    const running = tauriDocumentImportAdapter.extractBytes(new Blob(['a']), 'a.md', {
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(running).rejects.toThrow('cancelled:');
+    expect(bridge.invoke).not.toHaveBeenCalled();
+  });
 });
