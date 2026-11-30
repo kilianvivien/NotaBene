@@ -1045,11 +1045,10 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     if (!parsed.success) return invalidArguments(parsed.error.issues);
     const result = await reviewLectureForToolCommand(parsed.data, {
       signal: context.signal,
+      // As each call is made: a review that fails halfway has cost something.
+      onUsage: context.onModelUsage,
     });
-    if (!result.ok) return result;
-    const { usageText, ...review } = result.value;
-    reportModelUsage(context, usageText.input, usageText.output);
-    return ok(review);
+    return result;
   },
 
   async link_mentions(args: unknown, context: CommandContext) {

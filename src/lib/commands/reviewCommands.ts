@@ -9,7 +9,9 @@ import { assets, library } from '@/lib/adapters';
 import {
   AiParseError,
   REVIEW_KINDS,
+  estimateLectureReview,
   requestLectureReview,
+  type LectureReviewRequest,
   type AiRunOptions,
   type ReviewKind,
   type ReviewProposal,
@@ -125,6 +127,58 @@ async function slideTexts(
   return { texts, unread };
 }
 
+/** Everything a review sends, read but not sent. */
+interface PreparedReview {
+  request: LectureReviewRequest;
+  note: Note;
+  attachment: Attachment;
+  transcript: LectureTranscript;
+  slidesUnread: number;
+}
+
+async function prepareReview(
+  input: ReviewLectureInput,
+  signal?: AbortSignal,
+): Promise<CommandResult<PreparedReview>> {
+  const lookup = await providerFor('review');
+  if (!lookup.ok) return fail('not_supported', lookup.reason);
+  const note = await library.getNote(input.noteId);
+  if (!note || note.trashedAt) return fail('not_found', `no note ${input.noteId}`);
+  const attachments = await library.listAttachments(note.id);
+  const attachment = attachments.find((candidate) => candidate.id === input.attachmentId);
+  const transcript = attachment
+    ? await findLectureTranscriptCommand(note, attachment)
+    : null;
+  if (!attachment || !transcript) {
+    return fail('not_found', i18n.t('review.noTranscript'));
+  }
+  const { tasks, taskNoteLinks } = useLibraryStore.getState();
+  const linked = new Set(
+    taskNoteLinks.filter((link) => link.noteId === note.id).map((link) => link.taskId),
+  );
+  const lectureDay = note.lectureKey?.split(':').pop();
+  const units = noteUnits(note.doc);
+  const slides = await slideTexts(units, attachments, signal);
+  const request: LectureReviewRequest = {
+    provider: lookup.provider,
+    units,
+    slides: slides.texts,
+    said: transcript.said,
+    recordingId: attachment.id,
+    kinds: new Set(input.kinds),
+    // The timetable knows the day; a file dropped in later does not.
+    day:
+      lectureDay && /^\d{4}-\d{2}-\d{2}$/.test(lectureDay)
+        ? parseLocalDay(lectureDay)
+        : new Date(attachment.createdAt),
+    existingTasks: tasks
+      .filter((task) => linked.has(task.id) && !task.trashedAt)
+      .map((task) => task.title),
+    language: language(),
+  };
+  return ok({ request, note, attachment, transcript, slidesUnread: slides.unread });
+}
+
 /** Ask for a review. Writes nothing. */
 export async function reviewLectureCommand(
   input: ReviewLectureInput,
@@ -132,54 +186,16 @@ export async function reviewLectureCommand(
 ): Promise<CommandResult<LectureReview>> {
   if (!input.kinds.length) return fail('invalid_input', 'nothing to review');
   await useEditorStore.getState().flush();
-  const lookup = await providerFor('review');
-  if (!lookup.ok) return fail('not_supported', lookup.reason);
-
   try {
-    const note = await library.getNote(input.noteId);
-    if (!note || note.trashedAt) return fail('not_found', `no note ${input.noteId}`);
-    const attachments = await library.listAttachments(note.id);
-    const attachment = attachments.find(
-      (candidate) => candidate.id === input.attachmentId,
-    );
-    const transcript = attachment
-      ? await findLectureTranscriptCommand(note, attachment)
-      : null;
-    if (!attachment || !transcript) {
-      return fail('not_found', i18n.t('review.noTranscript'));
-    }
-    const { tasks, taskNoteLinks } = useLibraryStore.getState();
-    const linked = new Set(
-      taskNoteLinks.filter((link) => link.noteId === note.id).map((link) => link.taskId),
-    );
-    const lectureDay = note.lectureKey?.split(':').pop();
-    const units = noteUnits(note.doc);
-    const slides = await slideTexts(units, attachments, options.signal);
-    const result = await requestLectureReview(
-      {
-        provider: lookup.provider,
-        units,
-        slides: slides.texts,
-        said: transcript.said,
-        recordingId: attachment.id,
-        kinds: new Set(input.kinds),
-        // The timetable knows the day; a file dropped in later does not.
-        day:
-          lectureDay && /^\d{4}-\d{2}-\d{2}$/.test(lectureDay)
-            ? parseLocalDay(lectureDay)
-            : new Date(attachment.createdAt),
-        existingTasks: tasks
-          .filter((task) => linked.has(task.id) && !task.trashedAt)
-          .map((task) => task.title),
-        language: language(),
-      },
-      options,
-    );
+    const prepared = await prepareReview(input, options.signal);
+    if (!prepared.ok) return prepared;
+    const { request, note, attachment, transcript, slidesUnread } = prepared.value;
+    const result = await requestLectureReview(request, options);
     return ok({
       noteId: note.id,
       recordingId: attachment.id,
       transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
-      slidesUnread: slides.unread,
+      slidesUnread,
       ...result,
     });
   } catch (error) {
@@ -246,8 +262,6 @@ export interface ReviewLectureToolResult {
   /** Stretches of the lecture whose answer could not be read. */
   unreadable: number;
   slidesUnread: number;
-  /** What the call sent and received, for the caller's usage estimate. */
-  usageText: { input: string; output: string };
 }
 
 const EXCERPT = 160;
@@ -367,12 +381,22 @@ export async function reviewLectureForToolCommand(
     windows: review.value.windows,
     unreadable: review.value.unreadable,
     slidesUnread: review.value.slidesUnread,
-    usageText: {
-      input:
-        note.plainText + transcript.said.map((paragraph) => paragraph.text).join('\n'),
-      output: JSON.stringify(rows),
-    },
   });
+}
+
+/** What a `review_lecture` call would cost, for a run's token ceiling. Zero for
+ * one that will be refused before any model is called. */
+export async function estimateReviewForToolCommand(
+  input: ReviewLectureToolInput,
+): Promise<number> {
+  const found = await lectureForToolCommand(input);
+  if (!found.ok) return 0;
+  const prepared = await prepareReview({
+    noteId: found.value.note.id,
+    attachmentId: found.value.attachment.id,
+    kinds: input.kinds ?? [...REVIEW_KINDS],
+  });
+  return prepared.ok ? estimateLectureReview(prepared.value.request) : 0;
 }
 
 /** Everything one Apply did, so that one Undo can take it back. */

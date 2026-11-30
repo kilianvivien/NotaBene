@@ -45,6 +45,9 @@ export interface AiRunOptions {
    * allowed — a model still sending reasoning or text is given all the time
    * it needs, bounded by its output allowance and the student's Cancel. */
   timeoutMs?: number;
+  /** Each structured exchange's size, repairs included, in estimated tokens,
+   * for a caller that owes someone an account of what a call cost. */
+  onUsage?(tokens: number): void;
 }
 
 export class AiError extends Error {

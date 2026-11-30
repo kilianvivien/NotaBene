@@ -122,11 +122,13 @@ export const AGENT_READ_TOOLS = new Set<AgentToolName>([
   'review_lecture',
 ]);
 /** Reads whose result is source text rather than a listing, and so get the
- * same room a note body does. */
+ * same room a note body does. A review is one too: it has been paid for, and
+ * cutting it would hand the model half a document. */
 const SOURCE_READ_TOOLS = new Set<AgentToolName>([
   'read_note',
   'read_attachment',
   'read_version',
+  'review_lecture',
 ]);
 /** The two pseudo-tools a native run ends or pauses with. */
 export const FINISH_TOOL = 'finish';

@@ -244,17 +244,66 @@ export function readReviewAnswer(
   return proposals;
 }
 
-export async function requestLectureReview(
-  request: LectureReviewRequest,
-  options: LectureReviewOptions = {},
-): Promise<LectureReviewResult> {
-  const windows = reviewWindows(
+function windowsOf(request: LectureReviewRequest): ReviewWindow[] {
+  return reviewWindows(
     request.units,
     request.said,
     request.recordingId,
     reviewBudget(request.provider, request.language, !!request.slides?.size),
     request.slides,
   );
+}
+
+function promptFor(request: LectureReviewRequest, window: ReviewWindow) {
+  return lectureReviewPrompt({
+    notes: window.units.map((entry) => entry.text),
+    said: window.said.map((piece) => ({
+      time: formatOffset(piece.startMs),
+      text: piece.text,
+    })),
+    slides: window.slides,
+    kinds: {
+      missed: request.kinds.has('missed'),
+      stressed: request.kinds.has('stressed'),
+      tasks: request.kinds.has('task'),
+    },
+    day: localDay(request.day),
+    weekday: request.day.toLocaleDateString('en', { weekday: 'long' }),
+    language: request.language,
+  });
+}
+
+/** What a window's answer is expected to run to: at most `MAX_PER_WINDOW` of
+ * each kind. One window is allowed the whole output allowance, in case. */
+const EXPECTED_ANSWER_TOKENS = 1_500;
+
+/** What a review would send and get back, from the very prompts it would
+ * send — the instructions, notes and slides repeat with every window. */
+export function estimateLectureReview(request: LectureReviewRequest): number {
+  const windows = windowsOf(request);
+  const input = windows.reduce(
+    (total, window) =>
+      total +
+      promptFor(request, window).reduce(
+        (sum, message) =>
+          sum +
+          estimateTokens(message.content, request.provider.definition.charsPerToken),
+        0,
+      ),
+    0,
+  );
+  return (
+    input +
+    DEFAULT_OUTPUT_TOKENS +
+    EXPECTED_ANSWER_TOKENS * Math.max(0, windows.length - 1)
+  );
+}
+
+export async function requestLectureReview(
+  request: LectureReviewRequest,
+  options: LectureReviewOptions = {},
+): Promise<LectureReviewResult> {
+  const windows = windowsOf(request);
   const { onWindow, ...run } = options;
   const seen = new Set(request.existingTasks.map((title) => `task:${key(title)}`));
   const proposals: ReviewProposal[] = [];
@@ -268,22 +317,7 @@ export async function requestLectureReview(
       const answer = await runStructured(
         {
           provider: request.provider,
-          messages: lectureReviewPrompt({
-            notes: window.units.map((entry) => entry.text),
-            said: window.said.map((piece) => ({
-              time: formatOffset(piece.startMs),
-              text: piece.text,
-            })),
-            slides: window.slides,
-            kinds: {
-              missed: request.kinds.has('missed'),
-              stressed: request.kinds.has('stressed'),
-              tasks: request.kinds.has('task'),
-            },
-            day: localDay(request.day),
-            weekday: request.day.toLocaleDateString('en', { weekday: 'long' }),
-            language: request.language,
-          }),
+          messages: promptFor(request, window),
           jsonSchema: REVIEW_JSON_SCHEMA,
           maxTokens: DEFAULT_OUTPUT_TOKENS,
           reasoningEffort: structuredReasoningEffort(request.provider),

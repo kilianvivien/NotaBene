@@ -76,7 +76,7 @@ import {
   updateTagCommand,
 } from './organizationCommands';
 import { updateNoteCommand } from './noteCommands';
-import { lectureForToolCommand } from './reviewCommands';
+import { estimateReviewForToolCommand } from './reviewCommands';
 import {
   CHANGESET_REVIEW_THRESHOLD,
   STAGEABLE_TOOLS,
@@ -1122,11 +1122,14 @@ async function performTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
-  const affordable = await modelCallFits(record, tool, args);
-  if (!affordable) {
+  const reserved = await modelCallFits(record, tool, args);
+  if (reserved === null) {
     return { ok: false, code: BUDGET_EXHAUSTED, message: budgetError('tokens') };
   }
-  const before = await captureBefore(record, tool, args);
+  const before = await captureBefore(record, tool, args).catch((error: unknown) => {
+    releaseModelCall(record.id, reserved);
+    throw error;
+  });
   let result: AgentToolOutcome | undefined;
   let modelTokens = 0;
   try {
@@ -1148,6 +1151,7 @@ async function performTool(
     if (modelTokens) result = { ...result, modelTokens };
     return result;
   } finally {
+    if (reserved) releaseModelCall(record.id, reserved);
     // A handler can be cancelled or fail after an earlier step already wrote
     // (for example, creating a tag before updating its note). Journal the
     // observed delta even on that path so whole-run undo remains whole.
@@ -1187,7 +1191,8 @@ const MODEL_TOOLS = new Set<AgentToolName>([
 const MODEL_TOOL_OUTPUT_ALLOWANCE = 8_192;
 
 /**
- * Whether a study feature's model call fits in what is left of the ceiling.
+ * What a study feature's model call is expected to cost, held against the
+ * ceiling until it is released, or null when it does not fit in what is left.
  *
  * Checked before the call rather than after it, because a synthesis of ten
  * notes can cost more than every turn of the run so far, and the ceiling was
@@ -1197,8 +1202,8 @@ async function modelCallFits(
   record: AgentRunRecord,
   tool: AgentToolName,
   args: Record<string, unknown>,
-): Promise<boolean> {
-  if (!MODEL_TOOLS.has(tool)) return true;
+): Promise<number | null> {
+  if (!MODEL_TOOLS.has(tool)) return 0;
   let input = typeof args.context === 'string' ? estimateTokens(args.context) : 0;
   for (const noteId of modelSourceNoteIds(tool, args)) {
     const note = await library.getNote(noteId);
@@ -1206,29 +1211,37 @@ async function modelCallFits(
   }
   if (tool === 'visualize_note' && typeof args.imageAssetId === 'string')
     input += IMAGE_INPUT_TOKENS;
-  if (tool === 'review_lecture') input += await reviewInputTokens(args);
   const outputAllowance =
     tool === 'visualize_note' ? VISUALIZATION_OUTPUT_TOKENS : MODEL_TOOL_OUTPUT_ALLOWANCE;
-  return record.tokensUsed + input + outputAllowance <= record.budget.tokenCeiling;
+  const cost =
+    tool === 'review_lecture' ? await reviewCost(args) : input + outputAllowance;
+  // Reads in one turn run in parallel, and two reviews must not each be let
+  // through on room there is only once.
+  const reserved = modelCallReservations.get(record.id) ?? 0;
+  if (record.tokensUsed + reserved + cost > record.budget.tokenCeiling) return null;
+  modelCallReservations.set(record.id, reserved + cost);
+  return cost;
 }
 
-/** The words said in the lecture, which a review sends besides the note. A
- * note it cannot review costs nothing: the call refuses before any model. */
-async function reviewInputTokens(args: Record<string, unknown>): Promise<number> {
-  if (typeof args.noteId !== 'string') return 0;
-  const found = await lectureForToolCommand({
-    noteId: args.noteId,
-    attachmentId: typeof args.attachmentId === 'string' ? args.attachmentId : undefined,
-  });
-  if (!found.ok) return 0;
-  return estimateTokens(found.value.transcript.said.map((said) => said.text).join('\n'));
+const modelCallReservations = new Map<string, number>();
+
+function releaseModelCall(runId: string, cost: number): void {
+  const left = (modelCallReservations.get(runId) ?? 0) - cost;
+  if (left > 0) modelCallReservations.set(runId, left);
+  else modelCallReservations.delete(runId);
+}
+
+async function reviewCost(args: Record<string, unknown>): Promise<number> {
+  const parsed = TOOL_ARGUMENT_SCHEMAS.review_lecture?.safeParse(args);
+  // Arguments the handler will refuse cost nothing.
+  return parsed?.success ? estimateReviewForToolCommand(parsed.data) : 0;
 }
 
 function modelSourceNoteIds(
   tool: AgentToolName,
   args: Record<string, unknown>,
 ): string[] {
-  if (tool === 'visualize_note' || tool === 'review_lecture') {
+  if (tool === 'visualize_note') {
     return typeof args.noteId === 'string' ? [args.noteId] : [];
   }
   if (tool === 'generate_flashcards' || tool === 'synthesize_notes') {

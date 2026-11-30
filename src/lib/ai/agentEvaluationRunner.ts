@@ -175,7 +175,8 @@ export async function runAgentCase(
           status: 'failed',
           calls: [],
           questions: 0,
-          tokensUsed: 0,
+          // A plan that failed was still asked for; nobody reported its cost.
+          tokensUsed: planningTokens(),
           wallMs: Date.now() - started,
           error: `plan: ${planned.message}`,
         },
@@ -188,10 +189,19 @@ export async function runAgentCase(
     let current: AgentRunRecord = planned.value;
     for (const next of [null, ...(testCase.followUps ?? [])]) {
       if (next !== null) {
+        // What the earlier runs of this case left of its ceiling.
+        const remaining =
+          budget &&
+          budget.tokenCeiling -
+            runs.reduce((total, entry) => total + entry.tokensUsed, 0);
+        if (remaining !== undefined && remaining <= 0) break;
         const followUp = await planAgentCommand({
           instruction: next,
           scope: testCase.scope,
           followUpTo: current.id,
+          ...(remaining === undefined
+            ? {}
+            : { budget: { ...DEFAULT_AGENT_BUDGET, tokenCeiling: remaining } }),
         });
         if (!followUp.ok) break;
         current = followUp.value;
@@ -259,6 +269,13 @@ const TRANSCRIPT_GROWTH_CHARS = 1_600;
 const PROMPT_OVERHEAD_CHARS = 9_000;
 const OUTPUT_TOKENS_PER_TURN = 450;
 
+/** The plan is one call over the guide and the scope, whatever the mode. */
+function planningTokens(charsPerToken = 3.6): number {
+  return Math.round(
+    (AGENT_TOOL_GUIDE.length + PROMPT_OVERHEAD_CHARS) / charsPerToken + 800,
+  );
+}
+
 export interface AgentCaseEstimate {
   caseId: string;
   turns: number;
@@ -279,9 +296,7 @@ export function estimateAgentCases(
   const tools = mode.native
     ? JSON.stringify(agentToolDefinitions(agentToolParameters())).length
     : AGENT_TOOL_GUIDE.length;
-  // The plan is one call over the guide and the scope, whatever the mode.
-  const planning =
-    (AGENT_TOOL_GUIDE.length + PROMPT_OVERHEAD_CHARS) / charsPerToken + 800;
+  const planning = planningTokens(charsPerToken);
   return cases.map((testCase) => {
     const turns = ASSUMED_TURNS + (testCase.followUps?.length ?? 0) * TURNS_PER_FOLLOW_UP;
     let tokens =

@@ -23,7 +23,10 @@ import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useRecordingStore } from '@/lib/state/recordingStore';
 import { executeAgentTool } from './agentCommands';
 import { transcribeAttachmentCommand } from './transcriptionCommands';
-import type { ReviewLectureToolResult } from './reviewCommands';
+import {
+  estimateReviewForToolCommand,
+  type ReviewLectureToolResult,
+} from './reviewCommands';
 
 const p = (text: string, offsetMs: number): DocNode => ({
   type: 'paragraph',
@@ -162,10 +165,9 @@ describe('review_lecture', () => {
       { source: 'agent', onModelUsage: usage },
     );
     if (!result.ok) throw new Error(result.message);
-    const review = result.value as Omit<ReviewLectureToolResult, 'usageText'>;
+    const review = result.value as ReviewLectureToolResult;
 
     expect(review.written).toBe(false);
-    expect(review).not.toHaveProperty('usageText');
     expect(review.rows.map((row) => [row.kind, row.why, row.at])).toEqual([
       ['missed', 'said_not_in_notes', '0:02'],
       ['stressed', 'lecturer_stressed', '1:00'],
@@ -244,6 +246,61 @@ describe('review_lecture', () => {
     );
     expect(result.ok).toBe(false);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('counts what was spent on a review that failed', async () => {
+    const note = await lecture();
+    vi.spyOn(aiTransport, 'request').mockResolvedValue({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ choices: [{ message: { content: 'not json at all' } }] }),
+    });
+    const result = await executeAgentTool(
+      run({ kind: 'library' }),
+      'review_lecture',
+      { noteId: note.id },
+      new AbortController().signal,
+    );
+    expect(result.ok).toBe(false);
+    // The call and its repair, each with the whole prompt.
+    expect(result.modelTokens).toBeGreaterThan(1_000);
+  });
+
+  it('prices the prompts it would send, not only the words in them', async () => {
+    const note = await lecture();
+    const cost = await estimateReviewForToolCommand({ noteId: note.id });
+    const sent = answer({ missed: [], stressed: [], tasks: [] });
+    const usage = vi.fn();
+    await TOOL_HANDLERS.review_lecture(
+      { noteId: note.id },
+      { source: 'agent', onModelUsage: usage },
+    );
+    expect(sent).toHaveBeenCalledOnce();
+    const spent = usage.mock.calls.reduce((total, [tokens]) => total + tokens, 0);
+    expect(spent).toBeGreaterThan(300);
+    expect(cost).toBeGreaterThanOrEqual(spent);
+  });
+
+  it('does not let two reviews through on room for one', async () => {
+    const note = await lecture();
+    const cost = await estimateReviewForToolCommand({ noteId: note.id });
+    answer({ missed: [], stressed: [], tasks: [] });
+    const record = run({ kind: 'library' }, Math.round(cost * 1.5));
+    const signal = new AbortController().signal;
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        executeAgentTool(record, 'review_lecture', { noteId: note.id }, signal),
+      ),
+    );
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    // The room is given back.
+    const again = await executeAgentTool(
+      record,
+      'review_lecture',
+      { noteId: note.id },
+      signal,
+    );
+    expect(again.ok).toBe(true);
   });
 
   it('has a generated definition, like every tool', () => {
