@@ -106,9 +106,15 @@ export async function runOcrCommand(
   if (signal?.aborted) return fail('invalid_input', 'cancelled');
 
   try {
-    const document = await documentImporter.extractPdfWithOcr(bytes, filename, recognised);
+    const document = await documentImporter.extractPdfWithOcr(
+      bytes,
+      filename,
+      recognised,
+      signal ? { signal } : undefined,
+    );
     return ok({ document, read: recognised.length - blank, blank });
   } catch (error) {
+    if (signal?.aborted) return fail('invalid_input', 'cancelled');
     return fail('invalid_input', ocrFailure(error));
   }
 }
@@ -117,7 +123,15 @@ export async function runOcrCommand(
  *  surface has a message for. */
 function ocrFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  for (const code of ['not_supported', 'ocr_failed', 'malformed', 'read_failed'] as const) {
+  for (const code of [
+    'parser_crashed',
+    'parser_timeout',
+    'parser_unavailable',
+    'not_supported',
+    'ocr_failed',
+    'malformed',
+    'read_failed',
+  ] as const) {
     if (message.includes(`${code}:`)) return code;
   }
   return 'ocr_failed';

@@ -126,7 +126,10 @@ pub fn render(document: &Document) -> Rendered {
         .collect::<Vec<_>>()
         .join("\n\n");
 
-    Rendered { markdown, warnings: w }
+    Rendered {
+        markdown,
+        warnings: w,
+    }
 }
 
 /// `fn-1`, `en-1`, ... keyed by AnyDoc's document-scoped note id.
@@ -160,7 +163,10 @@ fn note_body(note: &Note, labels: &BTreeMap<&str, String>, w: &mut Warnings) -> 
         w.note(warning::NOTE_FLATTENED);
     }
     let text = blocks(&note.blocks, labels, w);
-    text.replace('\n', " ").split_whitespace().collect::<Vec<_>>().join(" ")
+    text.replace('\n', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn blocks(items: &[Block], labels: &BTreeMap<&str, String>, w: &mut Warnings) -> String {
@@ -205,7 +211,13 @@ fn code_block(lang: Option<&str>, text: &str) -> String {
         .collect();
     let body = text
         .lines()
-        .map(|line| if line.trim_end() == "```" { format!(" {line}") } else { line.to_string() })
+        .map(|line| {
+            if line.trim_end() == "```" {
+                format!(" {line}")
+            } else {
+                line.to_string()
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n");
     format!("```{language}\n{body}\n```")
@@ -214,7 +226,13 @@ fn code_block(lang: Option<&str>, text: &str) -> String {
 fn math_block(tex: &str) -> String {
     let body = tex
         .lines()
-        .map(|line| if line.trim() == "$$" { format!(" {line}") } else { line.to_string() })
+        .map(|line| {
+            if line.trim() == "$$" {
+                format!(" {line}")
+            } else {
+                line.to_string()
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n");
     format!("$$\n{body}\n$$")
@@ -243,8 +261,11 @@ fn list_to_markdown(list: &List, labels: &BTreeMap<&str, String>, w: &mut Warnin
 /// An item's own content as one line, nested lists excluded -- those follow
 /// as their own lines so their items stay items rather than becoming prose.
 fn item_head(item: &ListItem, labels: &BTreeMap<&str, String>, w: &mut Warnings) -> String {
-    let own: Vec<&Block> =
-        item.blocks.iter().filter(|block| !matches!(block, Block::List(_))).collect();
+    let own: Vec<&Block> = item
+        .blocks
+        .iter()
+        .filter(|block| !matches!(block, Block::List(_)))
+        .collect();
     let text = own
         .iter()
         .map(|block| block_to_markdown(block, labels, w))
@@ -363,12 +384,17 @@ fn inline_to_markdown(
         Inline::Text { text, style } => styled(text, *style, ctx, w),
         Inline::Link { content, target } => link(content, target, ctx, labels, w),
         Inline::Image { alt, source } => image(alt, source, ctx, w),
-        Inline::NoteRef(id) => {
-            labels.get(id.as_str()).map(|label| format!("[^{label}]")).unwrap_or_default()
-        }
+        Inline::NoteRef(id) => labels
+            .get(id.as_str())
+            .map(|label| format!("[^{label}]"))
+            .unwrap_or_default(),
         Inline::Math(tex) => inline_math(tex, ctx, w),
         Inline::Checkbox(checked) => {
-            if *checked { "[x]".to_string() } else { "[ ]".to_string() }
+            if *checked {
+                "[x]".to_string()
+            } else {
+                "[ ]".to_string()
+            }
         }
         // Zero-width: a bookmark position with nothing to show for it.
         Inline::Anchor(_) => String::new(),
@@ -510,7 +536,11 @@ mod tests {
     use anydoc::model::AssetId;
 
     fn doc(blocks: Vec<Block>) -> Document {
-        Document { blocks, notes: Vec::new(), assets: Vec::new() }
+        Document {
+            blocks,
+            notes: Vec::new(),
+            assets: Vec::new(),
+        }
     }
 
     fn md(blocks: Vec<Block>) -> String {
@@ -526,7 +556,10 @@ mod tests {
     }
 
     fn styled_run(t: &str, style: Style) -> Block {
-        Block::Paragraph(vec![Inline::Text { text: t.into(), style }])
+        Block::Paragraph(vec![Inline::Text {
+            text: t.into(),
+            style,
+        }])
     }
 
     // -- images --------------------------------------------------------------
@@ -537,10 +570,16 @@ mod tests {
     fn an_embedded_image_lands_on_a_line_of_its_own() {
         let markdown = md(vec![Block::Paragraph(vec![
             Inline::plain("before"),
-            Inline::Image { alt: "Fig 1".into(), source: ImageSource::Asset(AssetId(3)) },
+            Inline::Image {
+                alt: "Fig 1".into(),
+                source: ImageSource::Asset(AssetId(3)),
+            },
             Inline::plain("after"),
         ])]);
-        assert!(markdown.contains("\n\n![Fig 1](asset:nb-import-3)\n\n"), "{markdown}");
+        assert!(
+            markdown.contains("\n\n![Fig 1](asset:nb-import-3)\n\n"),
+            "{markdown}"
+        );
     }
 
     #[test]
@@ -599,8 +638,13 @@ mod tests {
             assets: Vec::new(),
         };
         let rendered = render(&document);
-        assert!(rendered.markdown.contains("[^fn-1]: First half. Second half."));
-        assert_eq!(rendered.warnings.into_pairs(), vec![(warning::NOTE_FLATTENED, 1)]);
+        assert!(rendered
+            .markdown
+            .contains("[^fn-1]: First half. Second half."));
+        assert_eq!(
+            rendered.warnings.into_pairs(),
+            vec![(warning::NOTE_FLATTENED, 1)]
+        );
     }
 
     // -- tables --------------------------------------------------------------
@@ -615,7 +659,10 @@ mod tests {
             0,
             TableKind::Data,
         );
-        assert_eq!(md(vec![Block::Table(table)]), "|  |  |\n| --- | --- |\n| Ada | 91 |");
+        assert_eq!(
+            md(vec![Block::Table(table)]),
+            "|  |  |\n| --- | --- |\n| Ada | 91 |"
+        );
     }
 
     #[test]
@@ -648,12 +695,11 @@ mod tests {
         let table = Table {
             grid: vec![
                 vec![
-                    CellSlot::Origin(Cell::spanning(
-                        vec![para("Term one")],
-                        2,
-                        1,
-                    )),
-                    CellSlot::Covered { origin_row: 0, origin_col: 0 },
+                    CellSlot::Origin(Cell::spanning(vec![para("Term one")], 2, 1)),
+                    CellSlot::Covered {
+                        origin_row: 0,
+                        origin_col: 0,
+                    },
                 ],
                 vec![
                     CellSlot::Origin(Cell::from_inlines(vec![Inline::plain("Jan")])),
@@ -701,8 +747,14 @@ mod tests {
             marker: MarkerKind::Decimal,
             start: 4,
             items: vec![
-                ListItem { blocks: vec![para("four")], marker_label: None },
-                ListItem { blocks: vec![para("five")], marker_label: None },
+                ListItem {
+                    blocks: vec![para("four")],
+                    marker_label: None,
+                },
+                ListItem {
+                    blocks: vec![para("five")],
+                    marker_label: None,
+                },
             ],
         };
         assert_eq!(md(vec![Block::List(list)]), "4. four\n5. five");
@@ -715,7 +767,10 @@ mod tests {
         let inner = List {
             marker: MarkerKind::Bullet,
             start: 1,
-            items: vec![ListItem { blocks: vec![para("deep")], marker_label: None }],
+            items: vec![ListItem {
+                blocks: vec![para("deep")],
+                marker_label: None,
+            }],
         };
         let outer = List {
             marker: MarkerKind::Bullet,
@@ -734,7 +789,12 @@ mod tests {
 
     #[test]
     fn code_beats_emphasis_because_monospace_carries_more() {
-        let style = Style { bold: true, italic: true, strike: false, code: true };
+        let style = Style {
+            bold: true,
+            italic: true,
+            strike: false,
+            code: true,
+        };
         assert_eq!(md(vec![styled_run("x = 1", style)]), "`x = 1`");
     }
 
@@ -742,7 +802,12 @@ mod tests {
     /// round-trip and one of them has to go.
     #[test]
     fn a_run_that_is_bold_and_italic_picks_one_and_says_so() {
-        let style = Style { bold: true, italic: true, strike: false, code: false };
+        let style = Style {
+            bold: true,
+            italic: true,
+            strike: false,
+            code: false,
+        };
         let blocks = vec![styled_run("both", style)];
         assert_eq!(md(blocks.clone()), "**both**");
         assert_eq!(warned(blocks), vec![(warning::COMBINED_STYLE, 1)]);
@@ -750,7 +815,12 @@ mod tests {
 
     #[test]
     fn strikethrough_keeps_the_words_and_says_so() {
-        let style = Style { bold: false, italic: false, strike: true, code: false };
+        let style = Style {
+            bold: false,
+            italic: false,
+            strike: true,
+            code: false,
+        };
         let blocks = vec![styled_run("cut", style)];
         assert_eq!(md(blocks.clone()), "cut");
         assert_eq!(warned(blocks), vec![(warning::STRIKE, 1)]);
@@ -791,10 +861,15 @@ mod tests {
     #[test]
     fn math_reaches_both_of_the_dialects_delimiters() {
         assert_eq!(
-            md(vec![Block::Paragraph(vec![Inline::Math("e^{i\\pi}".into())])]),
+            md(vec![Block::Paragraph(vec![Inline::Math(
+                "e^{i\\pi}".into()
+            )])]),
             "$e^{i\\pi}$"
         );
-        assert_eq!(md(vec![Block::Math("\\int_0^1 x".into())]), "$$\n\\int_0^1 x\n$$");
+        assert_eq!(
+            md(vec![Block::Math("\\int_0^1 x".into())]),
+            "$$\n\\int_0^1 x\n$$"
+        );
     }
 
     #[test]
@@ -828,6 +903,9 @@ mod tests {
 
     #[test]
     fn a_heading_deeper_than_the_dialect_clamps_rather_than_vanishing() {
-        assert_eq!(md(vec![Block::heading(9, vec![Inline::plain("Deep")])]), "###### Deep");
+        assert_eq!(
+            md(vec![Block::heading(9, vec![Inline::plain("Deep")])]),
+            "###### Deep"
+        );
     }
 }

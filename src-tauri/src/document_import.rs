@@ -1,388 +1,198 @@
-//! Local document extraction through AnyDoc.
+//! Local document extraction, in a helper process.
 //!
-//! AnyDoc's model stays behind this module. The webview receives a small,
-//! NotaBene-owned contract so a parser upgrade cannot become an IPC migration.
+//! The parsing itself -- AnyDoc, pdf-inspector, and the Markdown renderer --
+//! runs in `notabene-docparse` (`src-tauri/docparse/helper`), never in this
+//! process: they read untrusted binaries, and a stack overflow or an abort in
+//! them used to end NotaBene (security finding 12). This module only decodes
+//! what the webview sent, hands the bytes to the helper over its stdin, and
+//! returns its answer. The webview's contract is unchanged: the same commands,
+//! the same `code:message` errors, the same document shape.
+//!
+//! What the helper may do to us is bounded in
+//! `notabene_docparse_client::supervisor`: input, output, time, and stderr.
+//! A crash, a hang or a flood comes back as a named error
+//! (`parser_crashed`, `parser_timeout`, `too_large`) that the webview
+//! translates. There is no fallback to parsing here; the app does not link a
+//! parser to fall back to.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, VecDeque};
+use std::sync::Mutex;
 
-use anydoc::{ConvertError, Format};
 use base64::Engine;
-use serde::Serialize;
+use notabene_docparse_client::protocol::{ImportedDocument, OcrPageText, Request};
+use notabene_docparse_client::supervisor::{self, Helper, Limits, Slot};
+use tauri::{AppHandle, Manager, State};
 
-use crate::ocr::OcrPageText;
+#[cfg_attr(test, allow(dead_code))]
+const HELPER: &str = "notabene-docparse";
 
-mod render;
+/// The conversions in flight, by the id the webview chose for each, so
+/// `document_import_cancel` and quitting can kill them.
+#[derive(Default)]
+pub struct DocumentJobs(
+    Mutex<HashMap<String, Slot>>,
+    /// Cancels that named no running job: the job may be about to start (its
+    /// document is still crossing IPC) or have just finished. Bounded.
+    Mutex<VecDeque<String>>,
+);
 
-/// Per-asset and whole-document ceilings. Every embedded image crosses IPC as
-/// base64, so a deck full of full-bleed photographs is a memory problem before
-/// it is a note. Refusing one loudly beats importing nothing.
-const MAX_ASSET_BYTES: usize = 16 * 1024 * 1024;
-const MAX_ASSET_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+const REMEMBERED_CANCELS: usize = 32;
 
-/// An image too big to carry on its own.
-const W_ASSET_TOO_LARGE: &str = "assetTooLarge";
-/// The document's images stopped fitting the whole-document ceiling.
-const W_ASSET_BUDGET: &str = "assetBudget";
-/// An embedded object that is not a picture -- `Asset` also covers OLE
-/// payloads, and a spreadsheet welded into a slide is not an illustration.
-const W_ASSET_NOT_IMAGE: &str = "assetNotImage";
-
-/// A page was read and had no text on it. A blank scan is a real answer, not
-/// a failure -- but the note is shorter than the PDF, so say why.
-const W_OCR_PAGE_EMPTY: &str = "ocrPageEmpty";
-/// A page needed reading and no recognised text arrived for it: the student
-/// cancelled, or rasterising it failed. Its own text is unreliable by
-/// definition, so it is left out rather than emitted as garbage.
-const W_OCR_PAGE_MISSING: &str = "ocrPageMissing";
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportedDocument {
-    source: ImportedSource,
-    markdown: String,
-    assets: Vec<ImportedAsset>,
-    metadata: ImportedMetadata,
-    diagnostics: ImportDiagnostics,
-}
-
-#[derive(Debug, Serialize)]
-struct ImportedSource {
-    filename: String,
-    format: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-struct ImportedAsset {
-    id: String,
-    name: String,
-    mime: String,
-    data: String,
-}
-
-#[derive(Debug, Serialize)]
-struct ImportedMetadata {
-    title: String,
-}
-
-/// What the conversion could not carry, as a code and a count.
-///
-/// Not a sentence: a message built here could only ever be in one language,
-/// and every user-facing string has to exist in both. The webview renders
-/// these as `import.warning.<code>` with the count.
-#[derive(Debug, Serialize)]
-struct ImportWarning {
-    code: String,
-    count: u32,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ImportDiagnostics {
-    parser: &'static str,
-    warnings: Vec<ImportWarning>,
-    requires_ocr: bool,
-}
-
-fn extension(path: &Path) -> String {
-    path.extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-}
-
-fn title(path: &Path) -> String {
-    path.file_stem()
-        .and_then(|value| value.to_str())
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("Imported document")
-        .to_string()
-}
-
-fn filename(path: &Path) -> String {
-    path.file_name()
-        .and_then(|value| value.to_str())
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("document")
-        .to_string()
-}
-
-fn format_name(format: Format, ext: &str) -> &'static str {
-    match format {
-        Format::Pdf => "pdf",
-        Format::Doc => "doc",
-        Format::Docx => "docx",
-        Format::Odt => "odt",
-        Format::Ppt => "ppt",
-        Format::Pptx => "pptx",
-        Format::Rtf => "rtf",
-        Format::Epub => "epub",
-        Format::Excel if matches!(ext, "xls" | "xlsb" | "xlsm") => "xls",
-        Format::Excel => "xlsx",
-        Format::Ods => "ods",
-        Format::Odp => "odp",
-        Format::Csv => "csv",
-    }
-}
-
-/// AnyDoc's typed error, flattened into NotaBene's `code:message` IPC
-/// protocol.
-///
-/// `NeedsOcr` additionally carries its page list as `[1,5,7]/12` before the
-/// message, so the webview can offer to read exactly the scanned pages
-/// rather than the whole document. Pages are digits, so the prefix stays
-/// unambiguous however the human message is punctuated.
-fn conversion_error(error: ConvertError) -> String {
-    let message = error.to_string();
-    match error {
-        ConvertError::NeedsOcr { pages, page_count } => {
-            let list: Vec<String> = pages.iter().map(u32::to_string).collect();
-            format!("ocr_required:[{}]/{page_count}:{message}", list.join(","))
+impl DocumentJobs {
+    fn register(&self, job_id: &str) -> Result<Slot, String> {
+        let slot = Slot::default();
+        let mut jobs = self
+            .0
+            .lock()
+            .map_err(|_| "document import state poisoned")?;
+        // A reused id would orphan the first run's child from cancel.
+        if jobs.contains_key(job_id) {
+            return Err("read_failed:that import is already running".into());
         }
-        ConvertError::Unsupported(_) => format!("unsupported_format:{message}"),
-        ConvertError::Encrypted => format!("encrypted:{message}"),
-        ConvertError::ResourceLimit { .. } => format!("too_large:{message}"),
-        ConvertError::MissingPart { .. } => format!("missing_part:{message}"),
-        ConvertError::Malformed { .. } => format!("malformed:{message}"),
-        ConvertError::Io(_) => format!("read_failed:{message}"),
-        // `ConvertError` is #[non_exhaustive]. A variant added upstream must
-        // arrive as a plain conversion failure rather than be guessed at.
-        _ => format!("conversion_failed:{message}"),
-    }
-}
-
-/// The embedded images, as far as the byte ceilings allow.
-///
-/// `id` is the `AssetId` index, which is what `render` writes into the
-/// `nb-import-asset:` placeholder; the webview pairs them up, stores the
-/// bytes content-addressed, and rewrites the reference to the hash.
-fn collect_assets(document: &anydoc::model::Document) -> (Vec<ImportedAsset>, Vec<(&'static str, u32)>) {
-    let mut assets = Vec::new();
-    let mut too_large = 0u32;
-    let mut not_image = 0u32;
-    let mut over_budget = 0u32;
-    let mut total = 0usize;
-
-    for asset in &document.assets {
-        if !asset.media_type.starts_with("image/") {
-            not_image += 1;
-            continue;
-        }
-        if asset.bytes.len() > MAX_ASSET_BYTES {
-            too_large += 1;
-            continue;
-        }
-        if total.saturating_add(asset.bytes.len()) > MAX_ASSET_TOTAL_BYTES {
-            over_budget += 1;
-            continue;
-        }
-        total += asset.bytes.len();
-        assets.push(ImportedAsset {
-            id: asset.id.0.to_string(),
-            name: asset_name(asset),
-            mime: asset.media_type.clone(),
-            data: base64::engine::general_purpose::STANDARD.encode(&asset.bytes),
-        });
-    }
-
-    let warnings = [
-        (W_ASSET_TOO_LARGE, too_large),
-        (W_ASSET_NOT_IMAGE, not_image),
-        (W_ASSET_BUDGET, over_budget),
-    ]
-    .into_iter()
-    .filter(|(_, count)| *count > 0)
-    .collect();
-    (assets, warnings)
-}
-
-/// A filename for the attachment list, from the package part the asset came
-/// from. `origin_part` is provenance, not a path we resolve.
-fn asset_name(asset: &anydoc::model::Asset) -> String {
-    asset
-        .origin_part
-        .rsplit(['/', '\\'])
-        .next()
-        .filter(|name| !name.trim().is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("image-{}", asset.id.0))
-}
-
-fn convert(bytes: Vec<u8>, source_path: PathBuf) -> Result<ImportedDocument, String> {
-    let ext = extension(&source_path);
-    let mut assets = Vec::new();
-    let mut warnings: Vec<(&'static str, u32)> = Vec::new();
-
-    let (markdown, format, parser) = if matches!(ext.as_str(), "txt" | "md" | "markdown") {
-        let text = String::from_utf8(bytes)
-            .map_err(|_| "conversion_failed:the selected text file is not UTF-8".to_string())?;
-        let format = if ext == "txt" { "text" } else { "markdown" };
-        (text, format, "plain-text")
-    } else {
-        let detected = Format::from_bytes(&bytes)
-            .or_else(|| Format::from_path(&source_path))
-            .ok_or_else(|| "unsupported_format:AnyDoc does not support this file".to_string())?;
-        if detected == Format::Pdf {
-            // A PDF has no document-model form: AnyDoc converts it straight to
-            // Markdown, so there is nothing for `render` to walk and no
-            // embedded asset to recover.
-            let markdown = anydoc::to_markdown_bytes(&bytes, detected).map_err(conversion_error)?;
-            (markdown, format_name(detected, &ext), "anydoc")
-        } else {
-            let document = anydoc::to_document(&bytes, detected).map_err(conversion_error)?;
-            let rendered = render::render(&document);
-            let (collected, asset_warnings) = collect_assets(&document);
-            assets = collected;
-            warnings.extend(rendered.warnings.into_pairs());
-            warnings.extend(asset_warnings);
-            (rendered.markdown, format_name(detected, &ext), "anydoc")
-        }
-    };
-
-    if markdown.trim().is_empty() {
-        return Err("conversion_failed:the document did not contain extractable text".into());
-    }
-
-    Ok(ImportedDocument {
-        source: ImportedSource {
-            filename: filename(&source_path),
-            format,
-        },
-        markdown,
-        assets,
-        metadata: ImportedMetadata {
-            title: title(&source_path),
-        },
-        diagnostics: ImportDiagnostics {
-            parser,
-            warnings: warnings
-                .into_iter()
-                .map(|(code, count)| ImportWarning { code: code.to_string(), count })
-                .collect(),
-            requires_ocr: false,
-        },
-    })
-}
-
-/// The result of interleaving read pages with recognised ones.
-struct AssembledPages {
-    markdown: String,
-    /// Pages that were read and had nothing on them.
-    empty: u32,
-    /// Pages that needed reading and were never read.
-    missing: u32,
-}
-
-/// Put the recognised text back among the pages that did not need it.
-///
-/// Pure, and split out from the conversion for one reason: the page numbering
-/// is the only place this can go wrong, and it cannot go wrong quietly. A
-/// `PageMarkdown` counts from zero while every page number crossing IPC counts
-/// from one, so an off-by-one here would silently attach each page's OCR text
-/// to its neighbour -- output that still looks like a document.
-fn assemble_pages(
-    pages: &[pdf_inspector::PageMarkdown],
-    recognised: &[OcrPageText],
-) -> AssembledPages {
-    let text_by_page: BTreeMap<u32, &str> = recognised
-        .iter()
-        .map(|page| (page.page, page.text.trim()))
-        .collect();
-
-    let mut parts: Vec<&str> = Vec::with_capacity(pages.len());
-    let mut empty = 0u32;
-    let mut missing = 0u32;
-
-    for page in pages {
-        match text_by_page.get(&(page.page + 1)) {
-            Some(text) if !text.is_empty() => parts.push(text),
-            Some(_) => empty += 1,
-            // A page AnyDoc flagged and nobody read: the student cancelled, or
-            // rasterising it failed. Its own extracted text is unreliable by
-            // definition -- that is what flagged it -- so it is left out
-            // rather than emitted as garbage that reads like content.
-            None if page.needs_ocr => missing += 1,
-            None => {
-                let markdown = page.markdown.trim();
-                if !markdown.is_empty() {
-                    parts.push(markdown);
-                }
+        if let Ok(mut early) = self.1.lock() {
+            if let Some(index) = early.iter().position(|id| id == job_id) {
+                early.remove(index);
+                slot.cancel();
             }
         }
+        jobs.insert(job_id.to_string(), slot.clone());
+        Ok(slot)
     }
 
-    AssembledPages {
-        markdown: parts.join("\n\n"),
-        empty,
-        missing,
+    fn finish(&self, job_id: &str) {
+        if let Ok(mut jobs) = self.0.lock() {
+            jobs.remove(job_id);
+        }
+    }
+
+    fn cancel(&self, job_id: &str) {
+        // The lock is held while an unknown id is remembered, so a job cannot
+        // register in between and miss it.
+        let Ok(jobs) = self.0.lock() else { return };
+        if let Some(slot) = jobs.get(job_id).cloned() {
+            drop(jobs);
+            slot.cancel();
+        } else if let Ok(mut early) = self.1.lock() {
+            if early.len() == REMEMBERED_CANCELS {
+                early.pop_front();
+            }
+            early.push_back(job_id.to_string());
+        }
+    }
+
+    /// On quit: nothing the helper is doing can be delivered any more.
+    pub fn cancel_all(&self) {
+        let slots: Vec<Slot> = self
+            .0
+            .lock()
+            .map(|jobs| jobs.values().cloned().collect())
+            .unwrap_or_default();
+        for slot in slots {
+            slot.cancel();
+        }
     }
 }
 
-/// A PDF the webview has since read the scanned pages of.
-///
-/// AnyDoc cannot help here: a PDF has no document-model form, and one scanned
-/// page makes it refuse the whole file rather than return text with a silent
-/// hole in it. So this goes to the same parser AnyDoc uses, one page at a
-/// time, and puts the recognised text back where those pages were.
-///
-/// Page numbering is the trap. `ConvertError::NeedsOcr` and
-/// `PagesExtractionResult::pages_needing_ocr` are 1-indexed; `PageMarkdown.page`
-/// and the extraction filter are 0-indexed. The conversion happens here, once.
-fn convert_pdf_with_ocr(
-    bytes: Vec<u8>,
-    source_path: PathBuf,
-    recognised: Vec<OcrPageText>,
-) -> Result<ImportedDocument, String> {
-    let extraction = pdf_inspector::extract_pages_markdown_mem(&bytes, None)
-        .map_err(|error| format!("malformed:the PDF could not be read page by page: {error}"))?;
+pub fn init(app: &AppHandle) {
+    app.manage(DocumentJobs::default());
+}
 
-    let assembled = assemble_pages(&extraction.pages, &recognised);
-    let markdown = assembled.markdown;
-    let (empty, missing) = (assembled.empty, assembled.missing);
-    if markdown.trim().is_empty() {
-        return Err("conversion_failed:no text could be read from this PDF".into());
+pub fn shutdown(app: &AppHandle) {
+    if let Some(jobs) = app.try_state::<DocumentJobs>() {
+        jobs.cancel_all();
     }
+}
 
-    let warnings = [(W_OCR_PAGE_EMPTY, empty), (W_OCR_PAGE_MISSING, missing)]
-        .into_iter()
-        .filter(|(_, count)| *count > 0)
-        .map(|(code, count)| ImportWarning {
-            code: code.to_string(),
-            count,
-        })
-        .collect();
+/// Beside the app's own executable, where Tauri puts an external binary --
+/// in the bundle and under `target/` in development.
+fn helper() -> Result<Helper, String> {
+    #[cfg(test)]
+    {
+        Ok(Helper::new(env!("NOTABENE_DOCPARSE_BUILT")))
+    }
+    #[cfg(not(test))]
+    {
+        let exe = std::env::current_exe()
+            .map_err(|error| format!("{}:{error}", supervisor::E_UNAVAILABLE))?;
+        let path = exe
+            .parent()
+            .map(|dir| dir.join(HELPER))
+            .filter(|path| path.is_file())
+            .ok_or_else(|| {
+                format!(
+                    "{}:the document reader is missing from this build",
+                    supervisor::E_UNAVAILABLE
+                )
+            })?;
+        Ok(Helper::new(path))
+    }
+}
 
-    Ok(ImportedDocument {
-        source: ImportedSource {
-            filename: filename(&source_path),
-            format: "pdf",
-        },
-        markdown,
-        assets: Vec::new(),
-        metadata: ImportedMetadata {
-            title: title(&source_path),
-        },
-        diagnostics: ImportDiagnostics {
-            parser: "ocr",
-            warnings,
-            requires_ocr: false,
-        },
+/// Job ids come from the webview; keep them to an identifier alphabet.
+fn check_job_id(id: &str) -> Result<(), String> {
+    let valid = !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'));
+    if valid {
+        Ok(())
+    } else {
+        Err("read_failed:invalid import id".into())
+    }
+}
+
+fn decode(data: &str) -> Result<Vec<u8>, String> {
+    base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|error| format!("read_failed:invalid document data: {error}"))
+}
+
+/// One conversion, on a blocking thread, registered for cancel when the
+/// webview named it.
+async fn run(
+    jobs: &DocumentJobs,
+    job_id: Option<String>,
+    request: impl FnOnce(u64) -> Request + Send + 'static,
+    data: String,
+) -> Result<ImportedDocument, String> {
+    if let Some(id) = &job_id {
+        check_job_id(id)?;
+    }
+    let slot = match &job_id {
+        Some(id) => jobs.register(id)?,
+        None => Slot::default(),
+    };
+    let helper = helper();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let helper = helper?;
+        let bytes = decode(&data)?;
+        drop(data);
+        let request = request(bytes.len() as u64);
+        supervisor::run(&helper, &request, &bytes, &Limits::default(), &slot)
     })
+    .await
+    .map_err(|error| format!("conversion_failed:{error}"));
+    if let Some(id) = &job_id {
+        jobs.finish(id);
+    }
+    result?
 }
 
 #[tauri::command]
 pub async fn document_import_bytes(
+    jobs: State<'_, DocumentJobs>,
     data: String,
     filename: String,
+    job_id: Option<String>,
 ) -> Result<ImportedDocument, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|error| format!("read_failed:invalid document data: {error}"))?;
-        convert(bytes, PathBuf::from(filename))
-    })
+    run(
+        &jobs,
+        job_id,
+        move |length| Request::Convert { filename, length },
+        data,
+    )
     .await
-    .map_err(|error| format!("conversion_failed:{error}"))?
 }
 
 /// Re-convert a PDF with the scanned pages already read.
@@ -392,197 +202,122 @@ pub async fn document_import_bytes(
 /// and folding it in would put an optional page list on every import.
 #[tauri::command]
 pub async fn document_import_pdf_ocr(
+    jobs: State<'_, DocumentJobs>,
     data: String,
     filename: String,
     pages: Vec<OcrPageText>,
+    job_id: Option<String>,
 ) -> Result<ImportedDocument, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|error| format!("read_failed:invalid document data: {error}"))?;
-        convert_pdf_with_ocr(bytes, PathBuf::from(filename), pages)
-    })
+    run(
+        &jobs,
+        job_id,
+        move |length| Request::ConvertPdfWithOcr {
+            filename,
+            length,
+            pages,
+        },
+        data,
+    )
     .await
-    .map_err(|error| format!("conversion_failed:{error}"))?
+}
+
+/// Kill a conversion the student walked away from. Unknown ids are fine: the
+/// run may have finished a moment ago.
+#[tauri::command]
+pub fn document_import_cancel(jobs: State<'_, DocumentJobs>, job_id: String) {
+    if check_job_id(&job_id).is_err() {
+        return;
+    }
+    jobs.cancel(&job_id);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn convert(filename: &str, body: &[u8]) -> Result<ImportedDocument, String> {
+        let request = Request::Convert {
+            filename: filename.into(),
+            length: body.len() as u64,
+        };
+        supervisor::run(
+            &helper()?,
+            &request,
+            body,
+            &Limits::default(),
+            &Slot::default(),
+        )
+    }
+
     #[test]
-    fn imports_plain_markdown_without_anydoc() {
-        let imported = convert(b"# Week four\n\nNotes".to_vec(), "week-four.md".into()).unwrap();
+    fn imports_plain_markdown_through_the_helper() {
+        let imported = convert("week-four.md", b"# Week four\n\nNotes").unwrap();
         assert_eq!(imported.source.format, "markdown");
         assert_eq!(imported.metadata.title, "week-four");
         assert_eq!(imported.diagnostics.parser, "plain-text");
     }
 
     #[test]
-    fn imports_signatureless_csv_by_extension() {
-        let imported =
-            convert(b"year,event\n1789,revolution".to_vec(), "dates.csv".into()).unwrap();
+    fn imports_signatureless_csv_by_extension_through_the_helper() {
+        let imported = convert("dates.csv", b"year,event\n1789,revolution").unwrap();
         assert_eq!(imported.source.format, "csv");
         assert!(imported.markdown.contains("1789"));
         assert_eq!(imported.diagnostics.parser, "anydoc");
     }
 
     #[test]
-    fn names_the_scanned_pages_so_only_those_are_read() {
-        let error = conversion_error(ConvertError::NeedsOcr {
-            pages: vec![1, 5, 7],
-            page_count: 12,
-        });
-        assert!(error.starts_with("ocr_required:[1,5,7]/12:"), "{error}");
-    }
-
-    #[test]
-    fn names_an_empty_page_list_without_collapsing_the_shape() {
-        // The webview parses the brackets before the count; an empty list must
-        // still parse rather than fall through to the untyped branch.
-        let error = conversion_error(ConvertError::NeedsOcr {
-            pages: Vec::new(),
-            page_count: 3,
-        });
-        assert!(error.starts_with("ocr_required:[]/3:"), "{error}");
-    }
-
-    #[test]
-    fn separates_the_failures_that_used_to_be_one_message() {
-        assert!(conversion_error(ConvertError::Encrypted).starts_with("encrypted:"));
+    fn a_cancelled_job_is_killed_and_forgotten() {
+        let jobs = DocumentJobs::default();
+        let slot = jobs.register("job-1").unwrap();
         assert!(
-            conversion_error(ConvertError::ResourceLimit {
-                limit: "asset_total_bytes",
-                detail: "exceeded".into(),
-            })
-            .starts_with("too_large:")
+            jobs.register("job-1").is_err(),
+            "a reused id must not orphan a child"
         );
-        assert!(
-            conversion_error(ConvertError::MissingPart { part: "word/document.xml".into() })
-                .starts_with("missing_part:")
-        );
-        assert!(
-            conversion_error(ConvertError::Malformed { part: None, detail: "torn".into() })
-                .starts_with("malformed:")
-        );
-        assert!(
-            conversion_error(ConvertError::Unsupported("nope".into()))
-                .starts_with("unsupported_format:")
-        );
-    }
-
-    fn page(index: u32, markdown: &str, needs_ocr: bool) -> pdf_inspector::PageMarkdown {
-        pdf_inspector::PageMarkdown {
-            page: index,
-            markdown: markdown.into(),
-            needs_ocr,
-            ocr_reason: None,
-        }
-    }
-
-    fn read(page: u32, text: &str) -> OcrPageText {
-        OcrPageText {
-            page,
-            text: text.into(),
-        }
-    }
-
-    #[test]
-    fn puts_a_recognised_page_back_where_it_came_from() {
-        // The one number that matters: pdf-inspector counts pages from zero,
-        // the OCR payload counts from one. Page index 1 is page number 2.
-        let assembled = assemble_pages(
-            &[
-                page(0, "First page", false),
-                page(1, "", true),
-                page(2, "Third page", false),
-            ],
-            &[read(2, "Scanned middle")],
-        );
-        assert_eq!(assembled.markdown, "First page\n\nScanned middle\n\nThird page");
-        assert_eq!(assembled.empty, 0);
-        assert_eq!(assembled.missing, 0);
-    }
-
-    #[test]
-    fn never_shifts_recognised_text_onto_a_neighbouring_page() {
-        // The failure this guards is an off-by-one that still produces a
-        // plausible-looking document, so assert the whole order rather than
-        // that the text is merely present somewhere.
-        let assembled = assemble_pages(
-            &[page(0, "", true), page(1, "Readable", false)],
-            &[read(1, "Scanned first")],
-        );
-        assert_eq!(assembled.markdown, "Scanned first\n\nReadable");
-    }
-
-    #[test]
-    fn counts_a_page_that_was_read_and_had_nothing_on_it() {
-        let assembled = assemble_pages(
-            &[page(0, "Text", false), page(1, "", true)],
-            &[read(2, "   ")],
-        );
-        assert_eq!(assembled.markdown, "Text");
-        assert_eq!(assembled.empty, 1);
-        assert_eq!(assembled.missing, 0);
-    }
-
-    #[test]
-    fn leaves_out_an_unread_scanned_page_rather_than_emitting_its_garbage() {
-        // A flagged page's own extraction is unreliable by definition -- that
-        // is what flagged it. Cancelling halfway must shorten the note, not
-        // fill it with mojibake.
-        let assembled = assemble_pages(
-            &[page(0, "Real text", false), page(1, "\u{fffd}\u{fffd}\u{fffd}", true)],
-            &[],
-        );
-        assert_eq!(assembled.markdown, "Real text");
-        assert_eq!(assembled.missing, 1);
-    }
-
-    #[test]
-    fn keeps_the_readable_pages_a_scanned_one_would_otherwise_have_cost() {
-        // The reason this path exists at all: AnyDoc refuses the whole PDF
-        // over one scanned page, so without this the other pages are lost.
-        let pages: Vec<_> = (0..10)
-            .map(|index| page(index, &format!("Page {}", index + 1), index == 4))
-            .collect();
-        let assembled = assemble_pages(&pages, &[read(5, "Scanned")]);
-        assert_eq!(assembled.markdown.matches("Page ").count(), 9);
-        assert!(assembled.markdown.contains("Page 4\n\nScanned\n\nPage 6"));
-    }
-
-    /// The whole seam, against a real PDF: refusal names the scanned page,
-    /// and converting again with that page's text keeps the readable one.
-    /// `NB_PDF_PROBE=/path/to/mixed.pdf cargo test -- --ignored --nocapture`
-    #[test]
-    #[ignore = "needs NB_PDF_PROBE pointing at a mixed text/scanned PDF"]
-    fn probe_reads_a_mixed_pdf() {
-        let path = std::env::var("NB_PDF_PROBE").expect("NB_PDF_PROBE");
-        let bytes = std::fs::read(&path).expect("fixture");
-
-        let refusal = convert(bytes.clone(), path.clone().into()).unwrap_err();
-        println!("refusal: {refusal}");
-        assert!(refusal.starts_with("ocr_required:"), "{refusal}");
-
-        let imported = convert_pdf_with_ocr(
-            bytes,
-            path.into(),
-            vec![OcrPageText {
-                page: 2,
-                text: "Damping and Resonance".into(),
-            }],
+        jobs.cancel("job-1");
+        let request = Request::Convert {
+            filename: "a.md".into(),
+            length: 1,
+        };
+        let error = supervisor::run(
+            &helper().unwrap(),
+            &request,
+            b"a",
+            &Limits::default(),
+            &slot,
         )
-        .unwrap();
-        println!("parser={} markdown:\n{}", imported.diagnostics.parser, imported.markdown);
-        assert!(imported.markdown.contains("Oscillations"), "lost the readable page");
-        assert!(imported.markdown.contains("Damping"), "lost the scanned page");
+        .unwrap_err();
+        assert!(error.starts_with("cancelled:"), "{error}");
+        jobs.finish("job-1");
+        assert!(jobs.register("job-1").is_ok());
     }
 
     #[test]
-    fn keeps_the_human_message_after_the_code() {
-        let error = conversion_error(ConvertError::Encrypted);
-        assert!(error.contains("document is encrypted"), "{error}");
+    fn a_cancel_that_arrives_before_its_job_still_stops_it() {
+        let jobs = DocumentJobs::default();
+        jobs.cancel("early");
+        let slot = jobs.register("early").unwrap();
+        let request = Request::Convert {
+            filename: "a.md".into(),
+            length: 1,
+        };
+        let limits = Limits::default();
+        let error =
+            supervisor::run(&helper().unwrap(), &request, b"a", &limits, &slot).unwrap_err();
+        assert!(error.starts_with("cancelled:"), "{error}");
+    }
+
+    #[test]
+    fn job_ids_stay_identifiers() {
+        assert!(check_job_id("import-3f9a_1").is_ok());
+        for bad in ["", "../x", "a b", &"a".repeat(65)] {
+            assert!(check_job_id(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn rejects_data_that_is_not_base64_with_the_old_code() {
+        assert!(decode("not base64!")
+            .unwrap_err()
+            .starts_with("read_failed:"));
     }
 }
-

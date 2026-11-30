@@ -27,6 +27,9 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(120);
 /// A study feature waits on the student's configured model before it writes,
 /// and reading a long attachment may convert it first.
 const MODEL_TIMEOUT: Duration = Duration::from_secs(300);
+/// A lecture review is one model call per stretch of the lecture; an hour of
+/// transcript is several of them back to back.
+const REVIEW_TIMEOUT: Duration = Duration::from_secs(900);
 
 #[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -164,6 +167,20 @@ pub struct FindMentionsParams {
     /// Defaults to 100, maximum 500.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewLectureParams {
+    /// The lecture note: the one typed during the recording.
+    pub note_id: String,
+    /// The recording to review against. Omitted: the newest one on the note
+    /// that has a transcript.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_id: Option<String>,
+    /// Any of "missed", "stressed", "task". Omitted: all three.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<String>>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
@@ -1107,6 +1124,26 @@ impl NotaBeneMcpServer {
     }
 
     #[tool(
+        name = "notabene_review_lecture",
+        description = "Review a lecture note against the transcript of its recording, with the student's configured AI provider: points said in the lecture but missing from the notes (with the block each would follow), what the lecturer stressed (quoted from the transcript), and tasks or readings announced. Every row says why it is there and when it was said (`at`, as the lecture player shows it). Propose-only: nothing is written, and only the student can apply a review, in the app. It spends the student's model budget, so it needs write access. Refused, at no cost, for a note whose recording has not been transcribed."
+    )]
+    pub async fn review_lecture(
+        &self,
+        Parameters(params): Parameters<ReviewLectureParams>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        if let Some(refusal) = self.refuse_write() {
+            return refusal;
+        }
+        let args = to_args(&params)?;
+        to_tool_result(
+            self.bridge
+                .call("review_lecture", args, client_of(&ctx), REVIEW_TIMEOUT)
+                .await,
+        )
+    }
+
+    #[tool(
         name = "notabene_link_mentions",
         description = "Turn unlinked mentions into wiki links, in place, in the source note. Pass sourceUpdatedAt from notabene_find_mentions as baseUpdatedAt and send every link in one call: a note gains one version however many links it gets. Mentions that cannot be placed are returned in skipped rather than failing the call."
     )]
@@ -1232,6 +1269,8 @@ impl ServerHandler for NotaBeneMcpServer {
              are readable with notabene_list_annotations and notabene_read_attachment, \
              and a note's earlier versions with notabene_list_versions. \
              notabene_find_related lists what relates to a note, and why. \
+             notabene_review_lecture compares a lecture note with its transcript and \
+             proposes what was missed; it writes nothing, and applying is the student's. \
              notabene_generate_flashcards, notabene_synthesize_notes, notabene_visualize_note \
              and notabene_define run NotaBene's own study features on the student's \
              configured AI provider, at their expense — use them only when the user asked \

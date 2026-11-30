@@ -243,3 +243,40 @@ describe('createMediaRecorderAdapter', () => {
     },
   );
 });
+
+describe('the live-text tap (1.6, off by default)', () => {
+  it('a tap that cannot open costs the live text, never the recording', async () => {
+    const sink = memorySink();
+    const onPcm = vi.fn();
+    const onPcmFailure = vi.fn();
+    const pending = createMediaRecorderAdapter(sink).start({
+      id: 'rec-1',
+      noteId: 'note-1',
+      onPcm,
+      onPcmFailure,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const session = await pending;
+    // jsdom has no AudioWorklet: the tap refuses, the recorder runs.
+    expect(onPcmFailure).toHaveBeenCalledOnce();
+    expect(FakeRecorder.last?.state).toBe('recording');
+    FakeRecorder.last!.emit('22');
+    await session.stop();
+    expect(sink.written).toEqual([2, 3]);
+    expect(sink.finish).toHaveBeenCalledOnce();
+  });
+
+  it('opens no tap at all when live text is off', async () => {
+    const worklet = vi.fn();
+    vi.stubGlobal('AudioWorkletNode', worklet);
+    const sink = memorySink();
+    const pending = createMediaRecorderAdapter(sink).start({
+      id: 'rec-1',
+      noteId: 'note-1',
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const session = await pending;
+    expect(worklet).not.toHaveBeenCalled();
+    await session.cancel();
+  });
+});

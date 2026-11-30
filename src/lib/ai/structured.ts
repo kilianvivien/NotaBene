@@ -14,7 +14,7 @@
  * second call happens only after a parse has already failed.
  */
 import type { z } from 'zod';
-import { AiError, runAi, type AiRunOptions } from './client';
+import { AiError, estimateTokens, runAi, type AiRunOptions } from './client';
 import { AiParseError, parseModelJson } from './json';
 import { jsonRepairPrompt } from './prompts';
 import type { AiCall } from './protocols';
@@ -24,6 +24,34 @@ import type { AiCall } from './protocols';
  * long generation, where progress and an idle (rather than total) timeout
  * matter more than the whole-response path's simpler error reporting. */
 export type StructuredCall = Omit<AiCall, 'json' | 'stream'>;
+
+/** One exchange, reported to `onUsage`. An answer cut off at its allowance was
+ * paid for in full; a call that failed on the way there had its input sent.
+ * One refused over its size, or as malformed, or for its key, cost nothing. */
+async function metered(call: StructuredCall, options: AiRunOptions): Promise<string> {
+  const input = () =>
+    call.messages.reduce(
+      (total, message) =>
+        total + estimateTokens(message.content, call.provider.definition.charsPerToken),
+      0,
+    );
+  try {
+    const answer = await runAi({ ...call, json: true, stream: false }, options);
+    options.onUsage?.(
+      input() + estimateTokens(answer, call.provider.definition.charsPerToken),
+    );
+    return answer;
+  } catch (error) {
+    const ai = error instanceof AiError ? error : null;
+    const free =
+      ai?.code === 'context_too_large' ||
+      (ai?.status !== undefined && ai.status >= 400 && ai.status < 500);
+    if (!free) {
+      options.onUsage?.(input() + (ai?.code === 'output_truncated' ? call.maxTokens : 0));
+    }
+    throw error;
+  }
+}
 
 /**
  * A provider that advertises JSON Schema support can still refuse one schema.
@@ -38,11 +66,11 @@ async function runWithSchemaFallback(
   options: AiRunOptions,
 ): Promise<string> {
   try {
-    return await runAi({ ...call, json: true, stream: false }, options);
+    return await metered(call, options);
   } catch (error) {
     const rejected = error instanceof AiError && error.status === 400;
     if (!call.jsonSchema || !rejected || options.signal?.aborted) throw error;
-    return runAi({ ...call, jsonSchema: undefined, json: true, stream: false }, options);
+    return metered({ ...call, jsonSchema: undefined }, options);
   }
 }
 

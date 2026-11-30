@@ -158,6 +158,165 @@ func transcribe(file: URL, locale: Locale, context: [String]) async throws -> Tr
   return try await collector.value
 }
 
+
+// MARK: - live
+
+/// Frames on stdin: a little-endian UInt32 byte count, then that many bytes
+/// of 16 kHz mono signed 16-bit PCM. A zero count ends the stream. The cap is
+/// the parent's (`asr/live.rs`); a larger frame is a protocol error.
+let maxFrameBytes = 64_000
+
+/// How far recognition may fall behind what it was given. Past this the
+/// reader stops reading, the pipe fills, and the parent's own bounds decide;
+/// the analyzer itself would take any amount of audio and hold it.
+let maxBacklogSeconds = 30.0
+
+/// How far the analyzer has got. It moves through silence too, which results
+/// do not, so it is the only honest measure of a backlog.
+final class Progress: @unchecked Sendable {
+  private let lock = NSLock()
+  private var seconds = 0.0
+  var analysed: Double {
+    get { lock.withLock { seconds } }
+    set { lock.withLock { seconds = max(seconds, newValue) } }
+  }
+}
+
+func readExactly(_ handle: FileHandle, _ count: Int) -> Data? {
+  var data = Data()
+  while data.count < count {
+    let chunk = handle.readData(ofLength: count - data.count)
+    if chunk.isEmpty { return nil }
+    data.append(chunk)
+  }
+  return data
+}
+
+/// Live transcription while a lecture is recorded (1.6, off by default).
+/// JSON lines on stdout: `ready`, then `volatile` and `final` results with
+/// times in seconds from the first sample received, then `done`.
+@available(macOS 26, *)
+func live(locale: Locale, context: [String]) async throws {
+  let module = SpeechTranscriber(
+    locale: locale,
+    transcriptionOptions: [],
+    reportingOptions: [.volatileResults],
+    attributeOptions: [.audioTimeRange, .transcriptionConfidence])
+  let analyzer = SpeechAnalyzer(modules: [module])
+  if !context.isEmpty {
+    let analysis = AnalysisContext()
+    analysis.contextualStrings[.general] = context
+    try await analyzer.setContext(analysis)
+  }
+  guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]),
+    let source = AVAudioFormat(
+      commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
+    let converter = AVAudioConverter(from: source, to: target)
+  else { throw Failure(code: "audio_format", message: "no usable audio format") }
+
+  let (inputs, feed) = AsyncStream<AnalyzerInput>.makeStream()
+  // A recogniser that fails mid-lecture says so now: the main path below is
+  // waiting for the end of the input, which may be an hour away.
+  let collector = Task {
+   do {
+    for try await result in module.results {
+      let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+      if text.isEmpty {
+        // What it thought it heard turned out to be nothing.
+        emit(["type": "retract"])
+        continue
+      }
+      var line: [String: Any] = [
+        "type": result.isFinal ? "final" : "volatile",
+        "text": text,
+        "start": result.range.start.seconds,
+        "end": result.range.end.seconds,
+      ]
+      if result.isFinal {
+        var words: [[String: Any]] = []
+        for run in result.text.runs {
+          let word = String(result.text[run.range].characters)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+          guard !word.isEmpty, let range = run.audioTimeRange else { continue }
+          words.append([
+            "text": word, "start": range.start.seconds, "end": range.end.seconds,
+            "confidence": run.transcriptionConfidence.map { $0 as Any } ?? NSNull(),
+          ])
+        }
+        line["words"] = words
+      }
+      emit(line)
+    }
+   } catch {
+    fail(Failure(code: "failed", message: error.localizedDescription))
+   }
+  }
+  try await analyzer.start(inputSequence: inputs)
+  emit(["type": "ready"])
+
+  let progress = Progress()
+  let watching = Task {
+    while !Task.isCancelled {
+      if let end = await analyzer.volatileRange?.end.seconds, end.isFinite {
+        progress.analysed = end
+      }
+      try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+  }
+
+  // Blocking reads off the cooperative pool.
+  let reading = Thread {
+    let input = FileHandle.standardInput
+    var fed = 0.0
+    // Ending early on a bad frame must not look like a finished lecture.
+    func broken(_ message: String) -> Never {
+      fail(Failure(code: "failed", message: message))
+    }
+    while let header = readExactly(input, 4) {
+      let count = Int(header.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian })
+      if count == 0 { break }
+      if count > maxFrameBytes || count % 2 != 0 { broken("bad frame length") }
+      guard let pcm = readExactly(input, count),
+        let buffer = AVAudioPCMBuffer(
+          pcmFormat: source, frameCapacity: AVAudioFrameCount(count / 2))
+      else { broken("the audio ended inside a frame") }
+      buffer.frameLength = AVAudioFrameCount(count / 2)
+      pcm.withUnsafeBytes { bytes in
+        buffer.int16ChannelData![0].update(
+          from: bytes.bindMemory(to: Int16.self).baseAddress!, count: count / 2)
+      }
+      let ratio = target.sampleRate / source.sampleRate
+      guard let converted = AVAudioPCMBuffer(
+        pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(count / 2) * ratio) + 32)
+      else { broken("no audio buffer") }
+      var supplied = false
+      var error: NSError?
+      converter.convert(to: converted, error: &error) { _, status in
+        if supplied {
+          status.pointee = .noDataNow
+          return nil
+        }
+        supplied = true
+        status.pointee = .haveData
+        return buffer
+      }
+      if let error { broken(error.localizedDescription) }
+      feed.yield(AnalyzerInput(buffer: converted))
+      fed += Double(count / 2) / source.sampleRate
+      while fed - progress.analysed > maxBacklogSeconds {
+        Thread.sleep(forTimeInterval: 0.05)
+      }
+    }
+    feed.finish()
+  }
+  reading.start()
+
+  try await analyzer.finalizeAndFinishThroughEndOfInput()
+  await collector.value
+  watching.cancel()
+  emit(["type": "done"])
+}
+
 @available(macOS 26, *)
 func run(_ command: String, _ flags: [String: [String]]) async throws {
   switch command {
@@ -213,6 +372,13 @@ func run(_ command: String, _ flags: [String: [String]]) async throws {
       file: URL(fileURLWithPath: path), locale: locale, context: flags["context"] ?? [])
     emit(["language": identifier, "segments": transcript.segments])
 
+  case "live":
+    guard let identifier = flags["locale"]?.first else {
+      throw Failure(code: "usage", message: "live needs --locale")
+    }
+    let locale = try await resolve(identifier)
+    try await live(locale: locale, context: flags["context"] ?? [])
+
   default:
     throw Failure(code: "usage", message: "unknown command \(command)")
   }
@@ -220,7 +386,7 @@ func run(_ command: String, _ flags: [String: [String]]) async throws {
 
 let arguments = CommandLine.arguments.dropFirst()
 guard let command = arguments.first else {
-  fail(Failure(code: "usage", message: "notabene-speech status|install|detect|transcribe"))
+  fail(Failure(code: "usage", message: "notabene-speech status|install|detect|transcribe|live"))
 }
 let flags = options(arguments.dropFirst())
 

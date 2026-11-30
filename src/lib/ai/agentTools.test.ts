@@ -92,8 +92,9 @@ describe('generated tool definitions', () => {
     expect(JSON.stringify(tools)).not.toMatch(/"(minLength|maxLength|maxItems|maximum)"/);
     const update = definitions.find((tool) => tool.name === 'update_note')!;
     expect(update.parameters.properties).not.toHaveProperty('doc');
-    // Sent on every turn of every run. Grow it knowingly.
-    expect(text.length).toBeLessThan(21_500);
+    // Sent on every turn of every run. Grow it knowingly: review_lecture
+    // (1.6) took it from 21,267 to 21,840 characters.
+    expect(text.length).toBeLessThan(22_000);
   });
 
   it('only turns native calling on where the provider declares it', () => {

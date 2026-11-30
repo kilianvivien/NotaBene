@@ -28,6 +28,7 @@ describe('recording settings', () => {
       engineId: 'apple-speech',
       language: 'auto',
       useCourseVocabulary: true,
+      live: false,
     });
     const kept = migrateSettings({
       recording: {
@@ -42,12 +43,23 @@ describe('recording settings', () => {
       engineId: 'mistral-api',
       language: 'fr',
       useCourseVocabulary: false,
+      live: false,
     });
     const edited = migrateSettings({
       recording: { transcription: { engineId: 'whisper', language: 'de' } },
     } as never).recording.transcription;
     expect(edited.engineId).toBe('apple-speech');
     expect(edited.language).toBe('auto');
+  });
+
+  it('keeps live text off unless it was explicitly turned on (1.6)', () => {
+    const live = (value: unknown) =>
+      migrateSettings({ recording: { transcription: { live: value } } } as never).recording
+        .transcription.live;
+    expect(live(undefined)).toBe(false);
+    expect(live('yes')).toBe(false);
+    expect(live(1)).toBe(false);
+    expect(live(true)).toBe(true);
   });
 
   it('preserves an explicit Albert transcription choice across restarts', () => {

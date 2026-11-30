@@ -40,6 +40,9 @@ export interface AgentEvalCase {
   /** What the student types next, each run as a follow-up to the run before
    * — "ok", "do the rest too". Scored on the library after the last. */
   followUps?: string[];
+  /** A model call a tool makes of its own (a picture redrawn), counted by
+   * the estimate on top of the agent's turns. */
+  toolModelTokens?: number;
   /** Nothing should change, so an untouched library is the right answer. */
   changesNothing?: true;
   /**

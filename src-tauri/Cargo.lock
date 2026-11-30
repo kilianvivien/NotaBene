@@ -2784,7 +2784,6 @@ name = "notabene"
 version = "1.5.0"
 dependencies = [
  "aho-corasick",
- "anydoc",
  "axum",
  "base64 0.22.1",
  "chrono",
@@ -2793,10 +2792,10 @@ dependencies = [
  "dirs 6.0.0",
  "fs2",
  "futures-util",
+ "notabene-docparse-client",
  "objc2",
  "objc2-foundation",
  "objc2-vision",
- "pdf-inspector",
  "rand 0.9.5",
  "regex",
  "reqwest",
@@ -2824,6 +2823,25 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "toml_edit 0.25.17+spec-1.1.0",
+]
+
+[[package]]
+name = "notabene-docparse"
+version = "0.1.0"
+dependencies = [
+ "anydoc",
+ "base64 0.22.1",
+ "notabene-docparse-client",
+ "pdf-inspector",
+ "serde_json",
+]
+
+[[package]]
+name = "notabene-docparse-client"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

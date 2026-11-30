@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { secrets } from '@/lib/adapters';
@@ -208,6 +208,37 @@ describe('ImportDocumentDialog reformatting', () => {
   });
 });
 
+describe('ImportDocumentDialog parser process', () => {
+  it('says the document reader crashed, in words, rather than a generic failure', async () => {
+    extractDocumentCommand.mockResolvedValue({
+      ok: false,
+      code: 'invalid_input',
+      message: 'parser_crashed',
+    });
+    render(<ImportDocumentDialog />);
+    await waitFor(() =>
+      expect(
+        screen.getByText(/document reader stopped unexpectedly on this file/),
+      ).not.toBeNull(),
+    );
+  });
+
+  it('kills the conversion when the dialog closes before it finishes', async () => {
+    let signal: AbortSignal | undefined;
+    extractDocumentCommand.mockImplementation(
+      (_source: unknown, options: { signal?: AbortSignal }) => {
+        signal = options.signal;
+        return new Promise(() => {});
+      },
+    );
+    render(<ImportDocumentDialog />);
+    await waitFor(() => expect(signal).toBeDefined());
+    expect(signal?.aborted).toBe(false);
+    act(() => useUiStore.getState().setDocumentImportSource(null));
+    expect(signal?.aborted).toBe(true);
+  });
+});
+
 describe('ImportDocumentDialog scanned pages', () => {
   /** The conversion failure a scanned PDF produces, with its page list. */
   function needsOcr(pages: number[], pageCount: number) {
@@ -265,15 +296,11 @@ describe('ImportDocumentDialog scanned pages', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Read the scanned pages' }));
 
     await waitFor(() =>
-      expect(
-        screen.getByText(/It converts light into chemical energy/),
-      ).not.toBeNull(),
+      expect(screen.getByText(/It converts light into chemical energy/)).not.toBeNull(),
     );
     // The offer is gone rather than merely disabled: there is nothing left to
     // offer once the pages are read.
-    expect(
-      screen.queryByRole('button', { name: 'Read the scanned pages' }),
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read the scanned pages' })).toBeNull();
   });
 
   it('says plainly when a page was read and turned out blank', async () => {
@@ -316,18 +343,18 @@ describe('ImportDocumentDialog scanned pages', () => {
     needsOcr([1], 3);
     render(<ImportDocumentDialog />);
 
-    await waitFor(() =>
-      expect(screen.getByText(/cannot read them/)).not.toBeNull(),
-    );
-    expect(
-      screen.queryByRole('button', { name: 'Read the scanned pages' }),
-    ).toBeNull();
+    await waitFor(() => expect(screen.getByText(/cannot read them/)).not.toBeNull());
+    expect(screen.queryByRole('button', { name: 'Read the scanned pages' })).toBeNull();
   });
 
   it('counts pages while it runs and offers a way out', async () => {
     needsOcr([1, 2, 3], 3);
     runOcrCommand.mockImplementation(
-      async (_source: unknown, _pages: unknown, options: { onProgress?: (p: unknown) => void }) => {
+      async (
+        _source: unknown,
+        _pages: unknown,
+        options: { onProgress?: (p: unknown) => void },
+      ) => {
         options.onProgress?.({ done: 2, total: 3 });
         return new Promise(() => {});
       },
@@ -336,9 +363,7 @@ describe('ImportDocumentDialog scanned pages', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Read the scanned pages' }));
 
-    await waitFor(() =>
-      expect(screen.getByText(/Reading page 2 of 3/)).not.toBeNull(),
-    );
+    await waitFor(() => expect(screen.getByText(/Reading page 2 of 3/)).not.toBeNull());
     expect(
       screen.getByRole('button', { name: 'Stop reading the scanned pages' }),
     ).not.toBeNull();

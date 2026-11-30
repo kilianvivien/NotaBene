@@ -63,6 +63,11 @@ import { createMistralAsrEngine } from './asr/mistralAsrEngine';
 import { createAsrEngineRegistry } from './asr/asrEngineRegistry';
 import { tauriDictationAdapter } from './asr/tauriDictationAdapter';
 import type { DictationAdapter } from './asr/DictationAdapter';
+import { tauriLiveTranscriptAdapter } from './asr/tauriLiveTranscriptAdapter';
+import {
+  unavailableLiveTranscriptAdapter,
+  type LiveTranscriptAdapter,
+} from './asr/LiveTranscriptAdapter';
 import {
   tauriUpdaterAdapter,
   unavailableUpdaterAdapter,
@@ -165,6 +170,10 @@ export const ttsRegistry = createTtsEngineRegistry(
   geminiTtsEngine,
 );
 export const asr: AsrAdapter = isTauri ? tauriAsrAdapter : unavailableAsrAdapter;
+/** Live text while recording (1.6, off by default). On-device only. */
+export const liveTranscriber: LiveTranscriptAdapter = isTauri
+  ? tauriLiveTranscriptAdapter
+  : unavailableLiveTranscriptAdapter;
 export const dictation: DictationAdapter = isTauri
   ? tauriDictationAdapter
   : {

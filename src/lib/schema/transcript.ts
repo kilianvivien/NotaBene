@@ -88,3 +88,40 @@ export const AlbertTranscriptionSchema = z.object({
       .refine((segment) => segment.end >= segment.start),
   ),
 });
+
+/**
+ * `notabene-speech live` (1.6, off by default), after `asr/live.rs` checked
+ * it. Times are seconds from the first sample the helper was given, which is
+ * the encoder's zero to within the capture graph's latency.
+ */
+export const LiveFinalSchema = z.object({
+  type: z.literal('final'),
+  text: z.string().min(1).max(20_000),
+  start: seconds,
+  end: seconds,
+  words: z.array(TranscriptWordSchema).max(4_000).default([]),
+});
+export type LiveFinal = z.infer<typeof LiveFinalSchema>;
+
+export const LiveTranscriptEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('ready') }),
+  /** The undecided words turned out to be nothing. */
+  z.object({ type: z.literal('retract') }),
+  z.object({
+    type: z.literal('volatile'),
+    text: z.string().min(1).max(20_000),
+    start: seconds,
+    end: seconds,
+  }),
+  LiveFinalSchema,
+]);
+
+/** What `asr/live.rs` kept beside a recording. The note and the language are
+ * null only for a file whose first line was lost. */
+export const SavedLiveTranscriptSchema = z.object({
+  noteId: z.string().min(1).nullable(),
+  locale: z.string().min(2).nullable(),
+  finals: z.array(LiveFinalSchema),
+});
+export type SavedLiveTranscript = z.infer<typeof SavedLiveTranscriptSchema>;
+export type LiveTranscriptEvent = z.infer<typeof LiveTranscriptEventSchema>;

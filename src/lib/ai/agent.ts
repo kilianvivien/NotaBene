@@ -117,12 +117,19 @@ export const AGENT_READ_TOOLS = new Set<AgentToolName>([
   'list_versions',
   'read_version',
   'find_related',
-  // A model call, but one that changes nothing.
+  // Model calls, but ones that change nothing.
   'define',
+  'review_lecture',
 ]);
 /** Reads whose result is source text rather than a listing, and so get the
- * same room a note body does. */
-const SOURCE_READ_TOOLS = new Set<AgentToolName>(['read_note', 'read_attachment', 'read_version']);
+ * same room a note body does. A review is one too: it has been paid for, and
+ * cutting it would hand the model half a document. */
+const SOURCE_READ_TOOLS = new Set<AgentToolName>([
+  'read_note',
+  'read_attachment',
+  'read_version',
+  'review_lecture',
+]);
 /** The two pseudo-tools a native run ends or pauses with. */
 export const FINISH_TOOL = 'finish';
 export const ASK_TOOL = 'ask_student';
@@ -189,7 +196,10 @@ const AGENT_DECISION_JSON_SCHEMA = {
           action: { const: 'done' },
           outcomeAchieved: { type: 'boolean' },
           summary: { type: 'string' },
-          notNeeded: { type: 'array', items: { type: 'string', enum: [...AGENT_TOOL_NAMES] } },
+          notNeeded: {
+            type: 'array',
+            items: { type: 'string', enum: [...AGENT_TOOL_NAMES] },
+          },
         },
       },
       {
@@ -347,6 +357,7 @@ export const AGENT_TOOL_GUIDE = `
 - find_mentions { noteIds?, courseId?, limit? } — unlinked mentions: notes that name another note by its exact title without linking to it. Each comes with sourceId, sourceTitle, sourceUpdatedAt, targetId and targetTitle; total says how many exist beyond the limit
 - link_mentions { links: [{ sourceId, targetId, baseUpdatedAt }] } — turn unlinked mentions into wiki links, in place, in the source note; pass sourceUpdatedAt from find_mentions as baseUpdatedAt and send every link in one call. This is the only correct way to link a mention — never rewrite a note with update_note to add one. Mentions it cannot place are returned in skipped, not as an error
 - find_related { noteId, limit? } — the notes related to one note, each with its reason: links_to, linked_from, mentions, mentioned_by (an unlinked mention), shares_terms (with the shared terms) or linked_via (with the note both link to). It reads; it calls no model and changes nothing
+- review_lecture { noteId, attachmentId?, kinds?: ["missed"|"stressed"|"task"] } — the lecture review: points said but missing from a lecture note, what was stressed, and tasks announced, each at its time in the recording. Calls a model at the student's expense and writes nothing; only the student can apply it. Needs a transcribed recording
 `.trim();
 
 export interface AgentPlanRequest {
@@ -593,8 +604,11 @@ export async function runAgentLoop(
   const written = new Map<string, string>();
   const native = usesNativeTools(request);
   const condenseAt = Math.floor(
-    preflight({ messages: [], provider: request.provider, maxTokens: DECISION_MAX_TOKENS })
-      .inputLimitTokens * CONDENSE_AT_SHARE_OF_INPUT_LIMIT,
+    preflight({
+      messages: [],
+      provider: request.provider,
+      maxTokens: DECISION_MAX_TOKENS,
+    }).inputLimitTokens * CONDENSE_AT_SHARE_OF_INPUT_LIMIT,
   );
 
   const runCall = async (call: AgentToolCall): Promise<AgentToolOutcome> => {
@@ -624,7 +638,10 @@ export async function runAgentLoop(
       ) {
         const condensedCalls = view.slice(0, -CALLS_KEPT_AFTER_CONDENSING);
         const summaryInput = estimateTokens(JSON.stringify(condensedCalls));
-        if (tokensUsed + summaryInput + PROGRESS_MAX_TOKENS > request.budget.tokenCeiling) {
+        if (
+          tokensUsed + summaryInput + PROGRESS_MAX_TOKENS >
+          request.budget.tokenCeiling
+        ) {
           throw new AgentBudgetError('tokens');
         }
         const progress = await condense(request, condensedCalls, runtime, {
@@ -668,8 +685,8 @@ export async function runAgentLoop(
         return {
           summary: decision.summary,
           outcomeAchieved: decision.outcomeAchieved,
-          notNeeded: (decision.notNeeded ?? []).filter((name): name is AgentToolName =>
-            AgentToolNameSchema.safeParse(name).success,
+          notNeeded: (decision.notNeeded ?? []).filter(
+            (name): name is AgentToolName => AgentToolNameSchema.safeParse(name).success,
           ),
           toolCalls,
           tokensUsed,
@@ -794,11 +811,11 @@ export async function runAgentLoop(
                 }
               : ownChangeNote(call.tool, outcome, written)
                 ? { note: ownChangeNote(call.tool, outcome, written) }
-              : planDone && isRead && outcome.ok
-                ? {
-                    note: 'Every change the approved plan calls for has succeeded. Changes recorded for the student’s review do not show in reads yet, so a read cannot confirm them. Unless the instruction still needs something, call finish now.',
-                  }
-                : {}),
+                : planDone && isRead && outcome.ok
+                  ? {
+                      note: 'Every change the approved plan calls for has succeeded. Changes recorded for the student’s review do not show in reads yet, so a read cannot confirm them. Unless the instruction still needs something, call finish now.',
+                    }
+                  : {}),
         });
       });
       for (const outcome of outcomes) {
@@ -901,7 +918,11 @@ export function mechanicalProgress(
     const rationale = typeof entry.rationale === 'string' ? entry.rationale : entry.tool;
     done.push(`${entry.tool}: ${rationale}`.slice(0, 500));
     const value = outcome.value;
-    if (isRecord(value) && typeof value.id === 'string' && typeof value.updatedAt === 'string') {
+    if (
+      isRecord(value) &&
+      typeof value.id === 'string' &&
+      typeof value.updatedAt === 'string'
+    ) {
       notesTouched.set(value.id, {
         noteId: value.id,
         title: typeof value.title === 'string' ? value.title.slice(0, 500) : '',
@@ -1262,9 +1283,7 @@ function compactOutcome(
 }
 
 /** A whole note, as `create_note` and `update_note` answer with. */
-function isWrittenNote(
-  value: unknown,
-): value is Record<string, unknown> & {
+function isWrittenNote(value: unknown): value is Record<string, unknown> & {
   id: string;
   updatedAt: string;
   plainText: string;

@@ -1,0 +1,13 @@
+[package]
+name = "notabene-docparse-client"
+version = "0.1.0"
+description = "The app's side of NotaBene's document-parsing helper: the wire protocol and the process supervisor"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Deliberately nothing but serde. The app links this crate and must not link a
+# document parser: AnyDoc and pdf-inspector live only in `notabene-docparse`.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

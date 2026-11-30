@@ -41,7 +41,7 @@
     "active": true,
     "targets": ["dmg", "app"],
     "resources": ["resources/notices/CrispASR-GGML.txt"],
-    "externalBin": ["binaries/notabene-speech"],
+    "externalBin": ["binaries/notabene-speech", "binaries/notabene-docparse"],
     "category": "Productivity",
     "shortDescription": "Privacy-first class notes",
     "longDescription": "NotaBene is a local-first note-taking app for students: rich class notes, course organization, fast search, clean exports, and bring-your-own-key AI.",

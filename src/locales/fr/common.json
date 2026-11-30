@@ -1215,6 +1215,7 @@
     "tool_visualize_note": "Visualiser une note",
     "tool_find_mentions": "Trouver les mentions sans lien",
     "tool_find_related": "Trouver les notes liées",
+    "tool_review_lecture": "Relire un cours avec son enregistrement",
     "tool_link_mentions": "Lier les mentions",
     "serverSection": "Serveur MCP local"
   },
@@ -1539,6 +1540,9 @@
     "localOnly": "Sur ce Mac",
     "malformed": "Ce document est endommagé : aucun contenu lisible n’a pu être extrait.",
     "missingPart": "Il manque à ce document un élément dont NotaBene a besoin pour le lire.",
+    "parserCrashed": "Le lecteur de documents de NotaBene s’est arrêté de façon inattendue sur ce fichier : rien n’a été importé. L’application n’est pas affectée ; le fichier est peut-être endommagé.",
+    "parserTimeout": "La lecture de ce document a pris trop de temps : NotaBene l’a arrêtée. Rien n’a été importé.",
+    "parserUnavailable": "Le lecteur de documents manque dans cette copie de NotaBene. Réinstallez l’application pour importer des documents.",
     "ocrBlankPages_one": "{{count}} page numérisée ne contenait aucun texte lisible et ne figure pas dans la note.",
     "ocrBlankPages_other": "{{count}} pages numérisées ne contenaient aucun texte lisible et ne figurent pas dans la note.",
     "ocrCancel": "Arrêter la lecture des pages numérisées",
@@ -1803,6 +1807,8 @@
     "did_find_mentions_other": "{{count}} mentions sans lien trouvées",
     "did_find_related_one": "{{count}} note liée trouvée",
     "did_find_related_other": "{{count}} notes liées trouvées",
+    "did_review_lecture_one": "Cours relu : {{count}} constat, rien n’a été modifié",
+    "did_review_lecture_other": "Cours relu : {{count}} constats, rien n’a été modifié",
     "did_link_mentions_one": "{{count}} mention transformée en lien",
     "did_link_mentions_other": "{{count}} mentions transformées en liens",
     "did_link_mentions_generic": "Mentions liées",
@@ -1890,7 +1896,9 @@
     "recordingTitle": "Enregistrement interrompu",
     "recordingBody": "NotaBene s’est fermé pendant un enregistrement. Tout a été conservé jusqu’aux dernières secondes. Ajoutez-le à sa note, ou abandonnez-le.",
     "recordingRow": "Enregistrement commencé le {{time}}",
-    "keepRecording": "Ajouter à la note"
+    "keepRecording": "Ajouter à la note",
+    "liveLines_one": "{{count}} ligne de texte en direct",
+    "liveLines_other": "{{count}} lignes de texte en direct"
   },
   "common": {
     "cancel": "Annuler",
@@ -2692,7 +2700,9 @@
     "useCourseVocabularyHint": "Donne à la reconnaissance les mots de la note du cours et de son cours, et corrige les mots douteux qui en sont proches. Les corrections restent surlignées pour vérification.",
     "dictationSection": "Dictée",
     "dictationBody": "Maintenez le bouton micro de l’éditeur pendant cinq secondes pour dicter directement dans la note. Cliquez de nouveau pour arrêter. Aucun enregistrement n’est conservé.",
-    "dictationPrivacy": "La dictée envoie votre voix à Mistral AI (Voxtral 3) pendant que vous parlez, avec votre clé Mistral."
+    "dictationPrivacy": "La dictée envoie votre voix à Mistral AI (Voxtral 3) pendant que vous parlez, avec votre clé Mistral.",
+    "live": "Texte en direct pendant l’enregistrement",
+    "liveHint": "Affiche ce qui est dit au fur et à mesure, sur ce Mac, et le garde comme transcription à l’arrêt. Utilise la langue de transcription (pas Automatique), ou la dernière du cours. Désactivé par défaut : il consomme de la batterie."
   },
   "transcription": {
     "languageQuestion": "Langue",
@@ -3011,5 +3021,34 @@
     "show": "Afficher la diapositive {{page}}",
     "beside": "Afficher à côté de la note",
     "none": "Joignez un PDF à cette note pour afficher ses diapositives."
+  },
+  "liveTranscript": {
+    "label": "Texte en direct",
+    "starting": "Démarrage du texte en direct…",
+    "listening": "Écoute…",
+    "finishing": "Derniers mots en cours…",
+    "stopped": "Le texte en direct s’est arrêté : {{reason}} L’enregistrement continue.",
+    "expand": "Afficher tout le texte en direct",
+    "collapse": "Afficher les dernières lignes",
+    "playFrom": "Lire à partir d’ici",
+    "playLater": "Lisible une fois l’enregistrement conservé",
+    "saved": "Le texte en direct est enregistré comme transcription du cours.",
+    "saveFailed": "Le texte en direct n’a pas pu être enregistré comme transcription. Vous pouvez toujours transcrire l’enregistrement.",
+    "failure": {
+      "ASR_LIVE_TIMEOUT": "la reconnaissance vocale ne répondait plus.",
+      "ASR_LIVE_DRAIN": "les derniers mots ne sont pas arrivés à temps.",
+      "ASR_LIVE_CRASHED": "la reconnaissance vocale s’est arrêtée de façon inattendue.",
+      "ASR_LIVE_BACKPRESSURE": "la reconnaissance vocale n’arrivait pas à suivre.",
+      "ASR_LIVE_STORAGE": "le texte n’a pas pu être écrit sur le disque.",
+      "ASR_LIVE_UNSUPPORTED": "le micro n’a pas pu être partagé.",
+      "ASR_APPLE_LANGUAGE_UNSUPPORTED": "la langue du cours n’est pas prise en charge.",
+      "ASR_APPLE_FAILED": "la reconnaissance vocale a échoué.",
+      "ASR_LIVE_TAP": "le micro n’a pas pu lui être partagé.",
+      "ASR_LIVE_BUSY": "la dictée utilise la reconnaissance vocale.",
+      "ASR_APPLE_LANGUAGE_NOT_INSTALLED": "la langue du cours n’est pas installée. Installez-la dans Réglages → Enregistrement.",
+      "ASR_APPLE_UNSUPPORTED_OS": "il faut macOS 26 ou plus récent.",
+      "ASR_UNSUPPORTED": "ce Mac ne peut pas le faire.",
+      "other": "un problème est survenu."
+    }
   }
 }

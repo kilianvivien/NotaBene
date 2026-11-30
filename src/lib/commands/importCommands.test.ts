@@ -110,6 +110,52 @@ describe('extractDocumentCommand error mapping', () => {
     }
   });
 
+  it('names a failure of the parser process rather than of the document', async () => {
+    // The parsers run in a helper process; a crash, a hang or a missing
+    // helper is said as such, never as "could not be converted".
+    for (const [wire, code] of [
+      [
+        'parser_crashed:the document reader stopped unexpectedly (signal 6)',
+        'parser_crashed',
+      ],
+      ['parser_timeout:the document reader stopped responding', 'parser_timeout'],
+      [
+        'parser_unavailable:the document reader is missing from this build',
+        'parser_unavailable',
+      ],
+      ['cancelled:the import was cancelled', 'cancelled'],
+    ] as const) {
+      const result = await failWith(wire);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.message).toBe(code);
+    }
+  });
+
+  it('hands the abort signal to the converter so a closed dialog kills the parse', async () => {
+    const note = await createNoteCommand({ title: 'Source' });
+    if (!note.ok) throw new Error('fixture note failed');
+    const attached = await addAttachmentCommand(
+      note.value.id,
+      new File(['x'], 'paper.pdf', { type: 'application/pdf' }),
+    );
+    if (!attached.ok) throw new Error('fixture attachment failed');
+    const extract = vi.spyOn(documentImporter, 'extractBytes').mockResolvedValue({
+      source: { filename: 'paper.pdf', format: 'pdf' },
+      markdown: 'x',
+      assets: [],
+      diagnostics: { parser: 'anydoc', warnings: [], requiresOcr: false },
+    });
+    const controller = new AbortController();
+    await extractDocumentCommand(
+      { kind: 'attachment', attachment: attached.value },
+      { signal: controller.signal },
+    );
+    expect(extract).toHaveBeenCalledWith(expect.anything(), 'paper.pdf', {
+      signal: controller.signal,
+    });
+  });
+
   it('falls back to conversion_failed for an unrecognised error', async () => {
     const result = await failWith('something nobody mapped');
     expect(result.ok).toBe(false);

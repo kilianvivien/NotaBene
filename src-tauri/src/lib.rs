@@ -111,6 +111,7 @@ pub fn run() {
             app.manage(grants::Grants::load(handle));
             app.manage(recording::ActiveRecordings::default());
             app.manage(dictation::DictationState::default());
+            app.manage(asr::live::LiveTranscripts::default());
 
             #[cfg(desktop)]
             app.global_shortcut().register("CmdOrCtrl+Shift+Q")?;
@@ -124,6 +125,7 @@ pub fn run() {
 
             ai::init(handle);
             asr::init(handle);
+            document_import::init(handle);
             apple_fm::init(handle);
             app.manage(tts::VoxtralManager::new(handle).map_err(std::io::Error::other)?);
             app.manage(tts::KokoroManager::new(handle).map_err(std::io::Error::other)?);
@@ -212,6 +214,7 @@ pub fn run() {
             commands::export_write,
             document_import::document_import_bytes,
             document_import::document_import_pdf_ocr,
+            document_import::document_import_cancel,
             folder_import::folder_import_pick,
             grants::dialog_pick_files,
             grants::dialog_pick_save,
@@ -245,6 +248,13 @@ pub fn run() {
             asr::asr_apple_install,
             asr::asr_apple_detect,
             asr::asr_apple_transcribe,
+            asr::live::asr_live_start,
+            asr::live::asr_live_audio,
+            asr::live::asr_live_stop,
+            asr::live::asr_live_cancel,
+            asr::live::asr_live_transcript,
+            asr::live::asr_live_unwritten,
+            asr::live::asr_live_discard,
             apple_fm::apple_fm_preflight,
             apple_fm::apple_fm_start,
             apple_fm::apple_fm_stop,
@@ -279,6 +289,8 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 apple_fm::shutdown(app);
+                document_import::shutdown(app);
+                asr::live::shutdown(app);
             }
         });
 }

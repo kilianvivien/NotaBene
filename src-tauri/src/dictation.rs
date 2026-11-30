@@ -22,6 +22,13 @@ type Active = Arc<Mutex<Option<Session>>>;
 #[derive(Default)]
 pub struct DictationState(Active, Mutex<Option<String>>);
 
+impl DictationState {
+    /// Live transcription and dictation exclude one another.
+    pub fn is_active(&self) -> bool {
+        self.0.lock().map(|active| active.is_some()).unwrap_or(false)
+    }
+}
+
 struct Session {
     id: String,
     audio: mpsc::Sender<Option<String>>,
@@ -163,6 +170,7 @@ async fn stream(
 #[tauri::command]
 pub async fn dictation_run(
     state: tauri::State<'_, DictationState>,
+    live: tauri::State<'_, crate::asr::live::LiveTranscripts>,
     id: String,
     api_key: String,
     sample_rate: u32,
@@ -178,6 +186,9 @@ pub async fn dictation_run(
         || vocabulary.iter().any(|term| term.len() > 1000)
     {
         return Err("DICTATION_INPUT".into());
+    }
+    if live.is_active() {
+        return Err("DICTATION_BUSY".into());
     }
     let (tx, rx) = mpsc::channel(32);
     let cancel = CancellationToken::new();

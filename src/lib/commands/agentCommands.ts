@@ -76,6 +76,7 @@ import {
   updateTagCommand,
 } from './organizationCommands';
 import { updateNoteCommand } from './noteCommands';
+import { estimateReviewForToolCommand } from './reviewCommands';
 import {
   CHANGESET_REVIEW_THRESHOLD,
   STAGEABLE_TOOLS,
@@ -1121,11 +1122,14 @@ async function performTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
-  const affordable = await modelCallFits(record, tool, args);
-  if (!affordable) {
+  const reserved = await modelCallFits(record, tool, args);
+  if (reserved === null) {
     return { ok: false, code: BUDGET_EXHAUSTED, message: budgetError('tokens') };
   }
-  const before = await captureBefore(record, tool, args);
+  const before = await captureBefore(record, tool, args).catch((error: unknown) => {
+    releaseModelCall(record.id, reserved);
+    throw error;
+  });
   let result: AgentToolOutcome | undefined;
   let modelTokens = 0;
   try {
@@ -1147,6 +1151,7 @@ async function performTool(
     if (modelTokens) result = { ...result, modelTokens };
     return result;
   } finally {
+    if (reserved) releaseModelCall(record.id, reserved);
     // A handler can be cancelled or fail after an earlier step already wrote
     // (for example, creating a tag before updating its note). Journal the
     // observed delta even on that path so whole-run undo remains whole.
@@ -1176,6 +1181,7 @@ async function recordVersions(
 /** Tools that make a model call of their own (plan §3.2 item 7). */
 const MODEL_TOOLS = new Set<AgentToolName>([
   'define',
+  'review_lecture',
   'generate_flashcards',
   'synthesize_notes',
   'visualize_note',
@@ -1185,7 +1191,8 @@ const MODEL_TOOLS = new Set<AgentToolName>([
 const MODEL_TOOL_OUTPUT_ALLOWANCE = 8_192;
 
 /**
- * Whether a study feature's model call fits in what is left of the ceiling.
+ * What a study feature's model call is expected to cost, held against the
+ * ceiling until it is released, or null when it does not fit in what is left.
  *
  * Checked before the call rather than after it, because a synthesis of ten
  * notes can cost more than every turn of the run so far, and the ceiling was
@@ -1195,8 +1202,8 @@ async function modelCallFits(
   record: AgentRunRecord,
   tool: AgentToolName,
   args: Record<string, unknown>,
-): Promise<boolean> {
-  if (!MODEL_TOOLS.has(tool)) return true;
+): Promise<number | null> {
+  if (!MODEL_TOOLS.has(tool)) return 0;
   let input = typeof args.context === 'string' ? estimateTokens(args.context) : 0;
   for (const noteId of modelSourceNoteIds(tool, args)) {
     const note = await library.getNote(noteId);
@@ -1206,7 +1213,28 @@ async function modelCallFits(
     input += IMAGE_INPUT_TOKENS;
   const outputAllowance =
     tool === 'visualize_note' ? VISUALIZATION_OUTPUT_TOKENS : MODEL_TOOL_OUTPUT_ALLOWANCE;
-  return record.tokensUsed + input + outputAllowance <= record.budget.tokenCeiling;
+  const cost =
+    tool === 'review_lecture' ? await reviewCost(args) : input + outputAllowance;
+  // Reads in one turn run in parallel, and two reviews must not each be let
+  // through on room there is only once.
+  const reserved = modelCallReservations.get(record.id) ?? 0;
+  if (record.tokensUsed + reserved + cost > record.budget.tokenCeiling) return null;
+  modelCallReservations.set(record.id, reserved + cost);
+  return cost;
+}
+
+const modelCallReservations = new Map<string, number>();
+
+function releaseModelCall(runId: string, cost: number): void {
+  const left = (modelCallReservations.get(runId) ?? 0) - cost;
+  if (left > 0) modelCallReservations.set(runId, left);
+  else modelCallReservations.delete(runId);
+}
+
+async function reviewCost(args: Record<string, unknown>): Promise<number> {
+  const parsed = TOOL_ARGUMENT_SCHEMAS.review_lecture?.safeParse(args);
+  // Arguments the handler will refuse cost nothing.
+  return parsed?.success ? estimateReviewForToolCommand(parsed.data) : 0;
 }
 
 function modelSourceNoteIds(
@@ -1545,7 +1573,8 @@ function referencedNoteIds(tool: AgentToolName, args: Record<string, unknown>): 
     tool === 'list_versions' ||
     tool === 'read_version' ||
     tool === 'visualize_note' ||
-    tool === 'find_related'
+    tool === 'find_related' ||
+    tool === 'review_lecture'
   ) {
     return typeof args.noteId === 'string' ? [args.noteId] : [];
   }

@@ -4,8 +4,9 @@
 //! document with scanned pages outright -- naming them, but returning no text
 //! at all, because "output missing those pages would read as complete". So the
 //! webview rasterises the named pages, sends them here one at a time, and
-//! `document_import::document_import_pdf_ocr` puts the recognised text back
-//! among the pages AnyDoc could read.
+//! `document_import::document_import_pdf_ocr` has the document helper put the
+//! recognised text back among the pages AnyDoc could read
+//! (`notabene_docparse_client::OcrPageText` is that payload).
 //!
 //! One page per call, on purpose. Recognition is N short operations rather
 //! than one long opaque one, so a plain loop in the webview gives an exact
@@ -16,7 +17,7 @@
 //! runs on the main thread, and Vision on a full page takes long enough that
 //! the window would stop drawing (the same lesson as `tts/system.rs`).
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 #[cfg(target_os = "macos")]
 mod vision;
@@ -44,18 +45,6 @@ pub struct OcrPage {
     lines: u32,
     /// Mean confidence across the lines, 0..1.
     confidence: f32,
-}
-
-/// Recognised text for one page, on its way back to the PDF assembler.
-///
-/// `page` is 1-indexed, matching how `ConvertError::NeedsOcr` names pages.
-/// The conversion to pdf-inspector's 0-indexed pages happens once, in
-/// `document_import`, rather than at every boundary that touches a page
-/// number.
-#[derive(Debug, Clone, Deserialize)]
-pub struct OcrPageText {
-    pub page: u32,
-    pub text: String,
 }
 
 #[tauri::command]

@@ -100,7 +100,7 @@ pub fn run(arguments: &[String], running: Option<&RunningHelper>) -> Result<Valu
         .map_err(|_| "ASR_INVALID_RESPONSE: the speech helper answered nonsense".into())
 }
 
-fn helper_error(stderr: &str) -> String {
+pub(super) fn helper_error(stderr: &str) -> String {
     let parsed = stderr
         .lines()
         .rev()

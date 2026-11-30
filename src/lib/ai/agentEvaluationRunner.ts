@@ -1,0 +1,330 @@
+/**
+ * Running one agent evaluation case through the real command layer.
+ *
+ * Shared by the live evaluation (`agentEvaluation.live.test.ts`, a real
+ * provider, the owner's money) and the offline one
+ * (`agentEvaluationOffline.test.ts`, a scripted model, free), so the two
+ * cannot drift apart in how a case is set up, answered, applied or scored.
+ *
+ * Also the estimate: what a run of some cases should cost, worked out from
+ * the prompts this build would send, before anything is sent.
+ */
+import { assets, library, secrets } from '@/lib/adapters';
+import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
+import {
+  answerAgentQuestionCommand,
+  applyAgentChangesetCommand,
+  planAgentCommand,
+  runAgentCommand,
+} from '@/lib/commands/agentCommands';
+import { agentToolParameters } from '@/lib/mcp/toolHandlers';
+import type { AgentBudget, AgentRunRecord } from '@/lib/schema';
+import { useAgentStore } from '@/lib/state/agentStore';
+import { useAiStore } from '@/lib/state/aiStore';
+import { useSettingsStore } from '@/lib/state/settingsStore';
+import { AGENT_TOOL_GUIDE, agentToolDefinitions, DEFAULT_AGENT_BUDGET } from './agent';
+import {
+  scoreAgentCase,
+  type AgentCaseResult,
+  type AgentEvalCase,
+  type AgentEvalState,
+} from './agentEvaluation';
+import {
+  agentEvaluationLibrary,
+  AGENT_EVALUATION_CASES,
+} from './fixtures/agentEvaluation';
+import {
+  CARNOT_DIAGRAM_ASSET_ID,
+  CARNOT_DIAGRAM_PNG_BASE64,
+} from './fixtures/agentEvaluationImage';
+import { providerById, secretKeyFor } from './providers';
+
+export interface AgentEvalOptions {
+  /** The JSON decision document even where the provider has native calls. */
+  forceJson?: boolean;
+  /** Print each run's plan and calls as it finishes. */
+  trace?: boolean;
+  /** The most this case may spend: the run's own token ceiling, so a run
+   * that would cross the evaluation's cap stops itself mid-way. */
+  tokenCeiling?: number;
+  write?: (text: string) => void;
+}
+
+export interface AgentEvalProvider {
+  providerId: string;
+  model?: string;
+  key?: string;
+  baseUrl?: string | null;
+}
+
+/** The cases asked for, in the corpus's order. An id that names no case is an
+ * error, not an empty run: a typo must not "pass" by testing nothing. */
+export function selectAgentCases(ids: string[] | undefined): AgentEvalCase[] {
+  if (!ids?.length) return AGENT_EVALUATION_CASES;
+  const known = new Set(AGENT_EVALUATION_CASES.map((entry) => entry.id));
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length) {
+    throw new Error(
+      `no evaluation case ${unknown.join(', ')}; known cases: ${[...known].join(', ')}`,
+    );
+  }
+  return AGENT_EVALUATION_CASES.filter((entry) => ids.includes(entry.id));
+}
+
+/** Point the agent feature at one provider and model. Returns its label. */
+export async function configureAgentProvider(
+  provider: AgentEvalProvider,
+): Promise<string> {
+  const definition = providerById(provider.providerId);
+  if (!definition) throw new Error(`unknown provider ${provider.providerId}`);
+  const model =
+    provider.model ?? definition.featureDefaults?.agent ?? definition.defaultModel;
+  if (definition.requiresKey) {
+    if (!provider.key)
+      throw new Error('NOTABENE_AGENT_EVAL_KEY is required for this provider');
+    await secrets.set(secretKeyFor(definition.id), provider.key);
+  }
+  await useSettingsStore.getState().update({
+    aiFeatureModels: { agent: { providerId: definition.id, model } },
+    aiProviders: {
+      [definition.id]: {
+        enabled: true,
+        baseUrl: provider.baseUrl ?? null,
+        extraModels: [model],
+      },
+    },
+  });
+  await useAiStore.getState().refreshProviders();
+  return `${definition.label} ${model}`;
+}
+
+export async function evaluationState(): Promise<AgentEvalState> {
+  const courses = await library.listCourses();
+  const sections = (
+    await Promise.all(courses.map((course) => library.listSections(course.id)))
+  ).flat();
+  const summaries = await library.queryNotes({ scope: 'all', limit: 10_000 });
+  const notes = (
+    await Promise.all(summaries.map((summary) => library.getNote(summary.id)))
+  ).filter((note) => note !== null);
+  return {
+    courses,
+    sections,
+    notes,
+    tags: await library.listTags(),
+    tasks: await library.listTasks({ scope: 'all' }),
+    taskNoteLinks: await library.listTaskNoteLinks(),
+  };
+}
+
+/** Reset the library to the evaluation corpus, picture included. */
+export async function seedEvaluationLibrary(): Promise<void> {
+  memoryLibraryAdapter.reset();
+  await library.importLibrary(agentEvaluationLibrary(), 'replace');
+  const bytes = Uint8Array.from(atob(CARNOT_DIAGRAM_PNG_BASE64), (char) =>
+    char.charCodeAt(0),
+  );
+  const stored = await assets.put(new Blob([bytes], { type: 'image/png' }), {
+    mime: 'image/png',
+  });
+  if (stored.id !== CARNOT_DIAGRAM_ASSET_ID) {
+    throw new Error(
+      `the evaluation picture is ${stored.id}, not the id the corpus names`,
+    );
+  }
+}
+
+function budgetFor(options: AgentEvalOptions): AgentBudget | undefined {
+  if (options.tokenCeiling === undefined) return undefined;
+  return {
+    ...DEFAULT_AGENT_BUDGET,
+    tokenCeiling: Math.max(1, Math.floor(options.tokenCeiling)),
+  };
+}
+
+export async function runAgentCase(
+  testCase: AgentEvalCase,
+  options: AgentEvalOptions = {},
+): Promise<AgentCaseResult> {
+  const write = options.write ?? ((text: string) => process.stdout.write(text));
+  await seedEvaluationLibrary();
+
+  // Answer whatever the agent asks, from the case, as a student at the panel
+  // would. A case without answers still gets one, so a question cannot hang.
+  const answers = [...(testCase.answers ?? [])];
+  const unsubscribe = useAgentStore.subscribe((store) => {
+    const waiting = store.runs.find((run) => run.pendingQuestion);
+    if (!waiting?.pendingQuestion) return;
+    const answer =
+      answers.shift() ?? waiting.pendingQuestion.options[0] ?? 'Use your best judgement.';
+    queueMicrotask(() => answerAgentQuestionCommand(waiting.id, answer));
+  });
+
+  const started = Date.now();
+  const budget = budgetFor(options);
+  try {
+    const planned = await planAgentCommand({
+      instruction: testCase.instruction,
+      scope: testCase.scope,
+      ...(budget ? { budget } : {}),
+    });
+    if (!planned.ok) {
+      return scoreAgentCase(
+        testCase,
+        {
+          status: 'failed',
+          calls: [],
+          questions: 0,
+          // A plan that failed was still asked for; nobody reported its cost.
+          tokensUsed: planningTokens(),
+          wallMs: Date.now() - started,
+          error: `plan: ${planned.message}`,
+        },
+        await evaluationState(),
+      );
+    }
+    // The first run, then each follow-up as the student would send it. The
+    // run scored is the last; calls, questions and tokens are the session's.
+    const runs: AgentRunRecord[] = [];
+    let current: AgentRunRecord = planned.value;
+    for (const next of [null, ...(testCase.followUps ?? [])]) {
+      if (next !== null) {
+        // What the earlier runs of this case left of its ceiling.
+        const remaining =
+          budget &&
+          budget.tokenCeiling -
+            runs.reduce((total, entry) => total + entry.tokensUsed, 0);
+        if (remaining !== undefined && remaining <= 0) break;
+        const followUp = await planAgentCommand({
+          instruction: next,
+          scope: testCase.scope,
+          followUpTo: current.id,
+          ...(remaining === undefined
+            ? {}
+            : { budget: { ...DEFAULT_AGENT_BUDGET, tokenCeiling: remaining } }),
+        });
+        if (!followUp.ok) break;
+        current = followUp.value;
+      }
+      await runAgentCommand(current.id, {}, { forceJson: options.forceJson });
+      // The student's Apply, for a run that set its changes aside for review:
+      // the outcome being scored is the library after the run, not the preview.
+      const staged = useAgentStore
+        .getState()
+        .runs.find((entry) => entry.id === current.id);
+      if (staged?.changeset?.state === 'pending') {
+        await applyAgentChangesetCommand(staged.id);
+      }
+      current = useAgentStore.getState().runs.find((entry) => entry.id === current.id)!;
+      runs.push(current);
+      if (options.trace) {
+        // A failing case's summary line says what was wrong with the library,
+        // not what the agent did to get there. This is the second half.
+        write(
+          `\n── ${testCase.id}${next !== null ? ` → “${next}”` : ''}: ${current.status}${current.error ? ` (${current.error})` : ''}${current.reviewed === false ? ' [unreviewed]' : ''}\n  plan: ${current.plan.steps.map((step) => step.expectedTools.join('+')).join(' → ')}\n${current.calls
+            .map(
+              (call) =>
+                `  ${call.status.padEnd(9)} ${call.tool} ${JSON.stringify(call.arguments).slice(0, 240)}${
+                  call.error ? `\n            ↳ ${call.error.slice(0, 240)}` : ''
+                }`,
+            )
+            .join('\n')}\n`,
+        );
+      }
+    }
+    const run = current;
+    return scoreAgentCase(
+      testCase,
+      {
+        status: run.status,
+        toolMode: run.toolMode,
+        calls: runs.flatMap((entry) => entry.calls),
+        questions: runs.reduce(
+          (total, entry) => total + (entry.questions?.length ?? 0),
+          0,
+        ),
+        tokensUsed: runs.reduce((total, entry) => total + entry.tokensUsed, 0),
+        wallMs: Date.now() - started,
+        error: run.error,
+      },
+      await evaluationState(),
+    );
+  } finally {
+    unsubscribe();
+  }
+}
+
+// -- Estimate -------------------------------------------------------------------
+
+/** Turns a case is assumed to take, before any follow-up. Calibrated, not
+ * counted: with two, the estimate lands on the 1.5 figures (Mistral native,
+ * eight cases: 22.9k a case on mistral-large-4, 25.5k on deepseek-v4-1-flash).
+ * Recalibrate when a new paid run gives better numbers. */
+const ASSUMED_TURNS = 2;
+/** A follow-up is planned and run again. */
+const TURNS_PER_FOLLOW_UP = 3;
+/** What each turn adds to the transcript the next one resends. */
+const TRANSCRIPT_GROWTH_CHARS = 1_600;
+/** The system prompt, scope description and instruction, beside the tools. */
+const PROMPT_OVERHEAD_CHARS = 9_000;
+const OUTPUT_TOKENS_PER_TURN = 450;
+
+/** The plan is one call over the guide and the scope, whatever the mode. */
+function planningTokens(charsPerToken = 3.6): number {
+  return Math.round(
+    (AGENT_TOOL_GUIDE.length + PROMPT_OVERHEAD_CHARS) / charsPerToken + 800,
+  );
+}
+
+export interface AgentCaseEstimate {
+  caseId: string;
+  turns: number;
+  tokens: number;
+}
+
+/**
+ * Expected tokens for each case, from the size of what this build sends: the
+ * tool definitions (native) or guide (JSON) on every turn, the prompt around
+ * them, and a transcript that grows by a call per turn. Deliberately simple; it exists so a paid run is approved
+ * against a number, not so the number is exact. It calls nothing.
+ */
+export function estimateAgentCases(
+  cases: AgentEvalCase[],
+  mode: { native: boolean; charsPerToken?: number },
+): AgentCaseEstimate[] {
+  const charsPerToken = mode.charsPerToken ?? 3.6;
+  const tools = mode.native
+    ? JSON.stringify(agentToolDefinitions(agentToolParameters())).length
+    : AGENT_TOOL_GUIDE.length;
+  const planning = planningTokens(charsPerToken);
+  return cases.map((testCase) => {
+    const turns = ASSUMED_TURNS + (testCase.followUps?.length ?? 0) * TURNS_PER_FOLLOW_UP;
+    let tokens =
+      planning * (1 + (testCase.followUps?.length ?? 0)) +
+      (testCase.toolModelTokens ?? 0);
+    for (let turn = 0; turn < turns; turn += 1) {
+      const input = tools + PROMPT_OVERHEAD_CHARS + turn * TRANSCRIPT_GROWTH_CHARS;
+      tokens += input / charsPerToken + OUTPUT_TOKENS_PER_TURN;
+    }
+    return { caseId: testCase.id, turns, tokens: Math.round(tokens) };
+  });
+}
+
+export function formatAgentEstimate(
+  label: string,
+  estimates: AgentCaseEstimate[],
+  cap?: number,
+): string {
+  const total = estimates.reduce((sum, entry) => sum + entry.tokens, 0);
+  return [
+    ...estimates.map(
+      (entry) =>
+        `EST   ${entry.caseId.padEnd(22)} ~${String(entry.turns).padStart(2)} turns ${String(entry.tokens).padStart(8)} tok`,
+    ),
+    `${label}: ~${total} tokens for ${estimates.length} case(s), ~${Math.round(total / Math.max(1, estimates.length))} a case${
+      cap
+        ? `; the cap of ${cap} would stop it ${total > cap ? 'part-way' : 'nowhere'}`
+        : ''
+    }. Nothing was sent.`,
+  ].join('\n');
+}

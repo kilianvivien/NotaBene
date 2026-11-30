@@ -245,6 +245,17 @@ export function TranscriptionSettings() {
           onChange={(useCourseVocabulary) => set({ useCourseVocabulary })}
         />
       </FieldRow>
+      <FieldRow
+        label={t('recordingSettings.live')}
+        hint={t('recordingSettings.liveHint')}
+        align="end"
+      >
+        <FieldToggle
+          label={t('recordingSettings.live')}
+          checked={settings.live}
+          onChange={(live) => set({ live })}
+        />
+      </FieldRow>
     </FieldSection>
   );
 }

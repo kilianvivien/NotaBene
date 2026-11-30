@@ -16,6 +16,7 @@
 
 mod apple;
 mod audio;
+pub mod live;
 
 use std::collections::HashMap;
 use std::fs;

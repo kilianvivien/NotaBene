@@ -42,7 +42,8 @@ pnpm format      # Prettier write
 ```
 
 Run `pnpm typecheck && pnpm lint && pnpm test` before committing, plus
-`cargo check` in `src-tauri/` when Rust changed.
+`cargo check` in `src-tauri/` when Rust changed (`cargo test --workspace`
+there also runs the document helper's crash tests).
 
 ## Stack
 
@@ -112,11 +113,12 @@ Phases A–L are code-complete (P, 1.5, is in progress), apart from the explicit
 notarization, and signed-update work: foundation, the TipTap authoring surface, course
 organization/search, versions/backups/exports, the AI core, the local MCP
 server, the study features, bulk selection, and tasks. The MCP and in-app Agent
-share 32 tools (the in-app agent adds two pseudo-tools of its own, `finish` and
+share 33 tools (the in-app agent adds two pseudo-tools of its own, `finish` and
 `ask_student`, which are loop control rather than capabilities): the original surface plus tag discovery, native merging,
 recoverable Trash/restore operations, bulk archiving, the five task tools, and
 the eight of the agent's tier 2 (attachments and highlights, versions, and the
-study features as tools), the graph's two mention tools, and `find_related` (1.6).
+study features as tools), the graph's two mention tools, `find_related` (1.6), and `review_lecture`
+(1.6, propose-only).
 The tools that act on many notes take a `notes: [{ noteId, baseUpdatedAt }]`
 list — `manage_tags` accepts both that and the original single-note form.
 E adds the provider layer (Anthropic, OpenAI, Mistral, Albert API, Gemini, OpenRouter,
@@ -586,6 +588,84 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   waiting line, composer). Change the shared piece, not one half. The mode
   tabs are pressed-state buttons because the inspector's tab is a radio
   already named "Ask".
+
+- `review_lecture` (MCP and agent) is **propose-only**:
+  `reviewLectureForToolCommand` returns rows with `why` and `at` and
+  `written: false`, and there is no tool that applies a review — by the
+  owner's decision, over MCP as in the app. It refuses a note without a
+  transcribed recording before any model call, in words a model can act on.
+  It is several model calls, so `modelCallFits` prices it from the prompts it
+  would send (`estimateLectureReview`) and holds that price while it runs;
+  spending is reported per exchange (`AiRunOptions.onUsage`, failures too);
+  its result gets a note body's room in the transcript. And MCP asks for write access, like `define`.
+- `find_related` is measured on the labelled corpus by
+  `related/findRelatedTool.measure.test.ts`, separately from the inspector's
+  list, because the tool adds links and mentions. Floors, not targets.
+
+- The agent evaluation runs through `ai/agentEvaluationRunner.ts`, shared by
+  the paid `pnpm eval:agent` and the free `agentEvaluationOffline.test.ts`
+  (a scripted model over the JSON decision path). Estimate before any paid
+  run (`NOTABENE_AGENT_EVAL_ESTIMATE=1`; recalibrate `ASSUMED_TURNS` from
+  new figures), cap it (`NOTABENE_AGENT_EVAL_MAX_TOKENS`), name the cases;
+  an unknown case id is an error. The corpus has one picture
+  (`fixtures/agentEvaluationImage.ts`, content-addressed).
+
+Document helper notes (1.6, security finding 12) worth knowing before touching it:
+
+- AnyDoc, pdf-inspector and the Markdown renderer run in `notabene-docparse`
+  (`src-tauri/docparse/helper`), a child process per conversion. The app links
+  only `docparse/client` (protocol + supervisor) and must never link a parser
+  again: that is what makes an abort or a stack overflow a named error
+  (`parser_crashed`, `parser_timeout`, `parser_unavailable`, translated as
+  `import.parser*`) instead of the end of the app. No in-process fallback.
+- Bytes go over stdin (header line, then exactly `length` bytes); the helper
+  never opens a path. Input, header, output and time are bounded in
+  `docparse/client/src/protocol.rs`; stderr is drained; the environment is
+  cleared. Cancel (`document_import_cancel`, an `AbortSignal` in the adapter)
+  and quit kill the child.
+- `build.rs` builds the helper with a nested `cargo build` into
+  `target/docparse-helper/`. The separate target directory is what keeps it
+  from deadlocking on the outer build's lock; do not point it back at
+  `target/`. The result is copied to `binaries/` for `externalBin`.
+- The crash tests (`docparse/helper/tests/supervisor.rs`) play the failing
+  helper with this test binary re-run on one ignored test. Keep stand-ins
+  there; nothing in the shipped helper may crash on request.
+- Vision OCR stays in process and PDF pages are still rasterised by pdf.js in
+  the webview; only parsing moved.
+
+Live transcript notes (1.6, **off by default**, gated on the owner's
+microphone checks and battery spike) worth knowing before touching it:
+
+- `notabene-speech live` reads framed PCM on stdin (u32 LE byte count, then
+  16 kHz mono s16; 0 ends) and prints `ready`, `volatile`, `retract`, `final`,
+  `done`. It stops reading when it is 30 s behind `volatileRange`: the
+  analyzer itself buffers without bound, so nothing else is backpressure.
+  `asr/live.rs` owns the child: bounded queue (128 frames of ≤ 64,000 bytes),
+  idle, start, write and drain deadlines (drain runs from the *request* to
+  stop, which a helper that stopped reading cannot delay), kill on cancel and quit, and every line is
+  rebuilt by `checked_event` before it is used. Each final is appended to
+  `recordings/{id}.transcript.jsonl` and flushed *before* it is shown, and
+  so are the undecided words every 2 s, because a final can be a minute in
+  coming. At Stop the file, not the channel, is what the note is written from.
+  Its first line names the note and locale, so text whose audio was kept but
+  which never reached a note is written at the next launch
+  (`resumeLiveTranscriptsCommand`).
+  `recording_finish` keeps that file (the webview writes the note, then
+  `asr_live_discard`), `recording_discard` removes it, and the recovery
+  prompt offers it with the audio.
+- Off means off: `recordingStore` passes no `onPcm`, so the recorder opens no
+  tap and nothing differs from 1.5. On, the tap is a second consumer of the
+  captured stream in a 16 kHz context of its own (the dictation worklet);
+  the `MediaRecorder` graph is untouched and stays the source of truth.
+- The feed buffers until the helper is up so the helper's zero is the
+  encoder's; any failure ends live text only (`ASR_LIVE_*`, translated as
+  `liveTranscript.failure.*`). No restart, no hosted fallback, no
+  *Automatic* language, and dictation excludes it on both sides.
+- At Stop the finals go through `writeLiveTranscriptCommand` — the batch
+  writer, paragraphs, vocabulary pass and highlights. The strip never takes
+  the caret (prevented mousedown). `e2e/live-transcript.spec.ts` fakes the
+  platform by patching adapters in the page; `pnpm eval:asr` measures live
+  against batch on the Mac.
 
 ## House rules
 

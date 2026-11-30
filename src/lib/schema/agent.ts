@@ -40,6 +40,9 @@ export const AGENT_TOOL_NAMES = [
   'link_mentions',
   // Plan §5 item 1: what relates to a note, each row with its reason.
   'find_related',
+  // Plan §4 item 4 over MCP: the lecture review, propose-only. It spends the
+  // student's key and writes nothing; applying stays the student's.
+  'review_lecture',
 ] as const;
 export const AgentToolNameSchema = z.enum(AGENT_TOOL_NAMES);
 export type AgentToolName = z.infer<typeof AgentToolNameSchema>;
