@@ -433,25 +433,6 @@ export async function linkTaskToNoteCommand(
   return ok(next);
 }
 
-/** Reorder tasks within a manual list. One write per task, one refresh. */
-export async function reorderTasksCommand(
-  orderedIds: string[],
-  context: CommandContext = USER,
-): Promise<CommandResult<number>> {
-  const cancelled = cancelledIfRequested<number>(context);
-  if (cancelled) return cancelled;
-
-  for (const [index, taskId] of orderedIds.entries()) {
-    const result = await applyTaskUpdate({ taskId, order: index }, context);
-    if (!result.ok) {
-      await refreshTasks();
-      return result;
-    }
-  }
-  await refreshTasks();
-  return ok(orderedIds.length);
-}
-
 /** Read helper shared by the Tasks view and the agent's `list_tasks`. */
 export async function listTasksCommand(
   query: TaskQuery = {},

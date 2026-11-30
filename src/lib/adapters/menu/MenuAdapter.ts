@@ -27,7 +27,9 @@ export type MenuRole =
   | 'maximize'
   | 'fullscreen'
   | 'closeWindow'
-  | 'bringAllToFront';
+  | 'bringAllToFront'
+  /** The menu-bar icon's own item: brings the window forward, runs nothing. */
+  | 'showWindow';
 
 export type MenuNode =
   | {
@@ -46,6 +48,10 @@ export type MenuNode =
 export interface MenuAdapter {
   /** Replace the menu bar. Called at startup and after a locale change. */
   apply(menu: MenuNode[]): Promise<void>;
+  /** Show the menu-bar icon with this menu, or remove it (`null`). Its clicks
+   * arrive through `onCommand` like the menu bar's, after the shell has
+   * brought the window forward. */
+  applyTray(menu: MenuNode[] | null): Promise<void>;
   /** Subscribe to menu clicks; resolves to an unsubscribe function. */
   onCommand(handler: (commandId: string) => void): Promise<() => void>;
 }

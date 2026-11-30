@@ -119,8 +119,8 @@ async function patchEach(
 
 /** File a whole selection under a course and section — the write behind
  * dropping a multi-selection on a sidebar row, and the Move action in the
- * selection bar. Section handling matches `fileNoteCommand`: crossing to a
- * different course clears a section that belongs to the old one. */
+ * selection bar. Crossing to a different course clears the section, because a
+ * section belongs to exactly one course. */
 export async function fileNotesCommand(
   noteIds: string[],
   location: { courseId: string | null; sectionId?: string | null },

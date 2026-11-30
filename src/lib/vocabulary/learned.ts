@@ -90,8 +90,3 @@ export function forgetLearnedCompletions(): void {
   load().scopes = {};
   persist();
 }
-
-/** Test seam. */
-export function resetLearnedCompletions(): void {
-  cache = null;
-}

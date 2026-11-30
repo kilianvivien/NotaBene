@@ -1108,10 +1108,6 @@ export function setCommandTranslator(translator: (key: string) => string): void 
   translate = translator;
 }
 
-export function commandLabel(id: AppCommandId): string {
-  return translate(APP_COMMANDS[id].labelKey);
-}
-
 function newCourseName(): string {
   return translate('sidebar.newCourse');
 }

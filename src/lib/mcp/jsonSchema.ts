@@ -9,7 +9,7 @@
  * cross-field rule JSON Schema cannot say; the handler still enforces it and
  * its message comes back to the model as an ordinary tool error.
  */
-import { z } from 'zod';
+import type { z } from 'zod';
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -18,84 +18,117 @@ interface Converted {
   optional: boolean;
 }
 
-function convert(type: z.ZodTypeAny): Converted {
-  const def = type._def as { typeName: z.ZodFirstPartyTypeKind; description?: string };
-  const described = (schema: JsonSchema): JsonSchema =>
-    def.description ? { ...schema, description: def.description } : schema;
+/** The parts of a Zod 4 definition this converter reads. Zod's own types for
+ * them are internal (`z.core`), and the subset is small enough to name here. */
+interface Def {
+  type: string;
+  innerType?: z.ZodType;
+  defaultValue?: unknown;
+  in?: z.ZodType;
+  out?: z.ZodType;
+  element?: z.ZodType;
+  shape?: Record<string, z.ZodType>;
+  options?: z.ZodType[];
+  entries?: Record<string, string>;
+  values?: unknown[];
+  checks?: Array<{ _zod: { def: CheckDef } }>;
+}
 
-  switch (def.typeName) {
-    case z.ZodFirstPartyTypeKind.ZodOptional:
+interface CheckDef {
+  check: string;
+  value?: number;
+  minimum?: number;
+  maximum?: number;
+  format?: string;
+}
+
+const defOf = (type: z.ZodType): Def => type._zod.def as unknown as Def;
+const checksOf = (def: Def): CheckDef[] =>
+  (def.checks ?? []).map((check) => check._zod.def);
+
+function convert(type: z.ZodType): Converted {
+  const def = defOf(type);
+  const described = (schema: JsonSchema): JsonSchema =>
+    type.description ? { ...schema, description: type.description } : schema;
+
+  switch (def.type) {
+    case 'optional':
+      return { schema: convert(def.innerType!).schema, optional: true };
+    // `prefault` is a default that is parsed like input; to a model the two
+    // look the same.
+    case 'default':
+    case 'prefault': {
+      const inner = convert(def.innerType!).schema;
       return {
-        schema: convert((type as z.ZodOptional<z.ZodTypeAny>).unwrap()).schema,
-        optional: true,
-      };
-    case z.ZodFirstPartyTypeKind.ZodDefault: {
-      const inner = convert((type as z.ZodDefault<z.ZodTypeAny>).removeDefault()).schema;
-      return {
-        schema: {
-          ...inner,
-          default: (type as z.ZodDefault<z.ZodTypeAny>)._def.defaultValue(),
-        },
+        schema: { ...inner, default: structuredClone(def.defaultValue) },
         optional: true,
       };
     }
-    case z.ZodFirstPartyTypeKind.ZodNullable: {
-      const inner = convert((type as z.ZodNullable<z.ZodTypeAny>).unwrap());
+    case 'nullable': {
+      const inner = convert(def.innerType!);
       return {
         schema: { anyOf: [inner.schema, { type: 'null' }] },
         optional: inner.optional,
       };
     }
-    case z.ZodFirstPartyTypeKind.ZodEffects:
-      return convert((type as z.ZodEffects<z.ZodTypeAny>).innerType());
-    case z.ZodFirstPartyTypeKind.ZodString: {
-      const checks = (type as z.ZodString)._def.checks;
+    // `.transform()` is a pipe into a transform, `z.preprocess()` a pipe out of
+    // one; either way the model writes what the schema side accepts.
+    case 'pipe':
+      return convert(defOf(def.in!).type === 'transform' ? def.out! : def.in!);
+    case 'string': {
       const schema: JsonSchema = { type: 'string' };
-      for (const check of checks) {
-        if (check.kind === 'min') schema.minLength = check.value;
-        if (check.kind === 'max') schema.maxLength = check.value;
-        if (check.kind === 'datetime') schema.format = 'date-time';
+      for (const check of checksOf(def)) {
+        if (check.check === 'min_length') schema.minLength = check.minimum;
+        if (check.check === 'max_length') schema.maxLength = check.maximum;
+        if (check.check === 'string_format' && check.format === 'datetime') {
+          schema.format = 'date-time';
+        }
       }
       return { schema: described(schema), optional: false };
     }
-    case z.ZodFirstPartyTypeKind.ZodNumber: {
-      const checks = (type as z.ZodNumber)._def.checks;
+    case 'number': {
+      const checks = checksOf(def);
       const schema: JsonSchema = {
-        type: checks.some((check) => check.kind === 'int') ? 'integer' : 'number',
+        type: checks.some(
+          (check) => check.check === 'number_format' && check.format === 'safeint',
+        )
+          ? 'integer'
+          : 'number',
       };
       for (const check of checks) {
-        if (check.kind === 'min') schema.minimum = check.value;
-        if (check.kind === 'max') schema.maximum = check.value;
+        if (check.check === 'greater_than') schema.minimum = check.value;
+        if (check.check === 'less_than') schema.maximum = check.value;
       }
       return { schema: described(schema), optional: false };
     }
-    case z.ZodFirstPartyTypeKind.ZodBoolean:
+    case 'boolean':
       return { schema: described({ type: 'boolean' }), optional: false };
-    case z.ZodFirstPartyTypeKind.ZodEnum:
+    case 'enum':
       return {
-        schema: described({
-          type: 'string',
-          enum: [...(type as z.ZodEnum<[string]>).options],
-        }),
+        schema: described({ type: 'string', enum: Object.values(def.entries!) }),
         optional: false,
       };
-    case z.ZodFirstPartyTypeKind.ZodLiteral:
+    case 'literal':
       return {
-        schema: described({ const: (type as z.ZodLiteral<unknown>).value }),
+        schema: described(
+          def.values!.length === 1
+            ? { const: def.values![0] }
+            : { enum: [...def.values!] },
+        ),
         optional: false,
       };
-    case z.ZodFirstPartyTypeKind.ZodArray: {
-      const array = type as z.ZodArray<z.ZodTypeAny>;
-      const schema: JsonSchema = { type: 'array', items: convert(array.element).schema };
-      if (array._def.minLength) schema.minItems = array._def.minLength.value;
-      if (array._def.maxLength) schema.maxItems = array._def.maxLength.value;
+    case 'array': {
+      const schema: JsonSchema = { type: 'array', items: convert(def.element!).schema };
+      for (const check of checksOf(def)) {
+        if (check.check === 'min_length') schema.minItems = check.minimum;
+        if (check.check === 'max_length') schema.maxItems = check.maximum;
+      }
       return { schema: described(schema), optional: false };
     }
-    case z.ZodFirstPartyTypeKind.ZodObject: {
-      const shape = (type as z.AnyZodObject).shape as Record<string, z.ZodTypeAny>;
+    case 'object': {
       const properties: Record<string, JsonSchema> = {};
       const required: string[] = [];
-      for (const [key, value] of Object.entries(shape)) {
+      for (const [key, value] of Object.entries(def.shape!)) {
         const converted = convert(value);
         properties[key] = converted.schema;
         if (!converted.optional) required.push(key);
@@ -109,31 +142,31 @@ function convert(type: z.ZodTypeAny): Converted {
         optional: false,
       };
     }
-    case z.ZodFirstPartyTypeKind.ZodUnion:
-    case z.ZodFirstPartyTypeKind.ZodDiscriminatedUnion: {
-      const options = (type as z.ZodUnion<[z.ZodTypeAny]>).options as z.ZodTypeAny[];
+    // A discriminated union is a union with a discriminator in Zod 4.
+    case 'union':
       return {
-        schema: described({ anyOf: options.map((option) => convert(option).schema) }),
+        schema: described({
+          anyOf: def.options!.map((option) => convert(option).schema),
+        }),
         optional: false,
       };
-    }
-    case z.ZodFirstPartyTypeKind.ZodRecord:
+    case 'record':
       return { schema: described({ type: 'object' }), optional: false };
     // A note document is recursive (`z.lazy`). The tool accepts it; the model
     // is steered to Markdown, so describing the tree here would only cost
     // tokens on every turn.
-    case z.ZodFirstPartyTypeKind.ZodLazy:
-    case z.ZodFirstPartyTypeKind.ZodUnknown:
-    case z.ZodFirstPartyTypeKind.ZodAny:
+    case 'lazy':
+    case 'unknown':
+    case 'any':
       return { schema: described({ type: 'object' }), optional: false };
     default:
-      throw new Error(`jsonSchema: unsupported zod type ${String(def.typeName)}`);
+      throw new Error(`jsonSchema: unsupported zod type ${def.type}`);
   }
 }
 
 /** A tool's argument schema as the JSON Schema a provider's tool definition
  * takes. Always an object at the root, as every protocol requires. */
-export function toolParameters(type: z.ZodTypeAny | null): JsonSchema {
+export function toolParameters(type: z.ZodType | null): JsonSchema {
   if (!type) return { type: 'object', properties: {} };
   const { schema } = convert(type);
   return schema.type === 'object' ? schema : { type: 'object', properties: {} };

@@ -1360,7 +1360,9 @@
     "searchPlaceholder": "Rechercher",
     "searchClear": "Effacer la recherche",
     "searchEmpty": "Aucun réglage ne correspond à « {{query}} ».",
-    "backupsActions": "Sauvegarder et restaurer"
+    "backupsActions": "Sauvegarder et restaurer",
+    "menuBarIcon": "Afficher dans la barre des menus",
+    "menuBarIconHint": "Des actions rapides depuis une icône en haut de l’écran. Tant qu’elle est affichée, fermer la fenêtre laisse NotaBene ouvert, et les rappels arrivent toujours ; choisissez Quitter dans son menu pour fermer NotaBene."
   },
   "abbreviations": {
     "trigger": "Vous tapez",
@@ -2880,7 +2882,7 @@
     }
   },
   "settingsSearch": {
-    "general": "langue anglais français mises à jour rappels notifications tâches",
+    "general": "langue anglais français mises à jour rappels notifications tâches barre des menus icône actions rapides fermer fenêtre",
     "appearance": "thème sombre clair mode système couleur accent",
     "editor": "police caractères taille titre largeur ligne mesure lecture",
     "completion": "saisie semi-automatique complétion suggestions vocabulaire tab",
@@ -3050,5 +3052,10 @@
       "ASR_UNSUPPORTED": "ce Mac ne peut pas le faire.",
       "other": "un problème est survenu."
     }
+  },
+  "tray": {
+    "open": "Ouvrir",
+    "ask": "Interroger l’IA sur la note ouverte",
+    "agent": "Demander à l’agent"
   }
 }

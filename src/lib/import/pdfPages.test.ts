@@ -23,7 +23,7 @@ vi.mock('@/lib/pdf/loadPdfjs', () => ({
   }),
 }));
 
-const { rasterisePdfPages, pdfPageCount } = await import('./pdfPages');
+const { rasterisePdfPages } = await import('./pdfPages');
 
 /** What `toBlob` was asked for, per call. */
 let requested: Array<{ type?: string; quality?: number }> = [];
@@ -112,12 +112,5 @@ describe('rasterisePdfPages', () => {
     getPage.mockRejectedValueOnce(new Error('broken page'));
     await expect(rasterise([1])).rejects.toThrow('broken page');
     expect(destroy).toHaveBeenCalled();
-  });
-});
-
-describe('pdfPageCount', () => {
-  it('counts pages without rendering any', async () => {
-    expect(await pdfPageCount(pdfBlob())).toBe(10);
-    expect(getPage).not.toHaveBeenCalled();
   });
 });

@@ -254,6 +254,9 @@ export interface AppSettings {
   /** Look for a new release shortly after launch and every few hours. A
    * manual check (NotaBene ▸ Check for Updates…) works either way. */
   checkForUpdates: boolean;
+  /** The menu-bar icon with quick actions. While it is shown, closing the
+   * window hides NotaBene there instead of ending it. */
+  menuBarIcon: boolean;
   /** A release the student chose to skip: background checks stay quiet about
    * it, a manual check still offers it. */
   skippedUpdateVersion: string | null;
@@ -393,6 +396,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mcpScope: 'write',
   mcpConfiguredClients: [],
   checkForUpdates: true,
+  menuBarIcon: true,
   skippedUpdateVersion: null,
   viewSorts: {},
   recentSearches: [],

@@ -138,7 +138,7 @@ const NoteBlockPatchArgs = z
   .superRefine((patch, ctx) => {
     if (patch.action !== 'remove' && !patch.markdown?.trim()) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['markdown'],
         message: `${patch.action} requires markdown`,
       });
@@ -344,14 +344,20 @@ export function invalidArguments(issues: z.ZodIssue[]): CommandResult<never> {
     .slice(0, 3)
     .map((issue) => {
       const where = issue.path.join('.');
+      // Zod 4 words a missing argument as a type error ("expected string,
+      // received undefined"); "Required" is what a model acts on.
+      const message =
+        issue.code === 'invalid_type' && /received undefined$/.test(issue.message)
+          ? 'Required'
+          : issue.message;
       // The one argument a model cannot make up, and the one it leaves out.
       if (issue.path.at(-1) === 'baseUpdatedAt') {
-        return `${where}: ${issue.message} — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written`;
+        return `${where}: ${message} — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written`;
       }
       if (issue.path.at(-1) === 'attachmentId') {
-        return `${where}: ${issue.message} — call list_annotations on the note for its attachments’ ids`;
+        return `${where}: ${message} — call list_annotations on the note for its attachments’ ids`;
       }
-      return where ? `${where}: ${issue.message}` : issue.message;
+      return where ? `${where}: ${message}` : message;
     })
     .join('; ');
   return fail(
@@ -417,7 +423,7 @@ const TaskTimeArg = z
       local.getMonth() !== month! - 1
     ) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `${value} is not a real date`,
       });
       return z.NEVER;
@@ -629,7 +635,6 @@ export const TOOL_ARGUMENT_SCHEMAS: Record<AgentToolName, z.ZodTypeAny | null> =
   review_lecture: ReviewLectureArgs,
 };
 
-/** Every tool's parameters as JSON Schema, generated from the schemas above. */
 /** Where the agent's definition is generated from a stricter schema than the
  * handler parses. Each entry must be a subset of what the handler accepts. */
 const AGENT_PARAMETER_SCHEMAS: Partial<Record<AgentToolName, z.ZodTypeAny>> = {
@@ -639,6 +644,7 @@ const AGENT_PARAMETER_SCHEMAS: Partial<Record<AgentToolName, z.ZodTypeAny>> = {
   create_note: CreateNoteFields.extend({ title: z.string().trim().min(1).max(500) }),
 };
 
+/** Every tool's parameters as JSON Schema, generated from the schemas above. */
 export function agentToolParameters(): Record<AgentToolName, JsonSchema> {
   return Object.fromEntries(
     Object.entries({ ...TOOL_ARGUMENT_SCHEMAS, ...AGENT_PARAMETER_SCHEMAS }).map(

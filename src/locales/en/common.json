@@ -1360,7 +1360,9 @@
     "searchPlaceholder": "Search",
     "searchClear": "Clear search",
     "searchEmpty": "No setting matches “{{query}}”.",
-    "backupsActions": "Back up and restore"
+    "backupsActions": "Back up and restore",
+    "menuBarIcon": "Show in the menu bar",
+    "menuBarIconHint": "Quick actions from an icon at the top of the screen. While it is shown, closing the window keeps NotaBene running there, so reminders still arrive; choose Quit from its menu to close NotaBene."
   },
   "abbreviations": {
     "trigger": "Type this",
@@ -2880,7 +2882,7 @@
     }
   },
   "settingsSearch": {
-    "general": "language english french updates reminders notifications tasks",
+    "general": "language english french updates reminders notifications tasks menu bar tray icon quick actions close window",
     "appearance": "theme dark light mode system accent colour color",
     "editor": "font typeface size title line length measure reading",
     "completion": "autocomplete word completion suggestions vocabulary tab ghost text",
@@ -3050,5 +3052,10 @@
       "ASR_UNSUPPORTED": "this Mac cannot run it.",
       "other": "something went wrong."
     }
+  },
+  "tray": {
+    "open": "Open",
+    "ask": "Ask AI about the open note",
+    "agent": "Ask the agent"
   }
 }

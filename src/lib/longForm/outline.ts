@@ -1,5 +1,5 @@
 import type { DocNode, NoteDoc } from '@/lib/schema';
-import { docStats, flattenDoc } from '@/lib/notes/docText';
+import { docStats } from '@/lib/notes/docText';
 
 export interface OutlineEntry {
   /** Top-level document index of the heading. */
@@ -128,13 +128,4 @@ export function moveOutlineSection(
     target.index > source.index ? target.end - moved.length : target.index;
   remaining.splice(insertion, 0, ...moved);
   return { ...doc, content: remaining };
-}
-
-/** A section's searchable prose, useful to callers that need the exact body
- * rather than just its count. */
-export function sectionText(doc: NoteDoc, entry: OutlineEntry): string {
-  return flattenDoc({
-    type: 'doc',
-    content: doc.content.slice(entry.index + 1, entry.end),
-  });
 }

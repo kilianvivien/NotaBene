@@ -45,6 +45,22 @@ describe('fileNotesCommand', () => {
     expect((await library.getNote(b.id))?.courseId).toBe('course-1');
   });
 
+  it('clears the section when a note lands in a different course', async () => {
+    const created = await createNoteCommand({
+      doc: docOf('week 3'),
+      courseId: 'course-a',
+      sectionId: 'section-a1',
+    });
+    if (!created.ok) throw new Error(created.message);
+
+    await fileNotesCommand([created.value.id], { courseId: 'course-b' });
+    const moved = await library.getNote(created.value.id);
+    expect(moved?.courseId).toBe('course-b');
+    // A section belongs to one course; carrying the id across would leave the
+    // note pointing at a section its new course has never heard of.
+    expect(moved?.sectionId).toBeNull();
+  });
+
   it('leaves a note that is already there untouched', async () => {
     const a = await makeNote('A');
     await fileNotesCommand([a.id], { courseId: 'course-1', sectionId: null });

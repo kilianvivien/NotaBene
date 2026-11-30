@@ -53,7 +53,7 @@ export type AppleSpeechStatus = z.infer<typeof AppleSpeechStatusSchema>;
 /** `notabene-speech detect`. */
 export const AppleDetectSchema = z.object({
   language: z.string().min(2),
-  scores: z.record(z.number()).default({}),
+  scores: z.record(z.string(), z.number()).default({}),
 });
 
 /**

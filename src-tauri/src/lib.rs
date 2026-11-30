@@ -28,6 +28,16 @@ use tauri::{Emitter, Manager};
 #[cfg(desktop)]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+/// Bring the main window back, from the Dock, the menu-bar icon, a second
+/// launch or the global quick-note shortcut.
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Before anything can build an HTTPS client — see `tls`.
@@ -38,18 +48,40 @@ pub fn run() {
     // store, start a backup scheduler, or bind its own MCP listener.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
+        show_main_window(app);
     }));
 
     builder
         // Menu clicks carry no behaviour here — the id goes straight to the
         // webview, which runs it through the same command router a keyboard
         // shortcut uses. See `src/lib/commands/appCommands.ts`.
+        // A menu-bar icon item first brings the window forward: the quick
+        // action has to show what it opens, and NotaBene may be hidden.
         .on_menu_event(|app, event| {
-            let _ = app.emit(menu::MENU_COMMAND_EVENT, event.id().0.clone());
+            let id = event.id().0.as_str();
+            if id == menu::TRAY_SHOW_ID {
+                show_main_window(app);
+            } else if let Some(command) = id.strip_prefix(menu::TRAY_PREFIX) {
+                show_main_window(app);
+                let _ = app.emit(menu::MENU_COMMAND_EVENT, command.to_string());
+            } else {
+                let _ = app.emit(menu::MENU_COMMAND_EVENT, id.to_string());
+            }
+        })
+        // While the menu-bar icon is shown, closing the window hides it: the
+        // icon is how the student gets it back, reminders keep firing, and an
+        // open note keeps its state. Quit (the icon's menu, or Cmd-Q) ends the
+        // app. With the icon turned off, closing behaves as it always has.
+        .on_window_event(|window, event| {
+            #[cfg(desktop)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && menu::tray_shown(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            #[cfg(not(desktop))]
+            let _ = (window, event);
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -71,10 +103,7 @@ pub fn run() {
                         )
                     {
                         let _ = app.emit(menu::MENU_COMMAND_EVENT, "note.quick");
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
+                        show_main_window(app);
                     }
                 })
                 .build(),
@@ -278,6 +307,7 @@ pub fn run() {
             tts::tts_kokoro_voices,
             tts::tts_kokoro_synthesize,
             menu::menu_apply,
+            menu::tray_apply,
             mcp::mcp_start_server,
             mcp::mcp_stop_server,
             mcp::mcp_server_status,
@@ -286,11 +316,18 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building NotaBene")
-        .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
                 apple_fm::shutdown(app);
                 document_import::shutdown(app);
                 asr::live::shutdown(app);
             }
+            // Clicking the Dock icon with the window hidden to the menu bar.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => show_main_window(app),
+            _ => {}
         });
 }

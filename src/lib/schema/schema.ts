@@ -38,11 +38,14 @@ export type DocNode = {
 export const DocNodeSchema: z.ZodType<DocNode> = z.lazy(() =>
   z.object({
     type: z.string().min(1),
-    attrs: z.record(z.unknown()).optional(),
+    attrs: z.record(z.string(), z.unknown()).optional(),
     content: z.array(DocNodeSchema).optional(),
     marks: z
       .array(
-        z.object({ type: z.string().min(1), attrs: z.record(z.unknown()).optional() }),
+        z.object({
+          type: z.string().min(1),
+          attrs: z.record(z.string(), z.unknown()).optional(),
+        }),
       )
       .optional(),
     text: z.string().optional(),
@@ -52,7 +55,7 @@ export const DocNodeSchema: z.ZodType<DocNode> = z.lazy(() =>
 export const NoteDocSchema = z.object({
   type: z.literal('doc'),
   /** Document-level authoring metadata such as a long-form word target. */
-  attrs: z.record(z.unknown()).optional(),
+  attrs: z.record(z.string(), z.unknown()).optional(),
   content: z.array(DocNodeSchema).default([]),
 });
 export type NoteDoc = z.infer<typeof NoteDocSchema>;
@@ -637,7 +640,7 @@ export const MindMapSchema = z
       for (const end of ['from', 'to'] as const) {
         if (!known.has(edge[end])) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             path: ['edges', index, end],
             message: `edge points at unknown node "${edge[end]}"`,
           });
@@ -684,7 +687,7 @@ export const FlashcardDeckSchema = z.object({
       for (const [index, card] of cards.entries()) {
         if (!answerable(card)) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             path: [index, 'back'],
             message: 'a card with no cloze deletion needs a back',
           });
@@ -754,7 +757,7 @@ export const AiRewriteResponseSchema = z.object({
       for (const [index, block] of blocks.entries()) {
         if (block.action !== 'remove' && !block.markdown?.trim()) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             path: [index, 'markdown'],
             message: `"${block.action}" needs replacement text`,
           });
