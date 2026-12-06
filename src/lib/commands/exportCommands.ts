@@ -1,3 +1,4 @@
+import { measureSince } from '@/lib/perf';
 import { strToU8 } from 'fflate';
 import { assets, dialog, exporter, library, type NoteExportFormat } from '@/lib/adapters';
 import { docToMarkdown } from '@/editor/markdown';
@@ -141,6 +142,20 @@ function notePath(note: Note, courses: Course[], extension: string): string {
 }
 
 export async function exportNotesCommand(
+  noteIds: string[],
+  options: NoteExportOptions,
+): Promise<CommandResult<string | undefined>> {
+  const started = performance.now();
+  const result = await exportNotes(noteIds, options);
+  if (result.ok)
+    measureSince('notabene-export', started, {
+      format: options.format,
+      notes: noteIds.length,
+    });
+  return result;
+}
+
+async function exportNotes(
   noteIds: string[],
   options: NoteExportOptions,
 ): Promise<CommandResult<string | undefined>> {

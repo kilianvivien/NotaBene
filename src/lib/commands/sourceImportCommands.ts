@@ -11,6 +11,7 @@
  * No MCP tool reaches any of this. An import reads the student's disk, and
  * that is a decision for the student in a dialog, not for an agent.
  */
+import { measureSince } from '@/lib/perf';
 import { dialog, folderImporter, library } from '@/lib/adapters';
 import {
   planSourceImport,
@@ -223,6 +224,7 @@ export async function applySourceImportCommand(
 ): Promise<CommandResult<ImportSummary>> {
   const cancelled = cancelledIfRequested<ImportSummary>(context);
   if (cancelled) return cancelled;
+  const started = performance.now();
   const writing = plan.notes.filter((note) => note.action !== 'skip');
   const summary: ImportSummary = {
     created: 0,
@@ -394,5 +396,6 @@ export async function applySourceImportCommand(
   if (editor.note && updates.some((note) => note.id === editor.note?.id)) {
     await editor.openNote(editor.note.id);
   }
+  measureSince('notabene-source-import', started, { notes: writing.length });
   return ok(summary);
 }

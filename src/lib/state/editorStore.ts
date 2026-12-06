@@ -70,6 +70,12 @@ let journalInFlight: Promise<void> = Promise.resolve();
 /** Serializes durable saves. Callers such as `openNote` must be able to wait
  * for the outgoing note even when an autosave was already on the wire. */
 let flushInFlight: Promise<void> | null = null;
+/** When the last `openNote` began, for the editor's `notabene-note-images`. */
+let openStartedAt: number | null = null;
+
+export function noteOpenStartedAt(): number | null {
+  return openStartedAt;
+}
 
 function clearTimers(): void {
   if (idleTimer) clearTimeout(idleTimer);
@@ -91,6 +97,7 @@ export const useEditorStore = create<EditorState>()(
 
     async openNote(noteId) {
       const started = performance.now();
+      openStartedAt = started;
       if (get().note?.id !== noteId) await finishDictationBeforeNavigation();
       // Never lose the outgoing note's edits to a click on another one.
       await get().flush();

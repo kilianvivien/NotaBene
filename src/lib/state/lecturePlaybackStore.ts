@@ -11,6 +11,7 @@
  * only when something is first played — a lecture is tens of megabytes, and
  * opening a note must not read it.
  */
+import { measureSince } from '@/lib/perf';
 import { create } from 'zustand';
 import { assets } from '@/lib/adapters';
 import type { Attachment } from '@/lib/schema';
@@ -199,8 +200,18 @@ export const useLecturePlaybackStore = create<LecturePlaybackState>((set, get) =
     if (!currentId) return;
     const media = await ensureLoaded(currentId);
     if (!media) return;
-    if (media.paused) await media.play().catch(() => set({ error: 'unplayable' }));
-    else media.pause();
+    if (media.paused) {
+      const started = performance.now();
+      media.addEventListener(
+        'playing',
+        () =>
+          measureSince('notabene-recording-first-sound', started, {
+            recordingId: currentId,
+          }),
+        { once: true },
+      );
+      await media.play().catch(() => set({ error: 'unplayable' }));
+    } else media.pause();
   },
 
   async skip(deltaMs) {
@@ -218,6 +229,12 @@ export const useLecturePlaybackStore = create<LecturePlaybackState>((set, get) =
     if (!currentId) return;
     const media = await ensureLoaded(currentId);
     if (!media) return;
+    const started = performance.now();
+    media.addEventListener(
+      'seeked',
+      () => measureSince('notabene-recording-seek', started, { positionMs }),
+      { once: true },
+    );
     media.currentTime = Math.max(0, positionMs / 1000);
     set({ positionMs: Math.round(media.currentTime * 1000) });
   },

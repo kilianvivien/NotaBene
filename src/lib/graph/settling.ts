@@ -12,6 +12,7 @@
  * the work moved. Where there is no `Worker` (tests, an old webview) the
  * layout runs here exactly as before.
  */
+import { measureSince } from '@/lib/perf';
 import {
   createLayout,
   type GraphLayout,
@@ -96,10 +97,35 @@ function spawn(): Worker | null {
 }
 
 /** Run on this thread: no worker, or too small to be worth one. */
-function local(graph: LayoutGraph, options: SettlingOptions): SettlingLayout {
+function local(
+  graph: LayoutGraph,
+  options: SettlingOptions,
+  settle: () => void,
+): SettlingLayout {
   const layout = createLayout(graph, options);
-  if (options.quiet) layout.finish();
+  const advance = layout.advance.bind(layout);
+  layout.advance = (budgetMs) => {
+    const done = advance(budgetMs);
+    if (done) settle();
+    return done;
+  };
+  if (options.quiet) {
+    layout.finish();
+    settle();
+  }
   return Object.assign(layout, { dispose() {} });
+}
+
+/** `notabene-graph-settled`, once, from the request to the settled picture —
+ * never for a layout disposed before it got there. */
+function settledReporter(graph: LayoutGraph, worker: boolean): () => void {
+  const started = performance.now();
+  let reported = false;
+  return () => {
+    if (reported) return;
+    reported = true;
+    measureSince('notabene-graph-settled', started, { notes: graph.count, worker });
+  };
 }
 
 export function createSettlingLayout(
@@ -107,9 +133,11 @@ export function createSettlingLayout(
   options: SettlingOptions = {},
   makeWorker: () => Worker | null = spawn,
 ): SettlingLayout {
-  if (graph.count < WORKER_MIN_NODES) return local(graph, options);
+  if (graph.count < WORKER_MIN_NODES)
+    return local(graph, options, settledReporter(graph, false));
   const worker = makeWorker();
-  if (!worker) return local(graph, options);
+  if (!worker) return local(graph, options, settledReporter(graph, false));
+  const settle = settledReporter(graph, true);
 
   // The starting state: what the first frame draws, and the arrays the
   // worker's positions are copied into.
@@ -120,7 +148,10 @@ export function createSettlingLayout(
     start.x.set(event.data.x);
     start.y.set(event.data.y);
     done = event.data.done;
-    if (done) worker.terminate();
+    if (done) {
+      worker.terminate();
+      settle();
+    }
     options.onUpdate?.();
   });
   // A worker that cannot run (a CSP refusal, a load failure) is not a reason
@@ -134,6 +165,7 @@ export function createSettlingLayout(
     start.x.set(fallback.x);
     start.y.set(fallback.y);
     done = true;
+    settle();
     options.onUpdate?.();
   });
   const request: LayoutRequest = {

@@ -505,6 +505,16 @@ pub(crate) fn write_archive(
     Ok(manifest.missing_assets)
 }
 
+/// A whole-archive restore of the assets, as the restore dialog runs it after
+/// its preview: the year-library benchmark's restore row.
+#[cfg(test)]
+pub(crate) fn restore_all_assets(path: &Path, root: &Path) -> DbResult<()> {
+    let mut archive = open_archive(File::open(path).map_err(failure)?)?;
+    let (_, inspection) = inspect_metadata(&mut archive)?;
+    drop(archive);
+    restore_assets(path, &inspection.fingerprint, root, &Job::silent())
+}
+
 fn restore_assets(path: &Path, fingerprint: &str, root: &Path, job: &Job) -> DbResult<()> {
     let mut archive = open_archive(File::open(path).map_err(failure)?)?;
     let (manifest, inspection) = inspect_metadata(&mut archive)?;

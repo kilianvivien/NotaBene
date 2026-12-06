@@ -12,6 +12,7 @@
  * 3. **NotaBene prunes only its own folder.** Files in a folder the user picked
  *    sit beside their own documents and are never ours to delete.
  */
+import { measured, measureSince } from '@/lib/perf';
 import i18n from '@/lib/i18n';
 import {
   assets,
@@ -171,7 +172,9 @@ export async function writeBackupCommand(
 ): Promise<CommandResult<BackupOutcome>> {
   if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoBackup'));
   try {
-    const outcome = await writeArchive(destination, job);
+    const outcome = await measured('notabene-backup-write', () =>
+      writeArchive(destination, job),
+    );
     await useSettingsStore.getState().update({
       lastBackupAt: new Date().toISOString(),
       lastBackupPath: outcome.path ?? null,
@@ -243,6 +246,7 @@ export async function restoreBackupCommand(
 ): Promise<CommandResult<RestoreOutcome>> {
   // Before the safety copy, which would be the incomplete one.
   if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoRestore'));
+  const started = performance.now();
   let safetyPath: string | undefined;
   try {
     const folder = await storage.backupsDir().catch(() => null);
@@ -280,6 +284,7 @@ export async function restoreBackupCommand(
     await library.importLibrary(backup.library, mode);
     invalidateVocabulary();
     await useLibraryStore.getState().bootstrap();
+    measureSince('notabene-backup-restore', started, { mode });
     return ok({ safetyPath });
   } catch (error) {
     if (isAbort(error)) return fail('cancelled', 'Restore stopped');
