@@ -2645,6 +2645,35 @@
     "transcribe": "Transcribe recording",
     "openTranscript": "Open the transcript at this moment"
   },
+  "recordingStorage": {
+    "section": "Space on disk",
+    "description": "Recordings are the largest part of a library, and every backup stores them again.",
+    "measuring": "Measuring recordings…",
+    "none": "No recordings yet.",
+    "total_one": "{{count}} recording",
+    "total_other": "{{count}} recordings",
+    "groupSize_one": "{{count}} recording · {{size}}",
+    "groupSize_other": "{{count}} recordings · {{size}}",
+    "noCourse": "No course",
+    "compact": "Compact",
+    "compactAll": "Compact all",
+    "preparing": "Preparing…",
+    "progress": "Compacting recording {{done}} of {{total}}…",
+    "compacted_one": "{{count}} recording compacted, {{saved}} saved.",
+    "compacted_other": "{{count}} recordings compacted, {{saved}} saved.",
+    "nothingToCompact": "These recordings are already compact.",
+    "someFailed_one": "{{count}} recording was left as it was: {{reason}}",
+    "someFailed_other": "{{count}} recordings were left as they were: {{reason}}",
+    "stoppedPartway": "Stopped. Recordings already compacted stay compacted; the rest are unchanged.",
+    "stopped": "Stopped. Nothing was changed.",
+    "busy": "Compaction waits until no recording or transcription is running.",
+    "lossy": "Compacting re-encodes each recording at Compact quality (32 kb/s). Speech stays clear, but the original quality cannot be restored. A recording is replaced only after the new file has been checked.",
+    "error": {
+      "COMPACT_UNREADABLE": "the audio could not be read.",
+      "COMPACT_FAILED": "the audio could not be re-encoded.",
+      "COMPACT_MISMATCH": "the re-encoded audio did not match the original's length."
+    }
+  },
   "recordingSettings": {
     "desktopOnly": "Recording lectures needs the NotaBene desktop app.",
     "microphoneSection": "Microphone",
@@ -2905,6 +2934,7 @@
     "section_speechHosted": "mistral gemini voxtral hosted",
     "section_recordingMicrophone": "input device gain level test automatic noise suppression reduction",
     "section_recordingTranscription": "transcribe transcript speech to text apple voxtral albert whisper language vocabulary",
+    "section_recordingStorage": "compact compress size storage bitrate quality smaller backup",
     "section_recordingDictation": "dictate voice typing live voxtral mistral hold",
     "section_backupsSchedule": "automatic daily weekly folder",
     "section_backupsRetention": "keep how many delete old trash bin deleted versions history snapshots",

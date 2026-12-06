@@ -11,6 +11,7 @@ mod asset_protocol;
 mod asr;
 mod backup;
 mod commands;
+mod compact;
 mod db;
 mod dictation;
 mod document_import;
@@ -224,6 +225,8 @@ pub fn run() {
             commands::assets_read_range,
             commands::assets_stat,
             commands::assets_collect_garbage,
+            compact::assets_compact_audio,
+            compact::library_list_recordings,
             commands::library_list_saved_searches,
             commands::library_upsert_saved_search,
             commands::library_delete_saved_search,

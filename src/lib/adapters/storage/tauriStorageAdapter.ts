@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { decodeBase64 } from '@/lib/archive/base64';
+import { RecordingUsageSchema } from '@/lib/schema';
 import type {
   BackupFile,
   BackupInspection,
@@ -72,6 +73,8 @@ export const tauriStorageAdapter: StorageAdapter = {
   restoreBackupAssets: (path, fingerprint, job) =>
     runJob<void>('backups_restore_assets', { path, fingerprint }, job),
   pruneBackups: (keep: number) => invoke<number>('backups_prune', { keep }),
+  listRecordings: async () =>
+    RecordingUsageSchema.array().parse(await invoke('library_list_recordings')),
   reveal: (path: string) => revealItemInDir(path),
 };
 

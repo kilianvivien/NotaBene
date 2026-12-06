@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use rusqlite::{params, Connection};
 use serde_json::Value;
 
-use super::model::{Asset, Attachment, PdfAnnotation};
+use super::model::{Asset, Attachment, PdfAnnotation, RecordingUsage};
 use super::{notes, DbResult, Store};
 
 fn asset_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Asset> {
@@ -121,6 +121,37 @@ pub fn list_attachments(store: &Store, note_id: &str) -> DbResult<Vec<Attachment
         )?;
         let rows = statement
             .query_map([note_id], attachment_from_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    })
+}
+
+/// Every audio attachment on a note that is not in Trash, with its course
+/// and size. Two attachments may share an asset — a transcript note anchors
+/// to a copy of its lecture's recording — and both are listed, so whatever
+/// replaces the asset replaces it for both.
+pub fn list_recordings(store: &Store) -> DbResult<Vec<RecordingUsage>> {
+    store.with(|connection| {
+        let mut statement = connection.prepare(
+            "SELECT attachments.id, attachments.note_id, notes.course_id,
+                    assets.id, assets.mime, assets.bytes
+             FROM attachments
+             JOIN assets ON assets.id = attachments.asset_id
+             JOIN notes ON notes.id = attachments.note_id
+             WHERE assets.mime LIKE 'audio/%' AND notes.trashed_at IS NULL
+             ORDER BY attachments.created_at",
+        )?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(RecordingUsage {
+                    attachment_id: row.get(0)?,
+                    note_id: row.get(1)?,
+                    course_id: row.get(2)?,
+                    asset_id: row.get(3)?,
+                    mime: row.get(4)?,
+                    bytes: row.get(5)?,
+                })
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     })
@@ -284,6 +315,56 @@ mod tests {
         )
         .expect("open store");
         TempStore { store, directory }
+    }
+
+    #[test]
+    fn recordings_are_the_audio_on_notes_not_in_trash() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        store
+            .transact(|connection| {
+                for (id, mime) in [("lecture", "audio/mp4"), ("slide", "image/png")] {
+                    connection.execute(
+                        "INSERT INTO assets (id, mime, bytes, created_at)
+                         VALUES (?1, ?2, 1000, '2026-01-01T00:00:00Z')",
+                        [id, mime],
+                    )?;
+                }
+                for (id, trashed) in [("live", None), ("binned", Some("2026-02-01T00:00:00Z"))] {
+                    connection.execute(
+                        "INSERT INTO notes
+                         (id, doc_json, plain_text, created_at, updated_at, trashed_at)
+                         VALUES (?1, '{}', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?2)",
+                        params![id, trashed],
+                    )?;
+                }
+                for (id, note, asset) in [
+                    ("rec", "live", "lecture"),
+                    ("copy", "live", "lecture"),
+                    ("pic", "live", "slide"),
+                    ("old", "binned", "lecture"),
+                ] {
+                    connection.execute(
+                        "INSERT INTO attachments (id, note_id, asset_id, name, created_at, annotations_json)
+                         VALUES (?1, ?2, ?3, 'x', '2026-01-01T00:00:00Z', '[]')",
+                        [id, note, asset],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let ids: Vec<_> = list_recordings(store)
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.attachment_id, row.asset_id, row.bytes))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                ("rec".into(), "lecture".into(), 1000),
+                ("copy".into(), "lecture".into(), 1000)
+            ]
+        );
     }
 
     #[test]

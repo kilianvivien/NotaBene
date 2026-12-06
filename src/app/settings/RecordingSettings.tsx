@@ -33,6 +33,7 @@ import { useRecordingStore } from '@/lib/state/recordingStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { DictationSettings } from './DictationSettings';
+import { RecordingStorageSettings } from './RecordingStorageSettings';
 import { TranscriptionSettings } from './TranscriptionSettings';
 
 /** Gain as the student reads it: "+6 dB" means something; "×2" less so. */
@@ -252,6 +253,7 @@ export function RecordingSettings() {
         <FieldNote>{t('recordingSettings.appliesNext')}</FieldNote>
       </FieldSection>
 
+      <RecordingStorageSettings />
       <TranscriptionSettings />
       <DictationSettings />
     </div>

@@ -5,6 +5,7 @@
  * thing it can delete is a backup archive NotaBene itself wrote into the folder
  * it manages. Notes are not reachable from here at all.
  */
+import type { RecordingUsage } from '@/lib/schema';
 
 /** Sizes in bytes, bucketed by what the file is rather than where it sits. */
 export interface StorageSizes {
@@ -123,6 +124,8 @@ export interface StorageAdapter {
   writeBackup?(destination: string, job?: BackupJob): Promise<string[]>;
   inspectBackup?(path: string, job?: BackupJob): Promise<BackupInspection>;
   restoreBackupAssets?(path: string, fingerprint: string, job?: BackupJob): Promise<void>;
+  /** Desktop only: every audio attachment on a live note, with its size. */
+  listRecordings?(): Promise<RecordingUsage[]>;
   /**
    * Delete all but the newest `keep` archives from the managed folder. It takes
    * no folder argument on purpose — a folder the user chose holds their files,

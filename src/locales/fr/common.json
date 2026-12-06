@@ -2645,6 +2645,35 @@
     "transcribe": "Transcrire l’enregistrement",
     "openTranscript": "Ouvrir la transcription à ce moment"
   },
+  "recordingStorage": {
+    "section": "Espace disque",
+    "description": "Les enregistrements occupent l’essentiel d’une bibliothèque, et chaque sauvegarde les stocke de nouveau.",
+    "measuring": "Mesure des enregistrements…",
+    "none": "Aucun enregistrement pour l’instant.",
+    "total_one": "{{count}} enregistrement",
+    "total_other": "{{count}} enregistrements",
+    "groupSize_one": "{{count}} enregistrement · {{size}}",
+    "groupSize_other": "{{count}} enregistrements · {{size}}",
+    "noCourse": "Sans cours",
+    "compact": "Compacter",
+    "compactAll": "Tout compacter",
+    "preparing": "Préparation…",
+    "progress": "Compactage de l’enregistrement {{done}} sur {{total}}…",
+    "compacted_one": "{{count}} enregistrement compacté, {{saved}} libérés.",
+    "compacted_other": "{{count}} enregistrements compactés, {{saved}} libérés.",
+    "nothingToCompact": "Ces enregistrements sont déjà compacts.",
+    "someFailed_one": "{{count}} enregistrement est resté tel quel : {{reason}}",
+    "someFailed_other": "{{count}} enregistrements sont restés tels quels : {{reason}}",
+    "stoppedPartway": "Arrêté. Les enregistrements déjà compactés le restent ; les autres sont inchangés.",
+    "stopped": "Arrêté. Rien n’a été modifié.",
+    "busy": "Le compactage attend qu’aucun enregistrement ni aucune transcription ne soit en cours.",
+    "lossy": "Le compactage réencode chaque enregistrement en qualité compacte (32 kb/s). La voix reste nette, mais la qualité d’origine ne peut pas être retrouvée. Un enregistrement n’est remplacé qu’une fois le nouveau fichier vérifié.",
+    "error": {
+      "COMPACT_UNREADABLE": "le son n’a pas pu être lu.",
+      "COMPACT_FAILED": "le son n’a pas pu être réencodé.",
+      "COMPACT_MISMATCH": "le son réencodé n’avait pas la même durée que l’original."
+    }
+  },
   "recordingSettings": {
     "desktopOnly": "L’enregistrement des cours nécessite l’application NotaBene pour Mac.",
     "microphoneSection": "Micro",
@@ -2905,6 +2934,7 @@
     "section_speechHosted": "mistral gemini voxtral hébergé",
     "section_recordingMicrophone": "entrée périphérique gain niveau test automatique bruit réduction",
     "section_recordingTranscription": "transcrire transcription parole texte apple voxtral albert whisper langue vocabulaire",
+    "section_recordingStorage": "compacter compresser taille stockage débit qualité réduire sauvegarde",
     "section_recordingDictation": "dicter dictée voix saisie vocale direct voxtral mistral maintenir",
     "section_backupsSchedule": "automatique quotidien hebdomadaire dossier",
     "section_backupsRetention": "conserver combien supprimer anciennes corbeille supprimées versions historique instantanés",

@@ -6,7 +6,7 @@
  * notes costs one copy on disk, and a note that references an asset can never
  * point at bytes that quietly changed underneath it.
  */
-import type { Asset } from '@/lib/schema';
+import type { Asset, CompactOutcome } from '@/lib/schema';
 
 export interface AssetAdapter {
   /** Store bytes and return the asset row. Idempotent: re-storing identical
@@ -20,6 +20,10 @@ export interface AssetAdapter {
    * `blob:` URL they no longer need and leave any other alone. */
   urlFor(assetId: string): Promise<string | null>;
   stat(assetId: string): Promise<Asset | null>;
+  /** Desktop only: re-encode an audio asset at Compact quality and store the
+   * result as a new asset, checked to decode at the same length. It changes no
+   * attachment; the caller repoints them, then collects garbage. */
+  compactAudio?(assetId: string): Promise<CompactOutcome>;
   /** Drop assets no durable document or attachment references any more. */
   collectGarbage(): Promise<{ removed: number; bytes: number }>;
 }

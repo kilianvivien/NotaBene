@@ -7,7 +7,7 @@
  * recording is never held whole in the webview. The scheme is known here and
  * nowhere else: callers see an opaque URL. */
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import type { Asset } from '@/lib/schema';
+import { CompactOutcomeSchema, type Asset } from '@/lib/schema';
 import type { AssetAdapter } from './AssetAdapter';
 
 /** Registered by `src-tauri/src/asset_protocol.rs`. */
@@ -41,6 +41,9 @@ export const tauriAssetAdapter: AssetAdapter = {
     return asset ? convertFileSrc(assetId, ASSET_SCHEME) : null;
   },
   stat: (assetId: string) => invoke<Asset | null>('assets_stat', { assetId }),
+
+  compactAudio: async (assetId) =>
+    CompactOutcomeSchema.parse(await invoke('assets_compact_audio', { assetId })),
 
   collectGarbage: () =>
     invoke<{ removed: number; bytes: number }>('assets_collect_garbage'),
