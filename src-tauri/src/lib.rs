@@ -7,6 +7,7 @@
 
 mod ai;
 mod apple_fm;
+mod asset_protocol;
 mod asr;
 mod backup;
 mod commands;
@@ -109,6 +110,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .register_asynchronous_uri_scheme_protocol(asset_protocol::SCHEME, asset_protocol::handle)
         .setup(|app| {
             let handle = app.handle();
 

@@ -24,6 +24,10 @@ least-sensitive proof needed to demonstrate impact.
 - Imported libraries and model-generated structured content are schema-checked.
 - The webview CSP denies objects and forms and restricts scripts to the app.
 - Backups and exports have no representation for credentials.
+- The webview has no file-system scope. Attachments reach it through the
+  `nbasset:` scheme, which answers only GET requests for a content id that is
+  a row in the asset store. It serves no paths and no listing, and only
+  `img-src` and `media-src` allow it.
 
 Code signing, notarization, and signed auto-updates are intentionally deferred;
 an unsigned build should not be represented as a trusted public download.

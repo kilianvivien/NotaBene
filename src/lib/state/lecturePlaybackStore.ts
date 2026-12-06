@@ -41,14 +41,16 @@ interface LecturePlaybackState {
 }
 
 let audio: HTMLAudioElement | null = null;
-let objectUrl: string | null = null;
+/** What `audio.src` holds. Revoked on release only when it is a `blob:` URL:
+ * on the desktop it is a streamed `nbasset:` URL with nothing to free. */
+let loadedUrl: string | null = null;
 
 function release(): void {
   audio?.pause();
   audio?.removeAttribute('src');
   audio?.load();
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
-  objectUrl = null;
+  if (loadedUrl?.startsWith('blob:')) URL.revokeObjectURL(loadedUrl);
+  loadedUrl = null;
 }
 
 function element(): HTMLAudioElement {
@@ -99,7 +101,7 @@ async function discoverDuration(media: HTMLAudioElement): Promise<void> {
 async function ensureLoaded(recordingId: string): Promise<HTMLAudioElement | null> {
   const state = useLecturePlaybackStore.getState();
   const media = element();
-  if (state.loadedId === recordingId && objectUrl) return media;
+  if (state.loadedId === recordingId && loadedUrl) return media;
   const recording = state.recordings.find((candidate) => candidate.id === recordingId);
   if (!recording) return null;
 
@@ -121,7 +123,7 @@ async function ensureLoaded(recordingId: string): Promise<HTMLAudioElement | nul
     useLecturePlaybackStore.setState({ loading: false, error: 'missing' });
     return null;
   }
-  objectUrl = url.startsWith('blob:') ? url : null;
+  loadedUrl = url;
   media.src = url;
   await new Promise<void>((resolve) => {
     if (media.readyState >= HTMLMediaElement.HAVE_METADATA) return resolve();
