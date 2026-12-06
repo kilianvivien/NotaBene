@@ -447,7 +447,14 @@
     "archivesChosenHint": "In the folder you chose. NotaBene never deletes anything here.",
     "noArchives": "No archives found in this folder yet.",
     "safetyCopy": "Saved before a restore",
-    "revealFolder": "Show in Finder"
+    "revealFolder": "Show in Finder",
+    "progressWriting": "Writing the backup… {{percent}}%",
+    "progressVerifying": "Checking the new backup… {{percent}}%",
+    "progressChecking": "Checking the backup before restoring… {{percent}}%",
+    "progressRestoring": "Restoring attachments… {{percent}}%",
+    "progressStarting": "Preparing…",
+    "stop": "Stop",
+    "stopped": "Stopped. Nothing was changed, and earlier backups are where they were."
   },
   "storage": {
     "measuring": "Measuring what is on disk…",

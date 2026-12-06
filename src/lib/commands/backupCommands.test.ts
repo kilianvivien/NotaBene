@@ -166,6 +166,30 @@ describe('writing a backup', () => {
   });
 });
 
+describe('stopping', () => {
+  it('reads a stopped native backup as cancelled, never as a failure', async () => {
+    const write = vi.fn(async () => {
+      throw new DOMException('Backup cancelled', 'AbortError');
+    });
+    storage.writeBackup = write;
+    try {
+      const controller = new AbortController();
+      const result = await writeBackupCommand('/x/b.notabene-backup', {
+        signal: controller.signal,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.code).toBe('cancelled');
+      expect(write).toHaveBeenCalledWith('/x/b.notabene-backup', {
+        signal: controller.signal,
+      });
+      expect(settings().lastBackupError).toBeNull();
+      expect(settings().lastBackupAt).toBeNull();
+    } finally {
+      delete storage.writeBackup;
+    }
+  });
+});
+
 describe('a library a newer NotaBene wrote', () => {
   beforeEach(() => {
     useLibraryAccessStore.setState({
@@ -285,6 +309,29 @@ describe('restoring', () => {
     const result = await restoreBackupCommand(backup, 'replace');
 
     expect(result.ok).toBe(false);
+    expect((await library.exportLibrary()).notes).toEqual(before);
+  });
+
+  it('leaves the library alone when the restore is stopped', async () => {
+    const backup = await archiveOf('the original');
+    memoryLibraryAdapter.reset();
+    await createNoteCommand({ doc: docOf('written since') });
+    const before = (await library.exportLibrary()).notes;
+    // Stopped while the safety copy was being written, which the browser
+    // build cannot interrupt: the restore must still not go on.
+    const controller = new AbortController();
+    const realExport = library.exportLibrary.bind(library);
+    vi.spyOn(library, 'exportLibrary').mockImplementationOnce(async () => {
+      controller.abort();
+      return realExport();
+    });
+
+    const result = await restoreBackupCommand(backup, 'replace', {
+      signal: controller.signal,
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe('cancelled');
     expect((await library.exportLibrary()).notes).toEqual(before);
   });
 

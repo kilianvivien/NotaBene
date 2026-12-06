@@ -141,6 +141,7 @@ pub fn run() {
             app.manage(library_access);
             app.manage(folder_import::ImportRoots::default());
             app.manage(grants::Grants::load(handle));
+            app.manage(backup::BackupJobs::default());
             app.manage(recording::ActiveRecordings::default());
             app.manage(dictation::DictationState::default());
             app.manage(asr::live::LiveTranscripts::default());
@@ -174,6 +175,7 @@ pub fn run() {
             storage::backups_list,
             storage::backups_read,
             storage::backups_prune,
+            backup::backups_cancel,
             backup::backups_write,
             backup::backups_inspect,
             backup::backups_restore_assets,

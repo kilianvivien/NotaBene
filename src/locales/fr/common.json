@@ -447,7 +447,14 @@
     "archivesChosenHint": "Dans le dossier que vous avez choisi. NotaBene n’y supprime jamais rien.",
     "noArchives": "Aucune archive dans ce dossier pour l’instant.",
     "safetyCopy": "Enregistrée avant une restauration",
-    "revealFolder": "Afficher dans le Finder"
+    "revealFolder": "Afficher dans le Finder",
+    "progressWriting": "Écriture de la sauvegarde… {{percent}} %",
+    "progressVerifying": "Vérification de la nouvelle sauvegarde… {{percent}} %",
+    "progressChecking": "Vérification de la sauvegarde avant restauration… {{percent}} %",
+    "progressRestoring": "Restauration des pièces jointes… {{percent}} %",
+    "progressStarting": "Préparation…",
+    "stop": "Arrêter",
+    "stopped": "Arrêté. Rien n’a été modifié, et les sauvegardes précédentes sont toujours là."
   },
   "storage": {
     "measuring": "Mesure de l’espace utilisé…",

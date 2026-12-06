@@ -5,10 +5,13 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 use tempfile::NamedTempFile;
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
@@ -60,6 +63,117 @@ pub struct Inspection {
 
 fn failure(error: impl std::fmt::Display) -> DbError {
     DbError::Other(error.to_string())
+}
+
+/// What a long backup or restore reports, and how it is stopped (plan §6
+/// item 2). A 5 GB library takes minutes to archive; the student sees how
+/// far it has got and can stop it. Stopping is always safe: an unfinished
+/// archive is a temporary file that is dropped, and an unfinished restore has
+/// only written content-addressed assets, which change nothing until the
+/// library is imported and are collected as garbage if it never is.
+pub(crate) struct Job {
+    cancel: Arc<AtomicBool>,
+    report: Box<dyn Fn(&'static str, u64, u64) + Send>,
+    last: Mutex<Option<Instant>>,
+}
+
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+pub(crate) const CANCELLED: &str = "Backup cancelled";
+
+impl Job {
+    /// No reporting and no way to stop: the benchmark and the tests.
+    pub(crate) fn silent() -> Self {
+        Self {
+            cancel: Arc::new(AtomicBool::new(false)),
+            report: Box::new(|_, _, _| {}),
+            last: Mutex::new(None),
+        }
+    }
+
+    fn check(&self) -> DbResult<()> {
+        if self.cancel.load(Ordering::Relaxed) {
+            Err(failure(CANCELLED))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Throttled, so a 64 KiB read loop does not flood the event channel;
+    /// the end of a phase always reports.
+    fn progress(&self, phase: &'static str, done: u64, total: u64) {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let now = Instant::now();
+        if done < total && last.is_some_and(|at| now.duration_since(at) < PROGRESS_INTERVAL) {
+            return;
+        }
+        *last = Some(now);
+        (self.report)(phase, done, total);
+    }
+}
+
+/// The cancel flags of the jobs running now, by the id the webview gave.
+#[derive(Default)]
+pub struct BackupJobs(Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>);
+
+impl BackupJobs {
+    fn start(&self, app: &AppHandle, job_id: Option<String>) -> (Job, Option<JobGuard<'_>>) {
+        let Some(id) = job_id.filter(|id| !id.is_empty() && id.len() <= 64) else {
+            return (Job::silent(), None);
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .insert(id.clone(), Arc::clone(&cancel));
+        let app = app.clone();
+        let event_id = id.clone();
+        let job = Job {
+            cancel,
+            report: Box::new(move |phase, done, total| {
+                let _ = app.emit(
+                    PROGRESS_EVENT,
+                    Progress {
+                        job_id: &event_id,
+                        phase,
+                        done,
+                        total,
+                    },
+                );
+            }),
+            last: Mutex::new(None),
+        };
+        (job, Some(JobGuard { jobs: self, id }))
+    }
+}
+
+/// Removes a job's flag however the command ends.
+struct JobGuard<'a> {
+    jobs: &'a BackupJobs,
+    id: String,
+}
+
+impl Drop for JobGuard<'_> {
+    fn drop(&mut self) {
+        self.jobs
+            .0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .remove(&self.id);
+    }
+}
+
+const PROGRESS_EVENT: &str = "backup-progress";
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Progress<'a> {
+    job_id: &'a str,
+    phase: &'static str,
+    done: u64,
+    total: u64,
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -142,6 +256,9 @@ fn verify_asset(
     archive: &mut ZipArchive<File>,
     entry: &Entry,
     mut output: impl Write,
+    job: &Job,
+    phase: &'static str,
+    (done, total): (&mut u64, u64),
 ) -> DbResult<()> {
     let file = archive.by_name(&entry.path).map_err(failure)?;
     if file.size() != entry.bytes {
@@ -155,11 +272,14 @@ fn verify_asset(
     let mut file = file.take(entry.bytes.saturating_add(1));
     let mut size = 0;
     loop {
+        job.check()?;
         let read = file.read(&mut buffer).map_err(failure)?;
         if read == 0 {
             break;
         }
         size += read as u64;
+        *done += read as u64;
+        job.progress(phase, *done, total);
         if size > entry.bytes {
             return Err(failure(format!(
                 "Backup asset {} exceeded its declared length",
@@ -178,15 +298,27 @@ fn verify_asset(
     Ok(())
 }
 
-fn verify_assets(archive: &mut ZipArchive<File>, manifest: &Manifest) -> DbResult<()> {
+fn asset_bytes(manifest: &Manifest) -> u64 {
+    manifest.assets.iter().map(|asset| asset.bytes).sum()
+}
+
+fn verify_assets(
+    archive: &mut ZipArchive<File>,
+    manifest: &Manifest,
+    job: &Job,
+    phase: &'static str,
+) -> DbResult<()> {
     let mut ids = HashSet::new();
+    let total = asset_bytes(manifest);
+    let mut done = 0;
     for asset in &manifest.assets {
         asset_path(&asset.id)?;
         if !ids.insert(&asset.id) {
             return Err(failure("Backup contains a duplicate asset"));
         }
-        verify_asset(archive, asset, io::sink())?;
+        verify_asset(archive, asset, io::sink(), job, phase, (&mut done, total))?;
     }
+    job.progress(phase, total, total);
     Ok(())
 }
 
@@ -241,6 +373,7 @@ pub(crate) fn write_archive(
     library: &Library,
     assets: &Path,
     target: &Path,
+    job: &Job,
 ) -> DbResult<Vec<String>> {
     validate_references(library)?;
     let parent = target
@@ -277,7 +410,15 @@ pub(crate) fn write_archive(
         .map_err(failure)?;
     archive.write_all(&library_json).map_err(failure)?;
     drop(library_json);
+    let total = library
+        .assets
+        .iter()
+        .map(|asset| u64::try_from(asset.bytes).unwrap_or(0))
+        .sum::<u64>();
+    let mut done = 0u64;
+    job.progress("writing", 0, total);
     'asset: for asset in &library.assets {
+        job.check()?;
         let relative = asset_path(&asset.id)?;
         let Ok((mut file, bytes)) = File::open(assets.join(&relative)).and_then(|file| {
             let metadata = file.metadata()?;
@@ -312,11 +453,14 @@ pub(crate) fn write_archive(
         let mut written = 0;
         let mut buffer = [0u8; 64 * 1024];
         loop {
+            job.check()?;
             match file.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(read) => {
                     archive.write_all(&buffer[..read]).map_err(failure)?;
                     written += read as u64;
+                    done += read as u64;
+                    job.progress("writing", done.min(total), total);
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(_) => {
@@ -354,13 +498,14 @@ pub(crate) fn write_archive(
     {
         return Err(failure("Backup does not match the library"));
     }
-    verify_assets(&mut archive, &read_back)?;
+    verify_assets(&mut archive, &read_back, job, "verifying")?;
     drop(archive);
+    job.check()?;
     temp.persist(target).map_err(failure)?;
     Ok(manifest.missing_assets)
 }
 
-fn restore_assets(path: &Path, fingerprint: &str, root: &Path) -> DbResult<()> {
+fn restore_assets(path: &Path, fingerprint: &str, root: &Path, job: &Job) -> DbResult<()> {
     let mut archive = open_archive(File::open(path).map_err(failure)?)?;
     let (manifest, inspection) = inspect_metadata(&mut archive)?;
     if inspection.fingerprint != fingerprint {
@@ -368,6 +513,8 @@ fn restore_assets(path: &Path, fingerprint: &str, root: &Path) -> DbResult<()> {
     }
     fs::create_dir_all(root).map_err(failure)?;
     let root = fs::canonicalize(root).map_err(failure)?;
+    let total = asset_bytes(&manifest);
+    let mut done = 0;
     for asset in &manifest.assets {
         let destination = root.join(asset_path(&asset.id)?);
         let parent = destination.parent().expect("asset directory");
@@ -376,11 +523,33 @@ fn restore_assets(path: &Path, fingerprint: &str, root: &Path) -> DbResult<()> {
             return Err(failure("Invalid backup asset directory"));
         }
         let mut temp = NamedTempFile::new_in(parent).map_err(failure)?;
-        verify_asset(&mut archive, asset, temp.as_file_mut())?;
+        verify_asset(
+            &mut archive,
+            asset,
+            temp.as_file_mut(),
+            job,
+            "restoring",
+            (&mut done, total),
+        )?;
         temp.as_file().sync_all().map_err(failure)?;
         temp.persist(destination).map_err(failure)?;
     }
+    job.progress("restoring", total, total);
     Ok(())
+}
+
+/// Stop a running backup, inspection or restore. Unknown ids are ignored: the
+/// job may have finished between the click and the call.
+#[tauri::command]
+pub fn backups_cancel(jobs: State<'_, BackupJobs>, job_id: String) {
+    if let Some(flag) = jobs
+        .0
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .get(&job_id)
+    {
+        flag.store(true, Ordering::Relaxed);
+    }
 }
 
 #[tauri::command]
@@ -389,18 +558,21 @@ pub async fn backups_write(
     grants: State<'_, Grants>,
     store: State<'_, Store>,
     access: State<'_, LibraryAccess>,
+    jobs: State<'_, BackupJobs>,
     destination: String,
+    job_id: Option<String>,
 ) -> DbResult<Vec<String>> {
     let target = grants
         .writable(&app, backup_destination(&destination)?)
         .map_err(failure)?;
     let assets = access.assets_path();
     let store = store.inner().clone();
+    let (job, _guard) = jobs.start(&app, job_id);
     tauri::async_runtime::spawn_blocking(move || {
         if store.is_newer()? {
             return Err(DbError::ReadOnly);
         }
-        write_archive(&transfer::export_library(&store)?, &assets, &target)
+        write_archive(&transfer::export_library(&store)?, &assets, &target, &job)
     })
     .await
     .map_err(failure)?
@@ -410,15 +582,18 @@ pub async fn backups_write(
 pub async fn backups_inspect(
     app: AppHandle,
     grants: State<'_, Grants>,
+    jobs: State<'_, BackupJobs>,
     path: String,
+    job_id: Option<String>,
 ) -> DbResult<Inspection> {
     let path = grants
         .readable_backup(&app, backup_destination(&path)?)
         .map_err(failure)?;
+    let (job, _guard) = jobs.start(&app, job_id);
     tauri::async_runtime::spawn_blocking(move || {
         let mut archive = open_archive(File::open(path).map_err(failure)?)?;
         let (manifest, inspection) = inspect_metadata(&mut archive)?;
-        verify_assets(&mut archive, &manifest)?;
+        verify_assets(&mut archive, &manifest, &job, "checking")?;
         Ok(inspection)
     })
     .await
@@ -431,15 +606,18 @@ pub async fn backups_restore_assets(
     grants: State<'_, Grants>,
     store: State<'_, Store>,
     access: State<'_, LibraryAccess>,
+    jobs: State<'_, BackupJobs>,
     path: String,
     fingerprint: String,
+    job_id: Option<String>,
 ) -> DbResult<()> {
     store.ensure_writable()?;
     let path = grants
         .readable_backup(&app, backup_destination(&path)?)
         .map_err(failure)?;
     let assets = access.assets_path();
-    tauri::async_runtime::spawn_blocking(move || restore_assets(&path, &fingerprint, &assets))
+    let (job, _guard) = jobs.start(&app, job_id);
+    tauri::async_runtime::spawn_blocking(move || restore_assets(&path, &fingerprint, &assets, &job))
         .await
         .map_err(failure)?
 }
@@ -482,7 +660,7 @@ mod tests {
         let target = temp.path().join("archive.notabene-backup");
         let library = transfer::export_library(&store).unwrap();
         assert_eq!(
-            write_archive(&library, &root, &target).unwrap(),
+            write_archive(&library, &root, &target, &Job::silent()).unwrap(),
             vec![missing]
         );
         let valid_archive = fs::read(&target).unwrap();
@@ -491,18 +669,62 @@ mod tests {
         assert_eq!(manifest.format_version, 1);
         assert_eq!(manifest.counts.assets, 2);
         assert_eq!(manifest.assets.len(), 1);
-        verify_assets(&mut archive, &manifest).unwrap();
+        verify_assets(&mut archive, &manifest, &Job::silent(), "checking").unwrap();
         let restored = temp.path().join("restored");
-        assert!(restore_assets(&target, "different fingerprint", &restored).is_err());
+        assert!(
+            restore_assets(&target, "different fingerprint", &restored, &Job::silent()).is_err()
+        );
         assert!(!restored.exists());
-        restore_assets(&target, &inspection.fingerprint, &restored).unwrap();
+        restore_assets(&target, &inspection.fingerprint, &restored, &Job::silent()).unwrap();
         assert_eq!(
             fs::read(restored.join(asset_path(&id).unwrap())).unwrap(),
             content
         );
         fs::write(&original, vec![0; content.len()]).unwrap();
-        assert!(write_archive(&library, &root, &target).is_err());
-        assert_eq!(fs::read(target).unwrap(), valid_archive);
+        assert!(write_archive(&library, &root, &target, &Job::silent()).is_err());
+        assert_eq!(fs::read(&target).unwrap(), valid_archive);
+
+        // A stopped backup leaves the previous archive where it was, and no
+        // temporary file beside it.
+        fs::write(&original, content).unwrap();
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&reports);
+        let job = Job {
+            cancel: Arc::new(AtomicBool::new(true)),
+            report: Box::new(move |phase, done, total| {
+                seen.lock().unwrap().push((phase, done, total))
+            }),
+            last: Mutex::new(None),
+        };
+        let error = write_archive(&library, &root, &target, &job).unwrap_err();
+        assert!(error.to_string().contains(CANCELLED));
+        assert_eq!(fs::read(&target).unwrap(), valid_archive);
+        assert!(!fs::read_dir(temp.path()).unwrap().any(|entry| entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".tmp")));
+
+        // And a finished one reports each phase to its end.
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&reports);
+        let job = Job {
+            cancel: Arc::new(AtomicBool::new(false)),
+            report: Box::new(move |phase, done, total| {
+                seen.lock().unwrap().push((phase, done, total))
+            }),
+            last: Mutex::new(None),
+        };
+        write_archive(&library, &root, &target, &job).unwrap();
+        let reports = reports.lock().unwrap();
+        assert_eq!(
+            reports.first(),
+            Some(&("writing", 0, 2 * content.len() as u64))
+        );
+        assert_eq!(
+            reports.last(),
+            Some(&("verifying", content.len() as u64, content.len() as u64))
+        );
     }
 
     #[test]

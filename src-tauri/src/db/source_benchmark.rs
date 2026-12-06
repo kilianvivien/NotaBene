@@ -279,9 +279,14 @@ fn source_library_benchmark() {
         let encoded: usize = payload.iter().map(String::len).sum();
         eprintln!("Legacy backup asset transport: {:?}, {encoded} base64 bytes from {asset_bytes} file bytes", started.elapsed());
     } else {
-        assert!(crate::backup::write_archive(&library, &asset_root, &target)
-            .unwrap()
-            .is_empty());
+        assert!(crate::backup::write_archive(
+            &library,
+            &asset_root,
+            &target,
+            &crate::backup::Job::silent()
+        )
+        .unwrap()
+        .is_empty());
         eprintln!("Streamed backup and read-back: {:?}, {asset_bytes} asset bytes, {} archive bytes, 0 asset IPC bytes", started.elapsed(), fs::metadata(&target).unwrap().len());
     }
     if std::env::var_os("NB_BENCH_KEEP").is_some() {

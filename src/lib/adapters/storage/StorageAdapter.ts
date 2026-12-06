@@ -73,6 +73,18 @@ export interface IntegrityReport {
   problems: string[];
 }
 
+/** Where a long backup operation is, in asset bytes. */
+export interface BackupProgress {
+  phase: 'writing' | 'verifying' | 'checking' | 'restoring';
+  done: number;
+  total: number;
+}
+
+export interface BackupJob {
+  onProgress?: (progress: BackupProgress) => void;
+  signal?: AbortSignal;
+}
+
 export interface BackupInspection {
   manifestJson: string;
   libraryJson: string;
@@ -105,10 +117,12 @@ export interface StorageAdapter {
    * archive went, or it silently stops verifying.
    */
   readBackup(path: string): Promise<Blob | null>;
-  /** Native archives stream to and from disk; only their metadata crosses IPC. */
-  writeBackup?(destination: string): Promise<string[]>;
-  inspectBackup?(path: string): Promise<BackupInspection>;
-  restoreBackupAssets?(path: string, fingerprint: string): Promise<void>;
+  /** Native archives stream to and from disk; only their metadata crosses IPC.
+   * Each reports how far it has got and stops on `signal`, rejecting with an
+   * `AbortError`; stopping never touches an archive already there. */
+  writeBackup?(destination: string, job?: BackupJob): Promise<string[]>;
+  inspectBackup?(path: string, job?: BackupJob): Promise<BackupInspection>;
+  restoreBackupAssets?(path: string, fingerprint: string, job?: BackupJob): Promise<void>;
   /**
    * Delete all but the newest `keep` archives from the managed folder. It takes
    * no folder argument on purpose — a folder the user chose holds their files,
