@@ -8,6 +8,7 @@
  */
 import type { Asset } from '@/lib/schema';
 import {
+  RECORDING_BITRATE,
   RecorderUnavailableError,
   type InterruptedRecording,
   type RecorderAdapter,
@@ -28,9 +29,6 @@ export interface RecordingSink {
  * lecture is about 1,350 writes rather than tens of thousands. */
 export const SLICE_MS = 4_000;
 export const COUNTDOWN_SECONDS = 5;
-
-/** Speech, mono: 64 kb/s AAC is about 43 MB for ninety minutes. */
-const BITS_PER_SECOND = 64_000;
 
 /** In order of preference. WebKit — the app's webview — produces AAC in MP4;
  * the others are for a Chromium webview should the shell ever change. */
@@ -75,6 +73,7 @@ export const DEFAULT_RECORDING_INPUT: RecordingInput = {
   gain: 2,
   autoGain: true,
   noiseSuppression: false,
+  quality: 'standard',
 };
 
 function audioContextClass(): typeof AudioContext | undefined {
@@ -289,7 +288,11 @@ export function createMediaRecorderAdapter(sink: RecordingSink): RecorderAdapter
       try {
         recorder = new MediaRecorder(stream, {
           ...(requested ? { mimeType: requested } : {}),
-          audioBitsPerSecond: BITS_PER_SECOND,
+          // Speech, mono: Standard is about 43 MB for ninety minutes,
+          // Compact about 22 MB.
+          audioBitsPerSecond:
+            RECORDING_BITRATE[request.input?.quality ?? 'standard'] ??
+            RECORDING_BITRATE.standard,
         });
       } catch (error) {
         releaseStream();

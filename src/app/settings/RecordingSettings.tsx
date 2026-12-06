@@ -230,6 +230,25 @@ export function RecordingSettings() {
             onChange={(noiseSuppression) => set({ noiseSuppression })}
           />
         </FieldRow>
+        <FieldRow
+          label={t('recordingSettings.quality')}
+          hint={t(
+            settings.quality === 'compact'
+              ? 'recordingSettings.qualityCompactHint'
+              : 'recordingSettings.qualityStandardHint',
+          )}
+        >
+          <GlassSelect
+            label={t('recordingSettings.quality')}
+            value={settings.quality}
+            onChange={(event) =>
+              set({ quality: event.target.value as RecordingSettingsValue['quality'] })
+            }
+          >
+            <option value="standard">{t('recordingSettings.qualityStandard')}</option>
+            <option value="compact">{t('recordingSettings.qualityCompact')}</option>
+          </GlassSelect>
+        </FieldRow>
         <FieldNote>{t('recordingSettings.appliesNext')}</FieldNote>
       </FieldSection>
 

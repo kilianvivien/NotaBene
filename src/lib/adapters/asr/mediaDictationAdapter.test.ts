@@ -43,7 +43,13 @@ class FakeWorklet {
 function request(): DictationRequest {
   return {
     apiKey: 'secret',
-    input: { deviceId: null, gain: 2, autoGain: true, noiseSuppression: false },
+    input: {
+      deviceId: null,
+      gain: 2,
+      autoGain: true,
+      noiseSuppression: false,
+      quality: 'standard',
+    },
     vocabulary: [],
     signal: new AbortController().signal,
     onText: vi.fn(),

@@ -49,7 +49,20 @@ export interface RecordingInput {
    * voice call a foot from the microphone, and a lecturer ten metres away is
    * exactly what it takes for noise. */
   noiseSuppression: boolean;
+  /** The encoder's bitrate (plan §6 item 7). Compact halves what a year of
+   * lectures takes on disk and in every backup; speech stays intelligible and
+   * transcribes as well. */
+  quality: RecordingQuality;
 }
+
+export type RecordingQuality = 'standard' | 'compact';
+
+/** AAC, mono. Opus would be smaller still, but WKWebView cannot play Opus in
+ * WebM back in the lecture player, so it is not offered. */
+export const RECORDING_BITRATE: Record<RecordingQuality, number> = {
+  standard: 64_000,
+  compact: 32_000,
+};
 
 export interface AudioInputDevice {
   id: string;

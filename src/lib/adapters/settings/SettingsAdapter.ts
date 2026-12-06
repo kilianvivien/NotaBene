@@ -128,6 +128,8 @@ export interface RecordingSettings {
   gain: number;
   autoGain: boolean;
   noiseSuppression: boolean;
+  /** Standard (64 kb/s) or Compact (32 kb/s); see `RecordingInput`. */
+  quality: 'standard' | 'compact';
   transcription: TranscriptionSettings;
 }
 
@@ -381,6 +383,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     gain: 2,
     autoGain: true,
     noiseSuppression: false,
+    quality: 'standard',
     transcription: {
       engineId: 'apple-speech',
       language: 'auto',
