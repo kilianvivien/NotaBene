@@ -2,8 +2,7 @@
 //!
 //! Recordings made before Compact quality existed are 64 kb/s AAC: ~43 MB a
 //! lecture, ~5 GB a year, stored again in every backup. This re-encodes one at
-//! 32 kb/s with macOS's `afconvert` — the same tool and the same settings the
-//! hosted transcription windows already use — and checks the result before it
+//! 32 kb/s mono AAC with macOS's `afconvert` and checks the result before it
 //! is stored: it must decode, its duration must match the original's within a
 //! second, and it must be smaller.
 //!
@@ -21,11 +20,11 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::asr::audio::{decode_to_wav, encode_aac, pcm_layout};
+use crate::asr::audio::{decode_to_wav, pcm_layout};
 use crate::db::{self, assets, location::LibraryAccess, model::Asset, DbError, DbResult, Store};
 
 const JOBS_DIR: &str = "compact-jobs";
-/// `encode_aac` writes 32 kb/s, Compact quality's rate. A recording at or
+/// `encode_compact` writes 32 kb/s, Compact quality's rate. A recording at or
 /// under this is already compact; re-encoding it would
 /// lose quality for little or nothing.
 const ALREADY_COMPACT: u64 = 40_000;
@@ -51,6 +50,33 @@ fn code(code: &str, detail: impl std::fmt::Display) -> DbError {
     DbError::Other(format!("{code}: {detail}"))
 }
 
+/// Speech keeps everything under 12 kHz; 32 kb/s AAC has no room above it.
+const COMPACT_RATE: &str = "LEI16@24000";
+
+/// Two steps, because WebKit records stereo at 48 kHz whatever the capture
+/// asks for, and `afconvert` will not downmix while it encodes AAC (`-c 1`
+/// fails with 'cclo' on a stereo source). It downmixes to PCM fine.
+fn encode_compact(source: &Path, work: &Path, output: &Path) -> DbResult<()> {
+    let mono = work.join("mono.wav");
+    let run = |args: &[&str], input: &Path, target: &Path| -> DbResult<()> {
+        let result = std::process::Command::new("/usr/bin/afconvert")
+            .args(args)
+            .arg(input)
+            .arg(target)
+            .output()
+            .map_err(|error| code("COMPACT_FAILED", error))?;
+        if result.status.success() {
+            Ok(())
+        } else {
+            Err(code("COMPACT_FAILED", "the recording could not be re-encoded"))
+        }
+    };
+    let encoded = run(&["-f", "WAVE", "-d", COMPACT_RATE, "-c", "1"], source, &mono)
+        .and_then(|()| run(&["-f", "m4af", "-d", "aac", "-b", "32000"], &mono, output));
+    let _ = fs::remove_file(&mono);
+    encoded
+}
+
 fn duration_ms(input: &Path, scratch: &Path) -> DbResult<u64> {
     decode_to_wav(input, scratch).map_err(|error| code("COMPACT_UNREADABLE", error))?;
     let duration = pcm_layout(scratch)
@@ -74,7 +100,7 @@ fn compact_file(source: &Path, work: &Path) -> DbResult<Option<PathBuf>> {
         return Ok(None);
     }
     let output = work.join("compact.m4a");
-    encode_aac(source, &output).map_err(|error| code("COMPACT_FAILED", error))?;
+    encode_compact(source, work, &output)?;
     let after = fs::metadata(&output)
         .map_err(|error| code("COMPACT_FAILED", error))?
         .len();
@@ -151,19 +177,43 @@ mod tests {
     use super::*;
     use std::process::Command;
 
-    /// A minute of tone at the old 64 kb/s, as a recording would be.
+    /// Ten seconds shaped like a WebKit recording: stereo AAC at 48 kHz,
+    /// whatever the capture asked for. Noise under a tone, so the encoder
+    /// has something to spend its bits on.
     fn recording(dir: &Path, bitrate: &str) -> PathBuf {
-        let wav = dir.join("tone.wav");
-        let status = Command::new("/usr/bin/afconvert")
-            .args(["-f", "WAVE", "-d", "LEI16@16000", "-c", "1"])
-            .arg("/System/Library/Sounds/Submarine.aiff")
-            .arg(&wav)
-            .status()
-            .unwrap();
-        assert!(status.success());
+        let wav = dir.join("source.wav");
+        {
+            use std::io::Write;
+            let rate = 48_000_u32;
+            let frames = rate * 10;
+            let data = frames * 4;
+            let mut file = fs::File::create(&wav).unwrap();
+            file.write_all(b"RIFF").unwrap();
+            file.write_all(&(36 + data).to_le_bytes()).unwrap();
+            file.write_all(b"WAVEfmt ").unwrap();
+            file.write_all(&16_u32.to_le_bytes()).unwrap();
+            file.write_all(&1_u16.to_le_bytes()).unwrap();
+            file.write_all(&2_u16.to_le_bytes()).unwrap();
+            file.write_all(&rate.to_le_bytes()).unwrap();
+            file.write_all(&(rate * 4).to_le_bytes()).unwrap();
+            file.write_all(&4_u16.to_le_bytes()).unwrap();
+            file.write_all(&16_u16.to_le_bytes()).unwrap();
+            file.write_all(b"data").unwrap();
+            file.write_all(&data.to_le_bytes()).unwrap();
+            let mut seed = 0x2545_F491_u32;
+            for index in 0..frames {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                let tone = (index as f64 * 440.0 * std::f64::consts::TAU / rate as f64).sin();
+                let value = (tone * 8_000.0) as i16 + (seed % 4_000) as i16 - 2_000;
+                file.write_all(&value.to_le_bytes()).unwrap();
+                file.write_all(&value.to_le_bytes()).unwrap();
+            }
+        }
         let m4a = dir.join(format!("source-{bitrate}.m4a"));
         let status = Command::new("/usr/bin/afconvert")
-            .args(["-f", "m4af", "-d", "aac", "-b", bitrate, "-c", "1"])
+            .args(["-f", "m4af", "-d", "aac", "-b", bitrate])
             .arg(&wav)
             .arg(&m4a)
             .status()
@@ -178,12 +228,18 @@ mod tests {
         let source = recording(dir.path(), "64000");
         let output = compact_file(&source, dir.path()).unwrap().unwrap();
         assert!(fs::metadata(&output).unwrap().len() < fs::metadata(&source).unwrap().len());
+        // The result is read back by transcription, which must accept the
+        // header afconvert writes for its own AAC.
+        let decoded = dir.path().join("check.wav");
+        decode_to_wav(&output, &decoded).unwrap();
+        let length = pcm_layout(&decoded).unwrap().duration_ms();
+        assert!(length.abs_diff(10_000) <= 100, "{length} ms");
     }
 
     #[test]
     fn a_compact_recording_is_left_alone() {
         let dir = tempfile::tempdir().unwrap();
-        let source = recording(dir.path(), "24000");
+        let source = recording(dir.path(), "32000");
         assert!(compact_file(&source, dir.path()).unwrap().is_none());
     }
 }

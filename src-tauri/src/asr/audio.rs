@@ -115,10 +115,19 @@ pub fn pcm_layout(path: &Path) -> Result<PcmLayout, String> {
         let body = position + 8;
         match &chunk[0..4] {
             b"fmt " => {
-                let mut format = [0_u8; 16];
-                file.read_exact(&mut format)
+                // afconvert writes WAVE_FORMAT_EXTENSIBLE (0xFFFE) when the
+                // source carries a channel layout, as AAC it encoded itself
+                // does — a compacted recording. PCM is then the first two
+                // bytes of the sub-format GUID, 24 bytes into the chunk.
+                let mut format = [0_u8; 26];
+                let read = if size >= 26 { 26 } else { 16 };
+                file.read_exact(&mut format[..read])
                     .map_err(|error| error.to_string())?;
-                let pcm = read_u16(&format[0..2]) == 1;
+                let pcm = match read_u16(&format[0..2]) {
+                    1 => true,
+                    0xFFFE => read >= 26 && read_u16(&format[24..26]) == 1,
+                    _ => false,
+                };
                 let channels = read_u16(&format[2..4]);
                 let rate = read_u32(&format[4..8]);
                 let bits = read_u16(&format[14..16]);
@@ -322,6 +331,48 @@ mod tests {
         let layout = pcm_layout(&path).unwrap();
         assert_eq!(layout.data_offset, 44);
         assert_eq!(layout.samples, 4);
+    }
+
+    /// What afconvert writes when it decodes AAC it encoded itself: a 40-byte
+    /// `fmt ` chunk with WAVE_FORMAT_EXTENSIBLE and the PCM sub-format.
+    fn extensible_wav(path: &Path, sub_format: u16, samples: &[i16]) {
+        let mut file = File::create(path).unwrap();
+        let data = (samples.len() * 2) as u32;
+        file.write_all(b"RIFF").unwrap();
+        file.write_all(&(60 + data).to_le_bytes()).unwrap();
+        file.write_all(b"WAVEfmt ").unwrap();
+        file.write_all(&40_u32.to_le_bytes()).unwrap();
+        file.write_all(&0xFFFE_u16.to_le_bytes()).unwrap();
+        file.write_all(&1_u16.to_le_bytes()).unwrap();
+        file.write_all(&SAMPLE_RATE.to_le_bytes()).unwrap();
+        file.write_all(&(SAMPLE_RATE * 2).to_le_bytes()).unwrap();
+        file.write_all(&2_u16.to_le_bytes()).unwrap();
+        file.write_all(&16_u16.to_le_bytes()).unwrap();
+        file.write_all(&22_u16.to_le_bytes()).unwrap();
+        file.write_all(&16_u16.to_le_bytes()).unwrap();
+        file.write_all(&4_u32.to_le_bytes()).unwrap();
+        file.write_all(&sub_format.to_le_bytes()).unwrap();
+        file.write_all(&[0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71])
+            .unwrap();
+        file.write_all(b"data").unwrap();
+        file.write_all(&data.to_le_bytes()).unwrap();
+        for sample in samples {
+            file.write_all(&sample.to_le_bytes()).unwrap();
+        }
+    }
+
+    #[test]
+    fn an_extensible_pcm_wav_is_read_and_a_float_one_is_not() {
+        let dir = temp_dir("extensible");
+        let pcm = dir.0.join("pcm.wav");
+        extensible_wav(&pcm, 1, &[1, 2, 3]);
+        let layout = pcm_layout(&pcm).unwrap();
+        assert_eq!(layout.data_offset, 68);
+        assert_eq!(layout.samples, 3);
+
+        let float = dir.0.join("float.wav");
+        extensible_wav(&float, 3, &[1, 2, 3]);
+        assert!(pcm_layout(&float).is_err());
     }
 
     #[test]
