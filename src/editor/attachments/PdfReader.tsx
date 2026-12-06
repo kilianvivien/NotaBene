@@ -47,7 +47,7 @@ import type {
 } from 'pdfjs-dist';
 import { dialog } from '@/lib/adapters';
 import { loadAssetPdf, MissingPdfError } from '@/lib/pdf/assetDocument';
-import { FileStatus } from '@/components/glass/FileStatus';
+import { StateMessage } from '@/components/glass';
 import { attachmentKindLabel } from '@/lib/attachments/previewSupport';
 import { DocumentFindBar } from './DocumentFindBar';
 import { clearDocumentMatches, paintDocumentMatches } from './useDocumentSearch';
@@ -939,7 +939,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
             }}
           >
             {pageError ? (
-              <FileStatus
+              <StateMessage
                 state="error"
                 message={pageError}
                 action={{
@@ -949,7 +949,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
               />
             ) : (
               !rendered && (
-                <FileStatus
+                <StateMessage
                   state="loading"
                   message={t(pdf ? 'pdf.drawingPage' : 'pdf.loading')}
                 />
@@ -1106,7 +1106,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
         {listOpen && (
           <aside className="nb-pdf-highlights" aria-label={t('pdf.annotations')}>
             {attachment.annotations.length === 0 ? (
-              <FileStatus state="empty" message={t('pdf.noAnnotations')} />
+              <StateMessage state="empty" message={t('pdf.noAnnotations')} />
             ) : (
               <ul>
                 {attachment.annotations.map((annotation) => (

@@ -20,3 +20,4 @@ export { GlassCheckbox } from './GlassCheckbox';
 export { GlassDateField } from './GlassDateField';
 export { ChoiceGroup, type ChoiceOption, type ChoiceSection } from './ChoiceGroup';
 export { ProgressBar } from './ProgressBar';
+export { StateMessage } from './StateMessage';

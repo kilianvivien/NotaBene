@@ -13,7 +13,7 @@ import {
   GlassButton,
   GlassSelect,
 } from '@/components/glass';
-import { FileStatus } from '@/components/glass/FileStatus';
+import { StateMessage } from '@/components/glass';
 import {
   beginDocumentImportCommand,
   createImportedNoteCommand,
@@ -441,9 +441,9 @@ export function ImportDocumentDialog() {
           </span>
         </div>
 
-        {extracting && <FileStatus state="loading" message={t('import.extracting')} />}
+        {extracting && <StateMessage state="loading" message={t('import.extracting')} />}
         {extractionError && (
-          <FileStatus
+          <StateMessage
             state="error"
             message={t(EXTRACTION_MESSAGES[extractionError] ?? 'import.failed')}
             action={
@@ -454,7 +454,11 @@ export function ImportDocumentDialog() {
           />
         )}
         {empty && (
-          <FileStatus state="empty" message={t('import.noContent')} action={chooseFile} />
+          <StateMessage
+            state="empty"
+            message={t('import.noContent')}
+            action={chooseFile}
+          />
         )}
         {error && <FieldNote tone="danger">{error}</FieldNote>}
         {warning && <FieldNote tone="danger">{warning}</FieldNote>}

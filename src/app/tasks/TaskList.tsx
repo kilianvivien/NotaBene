@@ -6,17 +6,22 @@
  * render nested under their parent instead of as rows of their own.
  */
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { CheckCircle2, ListTodo, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   ContextMenu,
   GlassScrollArea,
   GlassSegmentedControl,
   GlassSelect,
+  StateMessage,
   type ContextPoint,
 } from '@/components/glass';
 import type { TaskQuery } from '@/lib/adapters';
-import { completeTaskCommand, trashTasksCommand, updateTaskCommand } from '@/lib/commands';
+import {
+  completeTaskCommand,
+  trashTasksCommand,
+  updateTaskCommand,
+} from '@/lib/commands';
 import type { Task, TaskStatus } from '@/lib/schema';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -148,10 +153,12 @@ export function TaskList() {
 
       <GlassScrollArea className="flex-1 px-2 pb-3">
         {total === 0 ? (
-          <div className="px-2 py-8 text-center">
-            <p className="text-[13px] text-nb-text-3">{t('tasks.empty')}</p>
-            <p className="mt-1 text-[11.5px] text-nb-text-3">{t('tasks.emptyHint')}</p>
-          </div>
+          <StateMessage
+            state="empty"
+            icon={ListTodo}
+            message={t('tasks.empty')}
+            hint={t('tasks.emptyHint')}
+          />
         ) : (
           visible.map((group) => (
             <section key={group.id} className="mb-2">
