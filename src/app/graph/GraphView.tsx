@@ -50,7 +50,8 @@ import {
   runAppCommand,
   suggestLinksCommand,
 } from '@/lib/commands';
-import { createLayout, spreadFor, type GraphLayout } from '@/lib/graph/layout';
+import { spreadFor } from '@/lib/graph/layout';
+import { createSettlingLayout, type SettlingLayout } from '@/lib/graph/settling';
 import {
   DEFAULT_GRAPH_FILTERS,
   indexGraph,
@@ -726,7 +727,7 @@ export function GraphView() {
   // Turning mentions on or off changes what is drawn, not where: mentions are
   // not layout forces. So the layout is kept while the notes and links are the
   // same, and a toggle never makes the picture rearrange itself.
-  const settled = useRef<{ index: GraphIndex; layout: GraphLayout } | null>(null);
+  const settled = useRef<{ index: GraphIndex; layout: SettlingLayout } | null>(null);
   const layout = useMemo(() => {
     if (!index) return null;
     const previous = settled.current;
@@ -744,13 +745,14 @@ export function GraphView() {
       previous.index.nodes.every(
         (node, position) => node.id === index.nodes[position]!.id,
       );
-    const created = createLayout(index, {
+    previous?.layout.dispose();
+    const created = createSettlingLayout(index, {
       warm: continues ? previous.layout : undefined,
       spread: spreadFor(index.count),
+      // Watching it settle is motion; whoever asked for less gets the result.
+      quiet: prefersReducedMotion(),
     });
     keepCamera.current = continues;
-    // Watching it settle is motion; whoever asked for less gets the result.
-    if (prefersReducedMotion()) created.finish();
     settled.current = { index, layout: created };
     return created;
   }, [index]);
@@ -937,7 +939,11 @@ export function GraphView() {
     cancelAnimationFrame(glideHandle.current);
   }, [layout]);
 
-  // Let the layout settle a slice at a time, drawing as it goes.
+  useEffect(() => () => settled.current?.layout.dispose(), []);
+
+  // Let the layout settle, drawing as it goes. A large library settles in a
+  // worker and this only draws what it has posted; a small one is advanced
+  // here a slice at a time.
   useEffect(() => {
     if (!layout || !scene) return;
     let handle = 0;
