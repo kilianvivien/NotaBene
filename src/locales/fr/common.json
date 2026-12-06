@@ -461,6 +461,7 @@
     "desktopOnly": "Les détails de stockage sont disponibles dans l’application de bureau. Cette version conserve la bibliothèque en mémoire uniquement.",
     "locationSection": "Emplacement",
     "locationBody": "Vos notes, pièces jointes et versions se trouvent dans ce dossier de bibliothèque.",
+    "recordingInProgress": "Un enregistrement en cours est sauvegardé toutes les quelques secondes dans le dossier de l’app NotaBene, pas encore dans la bibliothèque. Il rejoint la bibliothèque, et vos sauvegardes, quand vous l’arrêtez. Si l’app s’arrête avant, il vous est proposé au lancement suivant.",
     "appDataBody": "Les réglages, sauvegardes gérées et modèles téléchargés restent dans le dossier d’application de NotaBene : {{path}}",
     "reveal": "Afficher dans le Finder",
     "changeLocation": "Changer…",
@@ -1892,6 +1893,9 @@
     "recordingBody": "NotaBene s’est fermé pendant un enregistrement. Tout a été conservé jusqu’aux dernières secondes. Ajoutez-le à sa note, ou abandonnez-le.",
     "recordingRow": "Enregistrement commencé le {{time}}",
     "keepRecording": "Ajouter à la note",
+    "recordingChecking": "vérification de la lecture…",
+    "recordingDamaged": "Cet enregistrement ne peut pas être lu. Il a été endommagé à l’arrêt de l’app : le garder joindrait un fichier que le lecteur ne peut pas ouvrir.",
+    "keepAnyway": "Garder quand même",
     "liveLines_one": "{{count}} ligne de texte en direct",
     "liveLines_other": "{{count}} lignes de texte en direct"
   },

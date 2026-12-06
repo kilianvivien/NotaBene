@@ -270,6 +270,7 @@ pub fn run() {
             recording::recording_finish,
             recording::recording_discard,
             recording::recording_interrupted,
+            recording::recording_probe,
             settings::settings_load,
             settings::settings_save,
             settings::secrets_get,

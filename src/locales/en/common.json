@@ -461,6 +461,7 @@
     "desktopOnly": "Storage details are available in the desktop app. This build keeps the library in memory only.",
     "locationSection": "Where it lives",
     "locationBody": "Your notes, attachments and versions live in this library folder.",
+    "recordingInProgress": "A recording in progress is saved every few seconds in NotaBene’s app folder, not yet in the library. It joins the library, and your backups, when you stop it. If the app stops first, it is offered back at the next launch.",
     "appDataBody": "Settings, managed backups and downloaded models stay in NotaBene’s app folder: {{path}}",
     "reveal": "Show in Finder",
     "changeLocation": "Change…",
@@ -1892,6 +1893,9 @@
     "recordingBody": "NotaBene closed while recording. Everything up to the last few seconds was kept. Add it to its note, or discard it.",
     "recordingRow": "Recording started {{time}}",
     "keepRecording": "Add to note",
+    "recordingChecking": "checking that it plays…",
+    "recordingDamaged": "This recording does not play. It was damaged when the app stopped, so keeping it attaches a file the player cannot open.",
+    "keepAnyway": "Keep anyway",
     "liveLines_one": "{{count}} line of live text",
     "liveLines_other": "{{count}} lines of live text"
   },

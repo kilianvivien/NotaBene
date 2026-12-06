@@ -119,6 +119,10 @@ export interface InterruptedRecording {
   transcriptLines?: number;
 }
 
+/** Whether an interrupted recording still decodes (plan §6 item 8).
+ * `unknown` when the check cannot run here; it says nothing either way. */
+export type RecordingHealth = 'playable' | 'damaged' | 'unknown';
+
 export interface RecorderAdapter {
   /** Whether recording can be offered at all. Never prompts. */
   supported(): boolean;
@@ -129,6 +133,9 @@ export interface RecorderAdapter {
    * function that stops listening and releases the microphone. */
   monitor(input: RecordingInput, onLevel: (level: number) => void): Promise<() => void>;
   interrupted(): Promise<InterruptedRecording[]>;
+  /** Desktop only: decode an interrupted recording to see whether it still
+   * plays, before the student is asked to keep it. */
+  probe?(id: string): Promise<RecordingHealth>;
   /** Move an interrupted recording into the asset store, as `stop` would have. */
   recover(id: string): Promise<Asset>;
   discard(id: string): Promise<void>;

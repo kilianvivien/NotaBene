@@ -18,6 +18,7 @@ import {
   RecorderUnavailableError,
   type InterruptedRecording,
   type RecorderSession,
+  type RecordingHealth,
   type RecordingInput,
 } from '@/lib/adapters';
 import { AttachmentSchema, newId, type Asset, type Attachment } from '@/lib/schema';
@@ -162,6 +163,22 @@ export async function listInterruptedRecordingsCommand(): Promise<
     return await recorder.interrupted();
   } catch {
     return [];
+  }
+}
+
+/**
+ * Whether an interrupted recording still plays, asked before the student
+ * chooses to keep it (plan §6 item 8). `unknown` where the check cannot run,
+ * and on any failure of the check itself: that is not evidence of damage.
+ */
+export async function probeInterruptedRecordingCommand(
+  id: string,
+): Promise<RecordingHealth> {
+  if (!recorder.probe) return 'unknown';
+  try {
+    return await recorder.probe(id);
+  } catch {
+    return 'unknown';
   }
 }
 

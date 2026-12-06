@@ -322,6 +322,7 @@ export type {
 export type {
   AudioInputDevice,
   InterruptedRecording,
+  RecordingHealth,
   RecordingInput,
   RecorderAdapter,
   RecorderSession,

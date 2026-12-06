@@ -23,7 +23,6 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
@@ -83,6 +82,8 @@ pub struct InterruptedRecording {
     /// Final lines of live text written beside it (1.6), offered back too.
     transcript_lines: u32,
 }
+
+const RECORDING_ID_HEADER: &str = "x-notabene-recording";
 
 fn io(error: std::io::Error) -> DbError {
     DbError::Other(error.to_string())
@@ -306,16 +307,25 @@ pub fn recording_begin(
 pub async fn recording_append(
     app: AppHandle,
     active: State<'_, ActiveRecordings>,
-    id: String,
-    data: String,
+    request: tauri::ipc::Request<'_>,
 ) -> DbResult<u64> {
+    // The slice is the raw body and the id a header (plan §6 item 1): base64
+    // cost a third more and a decode on each side, every few seconds, for
+    // the length of a lecture.
+    let id = request
+        .headers()
+        .get(RECORDING_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
     check_id(&id)?;
     if !active.contains(&id) {
         return Err(DbError::Other("that recording is not running".into()));
     }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .map_err(|error| DbError::Other(format!("invalid recording data: {error}")))?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(DbError::Other("recording data must be a binary body".into()));
+    };
+    let bytes = bytes.clone();
     if bytes.len() > MAX_SLICE_BYTES {
         return Err(DbError::Other("recording slice is too large".into()));
     }
@@ -375,6 +385,79 @@ pub fn recording_discard(
     Ok(())
 }
 
+/// Whether an interrupted recording still plays (plan §6 item 8).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PartHealth {
+    Playable,
+    /// It does not decode, or decodes to nothing: keeping it would attach a
+    /// file the player cannot open, so the prompt says so first.
+    Damaged,
+    /// The check could not run here (no `afconvert`): say nothing either way.
+    Unknown,
+}
+
+/// Decode the `.part` to a throwaway WAV with macOS's own decoder — the same
+/// one transcription uses, so "playable" means what the rest of the app
+/// means by it. The `.part` has no extension, and the decoder goes by one, so
+/// it is read through a hard link (or a copy) that has the right one.
+fn probe_part(dir: &Path, id: &str, mime: &str) -> PartHealth {
+    let part = part_path(dir, id);
+    if !part.is_file() {
+        return PartHealth::Damaged;
+    }
+    let extension = if mime.contains("mp4") || mime.contains("m4a") || mime.contains("aac") {
+        "m4a"
+    } else if mime.contains("wav") {
+        "wav"
+    } else if mime.contains("mpeg") {
+        "mp3"
+    } else {
+        // WebM/Opus: macOS's decoder cannot read it, which says nothing
+        // about whether the file is whole.
+        return PartHealth::Unknown;
+    };
+    let named = dir.join(format!("{id}.probe.{extension}"));
+    let wav = dir.join(format!("{id}.probe.wav"));
+    let _ = fs::remove_file(&named);
+    if fs::hard_link(&part, &named).is_err() && fs::copy(&part, &named).is_err() {
+        return PartHealth::Unknown;
+    }
+    let result = std::process::Command::new("/usr/bin/afconvert")
+        .args(["-f", "WAVE", "-d", "LEI16@16000", "-c", "1"])
+        .arg(&named)
+        .arg(&wav)
+        .output();
+    let health = match result {
+        Err(_) => PartHealth::Unknown,
+        Ok(output) if !output.status.success() => PartHealth::Damaged,
+        Ok(_) => match crate::asr::audio::pcm_layout(&wav) {
+            Ok(layout) if layout.duration_ms() > 0 => PartHealth::Playable,
+            _ => PartHealth::Damaged,
+        },
+    };
+    let _ = fs::remove_file(&named);
+    let _ = fs::remove_file(&wav);
+    health
+}
+
+#[tauri::command]
+pub async fn recording_probe(
+    app: AppHandle,
+    active: State<'_, ActiveRecordings>,
+    id: String,
+) -> DbResult<PartHealth> {
+    check_id(&id)?;
+    if active.contains(&id) {
+        return Err(DbError::Other("that recording is still running".into()));
+    }
+    let dir = directory(&app)?;
+    let meta = read_meta(&dir, &id)?;
+    tauri::async_runtime::spawn_blocking(move || probe_part(&dir, &id, &meta.mime))
+        .await
+        .map_err(|error| DbError::Other(error.to_string()))
+}
+
 #[tauri::command]
 pub fn recording_interrupted(
     app: AppHandle,
@@ -415,6 +498,59 @@ mod tests {
             mime: "audio/mp4".into(),
             started_at: "2026-09-28T09:00:00Z".into(),
         }
+    }
+
+    #[test]
+    fn a_missing_part_is_damaged_and_an_unreadable_kind_is_unknown() {
+        let dir = temp_dir("probe");
+        assert_eq!(probe_part(&dir.0, "gone", "audio/mp4"), PartHealth::Damaged);
+        fs::write(part_path(&dir.0, "webm"), b"\x1a\x45\xdf\xa3").unwrap();
+        assert_eq!(
+            probe_part(&dir.0, "webm", "audio/webm"),
+            PartHealth::Unknown
+        );
+        // Nothing the probe made is left beside the recording.
+        let names: Vec<_> = fs::read_dir(&dir.0)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, vec!["webm.part".to_string()]);
+    }
+
+    /// A recording cut off mid-slice still plays up to the cut; a file of
+    /// noise does not, and is called damaged rather than attached.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_torn_recording_plays_and_noise_does_not() {
+        let dir = temp_dir("probe-mac");
+        let wav = dir.0.join("tone.wav");
+        let m4a = dir.0.join("tone.m4a");
+        for (input, output, format) in [
+            (
+                "/System/Library/Sounds/Submarine.aiff",
+                &wav,
+                ["-f", "WAVE", "-d", "LEI16@16000"],
+            ),
+            (wav.to_str().unwrap(), &m4a, ["-f", "m4af", "-d", "aac"]),
+        ] {
+            let status = std::process::Command::new("/usr/bin/afconvert")
+                .args(format)
+                .arg(input)
+                .arg(output)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        fs::copy(&m4a, part_path(&dir.0, "whole")).unwrap();
+        assert_eq!(
+            probe_part(&dir.0, "whole", "audio/mp4"),
+            PartHealth::Playable
+        );
+        fs::write(part_path(&dir.0, "noise"), vec![7u8; 4096]).unwrap();
+        assert_eq!(
+            probe_part(&dir.0, "noise", "audio/mp4"),
+            PartHealth::Damaged
+        );
     }
 
     #[test]

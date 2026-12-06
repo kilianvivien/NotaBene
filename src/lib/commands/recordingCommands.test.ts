@@ -11,6 +11,7 @@ import type { Asset } from '@/lib/schema';
 import {
   discardInterruptedRecordingCommand,
   keepRecordingCommand,
+  probeInterruptedRecordingCommand,
   recordingFileName,
   recoverRecordingCommand,
   startRecordingCommand,
@@ -159,5 +160,26 @@ describe('recovering an interrupted recording', () => {
     const result = await discardInterruptedRecordingCommand('rec-2');
     expect(result.ok).toBe(true);
     expect(discard).toHaveBeenCalledWith('rec-2');
+  });
+});
+
+describe('checking an interrupted recording', () => {
+  it('reports what the platform found, and unknown when it cannot look', async () => {
+    const adapter = recorder;
+    const original = adapter.probe;
+    try {
+      delete adapter.probe;
+      expect(await probeInterruptedRecordingCommand('rec-1')).toBe('unknown');
+      adapter.probe = vi.fn(async () => 'damaged' as const);
+      expect(await probeInterruptedRecordingCommand('rec-1')).toBe('damaged');
+      // A check that fails is not evidence of damage.
+      adapter.probe = vi.fn(async () => {
+        throw new Error('afconvert missing');
+      });
+      expect(await probeInterruptedRecordingCommand('rec-1')).toBe('unknown');
+    } finally {
+      if (original) adapter.probe = original;
+      else delete adapter.probe;
+    }
   });
 });
