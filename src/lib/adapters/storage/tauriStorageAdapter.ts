@@ -1,14 +1,57 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { decodeBase64 } from '@/lib/archive/base64';
+import { RecordingUsageSchema } from '@/lib/schema';
 import type {
   BackupFile,
   BackupInspection,
+  BackupJob,
+  BackupProgress,
   IntegrityReport,
   LibraryAccessStatus,
   StorageAdapter,
   StorageSummary,
 } from './StorageAdapter';
+
+/** Must match `src-tauri/src/backup.rs`. */
+const PROGRESS_EVENT = 'backup-progress';
+const CANCELLED = 'Backup cancelled';
+
+/**
+ * Run one native backup command as a job: its progress events are routed to
+ * the caller, and an abort asks Rust to stop at its next read. Rust's own
+ * refusal ("Backup cancelled") becomes an `AbortError`, which is what the
+ * command layer reads as the student stopping it.
+ */
+async function runJob<T>(
+  command: string,
+  args: Record<string, unknown>,
+  job: BackupJob | undefined,
+): Promise<T> {
+  if (!job?.onProgress && !job?.signal) return invoke<T>(command, args);
+  job.signal?.throwIfAborted();
+  const jobId = crypto.randomUUID();
+  const unlisten = job.onProgress
+    ? await listen<BackupProgress & { jobId: string }>(PROGRESS_EVENT, (event) => {
+        const { jobId: id, phase, done, total } = event.payload;
+        if (id === jobId) job.onProgress?.({ phase, done, total });
+      })
+    : null;
+  const abort = () => void invoke('backups_cancel', { jobId }).catch(() => undefined);
+  job.signal?.addEventListener('abort', abort, { once: true });
+  try {
+    return await invoke<T>(command, { ...args, jobId });
+  } catch (error) {
+    if (job.signal?.aborted || String(error).includes(CANCELLED)) {
+      throw new DOMException(CANCELLED, 'AbortError');
+    }
+    throw error;
+  } finally {
+    job.signal?.removeEventListener('abort', abort);
+    unlisten?.();
+  }
+}
 
 export const tauriStorageAdapter: StorageAdapter = {
   summary: () => invoke<StorageSummary>('storage_summary'),
@@ -23,11 +66,15 @@ export const tauriStorageAdapter: StorageAdapter = {
     new Blob([await decodeBase64(await invoke<string>('backups_read', { path }))], {
       type: 'application/x-notabene-backup',
     }),
-  writeBackup: (destination) => invoke<string[]>('backups_write', { destination }),
-  inspectBackup: (path) => invoke<BackupInspection>('backups_inspect', { path }),
-  restoreBackupAssets: (path, fingerprint) =>
-    invoke<void>('backups_restore_assets', { path, fingerprint }),
+  writeBackup: (destination, job) =>
+    runJob<string[]>('backups_write', { destination }, job),
+  inspectBackup: (path, job) =>
+    runJob<BackupInspection>('backups_inspect', { path }, job),
+  restoreBackupAssets: (path, fingerprint, job) =>
+    runJob<void>('backups_restore_assets', { path, fingerprint }, job),
   pruneBackups: (keep: number) => invoke<number>('backups_prune', { keep }),
+  listRecordings: async () =>
+    RecordingUsageSchema.array().parse(await invoke('library_list_recordings')),
   reveal: (path: string) => revealItemInDir(path),
 };
 

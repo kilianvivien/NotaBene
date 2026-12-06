@@ -106,6 +106,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
         icon: Mic,
         sections: [
           section('recordingMicrophone', 'recordingSettings.microphoneSection'),
+          section('recordingStorage', 'recordingStorage.section'),
           section('recordingTranscription', 'recordingSettings.transcriptionSection'),
           section('recordingDictation', 'recordingSettings.dictationSection'),
         ],

@@ -13,9 +13,14 @@
  * the two-column `FieldRow` the dialogs use.
  */
 import { useState, type ReactNode } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText, ListTodo } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { FieldSection, GlassDateField, GlassSelect } from '@/components/glass';
+import {
+  FieldSection,
+  GlassDateField,
+  GlassSelect,
+  StateMessage,
+} from '@/components/glass';
 import {
   completeTaskCommand,
   linkTaskToNoteCommand,
@@ -60,7 +65,9 @@ function TaskOverview({ tasks }: { tasks: Task[] }) {
   const { t } = useTranslation();
   const groups = groupTasks(tasks);
   if (!groups.length) {
-    return <p className="text-[12px] text-nb-text-3">{t('tasks.overviewEmpty')}</p>;
+    return (
+      <StateMessage state="empty" icon={ListTodo} message={t('tasks.overviewEmpty')} />
+    );
   }
   return (
     <section>

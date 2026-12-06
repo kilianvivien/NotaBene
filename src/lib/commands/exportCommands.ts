@@ -1,8 +1,7 @@
+import { measureSince } from '@/lib/perf';
 import { strToU8 } from 'fflate';
 import { assets, dialog, exporter, library, type NoteExportFormat } from '@/lib/adapters';
 import { docToMarkdown } from '@/editor/markdown';
-import { completeHtmlDocument, docToSemanticHtml, htmlText } from '@/lib/export/render';
-import { notesToDocx } from '@/lib/export/docx';
 import type { Course, DocNode, Note, Tag } from '@/lib/schema';
 import { fail, ok, type CommandResult } from './types';
 import { zipFiles as compressFiles } from '@/lib/archive/zip';
@@ -146,6 +145,20 @@ export async function exportNotesCommand(
   noteIds: string[],
   options: NoteExportOptions,
 ): Promise<CommandResult<string | undefined>> {
+  const started = performance.now();
+  const result = await exportNotes(noteIds, options);
+  if (result.ok)
+    measureSince('notabene-export', started, {
+      format: options.format,
+      notes: noteIds.length,
+    });
+  return result;
+}
+
+async function exportNotes(
+  noteIds: string[],
+  options: NoteExportOptions,
+): Promise<CommandResult<string | undefined>> {
   const cancelled = exportCancelled<string | undefined>(options);
   if (cancelled) return cancelled;
   const notes = (
@@ -230,6 +243,9 @@ export async function exportNotesCommand(
         files.set(`assets/${id}.${extensionFor(blob.type)}`, blob);
       }
     } else if (options.format === 'html') {
+      // Loaded with KaTeX on the first HTML export, not at launch.
+      const { completeHtmlDocument, docToSemanticHtml, htmlText } =
+        await import('@/lib/export/render');
       const urls = new Map<string, string>();
       for (const [id, blob] of assetBlobs) urls.set(id, await blobDataUrl(blob));
       if (options.layout === 'combined') {
@@ -273,6 +289,8 @@ export async function exportNotesCommand(
         }
       }
     } else {
+      // Loaded on the first Word export, not at launch (plan §6 item 5).
+      const { notesToDocx } = await import('@/lib/export/docx');
       const data = new Map<string, { bytes: Uint8Array; mime: string }>();
       for (const [id, blob] of assetBlobs) {
         data.set(id, {

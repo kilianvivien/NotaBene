@@ -15,6 +15,7 @@
  * as the next note is opened (`OPEN_REFRESH_MS`), which is soon enough for a
  * word that was not in the vocabulary a minute ago either.
  */
+import { measureSince } from '@/lib/perf';
 import { library } from '@/lib/adapters';
 import type { CourseTerm } from '@/lib/schema';
 import { buildCompletionIndex, type CompletionIndex } from './completionIndex';
@@ -82,6 +83,7 @@ export interface CourseVocabulary {
 export async function loadCourseVocabulary(
   courseId: string | null,
 ): Promise<CourseVocabulary> {
+  const started = performance.now();
   const profile = presenceProfile(presence);
   const [texts, curated, tags] = await Promise.all([
     library.listNoteTexts(courseId),
@@ -91,6 +93,10 @@ export async function loadCourseVocabulary(
   const harvested = await harvestInSlices(texts, {
     ...(courseId ? profile.course : profile.library),
     keyTerms: tags.map((tag) => tag.name),
+  });
+  measureSince('notabene-vocabulary-harvest', started, {
+    courseId,
+    notes: texts.length,
   });
   return { harvested, curated };
 }

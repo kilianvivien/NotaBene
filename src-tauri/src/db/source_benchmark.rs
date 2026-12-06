@@ -22,7 +22,7 @@ const PAGE_COUNT: usize = 200;
 const PDF_COUNT: usize = 6;
 const NOTE_COUNT: usize = 1500;
 
-fn noise(seed: u32, bytes: &mut [u8]) {
+pub(super) fn noise(seed: u32, bytes: &mut [u8]) {
     let mut state = seed;
     for byte in bytes {
         state ^= state << 13;
@@ -32,7 +32,7 @@ fn noise(seed: u32, bytes: &mut [u8]) {
     }
 }
 
-fn pdf_object(pdf: &mut Vec<u8>, offsets: &mut Vec<usize>, content: impl AsRef<[u8]>) {
+pub(super) fn pdf_object(pdf: &mut Vec<u8>, offsets: &mut Vec<usize>, content: impl AsRef<[u8]>) {
     let number = offsets.len();
     offsets.push(pdf.len());
     writeln!(pdf, "{number} 0 obj").unwrap();
@@ -41,30 +41,37 @@ fn pdf_object(pdf: &mut Vec<u8>, offsets: &mut Vec<usize>, content: impl AsRef<[
 }
 
 fn source_pdf(seed: usize) -> Vec<u8> {
+    deck_pdf(seed, PAGE_COUNT, 256)
+}
+
+/// A slide deck: `page_count` pages, each one `side`-pixel noise image, so
+/// the file is about `page_count * side * side * 3` bytes, as a deck of
+/// photographed slides is.
+pub(super) fn deck_pdf(seed: usize, page_count: usize, side: usize) -> Vec<u8> {
     let mut pdf = b"%PDF-1.4\n".to_vec();
     let mut offsets = vec![0];
     pdf_object(&mut pdf, &mut offsets, "<< /Type /Catalog /Pages 2 0 R >>");
-    let pages = (0..PAGE_COUNT)
+    let pages = (0..page_count)
         .map(|index| format!("{} 0 R", 3 + index))
         .collect::<Vec<_>>()
         .join(" ");
     pdf_object(
         &mut pdf,
         &mut offsets,
-        format!("<< /Type /Pages /Count {PAGE_COUNT} /Kids [{pages}] >>"),
+        format!("<< /Type /Pages /Count {page_count} /Kids [{pages}] >>"),
     );
-    for index in 0..PAGE_COUNT {
-        let image = 3 + PAGE_COUNT + index * 2;
+    for index in 0..page_count {
+        let image = 3 + page_count + index * 2;
         pdf_object(&mut pdf, &mut offsets, format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 360] /Resources << /XObject << /Im {image} 0 R >> >> /Contents {} 0 R >>", image + 1,
         ));
     }
     // The reader checks the page tree when opening. Keep its dictionaries
     // together, as a deck written by a PDF exporter can be arranged.
-    let mut pixels = vec![0; 256 * 256 * 3];
-    for index in 0..PAGE_COUNT {
-        noise((seed * PAGE_COUNT + index + 1) as u32, &mut pixels);
-        let mut image = format!("<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >>\nstream\n", pixels.len()).into_bytes();
+    let mut pixels = vec![0; side * side * 3];
+    for index in 0..page_count {
+        noise((seed * page_count + index + 1) as u32, &mut pixels);
+        let mut image = format!("<< /Type /XObject /Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >>\nstream\n", pixels.len()).into_bytes();
         image.extend_from_slice(&pixels);
         image.extend_from_slice(b"\nendstream");
         pdf_object(&mut pdf, &mut offsets, image);
@@ -89,7 +96,7 @@ fn source_pdf(seed: usize) -> Vec<u8> {
     pdf
 }
 
-fn fixture_asset(store: &Store, root: &Path, bytes: &[u8], mime: &str) -> Asset {
+pub(super) fn fixture_asset(store: &Store, root: &Path, bytes: &[u8], mime: &str) -> Asset {
     let id = format!("{:x}", Sha256::digest(bytes));
     let parent = root.join(&id[..2]);
     fs::create_dir_all(&parent).unwrap();
@@ -127,7 +134,7 @@ fn fixture_note(index: usize, content: Vec<Value>, plain_text: String) -> Note {
     }
 }
 
-fn paragraph(text: &str) -> Value {
+pub(super) fn paragraph(text: &str) -> Value {
     json!({"type":"paragraph", "content":[{"type":"text", "text":text}]})
 }
 
@@ -279,9 +286,14 @@ fn source_library_benchmark() {
         let encoded: usize = payload.iter().map(String::len).sum();
         eprintln!("Legacy backup asset transport: {:?}, {encoded} base64 bytes from {asset_bytes} file bytes", started.elapsed());
     } else {
-        assert!(crate::backup::write_archive(&library, &asset_root, &target)
-            .unwrap()
-            .is_empty());
+        assert!(crate::backup::write_archive(
+            &library,
+            &asset_root,
+            &target,
+            &crate::backup::Job::silent()
+        )
+        .unwrap()
+        .is_empty());
         eprintln!("Streamed backup and read-back: {:?}, {asset_bytes} asset bytes, {} archive bytes, 0 asset IPC bytes", started.elapsed(), fs::metadata(&target).unwrap().len());
     }
     if std::env::var_os("NB_BENCH_KEEP").is_some() {

@@ -203,7 +203,13 @@ describe('createMediaRecorderAdapter', () => {
     const pending = createMediaRecorderAdapter(memorySink()).start({
       id: 'rec-1',
       noteId: 'note-1',
-      input: { deviceId: 'usb-mic', gain: 1, autoGain: true, noiseSuppression: true },
+      input: {
+        deviceId: 'usb-mic',
+        gain: 1,
+        autoGain: true,
+        noiseSuppression: true,
+        quality: 'compact',
+      },
     });
     await vi.advanceTimersByTimeAsync(5_000);
     const session = await pending;
@@ -217,6 +223,8 @@ describe('createMediaRecorderAdapter', () => {
         echoCancellation: { exact: false },
       }),
     });
+    // Compact is half the bitrate, and still AAC the player can read.
+    expect(FakeRecorder.last?.options.audioBitsPerSecond).toBe(32_000);
     await session.cancel();
   });
 

@@ -13,7 +13,6 @@
  */
 import { z } from 'zod';
 import { assets, library, web } from '@/lib/adapters';
-import { extractPage, snapshotFilename, snapshotMarkdown } from '@/lib/import/webPage';
 import { AttachmentSchema, newId, type Attachment } from '@/lib/schema';
 import { attachmentsChanged } from '@/lib/state/attachmentStore';
 import { fail, ok, USER, type CommandContext, type CommandResult } from './types';
@@ -65,6 +64,9 @@ async function snapshot(
   }
 
   try {
+    // With Readability, on the first page saved rather than at launch.
+    const { extractPage, snapshotFilename, snapshotMarkdown } =
+      await import('@/lib/import/webPage');
     const article = extractPage(page.html, page.finalUrl);
     return ok({
       name: snapshotFilename(article.title),
@@ -154,6 +156,7 @@ export async function attachLinkOnlyCommand(
   const markdown = `# ${label}\n\n[${url}](${url})\n`;
 
   try {
+    const { snapshotFilename } = await import('@/lib/import/webPage');
     const asset = await assets.put(new Blob([markdown], { type: 'text/markdown' }), {
       mime: 'text/markdown',
     });

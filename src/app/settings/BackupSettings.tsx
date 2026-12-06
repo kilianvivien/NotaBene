@@ -7,7 +7,7 @@
  * the health card at the top reports outcomes — including the failures — and
  * the list at the bottom shows the archives that really exist.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, FolderOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,8 +16,16 @@ import {
   FieldSection,
   GlassButton,
   GlassSelect,
+  ProgressBar,
 } from '@/components/glass';
-import { dialog, library, storage, type BackupFile } from '@/lib/adapters';
+import {
+  dialog,
+  library,
+  storage,
+  type BackupFile,
+  type BackupJob,
+  type BackupProgress,
+} from '@/lib/adapters';
 import type { ParsedBackup } from '@/lib/backup';
 import {
   nextScheduledBackupAt,
@@ -39,6 +47,25 @@ export function BackupSettings() {
   const [error, setError] = useState('');
   const [conflicts, setConflicts] = useState(0);
   const [archives, setArchives] = useState<BackupFile[]>([]);
+  const [progress, setProgress] = useState<BackupProgress | null>(null);
+  const running = useRef<AbortController | null>(null);
+
+  /** One long operation at a time, reporting here and stoppable from here.
+   * Leaving Settings does not stop it: a backup finishes, and its outcome
+   * lands in the health card. Only Stop stops it. */
+  function startJob(): BackupJob {
+    running.current?.abort();
+    const controller = new AbortController();
+    running.current = controller;
+    setProgress(null);
+    return { signal: controller.signal, onProgress: setProgress };
+  }
+
+  function endJob() {
+    running.current = null;
+    setProgress(null);
+  }
+
 
   const when = (value: string) => new Date(value).toLocaleString(i18n.language);
 
@@ -63,8 +90,9 @@ export function BackupSettings() {
 
   async function createBackup() {
     setWorking(true);
-    const result = await pickAndWriteBackupCommand();
+    const result = await pickAndWriteBackupCommand(startJob());
     setWorking(false);
+    endJob();
     if (result.ok) {
       setError('');
       setMessage(
@@ -73,6 +101,9 @@ export function BackupSettings() {
           : t('backups.created'),
       );
       await refreshArchives();
+    } else if (result.code === 'cancelled') {
+      setError('');
+      setMessage(t('backups.stopped'));
     } else if (result.code !== 'not_supported') {
       setMessage('');
       setError(result.message);
@@ -104,9 +135,14 @@ export function BackupSettings() {
 
   async function selectRestore(path?: string) {
     setWorking(true);
-    const result = path ? await readBackupCommand(path) : await pickBackupCommand();
+    const job = startJob();
+    const result = path
+      ? await readBackupCommand(path, job)
+      : await pickBackupCommand(job);
     setWorking(false);
+    endJob();
     if (result.ok) await preview(result.value);
+    else if (result.code === 'cancelled') setMessage(t('backups.stopped'));
     else if (result.code !== 'not_supported') setError(result.message);
   }
 
@@ -122,8 +158,9 @@ export function BackupSettings() {
       return;
     }
     setWorking(true);
-    const result = await restoreBackupCommand(backup, mode);
+    const result = await restoreBackupCommand(backup, mode, startJob());
     setWorking(false);
+    endJob();
     if (result.ok) {
       setBackup(null);
       setError('');
@@ -133,10 +170,29 @@ export function BackupSettings() {
           : t('backups.restored'),
       );
       await refreshArchives();
+    } else if (result.code === 'cancelled') {
+      setError('');
+      setMessage(t('backups.stopped'));
+      await refreshArchives();
     } else {
       setError(result.message);
     }
   }
+
+  const progressLabel = progress
+    ? t(
+        {
+          writing: 'backups.progressWriting',
+          verifying: 'backups.progressVerifying',
+          checking: 'backups.progressChecking',
+          restoring: 'backups.progressRestoring',
+        }[progress.phase],
+        {
+          percent:
+            progress.total > 0 ? Math.floor((progress.done / progress.total) * 100) : 100,
+        },
+      )
+    : t('backups.progressStarting');
 
   const managed = settings.backupFolder === null;
   const due = nextScheduledBackupAt(settings);
@@ -256,6 +312,24 @@ export function BackupSettings() {
           {t('backups.restore')}
         </GlassButton>
       </div>
+      {working && running.current && (
+        <div className="flex items-center gap-3" role="status">
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-[12px] text-nb-text-2">{progressLabel}</p>
+            <ProgressBar
+              label={progressLabel}
+              percent={
+                progress && progress.total > 0
+                  ? (progress.done / progress.total) * 100
+                  : 0
+              }
+            />
+          </div>
+          <GlassButton size="sm" onClick={() => running.current?.abort()}>
+            {t('backups.stop')}
+          </GlassButton>
+        </div>
+      )}
       {message && <p className="text-[12px] text-nb-text-2">{message}</p>}
       {error && <FieldNote tone="danger">{error}</FieldNote>}
 

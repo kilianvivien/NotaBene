@@ -11,6 +11,7 @@
  * only when something is first played — a lecture is tens of megabytes, and
  * opening a note must not read it.
  */
+import { measureSince } from '@/lib/perf';
 import { create } from 'zustand';
 import { assets } from '@/lib/adapters';
 import type { Attachment } from '@/lib/schema';
@@ -41,14 +42,16 @@ interface LecturePlaybackState {
 }
 
 let audio: HTMLAudioElement | null = null;
-let objectUrl: string | null = null;
+/** What `audio.src` holds. Revoked on release only when it is a `blob:` URL:
+ * on the desktop it is a streamed `nbasset:` URL with nothing to free. */
+let loadedUrl: string | null = null;
 
 function release(): void {
   audio?.pause();
   audio?.removeAttribute('src');
   audio?.load();
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
-  objectUrl = null;
+  if (loadedUrl?.startsWith('blob:')) URL.revokeObjectURL(loadedUrl);
+  loadedUrl = null;
 }
 
 function element(): HTMLAudioElement {
@@ -99,7 +102,7 @@ async function discoverDuration(media: HTMLAudioElement): Promise<void> {
 async function ensureLoaded(recordingId: string): Promise<HTMLAudioElement | null> {
   const state = useLecturePlaybackStore.getState();
   const media = element();
-  if (state.loadedId === recordingId && objectUrl) return media;
+  if (state.loadedId === recordingId && loadedUrl) return media;
   const recording = state.recordings.find((candidate) => candidate.id === recordingId);
   if (!recording) return null;
 
@@ -121,7 +124,7 @@ async function ensureLoaded(recordingId: string): Promise<HTMLAudioElement | nul
     useLecturePlaybackStore.setState({ loading: false, error: 'missing' });
     return null;
   }
-  objectUrl = url.startsWith('blob:') ? url : null;
+  loadedUrl = url;
   media.src = url;
   await new Promise<void>((resolve) => {
     if (media.readyState >= HTMLMediaElement.HAVE_METADATA) return resolve();
@@ -197,8 +200,18 @@ export const useLecturePlaybackStore = create<LecturePlaybackState>((set, get) =
     if (!currentId) return;
     const media = await ensureLoaded(currentId);
     if (!media) return;
-    if (media.paused) await media.play().catch(() => set({ error: 'unplayable' }));
-    else media.pause();
+    if (media.paused) {
+      const started = performance.now();
+      media.addEventListener(
+        'playing',
+        () =>
+          measureSince('notabene-recording-first-sound', started, {
+            recordingId: currentId,
+          }),
+        { once: true },
+      );
+      await media.play().catch(() => set({ error: 'unplayable' }));
+    } else media.pause();
   },
 
   async skip(deltaMs) {
@@ -216,6 +229,12 @@ export const useLecturePlaybackStore = create<LecturePlaybackState>((set, get) =
     if (!currentId) return;
     const media = await ensureLoaded(currentId);
     if (!media) return;
+    const started = performance.now();
+    media.addEventListener(
+      'seeked',
+      () => measureSince('notabene-recording-seek', started, { positionMs }),
+      { once: true },
+    );
     media.currentTime = Math.max(0, positionMs / 1000);
     set({ positionMs: Math.round(media.currentTime * 1000) });
   },

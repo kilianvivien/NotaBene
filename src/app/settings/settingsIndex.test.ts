@@ -63,6 +63,7 @@ describe('the Settings index', () => {
       'GraphSettings',
       'SpeechSettings',
       'RecordingSettings',
+      'RecordingStorageSettings',
       'TranscriptionSettings',
       'DictationSettings',
       'BackupSettings',

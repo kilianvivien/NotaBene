@@ -229,6 +229,7 @@ function normalizeRecording(
       typeof stored?.noiseSuppression === 'boolean'
         ? stored.noiseSuppression
         : defaults.noiseSuppression,
+    quality: stored?.quality === 'compact' ? 'compact' : defaults.quality,
     transcription: normalizeTranscription(stored?.transcription),
   };
 }

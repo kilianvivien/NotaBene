@@ -260,6 +260,7 @@ export function DataStorageSettings() {
             </div>
           </div>
           <FieldNote tone="notice">{t('storage.syncWarning')}</FieldNote>
+          <FieldNote>{t('storage.recordingInProgress')}</FieldNote>
           {moveError && <FieldNote tone="danger">{moveError}</FieldNote>}
         </div>
       </FieldSection>

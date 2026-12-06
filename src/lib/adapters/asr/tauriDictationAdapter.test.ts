@@ -17,7 +17,13 @@ vi.mock('@tauri-apps/api/core', () => ({
 function options(signal = new AbortController().signal): DictationRequest {
   return {
     apiKey: 'key',
-    input: { deviceId: null, gain: 2, autoGain: true, noiseSuppression: false },
+    input: {
+      deviceId: null,
+      gain: 2,
+      autoGain: true,
+      noiseSuppression: false,
+      quality: 'standard',
+    },
     signal,
     vocabulary: ['Alder Creek Design'],
     onText: vi.fn(),

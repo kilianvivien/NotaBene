@@ -25,12 +25,14 @@ import {
   discardInterruptedRecordingCommand,
   discardJournalCommand,
   listInterruptedRecordingsCommand,
+  probeInterruptedRecordingCommand,
   recoverJournalCommand,
   recoverLiveTranscriptCommand,
   resumeLiveTranscriptsCommand,
   recoverRecordingCommand,
   type InterruptedRecording,
 } from '@/lib/commands';
+import type { RecordingHealth } from '@/lib/adapters';
 import { formatBytes } from '@/lib/utils/formatBytes';
 
 export function RecoveryPrompt() {
@@ -41,12 +43,23 @@ export function RecoveryPrompt() {
   const openNote = useEditorStore((state) => state.openNote);
   const [recordings, setRecordings] = useState<InterruptedRecording[]>([]);
   const [recordingError, setRecordingError] = useState('');
+  const [health, setHealth] = useState<Record<string, RecordingHealth | 'checking'>>({});
 
   // Asked once, at launch — the same moment the journal is read. A recording
   // started later in this session is running, not interrupted, and Rust
   // leaves it out.
   useEffect(() => {
-    void listInterruptedRecordingsCommand().then(setRecordings);
+    void listInterruptedRecordingsCommand().then((found) => {
+      setRecordings(found);
+      // Checked before the student answers (plan §6 item 8): a file that will
+      // not play is named as such, not attached as if it would.
+      for (const recording of found) {
+        setHealth((current) => ({ ...current, [recording.id]: 'checking' }));
+        void probeInterruptedRecordingCommand(recording.id).then((result) =>
+          setHealth((current) => ({ ...current, [recording.id]: result })),
+        );
+      }
+    });
     void resumeLiveTranscriptsCommand();
   }, []);
 
@@ -141,7 +154,14 @@ export function RecoveryPrompt() {
                     {recording.transcriptLines
                       ? ` · ${t('recovery.liveLines', { count: recording.transcriptLines })}`
                       : ''}
+                    {health[recording.id] === 'checking' &&
+                      ` · ${t('recovery.recordingChecking')}`}
                   </p>
+                  {health[recording.id] === 'damaged' && (
+                    <p className="text-[11px] text-[var(--nb-danger)]">
+                      {t('recovery.recordingDamaged')}
+                    </p>
+                  )}
                 </div>
                 <div className="ml-auto flex shrink-0 gap-2">
                   <GlassButton
@@ -156,7 +176,9 @@ export function RecoveryPrompt() {
                     data-autofocus={pending.length ? undefined : true}
                     onClick={() => void onKeepRecording(recording)}
                   >
-                    {t('recovery.keepRecording')}
+                    {health[recording.id] === 'damaged'
+                      ? t('recovery.keepAnyway')
+                      : t('recovery.keepRecording')}
                   </GlassButton>
                 </div>
               </li>

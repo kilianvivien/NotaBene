@@ -34,3 +34,4 @@ export * from './liveTranscriptCommands';
 export * from './reviewCommands';
 export * from './imageDrawingCommands';
 export * from './relatedCommands';
+export * from './recordingStorageCommands';

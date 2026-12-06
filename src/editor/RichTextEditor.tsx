@@ -23,7 +23,7 @@ import { WikipediaDialog } from './wikipedia/WikipediaDialog';
 import { DefineDialog } from './define/DefineDialog';
 import { definitionInsertPosition, selectedTerm } from './define/selectedTerm';
 import { definitionCallout } from '@/lib/notes/definitionCallout';
-import { useEditorStore } from '@/lib/state/editorStore';
+import { noteOpenStartedAt, useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { editorExtensions } from './extensions';
@@ -101,6 +101,8 @@ import { FindReplaceBar } from './FindReplaceBar';
 import { markdownToDoc } from './markdown';
 import { longDateLabel } from '@/lib/utils/calendar';
 import { newId } from '@/lib/schema';
+import { afterPaint, measureSince } from '@/lib/perf';
+import { countAssetImages, watchNoteImages } from './imageTiming';
 import './editor.css';
 
 interface RichTextEditorProps {
@@ -384,7 +386,14 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
         return true;
       },
     },
-    onUpdate({ editor: current }) {
+    onUpdate({ editor: current, transaction }) {
+      // From the keystroke, on the transaction's clock, to the frame after.
+      const typedAt = performance.now() - (Date.now() - transaction.time);
+      afterPaint(() =>
+        measureSince('notabene-keystroke-paint', typedAt, {
+          size: current.state.doc.content.size,
+        }),
+      );
       const next = current.getJSON() as NoteDoc;
       const externalAttrs = docRef.current.attrs;
       const json = externalAttrs
@@ -397,6 +406,17 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
       refresh((value) => value + 1);
     },
   });
+
+  // Mounted once per note (`key={note.id}`), so this is one note switch.
+  useEffect(() => {
+    if (!editor) return;
+    return watchNoteImages(
+      editor.view.dom,
+      countAssetImages(docRef.current),
+      noteOpenStartedAt(),
+      useEditorStore.getState().note?.id ?? '',
+    );
+  }, [editor]);
 
   useEffect(() => {
     // TipTap emits an `update` from `setEditable` by default even though the

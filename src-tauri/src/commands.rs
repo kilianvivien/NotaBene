@@ -322,12 +322,6 @@ pub fn library_list_assets(store: State<'_, Store>) -> DbResult<Vec<Asset>> {
     assets::list_assets(&store)
 }
 
-#[derive(Serialize)]
-pub struct AssetPayload {
-    data: String,
-    mime: String,
-}
-
 pub(crate) fn asset_file_path(
     access: &LibraryAccess,
     asset_id: &str,
@@ -342,18 +336,17 @@ pub(crate) fn asset_file_path(
     Ok(access.assets_path().join(&asset_id[..2]).join(asset_id))
 }
 
-#[tauri::command]
-pub fn assets_put(
-    store: State<'_, Store>,
-    access: State<'_, LibraryAccess>,
-    data: String,
+/// The header that carries a stored asset's MIME type beside a raw body.
+const ASSET_MIME_HEADER: &str = "x-notabene-mime";
+
+/// Hash and store bytes; idempotent, as the content address makes it.
+pub(crate) fn put_asset_bytes(
+    store: &Store,
+    access_root: &std::path::Path,
+    bytes: &[u8],
     mime: String,
 ) -> DbResult<Asset> {
-    store.ensure_writable()?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .map_err(|error| DbError::Other(format!("invalid asset data: {error}")))?;
-    let digest = Sha256::digest(&bytes);
+    let digest = Sha256::digest(bytes);
     let id = digest
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -368,35 +361,68 @@ pub fn assets_put(
         created_at: now(),
     };
 
-    let path = asset_file_path(&access, &id)?;
+    let path = access_root.join(&id[..2]).join(&id);
     if !path.exists() {
         let parent = path
             .parent()
             .ok_or_else(|| DbError::Other("asset path has no parent".into()))?;
         std::fs::create_dir_all(parent).map_err(|error| DbError::Other(error.to_string()))?;
         let temporary = parent.join(format!(".{id}.tmp"));
-        std::fs::write(&temporary, &bytes).map_err(|error| DbError::Other(error.to_string()))?;
+        std::fs::write(&temporary, bytes).map_err(|error| DbError::Other(error.to_string()))?;
         std::fs::rename(&temporary, &path).map_err(|error| DbError::Other(error.to_string()))?;
     }
-    assets::upsert_asset(&store, &asset)?;
+    assets::upsert_asset(store, &asset)?;
     Ok(asset)
 }
 
+/// The body is the asset's raw bytes (plan §6 item 1): base64 cost a third
+/// more on the wire and a decode on each side. Hashing and the write run off
+/// the main thread, which a pasted 40 MB PDF used to hold.
 #[tauri::command]
-pub fn assets_get(
+pub async fn assets_put(
+    store: State<'_, Store>,
+    access: State<'_, LibraryAccess>,
+    request: tauri::ipc::Request<'_>,
+) -> DbResult<Asset> {
+    store.ensure_writable()?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(DbError::Other("asset data must be a binary body".into()));
+    };
+    let mime = request
+        .headers()
+        .get(ASSET_MIME_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty() && value.len() <= 255)
+        .unwrap_or("application/octet-stream")
+        .to_owned();
+    let bytes = bytes.clone();
+    let store = store.inner().clone();
+    let root = access.assets_path();
+    tauri::async_runtime::spawn_blocking(move || put_asset_bytes(&store, &root, &bytes, mime))
+        .await
+        .map_err(|error| DbError::Other(error.to_string()))?
+}
+
+/// The raw bytes of a stored asset, for the callers that need them in hand
+/// (save, export, drawing). Anything that only shows an asset uses the
+/// `nbasset:` scheme instead and never holds the whole file.
+#[tauri::command]
+pub async fn assets_get(
     store: State<'_, Store>,
     access: State<'_, LibraryAccess>,
     asset_id: String,
-) -> DbResult<Option<AssetPayload>> {
-    let Some(asset) = assets::stat(&store, &asset_id)? else {
-        return Ok(None);
-    };
-    let bytes = std::fs::read(asset_file_path(&access, &asset_id)?)
-        .map_err(|error| DbError::Other(error.to_string()))?;
-    Ok(Some(AssetPayload {
-        data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        mime: asset.mime,
-    }))
+) -> DbResult<tauri::ipc::Response> {
+    let path = asset_file_path(&access, &asset_id)?;
+    let store = store.inner().clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        if assets::stat(&store, &asset_id)?.is_none() {
+            return Err(DbError::Other("asset not found".into()));
+        }
+        std::fs::read(path).map_err(|error| DbError::Other(error.to_string()))
+    })
+    .await
+    .map_err(|error| DbError::Other(error.to_string()))??;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]

@@ -448,6 +448,32 @@ export const LibraryGraphSchema = z.object({
 });
 export type LibraryGraph = z.infer<typeof LibraryGraphSchema>;
 
+/**
+ * An audio attachment and its size on disk (plan §6 item 7), for Settings →
+ * Recording's storage list. A read across IPC, never library data: no
+ * `SCHEMA_VERSION`, and it stays out of `LibrarySchema`.
+ */
+export const RecordingUsageSchema = z.object({
+  attachmentId: id,
+  noteId: id,
+  courseId: id.nullable(),
+  assetId: id,
+  mime: z.string(),
+  bytes: z.number().int().nonnegative(),
+});
+export type RecordingUsage = z.infer<typeof RecordingUsageSchema>;
+
+/** What compacting one recording's asset did. */
+export const CompactOutcomeSchema = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('compacted'),
+    asset: AssetSchema,
+    beforeBytes: z.number().int().nonnegative(),
+  }),
+  z.object({ outcome: z.literal('alreadyCompact') }),
+]);
+export type CompactOutcome = z.infer<typeof CompactOutcomeSchema>;
+
 /** A note that names another by title without linking to it. */
 export const UnlinkedMentionSchema = z.object({
   sourceId: id,

@@ -7,9 +7,11 @@
 
 mod ai;
 mod apple_fm;
+mod asset_protocol;
 mod asr;
 mod backup;
 mod commands;
+mod compact;
 mod db;
 mod dictation;
 mod document_import;
@@ -109,6 +111,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .register_asynchronous_uri_scheme_protocol(asset_protocol::SCHEME, asset_protocol::handle)
         .setup(|app| {
             let handle = app.handle();
 
@@ -139,6 +142,7 @@ pub fn run() {
             app.manage(library_access);
             app.manage(folder_import::ImportRoots::default());
             app.manage(grants::Grants::load(handle));
+            app.manage(backup::BackupJobs::default());
             app.manage(recording::ActiveRecordings::default());
             app.manage(dictation::DictationState::default());
             app.manage(asr::live::LiveTranscripts::default());
@@ -172,6 +176,7 @@ pub fn run() {
             storage::backups_list,
             storage::backups_read,
             storage::backups_prune,
+            backup::backups_cancel,
             backup::backups_write,
             backup::backups_inspect,
             backup::backups_restore_assets,
@@ -220,6 +225,8 @@ pub fn run() {
             commands::assets_read_range,
             commands::assets_stat,
             commands::assets_collect_garbage,
+            compact::assets_compact_audio,
+            compact::library_list_recordings,
             commands::library_list_saved_searches,
             commands::library_upsert_saved_search,
             commands::library_delete_saved_search,
@@ -263,6 +270,7 @@ pub fn run() {
             recording::recording_finish,
             recording::recording_discard,
             recording::recording_interrupted,
+            recording::recording_probe,
             settings::settings_load,
             settings::settings_save,
             settings::secrets_get,

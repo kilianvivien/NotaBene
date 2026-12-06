@@ -15,7 +15,7 @@
 //! can be running in a process that has just started.
 
 mod apple;
-mod audio;
+pub(crate) mod audio;
 pub mod live;
 
 use std::collections::HashMap;

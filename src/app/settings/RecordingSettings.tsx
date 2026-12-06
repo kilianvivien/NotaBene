@@ -33,6 +33,7 @@ import { useRecordingStore } from '@/lib/state/recordingStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { DictationSettings } from './DictationSettings';
+import { RecordingStorageSettings } from './RecordingStorageSettings';
 import { TranscriptionSettings } from './TranscriptionSettings';
 
 /** Gain as the student reads it: "+6 dB" means something; "×2" less so. */
@@ -230,9 +231,29 @@ export function RecordingSettings() {
             onChange={(noiseSuppression) => set({ noiseSuppression })}
           />
         </FieldRow>
+        <FieldRow
+          label={t('recordingSettings.quality')}
+          hint={t(
+            settings.quality === 'compact'
+              ? 'recordingSettings.qualityCompactHint'
+              : 'recordingSettings.qualityStandardHint',
+          )}
+        >
+          <GlassSelect
+            label={t('recordingSettings.quality')}
+            value={settings.quality}
+            onChange={(event) =>
+              set({ quality: event.target.value as RecordingSettingsValue['quality'] })
+            }
+          >
+            <option value="standard">{t('recordingSettings.qualityStandard')}</option>
+            <option value="compact">{t('recordingSettings.qualityCompact')}</option>
+          </GlassSelect>
+        </FieldRow>
         <FieldNote>{t('recordingSettings.appliesNext')}</FieldNote>
       </FieldSection>
 
+      <RecordingStorageSettings />
       <TranscriptionSettings />
       <DictationSettings />
     </div>

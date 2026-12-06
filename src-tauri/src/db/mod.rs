@@ -16,6 +16,8 @@ pub mod notes;
 pub mod organization;
 #[cfg(test)]
 mod source_benchmark;
+#[cfg(test)]
+mod year_benchmark;
 pub mod tasks;
 pub mod transfer;
 pub mod vocabulary;

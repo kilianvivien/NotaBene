@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { GlassSelect, type ContextPoint } from '@/components/glass';
+import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
@@ -219,10 +219,12 @@ export function NoteList() {
       <SelectionBar />
 
       {!hasNotes ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
-          <p className="text-[13px] text-nb-text-2">{t('noteList.empty')}</p>
-          <p className="text-[12px] text-nb-text-3">{t('noteList.emptyHint')}</p>
-        </div>
+        <StateMessage
+          state="empty"
+          fill
+          message={t('noteList.empty')}
+          hint={t('noteList.emptyHint')}
+        />
       ) : (
         <div
           ref={scrollArea}

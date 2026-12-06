@@ -265,6 +265,8 @@ export type { ExternalLinkAdapter } from './external/ExternalLinkAdapter';
 export type { WindowAdapter } from './window/WindowAdapter';
 export type {
   BackupFile,
+  BackupJob,
+  BackupProgress,
   IntegrityReport,
   LibraryAccessStatus,
   LibraryLockOwner,
@@ -320,6 +322,7 @@ export type {
 export type {
   AudioInputDevice,
   InterruptedRecording,
+  RecordingHealth,
   RecordingInput,
   RecorderAdapter,
   RecorderSession,

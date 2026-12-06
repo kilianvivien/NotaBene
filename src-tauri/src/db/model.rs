@@ -242,6 +242,20 @@ pub struct Attachment {
     pub imported_annotation_keys: Vec<String>,
 }
 
+/// One audio attachment and what it costs on disk (plan §6 item 7). Crosses
+/// IPC for Settings → Recording's storage list; it is a read of library rows,
+/// never stored, so it is not in `Library` and moves no `SCHEMA_VERSION`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingUsage {
+    pub attachment_id: String,
+    pub note_id: String,
+    pub course_id: Option<String>,
+    pub asset_id: String,
+    pub mime: String,
+    pub bytes: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedSearch {

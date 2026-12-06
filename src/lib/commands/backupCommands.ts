@@ -12,8 +12,16 @@
  * 3. **NotaBene prunes only its own folder.** Files in a folder the user picked
  *    sit beside their own documents and are never ours to delete.
  */
+import { measured, measureSince } from '@/lib/perf';
 import i18n from '@/lib/i18n';
-import { assets, dialog, exporter, library, storage } from '@/lib/adapters';
+import {
+  assets,
+  dialog,
+  exporter,
+  library,
+  storage,
+  type BackupJob,
+} from '@/lib/adapters';
 import {
   createBackupArchive,
   parseBackupArchive,
@@ -122,9 +130,23 @@ async function verifyArchive(path: string, source: Library): Promise<string | nu
 const libraryIsNewer = () =>
   useLibraryAccessStore.getState().status?.newerLibrary === true;
 
-async function writeArchive(destination?: string): Promise<BackupOutcome> {
+/** The student pressed Stop: not a failure, and never recorded as one. */
+// By name: the webview, jsdom and Node each have their own `DOMException`.
+const isAbort = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'name' in error &&
+  error.name === 'AbortError';
+
+async function writeArchive(
+  destination?: string,
+  job?: BackupJob,
+): Promise<BackupOutcome> {
   if (destination && storage.writeBackup) {
-    return { path: destination, missingAssets: await storage.writeBackup(destination) };
+    return {
+      path: destination,
+      missingAssets: await storage.writeBackup(destination, job),
+    };
   }
   const exported = await library.exportLibrary();
   const { blob, missingAssets } = await createBackupArchive(exported);
@@ -146,10 +168,13 @@ async function writeArchive(destination?: string): Promise<BackupOutcome> {
 
 export async function writeBackupCommand(
   destination?: string,
+  job?: BackupJob,
 ): Promise<CommandResult<BackupOutcome>> {
   if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoBackup'));
   try {
-    const outcome = await writeArchive(destination);
+    const outcome = await measured('notabene-backup-write', () =>
+      writeArchive(destination, job),
+    );
     await useSettingsStore.getState().update({
       lastBackupAt: new Date().toISOString(),
       lastBackupPath: outcome.path ?? null,
@@ -158,36 +183,43 @@ export async function writeBackupCommand(
     });
     return ok(outcome);
   } catch (error) {
+    if (isAbort(error)) return fail('cancelled', 'Backup stopped');
     return recordFailure(error instanceof Error ? error.message : String(error));
   }
 }
 
-export async function pickAndWriteBackupCommand(): Promise<CommandResult<BackupOutcome>> {
+export async function pickAndWriteBackupCommand(
+  job?: BackupJob,
+): Promise<CommandResult<BackupOutcome>> {
   if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoBackup'));
   const destination = await dialog.saveFile({
     defaultPath: backupName(),
     filters: [{ name: 'NotaBene backup', extensions: ['notabene-backup'] }],
   });
   if (!destination) return fail('not_supported', 'Backup cancelled');
-  return writeBackupCommand(destination);
+  return writeBackupCommand(destination, job);
 }
 
-export async function pickBackupCommand(): Promise<CommandResult<ParsedBackup>> {
+export async function pickBackupCommand(
+  job?: BackupJob,
+): Promise<CommandResult<ParsedBackup>> {
   const [path] = await dialog.openFile({
     filters: [{ name: 'NotaBene backup', extensions: ['notabene-backup'] }],
   });
   if (!path) return fail('not_supported', 'Restore cancelled');
-  return readBackupCommand(path);
+  return readBackupCommand(path, job);
 }
 
 export async function readBackupCommand(
   path: string,
+  job?: BackupJob,
 ): Promise<CommandResult<ParsedBackup>> {
   try {
     if (storage.inspectBackup)
-      return ok(parseNativeBackup(path, await storage.inspectBackup(path)));
+      return ok(parseNativeBackup(path, await storage.inspectBackup(path, job)));
     return ok(await parseBackupArchive(await readArchive(path)));
   } catch (error) {
+    if (isAbort(error)) return fail('cancelled', 'Backup check stopped');
     return fail('invalid_input', error instanceof Error ? error.message : String(error));
   }
 }
@@ -210,14 +242,18 @@ export interface RestoreOutcome {
 export async function restoreBackupCommand(
   backup: ParsedBackup,
   mode: 'replace' | 'merge',
+  job?: BackupJob,
 ): Promise<CommandResult<RestoreOutcome>> {
   // Before the safety copy, which would be the incomplete one.
   if (libraryIsNewer()) return fail('storage_failed', i18n.t('storage.newerNoRestore'));
+  const started = performance.now();
   let safetyPath: string | undefined;
   try {
     const folder = await storage.backupsDir().catch(() => null);
     if (folder) {
-      const safety = await writeSafetyArchive(folder);
+      const safety = await writeSafetyArchive(folder, job);
+      if (!safety.ok && safety.code === 'cancelled')
+        return fail('cancelled', 'Restore stopped');
       if (!safety.ok) {
         return fail(
           'storage_failed',
@@ -230,30 +266,41 @@ export async function restoreBackupCommand(
     if (backup.nativeSource) {
       if (!storage.restoreBackupAssets)
         throw new Error('Native backup restore is unavailable');
+      // Stopping here is safe: only content-addressed assets have been
+      // written, and the library they would belong to has not.
       await storage.restoreBackupAssets(
         backup.nativeSource.path,
         backup.nativeSource.fingerprint,
+        job,
       );
     } else {
       for (const [id, blob] of backup.assetBlobs) {
+        job?.signal?.throwIfAborted();
         const restored = await assets.put(blob, { mime: blob.type });
         if (restored.id !== id) throw new Error(`Asset ${id} changed while restoring`);
       }
     }
+    job?.signal?.throwIfAborted();
     await library.importLibrary(backup.library, mode);
     invalidateVocabulary();
     await useLibraryStore.getState().bootstrap();
+    measureSince('notabene-backup-restore', started, { mode });
     return ok({ safetyPath });
   } catch (error) {
+    if (isAbort(error)) return fail('cancelled', 'Restore stopped');
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }
 }
 
-async function writeSafetyArchive(folder: string): Promise<CommandResult<string>> {
+async function writeSafetyArchive(
+  folder: string,
+  job?: BackupJob,
+): Promise<CommandResult<string>> {
   try {
     const path = joinPath(folder, backupName(new Date(), SAFETY_PREFIX));
-    return ok((await writeArchive(path)).path ?? path);
+    return ok((await writeArchive(path, job)).path ?? path);
   } catch (error) {
+    if (isAbort(error)) return fail('cancelled', 'Restore stopped');
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }
 }

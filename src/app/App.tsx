@@ -11,6 +11,7 @@ import { SettingsWindow } from './settings/SettingsWindow';
 import { RecoveryPrompt } from './recovery/RecoveryPrompt';
 import { useAppCommands } from './useAppCommands';
 import { useLibraryStore } from '@/lib/state/libraryStore';
+import { rememberOpenNote, restoreLastOpenNote } from '@/lib/state/lastOpenNote';
 import { useSettingsStore, watchSystemTheme } from '@/lib/state/settingsStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -121,6 +122,7 @@ export function App() {
     let stopStatusWatch = () => {};
     let stopReminders = () => {};
     const stopThemeWatch = watchSystemTheme();
+    const stopRememberingNote = rememberOpenNote();
     const stopUpdateChecks = startUpdateChecks();
     // The scheduled backup used to run during bootstrap and nowhere else, so a
     // machine left open for a fortnight backed up exactly once. The command is
@@ -144,10 +146,16 @@ export function App() {
       await useAppleFmStore.getState().initialize();
       await bootstrap();
       const readOnly = useLibraryAccessStore.getState().status?.readOnly === true;
+      let firstRun = false;
       if (!readOnly) {
-        const firstRun = await firstRunPendingCommand();
-        if (firstRun.ok && firstRun.value) useUiStore.getState().setWelcome('firstRun');
+        const pending = await firstRunPendingCommand();
+        firstRun = pending.ok && pending.value;
+        if (firstRun) useUiStore.getState().setWelcome('firstRun');
       }
+      if (!active) return;
+      // Before "ready": the first picture is the note the student left, not
+      // an empty editor they then have to fill.
+      if (!firstRun) await restoreLastOpenNote();
       if (!active) return;
       performance.mark('notabene-ready');
       performance.measure('notabene-startup', 'notabene-start', 'notabene-ready');
@@ -176,6 +184,7 @@ export function App() {
       stopStatusWatch();
       stopReminders();
       stopThemeWatch();
+      stopRememberingNote();
       stopUpdateChecks();
     };
   }, [loadSettings, refreshLibraryAccess, bootstrap]);

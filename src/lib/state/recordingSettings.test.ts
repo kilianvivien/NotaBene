@@ -18,9 +18,20 @@ describe('recording settings', () => {
       gain: 4,
       autoGain: true,
       noiseSuppression: true,
+      quality: 'standard',
       transcription: DEFAULT_SETTINGS.recording.transcription,
     });
     expect(migrateSettings({ recording: { gain: 0.1 } } as never).recording.gain).toBe(1);
+  });
+
+  it('record at standard quality unless Compact was chosen', () => {
+    expect(DEFAULT_SETTINGS.recording.quality).toBe('standard');
+    expect(
+      migrateSettings({ recording: { quality: 'compact' } } as never).recording.quality,
+    ).toBe('compact');
+    expect(
+      migrateSettings({ recording: { quality: 'tiny' } } as never).recording.quality,
+    ).toBe('standard');
   });
 
   it('transcribe on this Mac unless the student chose otherwise', () => {
