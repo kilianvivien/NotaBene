@@ -675,3 +675,26 @@ microphone checks and battery spike) worth knowing before touching it:
 - Match surrounding style; keep comments purposeful — explain _why_, not _what_.
 - Do not commit or push unless asked. Default branch: `main`.
 - Keep changes scoped and update the phased plan when work changes status.
+
+Year-library notes (1.7, plan §6) worth knowing before touching it:
+
+- Assets reach the webview through `nbasset://` (`asset_protocol.rs`), never
+  base64: GET only, an existing 64-hex id, `Range`, the stored MIME through
+  `safe_mime`. Only `adapters/` knows the scheme; the memory adapter keeps
+  `blob:` URLs, so revoke only those. CSP has it in `img-src`/`media-src`
+  and nowhere else. `assets_put` and `recording_append` take raw bodies.
+- A backup, check or restore is a `Job` (`backup.rs`): progress on
+  `backup-progress`, stop through `backups_cancel`. A stop is `cancelled`,
+  never a recorded failure, and a restore checks again before
+  `library_import`.
+- The graph settles in `layout.worker.ts` from 200 notes up
+  (`graph/settling.ts`); the same `layout.ts` runs on both sides, so there
+  is still one layout.
+- `src-tauri/src/db/year_benchmark.rs` writes the year fixture to a new
+  folder (`NB_YEAR_LIBRARY`), never an existing library. Webview rows are
+  `notabene-*` entries through `src/lib/perf.ts`; add a row there, not a
+  bare `performance.measure`.
+- Compaction (`compact.rs`, `recordingStorageCommands.ts`) writes a new
+  asset, repoints every attachment on the old one, then collects garbage;
+  it refuses a re-encode whose duration differs by over a second.
+- Empty, loading and error states are `StateMessage` from the glass kit.
