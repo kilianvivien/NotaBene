@@ -202,8 +202,10 @@ fn attachment(id: String, note_id: &str, asset: &Asset, name: String) -> Attachm
     }
 }
 
-/// A lecture of `minutes`, 16 kHz mono, encoded as the recorder's Standard
-/// quality writes it (64 kb/s AAC). Distinct noise per seed, so every
+/// A lecture of `minutes`, encoded as the recorder's Standard quality writes
+/// it (64 kb/s AAC at 48 kHz). Generated at 16 kHz to keep the scratch WAV
+/// small; afconvert refuses 64 kb/s AAC at 16 kHz ('!dat'), so the encode
+/// resamples. Distinct noise per seed, so every
 /// recording is its own asset, as it is in a real year.
 fn recording(scratch: &Path, seed: u32, minutes: usize) -> Option<Vec<u8>> {
     let afconvert = Path::new("/usr/bin/afconvert");
@@ -234,15 +236,15 @@ fn recording(scratch: &Path, seed: u32, minutes: usize) -> Option<Vec<u8>> {
         }
     }
     let status = Command::new(afconvert)
-        .args(["-f", "m4af", "-d", "aac", "-b", "64000", "-c", "1"])
+        .args(["-f", "m4af", "-d", "aac@48000", "-b", "64000", "-c", "1"])
         .arg(&wav)
         .arg(&m4a)
         .status()
         .ok()?;
     let _ = fs::remove_file(&wav);
-    if !status.success() {
-        return None;
-    }
+    // On a Mac a failed encode is a broken fixture, not a missing tool: a
+    // year with no audio would pass every recording row unmeasured.
+    assert!(status.success(), "afconvert could not encode the fixture's lecture");
     let bytes = fs::read(&m4a).ok();
     let _ = fs::remove_file(&m4a);
     bytes
