@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import katex from 'katex';
 import { Dialog, GlassButton } from '@/components/glass';
+import { renderLatex } from '@/lib/katex';
 import type { EditorPromptRequest } from './editorPrompt';
 
 /** The footer sits outside the `<form>`, so the confirm button reaches it by
@@ -31,15 +31,11 @@ export function EditorPromptDialog({ request, onResolve }: EditorPromptDialogPro
 
   useEffect(() => {
     if (!preview) return;
-    try {
-      katex.render(value, preview, {
-        displayMode: true,
-        throwOnError: false,
-        strict: false,
-      });
-    } catch {
-      preview.textContent = value;
-    }
+    let current = true;
+    renderLatex(preview, value, true, () => current);
+    return () => {
+      current = false;
+    };
   }, [preview, value]);
 
   function submit(event: FormEvent) {

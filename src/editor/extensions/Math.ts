@@ -5,10 +5,7 @@ import {
   type NodeViewRendererProps,
 } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import katex from 'katex';
-// KaTeX ships its layout as a stylesheet. Without it the renderer's MathML and
-// HTML branches both show, so an equation read as its own source doubled.
-import 'katex/dist/katex.min.css';
+import { renderLatex } from '@/lib/katex';
 import i18n from '@/lib/i18n';
 import { editorPrompt } from '../editorPrompt';
 
@@ -20,15 +17,8 @@ function mathNodeView(block: boolean) {
     dom.contentEditable = 'false';
 
     const render = () => {
-      try {
-        katex.render(String(node.attrs.latex ?? ''), dom, {
-          displayMode: block,
-          throwOnError: false,
-          strict: false,
-        });
-      } catch {
-        dom.textContent = String(node.attrs.latex ?? '');
-      }
+      const latex = String(node.attrs.latex ?? '');
+      renderLatex(dom, latex, block, () => String(node.attrs.latex ?? '') === latex);
     };
     render();
 
