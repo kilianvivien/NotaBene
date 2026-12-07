@@ -108,6 +108,8 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_list_attachments', { noteId }),
   upsertAttachment: (attachment: Attachment) =>
     invoke('library_upsert_attachment', { attachment }),
+  replaceRecordingAsset: (previousId, replacementId) =>
+    invoke('library_replace_recording_asset', { previousId, replacementId }),
   deleteAttachment: (attachmentId: string) =>
     invoke('library_delete_attachment', { attachmentId }),
   listAssets: (): Promise<Asset[]> => invoke('library_list_assets'),

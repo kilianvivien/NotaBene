@@ -231,6 +231,8 @@ export interface LibraryAdapter {
 
   listAttachments(noteId: string): Promise<Attachment[]>;
   upsertAttachment(attachment: Attachment): Promise<void>;
+  /** Repoint every copy of a recording together, including copies in Trash. */
+  replaceRecordingAsset?(previousId: string, replacementId: string): Promise<void>;
   deleteAttachment(attachmentId: string): Promise<void>;
   /** Asset rows only; bytes live behind `AssetAdapter`. */
   listAssets(): Promise<Asset[]>;

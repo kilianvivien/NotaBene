@@ -1,5 +1,35 @@
 # Release notes
 
+## NotaBene 1.7.0 — 7 December 2026
+
+Keep a full year of notes, slides and recordings in one library.
+
+- **Open your library where you left off.** NotaBene reopens the last note
+  you were working on. The graph calculates its layout in the background
+  for larger libraries.
+- **Load attachments with less copying.** NotaBene reads images and lecture
+  audio from disk as needed.
+- **See backup and restore progress.** Watch a backup, archive check or
+  restore as it runs, and stop it if you need to.
+- **Use less space for lecture recordings.** Choose Compact quality for
+  new lectures or compact existing recordings from Data & Storage. Existing
+  transcripts stay linked to their recordings.
+- **Check an interrupted recording before keeping it.** The recovery prompt
+  warns when the Mac cannot decode the audio.
+- Updated dependencies and made loading, empty and error states more
+  consistent across the app.
+
+**Before you update.** Make a backup (⌘⇧B). This release keeps the same
+library format as 1.6.0.
+
+**Verification.** The production web build, lint, 1,693 JavaScript tests,
+43 Chromium tests, and 234 Rust workspace tests passed. The full-year macOS
+performance walkthrough and force-quit recovery checks remain open.
+
+**Download** [NotaBene 1.7.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.7.0/NotaBene_1.7.0_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v1.6.0...v1.7.0)
+
 ## NotaBene 1.6.0 — 30 November 2026
 
 Bring annotated sources into your library, find the notes that go with them,

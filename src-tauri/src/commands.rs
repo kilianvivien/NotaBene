@@ -313,6 +313,15 @@ pub fn library_upsert_attachment(store: State<'_, Store>, attachment: Attachment
 }
 
 #[tauri::command]
+pub fn library_replace_recording_asset(
+    store: State<'_, Store>,
+    previous_id: String,
+    replacement_id: String,
+) -> DbResult<()> {
+    assets::replace_recording_asset(&store, &previous_id, &replacement_id)
+}
+
+#[tauri::command]
 pub fn library_delete_attachment(store: State<'_, Store>, attachment_id: String) -> DbResult<()> {
     assets::delete_attachment(&store, &attachment_id)
 }

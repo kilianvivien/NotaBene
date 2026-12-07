@@ -41,7 +41,9 @@ export interface CompactJob {
 }
 
 export function compactionAvailable(): boolean {
-  return Boolean(assets.compactAudio && storage.listRecordings);
+  return Boolean(
+    assets.compactAudio && storage.listRecordings && library.replaceRecordingAsset,
+  );
 }
 
 export async function listRecordingsCommand(): Promise<CommandResult<RecordingUsage[]>> {
@@ -68,7 +70,7 @@ export async function compactRecordingsCommand(
   scope: CompactScope,
   job: CompactJob = {},
 ): Promise<CommandResult<CompactReport>> {
-  if (!assets.compactAudio || !storage.listRecordings) {
+  if (!assets.compactAudio || !storage.listRecordings || !library.replaceRecordingAsset) {
     return fail('not_supported', i18n.t('storage.desktopOnly'));
   }
   // A transcription reads the asset by id, and a recording in progress is
@@ -97,7 +99,7 @@ export async function compactRecordingsCommand(
     bytesAfter: 0,
     firstError: null,
   };
-  const replaced = new Map<string, string>();
+  const replaced = new Set<string>();
 
   job.onProgress?.(0, assetIds.length);
   for (const [position, assetId] of assetIds.entries()) {
@@ -108,18 +110,8 @@ export async function compactRecordingsCommand(
       if (outcome.outcome === 'alreadyCompact') {
         report.alreadyCompact += 1;
       } else {
-        // Every attachment on the old asset, in scope or not: a transcript
-        // copy left on the original would lose its lecture.
-        const users = rows.filter((row) => row.assetId === assetId);
-        for (const user of users) {
-          const attachment = (await library.listAttachments(user.noteId)).find(
-            (entry) => entry.id === user.attachmentId,
-          );
-          if (attachment && attachment.assetId === assetId) {
-            await library.upsertAttachment({ ...attachment, assetId: outcome.asset.id });
-          }
-        }
-        replaced.set(assetId, outcome.asset.id);
+        await library.replaceRecordingAsset(assetId, outcome.asset.id);
+        replaced.add(assetId);
         report.compacted += 1;
         report.bytesBefore += outcome.beforeBytes;
         report.bytesAfter += outcome.asset.bytes;

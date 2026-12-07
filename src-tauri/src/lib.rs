@@ -218,6 +218,7 @@ pub fn run() {
             commands::journal_discard,
             commands::library_list_attachments,
             commands::library_upsert_attachment,
+            commands::library_replace_recording_asset,
             commands::library_delete_attachment,
             commands::library_list_assets,
             commands::assets_put,

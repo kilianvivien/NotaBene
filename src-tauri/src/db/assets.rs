@@ -126,10 +126,7 @@ pub fn list_attachments(store: &Store, note_id: &str) -> DbResult<Vec<Attachment
     })
 }
 
-/// Every audio attachment on a note that is not in Trash, with its course
-/// and size. Two attachments may share an asset — a transcript note anchors
-/// to a copy of its lecture's recording — and both are listed, so whatever
-/// replaces the asset replaces it for both.
+/// Audio attachments on notes outside Trash, for the compaction picker.
 pub fn list_recordings(store: &Store) -> DbResult<Vec<RecordingUsage>> {
     store.with(|connection| {
         let mut statement = connection.prepare(
@@ -159,6 +156,24 @@ pub fn list_recordings(store: &Store) -> DbResult<Vec<RecordingUsage>> {
 
 pub fn upsert_attachment(store: &Store, attachment: &Attachment) -> DbResult<()> {
     store.transact(|transaction| upsert_attachment_in(transaction, attachment))
+}
+
+pub fn replace_recording_asset(store: &Store, previous: &str, replacement: &str) -> DbResult<()> {
+    store.transact(|transaction| {
+        // A transcript follows its lecture by asset ID, even after a note
+        // comes back from Trash. Repoint every current reference together.
+        let changed = transaction.execute(
+            "UPDATE attachments SET asset_id = ?2 WHERE asset_id = ?1
+             AND (SELECT COUNT(*) FROM assets WHERE id IN (?1, ?2) AND mime LIKE 'audio/%') = 2",
+            params![previous, replacement],
+        )?;
+        if changed == 0 {
+            return Err(super::DbError::Other(
+                "No recording references were replaced".into(),
+            ));
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn upsert_attachment_in(
@@ -318,12 +333,16 @@ mod tests {
     }
 
     #[test]
-    fn recordings_are_the_audio_on_notes_not_in_trash() {
+    fn compaction_picker_omits_trash_but_replacement_updates_every_copy_atomically() {
         let temporary = temp_store();
         let store = &temporary.store;
         store
             .transact(|connection| {
-                for (id, mime) in [("lecture", "audio/mp4"), ("slide", "image/png")] {
+                for (id, mime) in [
+                    ("lecture", "audio/mp4"),
+                    ("compact", "audio/mp4"),
+                    ("slide", "image/png"),
+                ] {
                     connection.execute(
                         "INSERT INTO assets (id, mime, bytes, created_at)
                          VALUES (?1, ?2, 1000, '2026-01-01T00:00:00Z')",
@@ -365,6 +384,37 @@ mod tests {
                 ("copy".into(), "lecture".into(), 1000)
             ]
         );
+
+        store.with(|connection| {
+            connection.execute_batch(
+                "CREATE TRIGGER reject_copy BEFORE UPDATE OF asset_id ON attachments
+                 WHEN OLD.id = 'old' BEGIN SELECT RAISE(FAIL, 'test write failure'); END;",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(replace_recording_asset(store, "lecture", "compact").is_err());
+        assert!(list_recordings(store)
+            .unwrap()
+            .iter()
+            .all(|row| row.asset_id == "lecture"));
+        store.with(|connection| {
+            connection.execute_batch("DROP TRIGGER reject_copy")?;
+            Ok(())
+        })
+        .unwrap();
+
+        replace_recording_asset(store, "lecture", "compact").unwrap();
+        for note_id in ["live", "binned"] {
+            for attachment in list_attachments(store, note_id).unwrap() {
+                let expected = if attachment.id == "pic" {
+                    "slide"
+                } else {
+                    "compact"
+                };
+                assert_eq!(attachment.asset_id, expected);
+            }
+        }
     }
 
     #[test]

@@ -76,12 +76,14 @@ beforeEach(async () => {
     },
   ];
   storage.listRecordings = vi.fn(async () => rows);
+  library.replaceRecordingAsset = vi.fn(async () => undefined);
   vi.spyOn(assets, 'collectGarbage').mockResolvedValue({ removed: 1, bytes: 1000 });
 });
 
 afterEach(() => {
   delete storage.listRecordings;
   delete assets.compactAudio;
+  delete library.replaceRecordingAsset;
   useRecordingStore.setState({ status: 'idle' });
   vi.restoreAllMocks();
 });
@@ -109,12 +111,27 @@ describe('compacting recordings', () => {
         bytesAfter: 400,
       },
     });
-    const lectureFiles = await library.listAttachments(lecture);
-    expect(lectureFiles.find((entry) => entry.id === 'rec')?.assetId).toBe(NEW);
-    expect(lectureFiles.find((entry) => entry.id === 'other')?.assetId).toBe(OTHER);
-    // Out of scope by course, but on the same asset: moved with it.
-    expect((await library.listAttachments(transcript))[0]?.assetId).toBe(NEW);
+    expect(library.replaceRecordingAsset).toHaveBeenCalledExactlyOnceWith(OLD, NEW);
     expect(assets.collectGarbage).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the original when replacing its references fails', async () => {
+    assets.compactAudio = vi.fn(async () => ({
+      outcome: 'compacted' as const,
+      asset: asset(NEW, 400),
+      beforeBytes: 1000,
+    }));
+    vi.mocked(library.replaceRecordingAsset!).mockRejectedValue(
+      new Error('write failed'),
+    );
+
+    const result = await compactRecordingsCommand({
+      kind: 'attachments',
+      attachmentIds: ['rec'],
+    });
+
+    expect(result).toMatchObject({ ok: true, value: { compacted: 0, failed: 1 } });
+    expect(assets.collectGarbage).not.toHaveBeenCalled();
   });
 
   it('leaves a recording that fails exactly as it was', async () => {

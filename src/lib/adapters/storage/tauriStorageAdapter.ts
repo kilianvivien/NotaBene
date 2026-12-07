@@ -41,6 +41,7 @@ async function runJob<T>(
   const abort = () => void invoke('backups_cancel', { jobId }).catch(() => undefined);
   job.signal?.addEventListener('abort', abort, { once: true });
   try {
+    job.signal?.throwIfAborted();
     return await invoke<T>(command, { ...args, jobId });
   } catch (error) {
     if (job.signal?.aborted || String(error).includes(CANCELLED)) {
