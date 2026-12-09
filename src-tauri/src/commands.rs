@@ -17,8 +17,8 @@ use crate::db::model::{
     Snapshot, SnapshotMeta, Tag, Task, TaskNoteLink, TaskQuery, UnlinkedMention,
 };
 use crate::db::{
-    assets, collections, graph, journal, notes, organization, tasks, transfer, vocabulary,
-    DbError, DbResult, Store,
+    assets, collections, graph, journal, notes, organization, tasks, transfer, vocabulary, DbError,
+    DbResult, Store,
 };
 
 fn now() -> String {
@@ -335,6 +335,13 @@ pub(crate) fn asset_file_path(
     access: &LibraryAccess,
     asset_id: &str,
 ) -> DbResult<std::path::PathBuf> {
+    sharded_asset_path(&access.assets_path(), asset_id)
+}
+
+pub(crate) fn sharded_asset_path(
+    root: &std::path::Path,
+    asset_id: &str,
+) -> DbResult<std::path::PathBuf> {
     if asset_id.len() < 2
         || !asset_id
             .chars()
@@ -342,7 +349,7 @@ pub(crate) fn asset_file_path(
     {
         return Err(DbError::Other("invalid asset id".into()));
     }
-    Ok(access.assets_path().join(&asset_id[..2]).join(asset_id))
+    Ok(root.join(&asset_id[..2]).join(asset_id))
 }
 
 /// The header that carries a stored asset's MIME type beside a raw body.
@@ -706,39 +713,14 @@ pub fn export_write(
     let path = grants
         .writable(&app, std::path::Path::new(&destination))
         .map_err(DbError::Other)?;
-    let temporary = path.with_extension("notabene-tmp");
-    write_new_file(&temporary, &bytes)?;
-    std::fs::rename(&temporary, &path).map_err(|error| DbError::Other(error.to_string()))?;
+    crate::note_export::write_atomically(&path, None, |target| {
+        std::io::Write::write_all(target, &bytes).map_err(|error| DbError::Other(error.to_string()))
+    })?;
     Ok(ExportResult {
         ok: true,
         path: Some(destination),
         error: None,
     })
-}
-
-/// Write a file that must not already exist, never through a symlink.
-///
-/// `create_new` is `O_EXCL`, which refuses an existing path — a symlink
-/// planted at the temporary name included — rather than following it. A
-/// regular file left by an interrupted export is ours and is replaced.
-fn write_new_file(path: &std::path::Path, bytes: &[u8]) -> DbResult<()> {
-    use std::io::Write;
-    if let Ok(metadata) = std::fs::symlink_metadata(path) {
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
-            return Err(DbError::Other(format!(
-                "refusing to write through {}",
-                path.display()
-            )));
-        }
-        std::fs::remove_file(path).map_err(|error| DbError::Other(error.to_string()))?;
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|error| DbError::Other(error.to_string()))?;
-    file.write_all(bytes)
-        .map_err(|error| DbError::Other(error.to_string()))
 }
 
 /// Not a UUID, just a collision-resistant id from the system RNG — the same

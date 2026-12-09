@@ -364,6 +364,7 @@
     }
   },
   "export": {
+    "selectionChanged": "Les notes ont changé pendant la préparation de l’export. Relancez l’export.",
     "title": "Exporter des notes",
     "notes": "Notes",
     "selectedNotes": "Notes sélectionnées",

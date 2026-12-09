@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 const INPUTS = [
+  'scripts/build-core-wasm.sh',
   'src-tauri/core/Cargo.toml',
   'src-tauri/core/src',
   'src-tauri/core-wasm/Cargo.toml',

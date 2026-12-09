@@ -1,5 +1,4 @@
-//! A flashcard deck as Anki's tab-separated import text
-//! (`src/lib/export/anki.ts`, whose comments carry the reasons).
+//! A flashcard deck as Anki's tab-separated import text.
 
 use serde::Deserialize;
 

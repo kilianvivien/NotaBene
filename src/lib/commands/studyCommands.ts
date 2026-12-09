@@ -36,7 +36,7 @@ import {
   type MindMapResult,
   type PodcastMode,
 } from '@/lib/ai';
-import { ankiFileName, deckToAnkiTsv } from '@/lib/export/anki';
+import { coreAnkiFileName } from '@/lib/core';
 import { drawingNode } from '@/lib/diagram/mermaid';
 import { mindMapOutline } from '@/lib/mindmap/edit';
 import { concatWavOffThread, parseWav } from '@/lib/podcast/wav';
@@ -425,7 +425,7 @@ export async function exportFlashcardsCommand(
 ): Promise<CommandResult<string | undefined>> {
   if (!deck.cards.length) return fail('invalid_input', 'the deck is empty');
 
-  const name = ankiFileName(deck);
+  const name = coreAnkiFileName(deck);
   const destination =
     options.destination ??
     (await dialog.saveFile({
@@ -435,19 +435,7 @@ export async function exportFlashcardsCommand(
   if (!destination) return fail('not_supported', 'export cancelled');
 
   try {
-    const result = await exporter.write({
-      format: 'anki',
-      destination,
-      suggestedName: name,
-      files: [
-        {
-          path: name,
-          contents: new Blob([deckToAnkiTsv(deck, { deckPrefix: options.deckPrefix })], {
-            type: 'text/plain;charset=utf-8',
-          }),
-        },
-      ],
-    });
+    const result = await exporter.writeAnki(deck, options.deckPrefix, destination);
     return result.ok
       ? ok(result.path)
       : fail('storage_failed', result.error ?? 'export failed');

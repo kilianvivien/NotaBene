@@ -1,23 +1,26 @@
 /**
- * The core's exports against the webview's, file for file. The TypeScript is
- * the golden reference until the native path replaces it.
+ * Golden output from the TypeScript exporters at 36576ac. Hashes cover
+ * every file name and its contents, or every normalized part of a DOCX.
  */
 import { describe, expect, it } from 'vitest';
-import { htmlExportFiles, markdownExportFiles } from '@/lib/commands/exportCommands';
-import { renderMathMarkup } from '@/lib/export/render';
-import { deckToAnkiTsv, ankiFileName } from '@/lib/export/anki';
-import { notesToDocx } from '@/lib/export/docx';
+import { createHash } from 'node:crypto';
+import { collectMathExpressions, renderMathMarkup } from '@/lib/export/math';
 import { DEFAULT_MANUSCRIPT_OPTIONS } from '@/lib/export/manuscript';
 import { unzipSync } from 'fflate';
 import {
   createNote,
   NoteDocSchema,
   type Course,
+  type FlashcardDeck,
   type Note,
   type Tag,
 } from '@/lib/schema';
 import { coreAnkiFileName, coreDeckToAnkiTsv, coreExportFiles } from '.';
 import { realDocuments, SHAPED_DOCUMENTS } from './fixtures/documents';
+
+function digest(output: readonly string[] | Record<string, string>): string {
+  return createHash('sha256').update(JSON.stringify(output)).digest('hex');
+}
 
 const COURSES = [
   { id: 'c1', name: 'Électricité & Magnétisme' },
@@ -71,16 +74,6 @@ function fixtureNotes(): Note[] {
       createdAt: '2026-09-01T08:00:00.000Z',
       updatedAt: '2026-09-02T08:00:00.000Z',
     }),
-  );
-}
-
-async function webviewFiles(notes: Note[], layout: 'combined' | 'separate') {
-  const assets = new Map([['abc123', PNG]]);
-  const files = markdownExportFiles(notes, COURSES, TAGS, assets, layout);
-  return Promise.all(
-    [...files].map(async ([path, blob]) =>
-      blob === PNG ? `${path} <asset abc123>` : `${path}\n${await blob.text()}`,
-    ),
   );
 }
 
@@ -337,13 +330,13 @@ function hostileNote(): Note {
 }
 
 describe('the core export', () => {
-  it('writes the same Markdown package, both layouts', async () => {
+  it('writes the same Markdown package, both layouts', () => {
     const notes = fixtureNotes();
     expect(notes.length).toBeGreaterThan(10);
     for (const layout of ['combined', 'separate'] as const) {
-      expect(coreFiles(notes, layout)).toEqual(await webviewFiles(notes, layout));
-      const one = notes.slice(-1);
-      expect(coreFiles(one, layout)).toEqual(await webviewFiles(one, layout));
+      for (const selection of [notes, notes.slice(-1)]) {
+        expect(digest(coreFiles(selection, layout))).toMatchSnapshot();
+      }
     }
   });
 
@@ -373,24 +366,11 @@ describe('the core export', () => {
 
   it('writes the same HTML, both layouts and both languages', async () => {
     const notes = [...fixtureNotes(), hostileNote()];
-    const blobs = new Map([['abc123', PNG]]);
     const bytes = new Uint8Array(await PNG.arrayBuffer());
-    const math = renderMathMarkup(notes.map((note) => note.doc));
+    const math = renderMathMarkup(collectMathExpressions(notes.map((note) => note.doc)));
     for (const language of [undefined, 'fr', 'en-GB']) {
       for (const layout of ['combined', 'separate'] as const) {
         for (const selection of [notes, notes.slice(-1)]) {
-          const expected = await Promise.all(
-            [
-              ...(await htmlExportFiles(
-                selection,
-                COURSES,
-                blobs,
-                layout,
-                true,
-                language,
-              )),
-            ].map(async ([path, blob]) => `${path}\n${await blob.text()}`),
-          );
           const { files } = coreExportFiles(
             {
               options: { format: 'html', layout, includeToc: true, language, math },
@@ -405,7 +385,7 @@ describe('the core export', () => {
               ? `${file.path}\n${new TextDecoder().decode(file.bytes)}`
               : file.path,
           );
-          expect(actual).toEqual(expected);
+          expect(digest(actual)).toMatchSnapshot();
         }
       }
     }
@@ -415,10 +395,6 @@ describe('the core export', () => {
     const notes = [...fixtureNotes(), hostileNote(), wordNote()];
     const png = new Uint8Array(await PNG.arrayBuffer());
     const gif = new Uint8Array([71, 73, 70, 56]);
-    const data = new Map([
-      ['abc123', { bytes: png, mime: 'image/png' }],
-      ['gif1', { bytes: gif, mime: 'image/gif' }],
-    ]);
     const manuscript = {
       ...DEFAULT_MANUSCRIPT_OPTIONS,
       enabled: true,
@@ -443,11 +419,6 @@ describe('the core export', () => {
     ];
     for (const options of cases) {
       for (const selection of [notes, notes.slice(-1), [notes[1]!]]) {
-        const expected = docxParts(
-          new Uint8Array(
-            await (await notesToDocx(selection, data, options)).arrayBuffer(),
-          ),
-        );
         const { files } = coreExportFiles(
           {
             options: {
@@ -467,9 +438,7 @@ describe('the core export', () => {
         );
         expect(files).toHaveLength(1);
         const actual = docxParts((files[0] as { bytes: Uint8Array }).bytes);
-        expect(Object.keys(actual)).toEqual(Object.keys(expected));
-        for (const name of Object.keys(expected))
-          expect(actual[name], name).toBe(expected[name]);
+        expect(digest(actual)).toMatchSnapshot();
       }
     }
   });
@@ -495,17 +464,17 @@ describe('the core export', () => {
         },
         { id: 'c', kind: 'basic', front: 'x', back: 'y', hint: '', tags: ['  '] },
       ],
-    } as Parameters<typeof deckToAnkiTsv>[0];
+    } satisfies Pick<FlashcardDeck, 'title' | 'cards'>;
     for (const options of [
       {},
       { deckPrefix: 'Analysis::I' },
       { extraTags: ['a b', ''] },
     ]) {
-      expect(coreDeckToAnkiTsv(deck, options)).toBe(deckToAnkiTsv(deck, options));
+      expect(coreDeckToAnkiTsv(deck, options)).toMatchSnapshot();
     }
-    expect(coreAnkiFileName(deck)).toBe(ankiFileName(deck));
-    expect(coreAnkiFileName({ ...deck, title: '***' })).toBe(
-      ankiFileName({ ...deck, title: '***' }),
-    );
+    expect([
+      coreAnkiFileName(deck),
+      coreAnkiFileName({ ...deck, title: '***' }),
+    ]).toMatchSnapshot();
   });
 });

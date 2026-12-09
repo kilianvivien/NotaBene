@@ -5,8 +5,8 @@
 //! relationships, media named and shared the same way, and a table of
 //! contents filled in from the headings it lists. The parts that never
 //! change are templates in `docx/`, copied from the package's own output.
-//! `src/lib/export/docx.ts` was the reference, and the export parity test
-//! compares the two documents part by part.
+//! The export parity test checks every normalized part against the output
+//! from the former TypeScript renderer.
 //!
 //! What is deliberately not copied: `docx` numbered drawings and bookmarks
 //! from counters shared by the whole webview, so a second export in a session

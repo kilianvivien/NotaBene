@@ -1,0 +1,112 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the core export > writes the same Anki text 1`] = `
+"#separator:tab
+#html:true
+#deck:Lecture 3 :  Limits
+#columns:Front	Back	Tags
+#tags column:3
+#notetype:Basic
+List&lt;T&gt;<br>line<br><i>think</i>	a b &amp; c	notabene
+x	y	notabene
+#notetype:Cloze
+{{c1::ε}} &gt; 0		notabene real-analysis
+"
+`;
+
+exports[`the core export > writes the same Anki text 2`] = `
+"#separator:tab
+#html:true
+#deck:Analysis:I::Lecture 3 :  Limits
+#columns:Front	Back	Tags
+#tags column:3
+#notetype:Basic
+List&lt;T&gt;<br>line<br><i>think</i>	a b &amp; c	notabene
+x	y	notabene
+#notetype:Cloze
+{{c1::ε}} &gt; 0		notabene real-analysis
+"
+`;
+
+exports[`the core export > writes the same Anki text 3`] = `
+"#separator:tab
+#html:true
+#deck:Lecture 3 :  Limits
+#columns:Front	Back	Tags
+#tags column:3
+#notetype:Basic
+List&lt;T&gt;<br>line<br><i>think</i>	a b &amp; c	a-b
+x	y	a-b
+#notetype:Cloze
+{{c1::ε}} &gt; 0		a-b real-analysis
+"
+`;
+
+exports[`the core export > writes the same Anki text 4`] = `
+[
+  "lecture-3-limits-anki.txt",
+  "flashcards-anki.txt",
+]
+`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 1`] = `"26dfd89756db2264c10ab269eb4dcebc7b96db2df34f964ff2ec5ad1349a4a6b"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 2`] = `"e71f2ca399ebb7f19ec38257d60bedf611ac2d9a69f3e08d0b466f16d16879a9"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 3`] = `"863e2e7c43d1a97ea7cb1dd8c648be3d65597f16a14929ab3791cba1afe5e0b3"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 4`] = `"4ce38f691b9340b1a3a3ff589a7c0880e06ebd3e8225f5eb7054edcd0c3a0e45"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 5`] = `"34334a7999cbd86469f35d0a1211d536dee261591d62cf92c8d6f1163505c315"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 6`] = `"d4183bef9eacaa5a67ab32759d8bceae3f449c69d0f03d01b609837bc556a458"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 7`] = `"939ea2d568503e8f701670d399c7e16f8991d906ab3d4aae3a0a1a834028e81d"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 8`] = `"c439a3fa78d9af48d70d825f5501e064dd587220b3378f776a928a98d08374aa"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 9`] = `"06906408e5178dd39c389018869765ddee037ee1979f19cf03fbaf0377fb2cd4"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 10`] = `"49b5c8d12ed2935711154bc05e1454f2cb4cf116d41697252422068f9dd46397"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 11`] = `"ef61a8bb172f685345ae84920ef780244d8463cecd88eee8285c6fad4c7f11c7"`;
+
+exports[`the core export > writes the same HTML, both layouts and both languages 12`] = `"0afe49e8e4663ef6121b7dedbf4a2b8b41b25defca6f47fd3fcac7cefae950ae"`;
+
+exports[`the core export > writes the same Markdown package, both layouts 1`] = `"6af1f5ad692847aac8fe7d4e8501502e9360b1ab8efca50149c03ee0edcf5931"`;
+
+exports[`the core export > writes the same Markdown package, both layouts 2`] = `"3128f9994ad77cf78523daf3389aaec288373d2f33a266184fc5fa34cfa6ebe2"`;
+
+exports[`the core export > writes the same Markdown package, both layouts 3`] = `"ef811375fe7fb472b3d648e1235c01b6822f5b4258d24b92003d185b506a5138"`;
+
+exports[`the core export > writes the same Markdown package, both layouts 4`] = `"41034bbcce85d07bba42925a1dd5675133120abfa3b8109801f0dfe69470b0a1"`;
+
+exports[`the core export > writes the same Word documents 1`] = `"44c50dab172b5da48d6bb093c79a7afb15d8bc727841031b75362bd868997d8d"`;
+
+exports[`the core export > writes the same Word documents 2`] = `"a16c21989cb93c29cfd2b2e66d278dea27143ca248fefd9ef1a2dcd368259932"`;
+
+exports[`the core export > writes the same Word documents 3`] = `"9c5dc793b4bed3818c97d0fd52f6316195480f5e8fcd7cd8c688450325496734"`;
+
+exports[`the core export > writes the same Word documents 4`] = `"64d05eadba1b608a50f70c0f98549b9396c34c98fcbfcc07b849b1a54f66db5f"`;
+
+exports[`the core export > writes the same Word documents 5`] = `"8fb0858c955675836d74e46940f3aabe05cfaff43424ebef56c38efde6dabea5"`;
+
+exports[`the core export > writes the same Word documents 6`] = `"89cac136295ee7ba884bbd461f95044b954b4ccbed4221012b088c7eec734ede"`;
+
+exports[`the core export > writes the same Word documents 7`] = `"8cdaf94e2b0f60e912cf5746c92b1dcf0bcdd51d4d3fce8f56551d2725913474"`;
+
+exports[`the core export > writes the same Word documents 8`] = `"f9979cb67502077cebedefb19f49f7e4d6324732bd24a5c74be34e9ba48f8f07"`;
+
+exports[`the core export > writes the same Word documents 9`] = `"11ed2c354b37ed2761886bc5ad6d1cf36a06afa91263bea3b3c313c2edbd7463"`;
+
+exports[`the core export > writes the same Word documents 10`] = `"abe9f21979eb3030958e08c5215bca9d62793050f70038ecb6ea251147bc6337"`;
+
+exports[`the core export > writes the same Word documents 11`] = `"3fcd5da9145993d9326297af2ad261ccfbe10c780de261142d5c93167208d137"`;
+
+exports[`the core export > writes the same Word documents 12`] = `"8f4583863f428a8d8de07dbdbe03a46a15ebc899733cbee380faf9032b433f69"`;
+
+exports[`the core export > writes the same Word documents 13`] = `"a20e5905046009b2c6e7c5f47d5f6122e0718829f067f35abe2c3ac83a100a1b"`;
+
+exports[`the core export > writes the same Word documents 14`] = `"fcf02f219ebe61027e5462033eb5cccf9907426cd0242d9f7f1e1aaeb6ed140e"`;
+
+exports[`the core export > writes the same Word documents 15`] = `"22f9fdd3c7366d14e8d2dd2dadd0c814dc82a14b4a6cd843336836f87100a012"`;

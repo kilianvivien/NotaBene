@@ -8,13 +8,15 @@
 # came from: rerun this script after any change under src-tauri/core or
 # src-tauri/core-wasm.
 #
-# Needs: rustup target add wasm32-unknown-unknown
+# Needs: rustup toolchain install 1.96.0 --profile minimal --target wasm32-unknown-unknown
 #        cargo install wasm-bindgen-cli --version <the version pinned below>
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 crate="$root/src-tauri/core-wasm"
 out="$root/src/lib/core/wasm"
+# Match the Unicode 17 casing used by the JavaScript parity fixtures.
+toolchain=1.96.0
 
 pinned="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$crate/Cargo.toml")"
 installed="$(wasm-bindgen --version 2>/dev/null | awk '{print $2}' || true)"
@@ -24,7 +26,7 @@ if [[ "$installed" != "$pinned" ]]; then
   exit 1
 fi
 
-cargo build --manifest-path "$crate/Cargo.toml" --release --target wasm32-unknown-unknown
+cargo "+$toolchain" build --locked --manifest-path "$crate/Cargo.toml" --release --target wasm32-unknown-unknown
 rm -rf "$out"
 mkdir -p "$out"
 wasm-bindgen \

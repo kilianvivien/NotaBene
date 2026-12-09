@@ -255,6 +255,7 @@ export type {
   ExportRequest,
   ExportResult,
   NoteExportFormat,
+  PreparedNoteExport,
 } from './export/ExportAdapter';
 export type { MenuAdapter, MenuNode, MenuRole } from './menu/MenuAdapter';
 export type { AiAudioBody, AiRequest, AiResponse, AiTransport } from './ai/AiTransport';

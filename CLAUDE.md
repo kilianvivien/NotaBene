@@ -708,7 +708,8 @@ Core notes (1.8, plan §7) worth knowing before touching it:
   mentions. The app links it natively; `src-tauri/core-wasm` (its own
   workspace) wraps it for the webview, built by `pnpm core:build` into
   `src/lib/core/wasm/`, which is committed. `freshness.test.ts` fails when that
-  bundle is older than the Rust — rebuild, never edit the output.
+  bundle is older than its inputs. The build pins Rust 1.96.0 to keep its
+  Unicode casing on version 17. Rebuild the generated output from the source.
 - Nothing outside `src/lib/core/` imports `./wasm/`. `src/lib/core/index.ts`
   waits for the WASM at import (top-level await, fetched — Chrome will not
   compile it synchronously); Vitest reads it from disk via `load.node.ts`.
@@ -740,10 +741,11 @@ Core notes (1.8, plan §7) worth knowing before touching it:
   import stores them. One export is open at a time; `SourceScan.release`
   (the dialog's reset) lets it go. The memory adapter keeps fflate for the
   browser shell and the tests.
-- Markdown, HTML, Word and Anki exports are written by `notabene_core::export`
-  (not yet wired to the app: the webview still runs its TypeScript, which is
-  the reference). `src/lib/core/export.test.ts` holds the two to the same
-  output — Word part by part, with only what `docx` numbered from shared
-  counters or at random renumbered. Word's constant parts are templates in
-  `export/docx/`, copied from `docx` 9's output; KaTeX stays in the webview
-  and reaches HTML as `options.math` (`renderMathMarkup`).
+- Markdown, HTML, Word and Anki exports use `notabene_core::export`. On
+  desktop, `note_export.rs` reads the selected notes and assets, streams ZIP
+  packages to a temporary file and commits them to a destination approved by
+  `grants.rs`. The browser adapter uses WASM. HTML sends only LaTeX to the
+  webview and gets MathML back from KaTeX. The native writer rejects a stale
+  selection if a note changed while the save panel was open. PDF keeps its
+  existing renderer. `src/lib/core/export.test.ts` checks golden output from
+  the TypeScript exporters, including normalized Word parts from `docx` 9.

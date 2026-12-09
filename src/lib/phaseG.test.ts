@@ -19,7 +19,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createNoteCommand, saveFlashcardsToNoteCommand } from '@/lib/commands';
-import { deckToAnkiTsv } from '@/lib/export/anki';
+import { coreDeckToAnkiTsv } from '@/lib/core';
 import { layoutMindMap, mindMapToSvg } from '@/lib/mindmap/layout';
 import { svgDataUri, svgSize } from '@/lib/mindmap/svg';
 import { concatWav, encodeWav, parseWav, wavDurationMs } from '@/lib/podcast/wav';
@@ -326,7 +326,7 @@ const DECK: FlashcardDeck = {
 };
 
 describe('the Anki file', () => {
-  const tsv = deckToAnkiTsv(DECK, { deckPrefix: 'Analysis I' });
+  const tsv = coreDeckToAnkiTsv(DECK, { deckPrefix: 'Analysis I' });
   const lines = tsv.trimEnd().split('\n');
   const rows = lines.filter((line) => !line.startsWith('#'));
 
@@ -366,7 +366,7 @@ describe('the Anki file', () => {
   /** A tab inside a field would end the column early and shift the tags into
    * the answer; a `<` would be read as markup once `#html:true` is set. */
   it('neutralises a tab and escapes markup in a field', () => {
-    const hostile = deckToAnkiTsv({
+    const hostile = coreDeckToAnkiTsv({
       title: 'Hostile',
       cards: [
         { id: '1', kind: 'basic', front: 'a\tb', back: 'x < y & z', tags: ['two words'] },
@@ -379,7 +379,7 @@ describe('the Anki file', () => {
   });
 
   it('does not let a title nest the deck somewhere unasked', () => {
-    const nested = deckToAnkiTsv({
+    const nested = coreDeckToAnkiTsv({
       title: 'Week 1::secret',
       cards: [{ id: '1', kind: 'basic', front: 'a', back: 'b', tags: [] }],
     });

@@ -8,6 +8,7 @@ use super::{
     base_name, extension_for, image_asset_ids, note_path, slug, AssetStore, ExportCourse,
     ExportFiles, ExportNote, ExportTag, FileContents, Layout,
 };
+use crate::doc::DocNode;
 use crate::js::{string_or, stringify, stringify_object};
 use crate::markdown::doc_to_markdown;
 
@@ -65,6 +66,18 @@ fn relink_assets(markdown: &str, assets: &dyn AssetStore) -> String {
     out
 }
 
+pub(super) fn drawing_svg(node: &DocNode) -> Option<&str> {
+    match node.kind.as_str() {
+        "drawing" | "mindMap" => node
+            .attrs
+            .as_ref()?
+            .get("svg")?
+            .as_str()
+            .filter(|svg| !svg.is_empty()),
+        _ => None,
+    }
+}
+
 /// A note's Markdown, with each top-level drawing and mind map written out
 /// as an SVG file and linked rather than inlined: a hundred kilobytes of XML
 /// in the middle of a lecture note is not readable Markdown.
@@ -75,19 +88,12 @@ pub fn markdown_body(
     let mut drawings = Vec::new();
     let mut markdown = doc_to_markdown(&note.doc);
     for (index, node) in note.doc.content.iter().enumerate() {
-        let mind_map = node.kind == "mindMap";
-        if !(mind_map || node.kind == "drawing") {
-            continue;
-        }
-        let empty = Map::new();
-        let attrs = node.attrs.as_ref().unwrap_or(&empty);
-        let Some(svg) = attrs
-            .get("svg")
-            .and_then(Value::as_str)
-            .filter(|svg| !svg.is_empty())
-        else {
+        let Some(svg) = drawing_svg(node) else {
             continue;
         };
+        let mind_map = node.kind == "mindMap";
+        let empty = Map::new();
+        let attrs = node.attrs.as_ref().unwrap_or(&empty);
         let kind = if mind_map { "mind-map" } else { "drawing" };
         let path = format!(
             "assets/{kind}-{}-{}.svg",

@@ -1,5 +1,4 @@
-//! A note as semantic HTML, and the self-contained page around it
-//! (`src/lib/export/render.ts`, whose comments carry the security reasons).
+//! A note as semantic HTML in a self-contained page.
 //!
 //! Math is the one thing not rendered here: KaTeX has no Rust counterpart, so
 //! the webview renders each distinct expression and passes the markup in

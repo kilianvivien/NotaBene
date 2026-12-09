@@ -123,7 +123,16 @@ pub fn slug(value: &str, fallback: &str) -> String {
     // still pending in `gap`, so neither reaches the slug.
     let lowered = out.to_lowercase();
     if lowered.is_empty() {
-        fallback.to_owned()
+        // An imported ID used as a fallback must still be a single path component.
+        let safe = fallback.replace(
+            |character: char| character.is_control() || r#"/\:<>"|?*"#.contains(character),
+            "-",
+        );
+        if safe.is_empty() || safe == "." || safe == ".." {
+            "untitled".to_owned()
+        } else {
+            safe
+        }
     } else {
         lowered
     }
@@ -219,6 +228,8 @@ mod tests {
         );
         assert_eq!(slug("  --Week__4--  ", "x"), "week-4");
         assert_eq!(slug("!!!", "fallback"), "fallback");
+        assert_eq!(slug("!!!", "../outside"), "..-outside");
+        assert_eq!(slug("!!!", ".."), "untitled");
         assert_eq!(slug("ﬁnal Ⅳ", "x"), "final-iv");
     }
 
@@ -255,6 +266,16 @@ pub enum Format {
     Markdown,
     Html,
     Docx,
+}
+
+impl Format {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Markdown => "md",
+            Self::Html => "html",
+            Self::Docx => "docx",
+        }
+    }
 }
 
 /// What `exportNotesCommand` passes down: everything but the notes.
@@ -373,5 +394,43 @@ pub fn suggested_name(files: &[ExportFile], notes: &[ExportNote]) -> String {
         [only] => only.path.clone(),
         [] => base_name(notes),
         _ => format!("{}.zip", base_name(notes)),
+    }
+}
+
+/// The save-panel name without rendering the selection or reading image bytes.
+pub fn planned_name(
+    options: &ExportOptions,
+    notes: &[ExportNote],
+    courses: &[ExportCourse],
+    assets: &dyn AssetStore,
+) -> String {
+    let base = base_name(notes);
+    let auxiliary_files = options.format == Format::Markdown
+        && (notes.iter().any(|note| {
+            note.doc
+                .content
+                .iter()
+                .any(|node| markdown::drawing_svg(node).is_some())
+        }) || image_asset_ids(notes.iter().map(|note| &note.doc))
+            .iter()
+            .any(|id| assets.mime(id).is_some()));
+    if auxiliary_files {
+        return format!("{base}.zip");
+    }
+    let extension = options.format.extension();
+    match (options.layout, notes.split_first()) {
+        (Layout::Combined, _) => format!("{base}.{extension}"),
+        (Layout::Separate, Some((first, rest))) => {
+            let path = note_path(first, courses, extension);
+            if rest
+                .iter()
+                .any(|note| note_path(note, courses, extension) != path)
+            {
+                format!("{base}.zip")
+            } else {
+                path
+            }
+        }
+        (Layout::Separate, None) => base,
     }
 }
