@@ -6,6 +6,7 @@
 
 pub mod doc;
 pub mod doc_text;
+pub mod export;
 pub mod fold;
 pub mod js;
 pub mod markdown;

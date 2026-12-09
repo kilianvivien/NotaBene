@@ -21,7 +21,11 @@ export class MentionIndex {
 
 export function adaptCase(term: string, typed: string): string;
 
+export function ankiFileName(deck: string): string;
+
 export function coreVersion(): string;
+
+export function deckToAnkiTsv(deck: string, options: string): string;
 
 export function deriveTitle(json: string, fallback: string): string;
 
@@ -36,6 +40,8 @@ export function docStats(json: string): Uint32Array;
  * `docToMarkdown` over a document's JSON.
  */
 export function docToMarkdown(json: string): string;
+
+export function exportFiles(request: string, assets: any): any;
 
 /**
  * `[start, end]` in UTF-16 code units, or `undefined`.
@@ -94,11 +100,14 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_mentionindex_free: (a: number, b: number) => void;
     readonly adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly ankiFileName: (a: number, b: number) => [number, number, number, number];
     readonly coreVersion: () => [number, number];
+    readonly deckToAnkiTsv: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly deriveTitle: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly docHasFeature: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly docStats: (a: number, b: number) => [number, number, number, number];
     readonly docToMarkdown: (a: number, b: number) => [number, number, number, number];
+    readonly exportFiles: (a: number, b: number, c: any) => [number, number, number];
     readonly findMention: (a: number, b: number, c: number, d: number) => [number, number];
     readonly flattenDoc: (a: number, b: number) => [number, number, number, number];
     readonly foldKey: (a: number, b: number) => [number, number];

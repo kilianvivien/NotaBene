@@ -10,6 +10,13 @@ publish = false
 # natively; `core-wasm` wraps it for the webview, the dev shell and Vitest.
 # One implementation, two targets: keep the dependency list short, because
 # every crate here is also bytes in the WASM bundle.
+[features]
+# The native app parses links with the `url` crate. The WASM build leaves it
+# out (its domain tables are a fifth of the bundle) and installs the
+# browser's own `new URL()` through `export::html::set_url_scheme`.
+default = ["whatwg-url"]
+whatwg-url = ["dep:url"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 # `unbounded_depth` only adds the switch; `doc::parse_json` bounds depth itself.
@@ -18,3 +25,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["unbounded_depth", "preserve_order"] }
 unicode-normalization = "0.1"
 aho-corasick = "1"
+# WHATWG URL parsing: which links an export keeps is `new URL()`'s answer.
+url = { version = "2.5", optional = true }
+# A Word document is a zip: deflate and its checksum, nothing more.
+miniz_oxide = "0.8"
+crc32fast = "1"

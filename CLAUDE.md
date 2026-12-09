@@ -740,3 +740,10 @@ Core notes (1.8, plan §7) worth knowing before touching it:
   import stores them. One export is open at a time; `SourceScan.release`
   (the dialog's reset) lets it go. The memory adapter keeps fflate for the
   browser shell and the tests.
+- Markdown, HTML, Word and Anki exports are written by `notabene_core::export`
+  (not yet wired to the app: the webview still runs its TypeScript, which is
+  the reference). `src/lib/core/export.test.ts` holds the two to the same
+  output — Word part by part, with only what `docx` numbered from shared
+  counters or at random renumbered. Word's constant parts are templates in
+  `export/docx/`, copied from `docx` 9's output; KaTeX stays in the webview
+  and reaches HTML as `options.math` (`renderMathMarkup`).

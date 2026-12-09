@@ -2869,9 +2869,12 @@ name = "notabene-core"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
+ "crc32fast",
+ "miniz_oxide 0.8.9",
  "serde",
  "serde_json",
  "unicode-normalization",
+ "url",
 ]
 
 [[package]]

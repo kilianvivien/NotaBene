@@ -104,3 +104,48 @@ export function coreMarkdownToDoc(
 export function coreDocToMarkdown(doc: unknown): string {
   return wasm.docToMarkdown(JSON.stringify(doc));
 }
+
+export interface CoreExportRequest {
+  options: {
+    format: 'markdown' | 'html' | 'docx';
+    layout: 'combined' | 'separate';
+    includeToc?: boolean;
+    language?: string;
+    /** HTML: KaTeX's markup per expression (`renderMathMarkup`). */
+    math?: { inline: Record<string, string>; display: Record<string, string> };
+    /** Word: the manuscript layout (`ManuscriptExportOptions`). */
+    manuscript?: unknown;
+    /** Word: when the document was made, as `toISOString` writes it. */
+    now?: string;
+  };
+  notes: unknown[];
+  courses: { id: string; name: string }[];
+  tags: { id: string; namespace: string | null; name: string }[];
+}
+
+/** An asset's file is named by id: the caller copies its own bytes in. */
+export type CoreExportFile =
+  { path: string; bytes: Uint8Array<ArrayBuffer> } | { path: string; assetId: string };
+
+/** The selection's files before packaging, from the same Rust the desktop
+ * app runs natively, and the name the save panel suggests. */
+export function coreExportFiles(
+  request: CoreExportRequest,
+  assets: Record<string, { mime: string; bytes?: Uint8Array }>,
+): { name: string; files: CoreExportFile[] } {
+  return wasm.exportFiles(JSON.stringify(request), assets) as {
+    name: string;
+    files: CoreExportFile[];
+  };
+}
+
+export function coreDeckToAnkiTsv(
+  deck: unknown,
+  options: { deckPrefix?: string; extraTags?: string[] } = {},
+): string {
+  return wasm.deckToAnkiTsv(JSON.stringify(deck), JSON.stringify(options));
+}
+
+export function coreAnkiFileName(deck: unknown): string {
+  return wasm.ankiFileName(JSON.stringify(deck));
+}

@@ -96,10 +96,9 @@ function markdownBody(
       drawings.set(path, new Blob([node.attrs.svg], { type: 'image/svg+xml' }));
       const label = node.type === 'mindMap' ? 'Mind map' : 'Drawing';
       const stored = `\`\`\`notabene-${node.type === 'mindMap' ? 'mindmap' : 'drawing'}\n${JSON.stringify(node.attrs ?? {})}\n\`\`\``;
-      markdown = markdown.replace(
-        stored,
-        `![${String(node.attrs?.title ?? label)}](${path})`,
-      );
+      // A function, so a `$&` in the title is text rather than a pattern.
+      const link = `![${String(node.attrs?.title ?? label)}](${path})`;
+      markdown = markdown.replace(stored, () => link);
       continue;
     }
   }
@@ -139,6 +138,99 @@ function notePath(note: Note, courses: Course[], extension: string): string {
   const course = courses.find((entry) => entry.id === note.courseId);
   const folder = course ? slug(course.name, course.id) : 'inbox';
   return `${folder}/${slug(note.title, note.id)}.${extension}`;
+}
+
+/** The Markdown package's files, in the order they are zipped. */
+export function markdownExportFiles(
+  notes: Note[],
+  courses: Course[],
+  tags: Tag[],
+  assetBlobs: ReadonlyMap<string, Blob>,
+  layout: 'combined' | 'separate',
+): Map<string, Blob> {
+  const files = new Map<string, Blob>();
+  const baseName =
+    notes.length === 1 ? slug(notes[0]?.title ?? '', notes[0]?.id ?? 'note') : 'notes';
+  const combined: string[] = [];
+  for (const note of notes) {
+    const body = markdownBody(note, assetBlobs);
+    const text = `${frontmatter(note, courses, tags)}${body.markdown}\n`;
+    if (layout === 'combined') {
+      combined.push(`# ${note.title || 'Untitled note'}\n\n${text}`);
+    } else {
+      files.set(
+        notePath(note, courses, 'md'),
+        new Blob([text], { type: 'text/markdown;charset=utf-8' }),
+      );
+    }
+    for (const [path, blob] of body.drawings) files.set(path, blob);
+  }
+  if (layout === 'combined') {
+    files.set(
+      `${baseName}.md`,
+      new Blob([combined.join('\n\n---\n\n')], {
+        type: 'text/markdown;charset=utf-8',
+      }),
+    );
+  }
+  for (const [id, blob] of assetBlobs) {
+    files.set(`assets/${id}.${extensionFor(blob.type)}`, blob);
+  }
+  return files;
+}
+
+/** The HTML export's files. */
+export async function htmlExportFiles(
+  notes: Note[],
+  courses: Course[],
+  assetBlobs: ReadonlyMap<string, Blob>,
+  layout: 'combined' | 'separate',
+  includeToc: boolean,
+  language: string | undefined,
+): Promise<Map<string, Blob>> {
+  // Loaded with KaTeX on the first HTML export, not at launch.
+  const { completeHtmlDocument, docToSemanticHtml, htmlText } =
+    await import('@/lib/export/render');
+  const files = new Map<string, Blob>();
+  const baseName =
+    notes.length === 1 ? slug(notes[0]?.title ?? '', notes[0]?.id ?? 'note') : 'notes';
+  const urls = new Map<string, string>();
+  for (const [id, blob] of assetBlobs) urls.set(id, await blobDataUrl(blob));
+  if (layout === 'combined') {
+    const body = notes
+      .map(
+        (note) =>
+          `<article class="note" id="note-${htmlText(note.id)}"><h1>${htmlText(note.title || 'Untitled note')}</h1>${docToSemanticHtml(note.doc, urls, { language, idPrefix: `${note.id}-` })}</article>`,
+      )
+      .join('');
+    const toc =
+      includeToc && notes.length > 1
+        ? `<nav class="toc"><h1>Contents</h1><ol>${notes.map((note) => `<li><a href="#note-${htmlText(note.id)}">${htmlText(note.title || 'Untitled note')}</a></li>`).join('')}</ol></nav>`
+        : undefined;
+    files.set(
+      `${baseName}.html`,
+      new Blob([completeHtmlDocument(baseName, body, { toc, language })], {
+        type: 'text/html;charset=utf-8',
+      }),
+    );
+  } else {
+    for (const note of notes) {
+      files.set(
+        notePath(note, courses, 'html'),
+        new Blob(
+          [
+            completeHtmlDocument(
+              note.title,
+              `<article><h1>${htmlText(note.title)}</h1>${docToSemanticHtml(note.doc, urls, { language })}</article>`,
+              { language },
+            ),
+          ],
+          { type: 'text/html;charset=utf-8' },
+        ),
+      );
+    }
+  }
+  return files;
 }
 
 export async function exportNotesCommand(
@@ -217,77 +309,24 @@ async function exportNotes(
 
     const files = new Map<string, Blob>();
     if (options.format === 'markdown') {
-      const combined: string[] = [];
-      for (const note of notes) {
-        const body = markdownBody(note, assetBlobs);
-        const text = `${frontmatter(note, courses, tags)}${body.markdown}\n`;
-        if (options.layout === 'combined') {
-          combined.push(`# ${note.title || 'Untitled note'}\n\n${text}`);
-        } else {
-          files.set(
-            notePath(note, courses, 'md'),
-            new Blob([text], { type: 'text/markdown;charset=utf-8' }),
-          );
-        }
-        for (const [path, blob] of body.drawings) files.set(path, blob);
-      }
-      if (options.layout === 'combined') {
-        files.set(
-          `${baseName}.md`,
-          new Blob([combined.join('\n\n---\n\n')], {
-            type: 'text/markdown;charset=utf-8',
-          }),
-        );
-      }
-      for (const [id, blob] of assetBlobs) {
-        files.set(`assets/${id}.${extensionFor(blob.type)}`, blob);
-      }
+      for (const [path, blob] of markdownExportFiles(
+        notes,
+        courses,
+        tags,
+        assetBlobs,
+        options.layout,
+      ))
+        files.set(path, blob);
     } else if (options.format === 'html') {
-      // Loaded with KaTeX on the first HTML export, not at launch.
-      const { completeHtmlDocument, docToSemanticHtml, htmlText } =
-        await import('@/lib/export/render');
-      const urls = new Map<string, string>();
-      for (const [id, blob] of assetBlobs) urls.set(id, await blobDataUrl(blob));
-      if (options.layout === 'combined') {
-        const body = notes
-          .map(
-            (note) =>
-              `<article class="note" id="note-${htmlText(note.id)}"><h1>${htmlText(note.title || 'Untitled note')}</h1>${docToSemanticHtml(note.doc, urls, { language: options.language, idPrefix: `${note.id}-` })}</article>`,
-          )
-          .join('');
-        const toc =
-          options.includeToc && notes.length > 1
-            ? `<nav class="toc"><h1>Contents</h1><ol>${notes.map((note) => `<li><a href="#note-${htmlText(note.id)}">${htmlText(note.title || 'Untitled note')}</a></li>`).join('')}</ol></nav>`
-            : undefined;
-        files.set(
-          `${baseName}.html`,
-          new Blob(
-            [
-              completeHtmlDocument(baseName, body, {
-                toc,
-                language: options.language,
-              }),
-            ],
-            { type: 'text/html;charset=utf-8' },
-          ),
-        );
-      } else {
-        for (const note of notes) {
-          files.set(
-            notePath(note, courses, 'html'),
-            new Blob(
-              [
-                completeHtmlDocument(
-                  note.title,
-                  `<article><h1>${htmlText(note.title)}</h1>${docToSemanticHtml(note.doc, urls, { language: options.language })}</article>`,
-                  { language: options.language },
-                ),
-              ],
-              { type: 'text/html;charset=utf-8' },
-            ),
-          );
-        }
-      }
+      for (const [path, blob] of await htmlExportFiles(
+        notes,
+        courses,
+        assetBlobs,
+        options.layout,
+        options.includeToc,
+        options.language,
+      ))
+        files.set(path, blob);
     } else {
       // Loaded on the first Word export, not at launch (plan §6 item 5).
       const { notesToDocx } = await import('@/lib/export/docx');

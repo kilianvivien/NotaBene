@@ -3,11 +3,14 @@
 export const memory: WebAssembly.Memory;
 export const __wbg_mentionindex_free: (a: number, b: number) => void;
 export const adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
+export const ankiFileName: (a: number, b: number) => [number, number, number, number];
 export const coreVersion: () => [number, number];
+export const deckToAnkiTsv: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const deriveTitle: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const docHasFeature: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const docStats: (a: number, b: number) => [number, number, number, number];
 export const docToMarkdown: (a: number, b: number) => [number, number, number, number];
+export const exportFiles: (a: number, b: number, c: any) => [number, number, number];
 export const findMention: (a: number, b: number, c: number, d: number) => [number, number];
 export const flattenDoc: (a: number, b: number) => [number, number, number, number];
 export const foldKey: (a: number, b: number) => [number, number];

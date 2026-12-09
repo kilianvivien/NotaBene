@@ -246,6 +246,41 @@ export function completeHtmlDocument(
   return `<!doctype html><html lang="${escapeHtml(options.language ?? 'en')}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title><style>${EXPORT_STYLES}</style></head><body>${options.toc ?? ''}${body}</body></html>`;
 }
 
+/**
+ * KaTeX's markup for every expression in `docs`, inline and display, keyed by
+ * its LaTeX — what the native HTML export needs from the webview, because
+ * KaTeX has no Rust counterpart. An expression KaTeX throws on is left out,
+ * and the export falls back to its source as it did here.
+ */
+export function renderMathMarkup(docs: readonly NoteDoc[]): {
+  inline: Record<string, string>;
+  display: Record<string, string>;
+} {
+  const inline: Record<string, string> = {};
+  const display: Record<string, string> = {};
+  const walk = (node: DocNode) => {
+    const isDisplay = node.type === 'mathBlock';
+    if (isDisplay || node.type === 'math') {
+      const latex = String(node.attrs?.latex ?? '');
+      const into = isDisplay ? display : inline;
+      if (!(latex in into)) {
+        try {
+          into[latex] = katex.renderToString(latex, {
+            output: MATH_OUTPUT,
+            displayMode: isDisplay,
+            throwOnError: false,
+          });
+        } catch {
+          // Left out: the export writes the source instead.
+        }
+      }
+    }
+    for (const child of node.content ?? []) walk(child);
+  };
+  for (const doc of docs) for (const node of doc.content) walk(node);
+  return { inline, display };
+}
+
 export function htmlText(value: unknown): string {
   return escapeHtml(value);
 }

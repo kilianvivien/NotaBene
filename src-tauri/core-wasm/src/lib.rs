@@ -5,7 +5,7 @@
 //! lives here. The TypeScript side reaches these only through
 //! `src/lib/core/index.ts`.
 
-use notabene_core::{doc, doc_text, fold, markdown, mentions, unicode, vocabulary};
+use notabene_core::{doc, doc_text, export, fold, markdown, mentions, unicode, vocabulary};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = coreVersion)]
@@ -208,7 +208,11 @@ pub fn markdown_to_doc(
         let answer = match function.call1(&JsValue::NULL, &JsValue::from_str(target)) {
             Ok(answer) => answer,
             Err(error) => {
-                failure = Some(error.as_string().unwrap_or_else(|| "resolveWikiLink threw".into()));
+                failure = Some(
+                    error
+                        .as_string()
+                        .unwrap_or_else(|| "resolveWikiLink threw".into()),
+                );
                 return fallback;
             }
         };
@@ -238,4 +242,131 @@ pub fn markdown_to_doc(
 #[wasm_bindgen(js_name = docToMarkdown)]
 pub fn doc_to_markdown(json: &str) -> Result<String, JsError> {
     Ok(markdown::doc_to_markdown(&note_doc(json)?))
+}
+
+/// The export's assets as the webview holds them: `{ [id]: { mime, bytes } }`.
+struct JsAssets(JsValue);
+
+impl JsAssets {
+    fn entry(&self, id: &str) -> Option<JsValue> {
+        js_sys::Reflect::get(&self.0, &JsValue::from_str(id))
+            .ok()
+            .filter(|entry| entry.is_object())
+    }
+}
+
+impl export::AssetStore for JsAssets {
+    fn mime(&self, id: &str) -> Option<String> {
+        let entry = self.entry(id)?;
+        js_sys::Reflect::get(&entry, &JsValue::from_str("mime"))
+            .ok()?
+            .as_string()
+    }
+
+    fn read(&self, id: &str) -> Result<Vec<u8>, String> {
+        let entry = self.entry(id).ok_or("not_found:asset")?;
+        let bytes = js_sys::Reflect::get(&entry, &JsValue::from_str("bytes"))
+            .map_err(|_| "not_found:asset bytes")?;
+        if !bytes.is_instance_of::<js_sys::Uint8Array>() {
+            return Err("not_found:asset bytes".into());
+        }
+        Ok(js_sys::Uint8Array::from(bytes).to_vec())
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ExportRequest {
+    options: export::ExportOptions,
+    notes: Vec<export::ExportNoteInput>,
+    #[serde(default)]
+    courses: Vec<export::ExportCourse>,
+    #[serde(default)]
+    tags: Vec<export::ExportTag>,
+}
+
+/// `{ name, files: [{ path, bytes } | { path, assetId }] }`: the selection's
+/// files before packaging, and what the save panel should suggest.
+/// `new URL(value).protocol` without its colon: the same parser the
+/// TypeScript export used, and no URL tables in the bundle.
+fn browser_url_scheme(value: &str) -> Option<String> {
+    let constructor: js_sys::Function =
+        js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("URL"))
+            .ok()?
+            .dyn_into()
+            .ok()?;
+    let url =
+        js_sys::Reflect::construct(&constructor, &js_sys::Array::of1(&JsValue::from_str(value)))
+            .ok()?;
+    let protocol = js_sys::Reflect::get(&url, &JsValue::from_str("protocol"))
+        .ok()?
+        .as_string()?;
+    Some(protocol.trim_end_matches(':').to_owned())
+}
+
+#[wasm_bindgen(js_name = exportFiles)]
+pub fn export_files(request: &str, assets: JsValue) -> Result<JsValue, JsError> {
+    export::html::set_url_scheme(browser_url_scheme);
+    // Through the core's parser: a document may nest past serde_json's
+    // default limit, and the contract's own bound is what applies.
+    let request = doc::parse_json(request).map_err(|error| JsError::new(&error.to_string()))?;
+    let request: ExportRequest =
+        serde_json::from_value(request).map_err(|error| JsError::new(&error.to_string()))?;
+    let notes = request
+        .notes
+        .into_iter()
+        .map(export::ExportNoteInput::into_note)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| JsError::new(&error))?;
+    let files = export::export_notes(
+        &request.options,
+        &notes,
+        &request.courses,
+        &request.tags,
+        &JsAssets(assets),
+    )
+    .map_err(|error| JsError::new(&error))?
+    .into_vec();
+    let name = export::suggested_name(&files, &notes);
+    let out = js_sys::Array::new();
+    for file in files {
+        let entry = js_sys::Object::new();
+        let set = |key: &str, value: &JsValue| {
+            js_sys::Reflect::set(&entry, &JsValue::from_str(key), value)
+        };
+        set("path", &JsValue::from_str(&file.path)).map_err(|_| JsError::new("export"))?;
+        match file.contents {
+            export::FileContents::Bytes(bytes) => {
+                set("bytes", &js_sys::Uint8Array::from(bytes.as_slice()).into())
+            }
+            export::FileContents::Asset(id) => set("assetId", &JsValue::from_str(&id)),
+        }
+        .map_err(|_| JsError::new("export"))?;
+        out.push(&entry);
+    }
+    let result = js_sys::Object::new();
+    js_sys::Reflect::set(
+        &result,
+        &JsValue::from_str("name"),
+        &JsValue::from_str(&name),
+    )
+    .map_err(|_| JsError::new("export"))?;
+    js_sys::Reflect::set(&result, &JsValue::from_str("files"), &out)
+        .map_err(|_| JsError::new("export"))?;
+    Ok(result.into())
+}
+
+#[wasm_bindgen(js_name = deckToAnkiTsv)]
+pub fn deck_to_anki_tsv(deck: &str, options: &str) -> Result<String, JsError> {
+    let deck: export::anki::Deck =
+        serde_json::from_str(deck).map_err(|error| JsError::new(&error.to_string()))?;
+    let options: export::anki::AnkiOptions =
+        serde_json::from_str(options).map_err(|error| JsError::new(&error.to_string()))?;
+    Ok(export::anki::deck_to_anki_tsv(&deck, &options))
+}
+
+#[wasm_bindgen(js_name = ankiFileName)]
+pub fn anki_file_name(deck: &str) -> Result<String, JsError> {
+    let deck: export::anki::Deck =
+        serde_json::from_str(deck).map_err(|error| JsError::new(&error.to_string()))?;
+    Ok(export::anki::anki_file_name(&deck))
 }
