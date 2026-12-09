@@ -38,9 +38,9 @@ import { flattenDoc, docHasFeature } from '@/lib/notes/docText';
 import { retainedSnapshotIds } from '@/lib/history/retention';
 import { fold } from '@/lib/search/fold';
 import {
+  findMention,
   isMentionableTitle,
-  mentionKey,
-  mentionMatcher,
+  mentionScanner,
   mentionSnippet,
 } from '@/lib/graph/mentions';
 import { bm25Rank, compileNoteText, type RankedFields } from './memoryRanking';
@@ -505,37 +505,33 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   /**
-   * Every title against every note. Quadratic, and left that way on purpose:
-   * this adapter backs tests and the browser dev shell, where a library is a
-   * few dozen notes. The SQLite adapter does it in one pass per note with an
-   * Aho-Corasick automaton; the rules, not the algorithm, are what must match.
+   * Every live note scanned once for every title, through the same core rule
+   * and the same Aho-Corasick automaton the SQLite adapter uses.
    */
   private graphMentions(edges: GraphEdge[]): GraphEdge[] {
-    // First note to hold a title keeps it, Trash included — what a bare
-    // `[[Title]]` resolves to.
-    const matchers = new Map<
-      string,
-      { id: string; match: ReturnType<typeof mentionMatcher> }
-    >();
-    for (const note of this.library.notes) {
-      const key = mentionKey(note.title);
-      if (!isMentionableTitle(note.title) || matchers.has(key)) continue;
-      matchers.set(key, { id: note.id, match: mentionMatcher(note.title) });
-    }
-    const live = this.liveNotes();
-    const liveIds = new Set(live.map((note) => note.id));
-    const linked = new Set(edges.map((edge) => `${edge.sourceId}\u0000${edge.targetId}`));
-    const mentions: GraphEdge[] = [];
-    for (const note of live) {
-      for (const target of matchers.values()) {
-        if (target.id === note.id || !liveIds.has(target.id)) continue;
-        if (linked.has(`${note.id}\u0000${target.id}`)) continue;
-        if (target.match(note.plainText)) {
-          mentions.push({ sourceId: note.id, targetId: target.id });
+    // Every title, Trash included, in library order: the first note to hold a
+    // title keeps it — what a bare `[[Title]]` resolves to.
+    const holders = this.library.notes;
+    const scanner = mentionScanner(holders.map((note) => note.title));
+    try {
+      const live = this.liveNotes();
+      const liveIds = new Set(live.map((note) => note.id));
+      const linked = new Set(
+        edges.map((edge) => `${edge.sourceId}\u0000${edge.targetId}`),
+      );
+      const mentions: GraphEdge[] = [];
+      for (const note of live) {
+        for (const position of scanner.mentionsIn(note.plainText)) {
+          const targetId = holders[position]!.id;
+          if (targetId === note.id || !liveIds.has(targetId)) continue;
+          if (linked.has(`${note.id}\u0000${targetId}`)) continue;
+          mentions.push({ sourceId: note.id, targetId });
         }
       }
+      return mentions;
+    } finally {
+      scanner.dispose();
     }
-    return mentions;
   }
 
   async getGraph({ mentions }: { mentions: boolean }): Promise<LibraryGraph> {
@@ -566,11 +562,10 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         .filter((edge) => edge.targetId === noteId)
         .map((edge) => edge.sourceId),
     );
-    const match = mentionMatcher(target.title);
     const mentions: UnlinkedMention[] = [];
     for (const note of this.liveNotes()) {
       if (note.id === noteId || linked.has(note.id)) continue;
-      const found = match(note.plainText);
+      const found = findMention(note.plainText, target.title);
       if (!found) continue;
       mentions.push({
         sourceId: note.id,

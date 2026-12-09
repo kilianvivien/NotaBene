@@ -1,0 +1,30 @@
+[package]
+name = "notabene-core-wasm"
+version = "0.1.0"
+description = "notabene-core for the webview: the WASM bindings the TypeScript side calls"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace, so the wasm-only dependencies never enter the app's
+# lockfile. Built by `scripts/build-core-wasm.sh` into `src/lib/core/wasm/`.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+notabene-core = { path = "../core", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Pinned exactly: the generated JavaScript must come from the same version of
+# `wasm-bindgen-cli`, which the build script checks.
+wasm-bindgen = "=0.2.130"
+# Matches wasm-bindgen 0.2.130: the Markdown reader's link callback and exports.
+js-sys = "=0.3.107"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

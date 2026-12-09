@@ -1,11 +1,6 @@
-/**
- * Export sink.
- *
- * Rendering — doc JSON → HTML → Markdown/PDF/DOCX — happens in shared TypeScript
- * under `src/lib/export/`, because that is what keeps the four formats faithful
- * to one another. This adapter only covers the part that genuinely differs by
- * platform: where the bytes land.
- */
+import type { ManuscriptExportOptions } from '@/lib/export/manuscript';
+import type { FlashcardDeck } from '@/lib/schema';
+
 /**
  * What is being written. The desktop writer treats every format the same — it
  * is bytes to a path — but the value travels with the request so a platform
@@ -57,6 +52,28 @@ export interface ExportResult {
   error?: string;
 }
 
+export interface NoteRenderOptions {
+  format: Exclude<NoteExportFormat, 'pdf'>;
+  layout: 'combined' | 'separate';
+  includeToc: boolean;
+  language?: string;
+  manuscript?: ManuscriptExportOptions;
+}
+
+export interface PreparedNoteExport {
+  name: string;
+  write(destination: string, signal?: AbortSignal): Promise<ExportResult>;
+}
+
 export interface ExportAdapter {
+  prepareNotes(
+    noteIds: string[],
+    options: NoteRenderOptions,
+  ): Promise<PreparedNoteExport | null>;
+  writeAnki(
+    deck: FlashcardDeck,
+    deckPrefix: string | undefined,
+    destination: string,
+  ): Promise<ExportResult>;
   write(request: ExportRequest): Promise<ExportResult>;
 }

@@ -31,6 +31,15 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/tests/setup.ts'],
+    // The core's WASM is read from disk under Vitest; the browser fetches it.
+    alias: [
+      {
+        find: /^@\/lib\/core\/load$/,
+        replacement: fileURLToPath(
+          new URL('./src/lib/core/load.node.ts', import.meta.url),
+        ),
+      },
+    ],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 });

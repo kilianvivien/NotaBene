@@ -364,6 +364,7 @@
     }
   },
   "export": {
+    "selectionChanged": "The notes changed while the export was being prepared. Try exporting again.",
     "title": "Export notes",
     "notes": "Notes",
     "selectedNotes": "Selected notes",
@@ -2461,7 +2462,7 @@
     },
     "error": {
       "scan_failed": "The notes could not be read.",
-      "not_picked": "NotaBene can only read a folder chosen in the import panel. Choose it again.",
+      "not_picked": "NotaBene can only read a folder or file chosen in the import panel. Choose it again.",
       "too_large": "Some files are too large to import.",
       "outside_root": "A file points outside the chosen folder and was refused.",
       "not_found": "The folder or a file in it could not be found.",

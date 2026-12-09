@@ -1,6 +1,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createMemoryFolderImportAdapter } from '@/lib/adapters/folderImport/memoryFolderImportAdapter';
+import { createMemoryNotionArchiveAdapter } from '@/lib/adapters/notionArchive/memoryNotionArchiveAdapter';
 import type { DocNode } from '@/lib/schema';
 import { createFolderSource } from './folderSource';
 import { convertMarkdownNote } from './markdownNote';
@@ -158,7 +159,7 @@ describe('the Notion reader', () => {
       [`Export/Physics ${ID_A}/Untitled.png`]: PNG,
       [`Export/Readings ${ID_A}.csv`]: 'Name,Tags\n',
     });
-    const scan = await createNotionSource(async () => zip).scan('export.zip');
+    const scan = await notionSource(zip).scan('export.zip');
     const physics = scan.notes.find((note) => note.title === 'Physics')!;
     expect(physics.sourceKey).toBe(ID_A);
     expect(physics.markdown).toBe(`See [[Physics ${ID_A}/Week 4 ${ID_B}.md|Week 4]].`);
@@ -183,13 +184,46 @@ describe('the Notion reader', () => {
     expect(link?.attrs).toEqual({ title: 'Week 4', noteId: weekNote.noteId });
   });
 
+  it('unpacks one level of parts and reads a picture only when it is stored', async () => {
+    const part = (files: Record<string, string | Uint8Array>) =>
+      zipSync(
+        Object.fromEntries(
+          Object.entries(files).map(([path, value]) => [
+            path,
+            typeof value === 'string' ? strToU8(value) : value,
+          ]),
+        ),
+      );
+    const zip = new Blob([
+      zipSync({
+        'Part-1.zip': part({ [`A ${ID_A}.md`]: '# A\n\n![p](p.png)', 'p.png': PNG }),
+        'Part-2.zip': part({ [`B ${ID_B}.md`]: '# B' }),
+      }),
+    ]);
+    const scan = await notionSource(zip).scan('export.zip');
+    expect(scan.notes.map((note) => note.title).sort()).toEqual(['A', 'B']);
+    const [picture] = scan.notes.find((note) => note.title === 'A')!.attachments.values();
+    const blob = await picture!.load();
+    expect(blob.type).toBe('image/png');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(PNG);
+
+    // Once the dialog lets the scan go, its pictures are gone with it.
+    await scan.release?.();
+    await expect(picture!.load()).rejects.toThrow(/not_found/);
+  });
+
   it('refuses the HTML flavour of the export by name', async () => {
     const zip = exportZip({ [`Page ${ID_A}.html`]: '<html></html>' });
-    await expect(createNotionSource(async () => zip).scan('export.zip')).rejects.toEqual(
+    await expect(notionSource(zip).scan('export.zip')).rejects.toEqual(
       new SourceRefusal('notionHtml'),
     );
   });
 });
+
+function notionSource(zip: Blob) {
+  const archives = createMemoryNotionArchiveAdapter(async () => zip);
+  return createNotionSource(() => archives);
+}
 
 describe('planning an import', () => {
   async function scanVault() {

@@ -54,6 +54,8 @@ import { tauriDocumentImportAdapter } from './documentImport/tauriDocumentImport
 import { memoryDocumentImportAdapter } from './documentImport/memoryDocumentImportAdapter';
 import { tauriFolderImportAdapter } from './folderImport/tauriFolderImportAdapter';
 import { memoryFolderImportAdapter } from './folderImport/memoryFolderImportAdapter';
+import { tauriNotionArchiveAdapter } from './notionArchive/tauriNotionArchiveAdapter';
+import { createMemoryNotionArchiveAdapter } from './notionArchive/memoryNotionArchiveAdapter';
 import { tauriRecorderAdapter } from './recorder/tauriRecorderAdapter';
 import { unavailableRecorderAdapter } from './recorder/unavailableRecorderAdapter';
 import { tauriAsrAdapter } from './asr/tauriAsrAdapter';
@@ -94,6 +96,13 @@ import type { WindowAdapter } from './window/WindowAdapter';
 import type { StorageAdapter } from './storage/StorageAdapter';
 import type { DocumentImportAdapter } from './documentImport/DocumentImportAdapter';
 import type { FolderImportAdapter } from './folderImport/FolderImportAdapter';
+export type {
+  NotionArchive,
+  NotionArchiveAdapter,
+  NotionPage,
+} from './notionArchive/NotionArchiveAdapter';
+export { createMemoryNotionArchiveAdapter } from './notionArchive/memoryNotionArchiveAdapter';
+import type { NotionArchiveAdapter } from './notionArchive/NotionArchiveAdapter';
 import type { OcrAdapter } from './ocr/OcrAdapter';
 import type { AppLifecycleAdapter } from './lifecycle/AppLifecycleAdapter';
 import type { AppleFmAdapter } from './appleFm/AppleFmAdapter';
@@ -136,6 +145,9 @@ export const documentImporter: DocumentImportAdapter = isTauri
 export const folderImporter: FolderImportAdapter = isTauri
   ? tauriFolderImportAdapter
   : memoryFolderImportAdapter;
+export const notionArchive: NotionArchiveAdapter = isTauri
+  ? tauriNotionArchiveAdapter
+  : createMemoryNotionArchiveAdapter((path) => dialog.readFile(path));
 export const ocr: OcrAdapter = isTauri ? tauriOcrAdapter : unavailableOcrAdapter;
 export const appleFm: AppleFmAdapter = isTauri
   ? tauriAppleFmAdapter
@@ -243,6 +255,7 @@ export type {
   ExportRequest,
   ExportResult,
   NoteExportFormat,
+  PreparedNoteExport,
 } from './export/ExportAdapter';
 export type { MenuAdapter, MenuNode, MenuRole } from './menu/MenuAdapter';
 export type { AiAudioBody, AiRequest, AiResponse, AiTransport } from './ai/AiTransport';

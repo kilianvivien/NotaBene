@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { createBackupArchive, parseBackupArchive } from '@/lib/backup';
-import { assets } from '@/lib/adapters';
-import { notesToDocx } from '@/lib/export/docx';
+import { assets, exporter } from '@/lib/adapters';
+import { coreExportFiles } from '@/lib/core';
+import {
+  exportNotesCommand,
+  type NoteExportOptions,
+} from '@/lib/commands/exportCommands';
 import { notesToPdf, pdfDocumentDefinition } from '@/lib/export/pdf';
-import { docToSemanticHtml } from '@/lib/export/render';
+import { collectMathExpressions, renderMathMarkup } from '@/lib/export/math';
 import { retainedSnapshotIds } from '@/lib/history/retention';
-import { createNote, emptyLibrary, type NoteDoc } from '@/lib/schema';
+import { createNote, emptyLibrary, type Note, type NoteDoc } from '@/lib/schema';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { saveEditorNoteCommand } from '@/lib/commands/editorCommands';
 import { docToMarkdown } from '@/editor/markdown';
@@ -132,6 +136,28 @@ describe('Phase D versions, backups, and exports', () => {
     });
   }
 
+  async function exportWord(notes: Note[], options: Partial<NoteExportOptions> = {}) {
+    for (const note of notes) await memoryLibraryAdapter.upsertNote(note);
+    const write = vi.spyOn(exporter, 'write').mockResolvedValue({ ok: true });
+    try {
+      const result = await exportNotesCommand(
+        notes.map(({ id }) => id),
+        {
+          format: 'docx',
+          layout: 'combined',
+          includeToc: false,
+          ...options,
+        },
+      );
+      expect(result.ok).toBe(true);
+      const file = write.mock.calls[0]?.[0].files[0];
+      if (!file) throw new Error('No Word export was written');
+      return unzipSync(new Uint8Array(await bytes(file.contents)));
+    } finally {
+      write.mockRestore();
+    }
+  }
+
   it('thins old snapshots hourly, daily, and weekly while keeping recent ones', () => {
     const snapshots = [
       ['recent-a', '2026-07-27T11:50:00.000Z'],
@@ -195,7 +221,23 @@ describe('Phase D versions, backups, and exports', () => {
   });
 
   it('renders the complete block vocabulary as semantic, escaped HTML', () => {
-    const html = docToSemanticHtml(fullVocabulary);
+    const {
+      files: [file],
+    } = coreExportFiles(
+      {
+        options: {
+          format: 'html',
+          layout: 'combined',
+          math: renderMathMarkup(collectMathExpressions([fullVocabulary])),
+        },
+        notes: [createNote({ doc: fullVocabulary })],
+        courses: [],
+        tags: [],
+      },
+      {},
+    );
+    if (!file || !('bytes' in file)) throw new Error('No HTML export was rendered');
+    const html = strFromU8(file.bytes);
     expect(html).toContain('<h2><strong>Heading</strong></h2>');
     expect(html).toContain('&lt;safe&gt;');
     expect(html).toContain('<aside class="callout">');
@@ -219,8 +261,7 @@ describe('Phase D versions, backups, and exports', () => {
 
   it('builds a DOCX containing tables, math, drawings, and rich text', async () => {
     const note = createNote({ title: 'Fidelity', doc: fullVocabulary });
-    const blob = await notesToDocx([note], new Map());
-    const files = unzipSync(new Uint8Array(await bytes(blob)));
+    const files = await exportWord([note]);
     const document = strFromU8(files['word/document.xml']!);
     const styles = strFromU8(files['word/styles.xml']!);
     const relationships = strFromU8(files['word/_rels/document.xml.rels']!);
@@ -266,12 +307,11 @@ describe('Phase D versions, backups, and exports', () => {
       numberSections: true,
       numberFigures: true,
     };
-    const blob = await notesToDocx([first, second], new Map(), {
+    const files = await exportWord([first, second], {
       includeToc: true,
       language: 'en',
       manuscript,
     });
-    const files = unzipSync(new Uint8Array(await bytes(blob)));
     const document = strFromU8(files['word/document.xml']!);
     const headers = Object.entries(files)
       .filter(([path]) => /^word\/header\d+\.xml$/.test(path))

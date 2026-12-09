@@ -21,7 +21,8 @@ export type PerfName =
   | 'notabene-backup-write'
   | 'notabene-backup-restore'
   | 'notabene-source-import'
-  | 'notabene-export';
+  | 'notabene-export'
+  | 'notabene-core-load';
 
 const counts = new Map<string, number>();
 

@@ -162,6 +162,15 @@ impl Grants {
         self.writable(app, path)
     }
 
+    /// A file an importer may read: one the open panel returned this session,
+    /// and nothing else — not even a file in NotaBene's own folders.
+    pub fn readable_picked(&self, path: &Path) -> Result<PathBuf, String> {
+        let normalized = normalize(path).ok_or_else(refused)?;
+        self.picked_file(&normalized)
+            .then_some(normalized)
+            .ok_or_else(refused)
+    }
+
     /// A folder `backups_list` may enumerate.
     pub fn listable(&self, folder: &Path) -> Result<PathBuf, String> {
         let normalized = normalize(folder).ok_or_else(refused)?;

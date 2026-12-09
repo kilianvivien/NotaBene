@@ -1,0 +1,37 @@
+[package]
+name = "notabene-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "Apache-2.0"
+
+# Plan §7 item 8: every core parser fuzzed. Needs nightly and cargo-fuzz. From
+# src-tauri/core, with the generated corpus first (it is gitignored) and the
+# committed seeds after it:
+#   mkdir -p fuzz/corpus/markdown
+#   cargo +nightly fuzz run markdown fuzz/corpus/markdown fuzz/seeds/markdown \
+#     -- -max_total_time=600 -max_len=65536
+# A finding lands in fuzz/artifacts; fix it, then keep the input as a test.
+# Its own workspace, so libfuzzer never enters the app's lockfile.
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+notabene-core = { path = ".." }
+
+[[bin]]
+name = "markdown"
+path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "document"
+path = "fuzz_targets/document.rs"
+test = false
+doc = false
+bench = false

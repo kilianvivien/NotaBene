@@ -39,6 +39,7 @@ pnpm typecheck   # TypeScript only
 pnpm test        # Vitest
 pnpm lint        # ESLint
 pnpm format      # Prettier write
+pnpm core:build  # rebuild notabene-core's WASM after a change in src-tauri/core
 ```
 
 Run `pnpm typecheck && pnpm lint && pnpm test` before committing, plus
@@ -438,11 +439,12 @@ Graph view notes (phase O, plan §5) worth knowing before touching it:
   `note_links` on every open. `LibraryGraphSchema` is in the contract because
   it crosses IPC, not because it is library data — no `SCHEMA_VERSION` bump,
   and it must stay out of `LibrarySchema`.
-- What counts as an unlinked mention is written twice, in `db/graph.rs` and
-  `src/lib/graph/mentions.ts` (the memory adapter and the link command use
-  the second). Change one and you must change the other: whole title, whole
-  words, case-insensitive, no title under four characters, duplicates to the
-  note `resolve_wiki_title_in` reaches, live notes only.
+- What counts as an unlinked mention is written once, in
+  `notabene_core::mentions` (`src-tauri/core`): `db/graph.rs` runs it
+  natively, `src/lib/graph/mentions.ts` through WASM. Whole title, whole
+  words, case-insensitive, no title under four characters; duplicates go to
+  the note `resolve_wiki_title_in` reaches and only live notes count, which
+  the callers decide.
 - `layout.ts` has no random numbers on purpose — the same library must settle
   into the same picture. Mentions are drawn but are not layout forces, so
   toggling them never moves a note.
@@ -698,3 +700,52 @@ Year-library notes (1.7, plan §6) worth knowing before touching it:
   asset, repoints every attachment on the old one, then collects garbage;
   it refuses a re-encode whose duration differs by over a second.
 - Empty, loading and error states are `StateMessage` from the glass kit.
+
+Core notes (1.8, plan §7) worth knowing before touching it:
+
+- `src-tauri/core` (`notabene-core`) holds rules with no Tauri and no I/O:
+  the document model in serde, document text, search and vocabulary folding,
+  mentions. The app links it natively; `src-tauri/core-wasm` (its own
+  workspace) wraps it for the webview, built by `pnpm core:build` into
+  `src/lib/core/wasm/`, which is committed. `freshness.test.ts` fails when that
+  bundle is older than its inputs. The build pins Rust 1.96.0 to keep its
+  Unicode casing on version 17. Rebuild the generated output from the source.
+- Nothing outside `src/lib/core/` imports `./wasm/`. `src/lib/core/index.ts`
+  waits for the WASM at import (top-level await, fetched — Chrome will not
+  compile it synchronously); Vitest reads it from disk via `load.node.ts`.
+- Zod stays authoritative. `doc.rs` accepts what `NoteDocSchema` and
+  `DocNodeSchema` accept; `contract.test.ts` holds that on every fixture. The
+  one difference is deliberate: JSON nested past 500 is refused before
+  parsing, where every boundary's `overBounds` already refuses it.
+- WASM pays only where the work is large and the data small: the mention
+  index is ten times the TypeScript matchers, but a document crossing the
+  boundary costs more than walking it (`flattenDoc`: 9.9 ms against 0.5 ms
+  on a 4,000-word note). So docText, search folding and the vocabulary keep
+  their TypeScript in the webview, and `parity.test.ts` holds them to the
+  core's copies, which serve native callers. Performance comes from Rust
+  working where the data already is — files and the database — not from
+  sending documents to WASM.
+- The core's Unicode classes are generated from JavaScript's own regexes
+  (`scripts/gen-core-unicode.mjs`), because `char::is_whitespace` is not
+  `\s` and `is_alphanumeric` is not `[\p{L}\p{N}]`. Rerun it after a Node
+  upgrade that changes the Unicode version.
+- Markdown's inline syntax is a scanner, not a regex, in both readers
+  (`inlineMatches` in `src/editor/markdown`, `inline_at` in the core): the
+  regex rescanned to the next `]` from every `[` and was quadratic.
+  `inlineScanner.test.ts` keeps the regex as the oracle — change the syntax
+  there and in both scanners together.
+- A Notion export is read natively (`notion_import.rs`, `NotionArchiveAdapter`):
+  only a zip the open panel returned (`Grants::readable_picked`), the same
+  ceilings as before, nested parts copied to `notion-import/` under app data
+  (swept at launch), and pictures read one at a time as raw bytes when the
+  import stores them. One export is open at a time; `SourceScan.release`
+  (the dialog's reset) lets it go. The memory adapter keeps fflate for the
+  browser shell and the tests.
+- Markdown, HTML, Word and Anki exports use `notabene_core::export`. On
+  desktop, `note_export.rs` reads the selected notes and assets, streams ZIP
+  packages to a temporary file and commits them to a destination approved by
+  `grants.rs`. The browser adapter uses WASM. HTML sends only LaTeX to the
+  webview and gets MathML back from KaTeX. The native writer rejects a stale
+  selection if a note changed while the save panel was open. PDF keeps its
+  existing renderer. `src/lib/core/export.test.ts` checks golden output from
+  the TypeScript exporters, including normalized Word parts from `docx` 9.

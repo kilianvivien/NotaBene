@@ -2,8 +2,8 @@
 //!
 //! The Rust side owns three things the web layer cannot: the SQLite note store,
 //! the loopback MCP server, and (later) the native bridges for TTS, Spotlight,
-//! and QuickLook. Everything else — the editor, rendering, export composition,
-//! AI orchestration — stays in TypeScript so the core remains web-ready.
+//! and QuickLook. The shared core handles format work such as exports. The
+//! editor and AI orchestration stay in TypeScript.
 
 mod ai;
 mod apple_fm;
@@ -19,6 +19,8 @@ mod folder_import;
 mod grants;
 mod mcp;
 mod menu;
+mod note_export;
+mod notion_import;
 mod ocr;
 mod recording;
 mod settings;
@@ -143,6 +145,7 @@ pub fn run() {
             app.manage(folder_import::ImportRoots::default());
             app.manage(grants::Grants::load(handle));
             app.manage(backup::BackupJobs::default());
+            app.manage(note_export::ExportJobs::default());
             app.manage(recording::ActiveRecordings::default());
             app.manage(dictation::DictationState::default());
             app.manage(asr::live::LiveTranscripts::default());
@@ -159,6 +162,7 @@ pub fn run() {
 
             ai::init(handle);
             asr::init(handle);
+            notion_import::init(handle);
             document_import::init(handle);
             apple_fm::init(handle);
             app.manage(tts::VoxtralManager::new(handle).map_err(std::io::Error::other)?);
@@ -254,6 +258,10 @@ pub fn run() {
             commands::library_export,
             commands::library_import,
             commands::export_write,
+            note_export::export_preview,
+            note_export::export_write_notes,
+            note_export::export_cancel,
+            note_export::export_write_anki,
             document_import::document_import_bytes,
             document_import::document_import_pdf_ocr,
             document_import::document_import_cancel,
@@ -263,6 +271,9 @@ pub fn run() {
             grants::dialog_pick_folder,
             folder_import::folder_scan,
             folder_import::folder_read,
+            notion_import::notion_open,
+            notion_import::notion_read,
+            notion_import::notion_close,
             ocr::ocr_available,
             ocr::ocr_languages,
             ocr::ocr_recognize_page,

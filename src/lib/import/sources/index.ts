@@ -1,4 +1,4 @@
-import { dialog, folderImporter } from '@/lib/adapters';
+import { folderImporter, notionArchive } from '@/lib/adapters';
 import { createFolderSource } from './folderSource';
 import { createNotionSource } from './notionSource';
 import type { SourceId, SourceImporter } from './SourceImporter';
@@ -16,5 +16,5 @@ export {
 export const SOURCE_IMPORTERS: Record<SourceId, SourceImporter> = {
   obsidian: createFolderSource('obsidian', () => folderImporter),
   markdownFolder: createFolderSource('markdownFolder', () => folderImporter),
-  notion: createNotionSource((path) => dialog.readFile(path)),
+  notion: createNotionSource(() => notionArchive),
 };
