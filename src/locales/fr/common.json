@@ -2461,7 +2461,7 @@
     },
     "error": {
       "scan_failed": "Les notes n’ont pas pu être lues.",
-      "not_picked": "NotaBene ne peut lire qu’un dossier choisi dans le panneau d’importation. Choisissez-le à nouveau.",
+      "not_picked": "NotaBene ne peut lire qu’un dossier ou un fichier choisi dans le panneau d’importation. Choisissez-le à nouveau.",
       "too_large": "Certains fichiers sont trop volumineux pour être importés.",
       "outside_root": "Un fichier pointe hors du dossier choisi et a été refusé.",
       "not_found": "Le dossier ou l’un de ses fichiers est introuvable.",

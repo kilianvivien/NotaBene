@@ -114,6 +114,7 @@ export function ImportSourceDialog() {
   function reset() {
     run.current?.abort();
     run.current = null;
+    void scan?.release?.();
     setStage('choose');
     setScan(null);
     setPlan(null);

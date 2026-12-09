@@ -19,6 +19,7 @@ mod folder_import;
 mod grants;
 mod mcp;
 mod menu;
+mod notion_import;
 mod ocr;
 mod recording;
 mod settings;
@@ -159,6 +160,7 @@ pub fn run() {
 
             ai::init(handle);
             asr::init(handle);
+            notion_import::init(handle);
             document_import::init(handle);
             apple_fm::init(handle);
             app.manage(tts::VoxtralManager::new(handle).map_err(std::io::Error::other)?);
@@ -263,6 +265,9 @@ pub fn run() {
             grants::dialog_pick_folder,
             folder_import::folder_scan,
             folder_import::folder_read,
+            notion_import::notion_open,
+            notion_import::notion_read,
+            notion_import::notion_close,
             ocr::ocr_available,
             ocr::ocr_languages,
             ocr::ocr_recognize_page,

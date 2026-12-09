@@ -728,3 +728,15 @@ Core notes (1.8, plan §7) worth knowing before touching it:
   (`scripts/gen-core-unicode.mjs`), because `char::is_whitespace` is not
   `\s` and `is_alphanumeric` is not `[\p{L}\p{N}]`. Rerun it after a Node
   upgrade that changes the Unicode version.
+- Markdown's inline syntax is a scanner, not a regex, in both readers
+  (`inlineMatches` in `src/editor/markdown`, `inline_at` in the core): the
+  regex rescanned to the next `]` from every `[` and was quadratic.
+  `inlineScanner.test.ts` keeps the regex as the oracle — change the syntax
+  there and in both scanners together.
+- A Notion export is read natively (`notion_import.rs`, `NotionArchiveAdapter`):
+  only a zip the open panel returned (`Grants::readable_picked`), the same
+  ceilings as before, nested parts copied to `notion-import/` under app data
+  (swept at launch), and pictures read one at a time as raw bytes when the
+  import stores them. One export is open at a time; `SourceScan.release`
+  (the dialog's reset) lets it go. The memory adapter keeps fflate for the
+  browser shell and the tests.

@@ -12,7 +12,7 @@
  * are tables, not notes — a CSV silently becoming a note is exactly the
  * failure to avoid. A database's *rows* are pages and do import.
  */
-import { unzipFiles } from '@/lib/archive/zip';
+import type { NotionArchive, NotionArchiveAdapter } from '@/lib/adapters';
 import {
   basename,
   convertMarkdownNote,
@@ -34,13 +34,6 @@ import {
   type SourceScan,
   type SourceSkip,
 } from './SourceImporter';
-
-/** A zip larger than this is not a notes export anyone wants in one go, and
- * unzipping holds all of it in memory at once. */
-const MAX_ARCHIVE_BYTES = 512 * 1024 * 1024;
-/** What the entries may expand to, together. */
-const MAX_EXPANDED_BYTES = 1024 * 1024 * 1024;
-const MAX_ENTRIES = 20_000;
 
 const NOTION_ID = /\s+([0-9a-f]{32})$/i;
 
@@ -105,40 +98,6 @@ export function notionProperties(markdown: string): string {
     : body.join('\n');
 }
 
-type Entries = Record<string, Uint8Array<ArrayBuffer>>;
-
-function visible(path: string): boolean {
-  return (
-    !path.endsWith('/') &&
-    !path.split('/').some((part) => part.startsWith('.') || part === '__MACOSX')
-  );
-}
-
-/** Notion splits a large export into `Part-1.zip`, `Part-2.zip` inside the
- * outer archive. One level of that is unpacked; deeper nesting is not.
- *
- * Every part draws on the one expansion budget the outer archive started
- * with. Giving each its own ceiling let a crafted export of fifty small parts
- * ask for fifty gigabytes. */
-async function expand(entries: Entries): Promise<Entries> {
-  const paths = Object.keys(entries).filter(visible);
-  if (!paths.length || !paths.every((path) => extensionOf(path) === 'zip'))
-    return entries;
-  let remaining = MAX_EXPANDED_BYTES - expandedSize(entries);
-  const merged: Entries = {};
-  for (const path of paths) {
-    if (remaining <= 0) throw new Error('too_large:archive expands past its limit');
-    const part = await unzipFiles(entries[path]!, { maxBytes: remaining });
-    remaining -= expandedSize(part);
-    Object.assign(merged, part);
-  }
-  return merged;
-}
-
-function expandedSize(entries: Entries): number {
-  return Object.values(entries).reduce((total, bytes) => total + bytes.byteLength, 0);
-}
-
 /** Drop one wrapping folder that every entry shares — the export's own
  * container, which is not a page and should not become a course. */
 function unwrap(paths: string[]): string {
@@ -147,9 +106,7 @@ function unwrap(paths: string[]): string {
   return `${first}/`;
 }
 
-export function createNotionSource(
-  readFile: (path: string) => Promise<Blob>,
-): SourceImporter {
+export function createNotionSource(archives: () => NotionArchiveAdapter): SourceImporter {
   return {
     id: 'notion',
     root: 'file',
@@ -157,102 +114,111 @@ export function createNotionSource(
     available: () => true,
     async scan(root: string | null, options: ScanOptions = {}): Promise<SourceScan> {
       if (!root) throw new Error('a file is required');
-      const blob = await readFile(root);
-      if (blob.size > MAX_ARCHIVE_BYTES) throw new SourceRefusal('archiveTooLarge');
       throwIfAborted(options.signal);
 
-      let entries: Entries;
+      let archive: NotionArchive;
       try {
-        entries = await expand(
-          await unzipFiles(new Uint8Array(await blob.arrayBuffer()), {
-            maxBytes: MAX_EXPANDED_BYTES,
-          }),
-        );
+        archive = await archives().open(root);
       } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') throw error;
         const message = error instanceof Error ? error.message : String(error);
-        throw new SourceRefusal(
-          message.startsWith('too_large') ? 'archiveTooLarge' : 'notZip',
-        );
+        if (message.startsWith('too_large')) throw new SourceRefusal('archiveTooLarge');
+        if (message.startsWith('not_zip')) throw new SourceRefusal('notZip');
+        throw error;
       }
-      throwIfAborted(options.signal);
-
-      const all = Object.keys(entries).filter(visible);
-      if (all.length > MAX_ENTRIES) throw new SourceRefusal('archiveTooLarge');
-      const markdown = all.filter(isMarkdownPath);
-      if (!markdown.length) {
-        throw new SourceRefusal(
-          all.some((path) => /\.html?$/i.test(path)) ? 'notionHtml' : 'notNotion',
-        );
+      // Until the import has stored its pictures, the export stays open;
+      // `release` (the dialog's reset) or the next open lets it go.
+      const release = () => archives().close();
+      try {
+        throwIfAborted(options.signal);
+        return scanArchive(archive, root, release, options);
+      } catch (error) {
+        void release();
+        throw error;
       }
-
-      const prefix = unwrap(all);
-      const relative = (path: string) => path.slice(prefix.length);
-      const exact = new Map(all.map((path) => [relative(path).toLowerCase(), path]));
-
-      const skipped: SourceSkip[] = [];
-      for (const path of all) {
-        if (isMarkdownPath(path) || isImagePath(path)) continue;
-        skipped.push({
-          path: relative(path),
-          reason: extensionOf(path) === 'csv' ? 'database' : 'notMarkdown',
-        });
-      }
-
-      const attachmentCache = new Map<string, SourceAttachment>();
-      const attachment = (path: string): SourceAttachment => {
-        const cached = attachmentCache.get(path);
-        if (cached) return cached;
-        const bytes = entries[path]!;
-        const created: SourceAttachment = {
-          key: path,
-          name: basename(path),
-          load: async () => new Blob([bytes], { type: imageMime(path) }),
-        };
-        attachmentCache.set(path, created);
-        return created;
-      };
-      const locate = (from: string, href: string): string | null => {
-        const joined = joinPath(dirname(relative(from)), href);
-        return joined === null ? null : (exact.get(joined.toLowerCase()) ?? null);
-      };
-
-      const notes: SourceNote[] = [];
-      for (const [index, path] of markdown.entries()) {
-        if (index % 100 === 0) throwIfAborted(options.signal);
-        const { title, id } = notionName(basename(path));
-        const folders = dirname(relative(path))
-          .split('/')
-          .filter(Boolean)
-          .map((folder) => notionName(folder).title);
-        const text = new TextDecoder().decode(entries[path]!).replace(/^\uFEFF/, '');
-        const note = convertMarkdownNote({
-          path: relative(path),
-          sourceKey: id ?? relative(path),
-          text: notionProperties(text),
-          flavour: 'notion',
-          title,
-          folders,
-          resolveAttachment: (href) => {
-            const found = locate(path, href);
-            return found && isImagePath(found) ? attachment(found) : null;
-          },
-          resolveNoteLink: (href) => {
-            const found = locate(path, href);
-            // A link to a page resolves by path in the planner, like a folder.
-            return found && isMarkdownPath(found) ? relative(found) : null;
-          },
-        });
-        notes.push({ ...note, title: note.title || 'Untitled' });
-        options.onProgress?.({ done: index + 1, total: markdown.length });
-      }
-
-      return {
-        label: basename(root),
-        notes,
-        skipped,
-        warnings: [],
-      };
     },
+  };
+}
+
+function scanArchive(
+  archive: NotionArchive,
+  root: string,
+  release: () => Promise<void>,
+  options: ScanOptions,
+): SourceScan {
+  const all = archive.paths;
+  const texts = new Map(archive.pages.map((page) => [page.path, page.text]));
+  const markdown = all.filter(isMarkdownPath);
+  if (!markdown.length) {
+    throw new SourceRefusal(
+      all.some((path) => /\.html?$/i.test(path)) ? 'notionHtml' : 'notNotion',
+    );
+  }
+
+  const prefix = unwrap(all);
+  const relative = (path: string) => path.slice(prefix.length);
+  const exact = new Map(all.map((path) => [relative(path).toLowerCase(), path]));
+
+  const skipped: SourceSkip[] = [];
+  for (const path of all) {
+    if (isMarkdownPath(path) || isImagePath(path)) continue;
+    skipped.push({
+      path: relative(path),
+      reason: extensionOf(path) === 'csv' ? 'database' : 'notMarkdown',
+    });
+  }
+
+  const attachmentCache = new Map<string, SourceAttachment>();
+  const attachment = (path: string): SourceAttachment => {
+    const cached = attachmentCache.get(path);
+    if (cached) return cached;
+    const created: SourceAttachment = {
+      key: path,
+      name: basename(path),
+      load: async () => new Blob([await archive.read(path)], { type: imageMime(path) }),
+    };
+    attachmentCache.set(path, created);
+    return created;
+  };
+  const locate = (from: string, href: string): string | null => {
+    const joined = joinPath(dirname(relative(from)), href);
+    return joined === null ? null : (exact.get(joined.toLowerCase()) ?? null);
+  };
+
+  const notes: SourceNote[] = [];
+  for (const [index, path] of markdown.entries()) {
+    if (index % 100 === 0) throwIfAborted(options.signal);
+    const { title, id } = notionName(basename(path));
+    const folders = dirname(relative(path))
+      .split('/')
+      .filter(Boolean)
+      .map((folder) => notionName(folder).title);
+    const text = texts.get(path) ?? '';
+    const note = convertMarkdownNote({
+      path: relative(path),
+      sourceKey: id ?? relative(path),
+      text: notionProperties(text),
+      flavour: 'notion',
+      title,
+      folders,
+      resolveAttachment: (href) => {
+        const found = locate(path, href);
+        return found && isImagePath(found) ? attachment(found) : null;
+      },
+      resolveNoteLink: (href) => {
+        const found = locate(path, href);
+        // A link to a page resolves by path in the planner, like a folder.
+        return found && isMarkdownPath(found) ? relative(found) : null;
+      },
+    });
+    notes.push({ ...note, title: note.title || 'Untitled' });
+    options.onProgress?.({ done: index + 1, total: markdown.length });
+  }
+
+  return {
+    label: basename(root),
+    notes,
+    skipped,
+    warnings: [],
+    release,
   };
 }

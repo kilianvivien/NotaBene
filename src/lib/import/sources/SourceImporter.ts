@@ -70,6 +70,10 @@ export interface SourceScan {
   skipped: SourceSkip[];
   /** Whole-source warnings, each a code and a count. */
   warnings: ImportWarning[];
+  /** Let go of what the scan holds open for its attachments (a Notion
+   * export's archive). Called when the dialog is done with the scan; the
+   * attachments cannot be loaded afterwards. */
+  release?(): Promise<void>;
 }
 
 export interface ScanProgress {
