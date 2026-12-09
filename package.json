@@ -21,6 +21,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "core:build": "./scripts/build-core-wasm.sh",
     "test": "vitest run",
     "eval:review": "vitest run src/lib/ai/lectureReviewEvaluation.live.test.ts",
     "eval:agent": "vitest run src/lib/ai/agentEvaluation.live.test.ts",

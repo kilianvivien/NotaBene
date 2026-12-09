@@ -13,6 +13,7 @@ dist
 dist-ssr
 src-tauri/target
 src-tauri/gen
+src-tauri/core-wasm/target
 # Staged release assets (scripts/release.sh): DMG, updater bundle, latest.json.
 release/
 # CrispASR is rebuilt from the pinned release by the preparation script. Native

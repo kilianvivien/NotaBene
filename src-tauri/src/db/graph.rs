@@ -5,11 +5,12 @@
 //! the backlink index already knows, never a second scan of every document.
 //!
 //! An *unlinked mention* is a note that names another by its title without
-//! linking to it. The rules, in one place because the inspector and the graph
-//! must agree on them:
+//! linking to it. What a mention *is* lives in `notabene_core::mentions`, the
+//! one implementation the in-memory adapter also runs (through WASM). This
+//! file adds what only the database knows:
 //!
-//! - whole title, whole words, case-insensitive;
-//! - titles under four characters are skipped -- "Lab" would match everywhere;
+//! - whole title, whole words, case-insensitive, no title under four
+//!   characters (the core's rules);
 //! - duplicate titles go to the first row, as `resolve_wiki_title_in` does;
 //! - a note that already links to the target is not a mention of it;
 //! - only live notes are suggested from or to: Trash and the archive are out.
@@ -20,18 +21,13 @@
 
 use std::collections::HashSet;
 
-use aho_corasick::{AhoCorasick, MatchKind};
+use notabene_core::mentions::{mention_snippet, FoldedText, TitleIndex};
 use rusqlite::Connection;
 
 use super::model::{GraphEdge, GraphNode, LibraryGraph, UnlinkedMention};
 use super::notes::resolve_wiki_title_in;
-use super::{DbError, DbResult, Store};
+use super::{DbResult, Store};
 
-/// Titles shorter than this are never offered as mentions.
-const MIN_MENTION_TITLE_CHARS: usize = 4;
-/// Short, so the mention itself is inside the two lines the inspector shows.
-const SNIPPET_LEAD_CHARS: usize = 24;
-const SNIPPET_CHARS: usize = 200;
 /// SQLite has no array type; tag ids come back joined on a unit separator,
 /// which no id contains.
 const TAG_SEPARATOR: char = '\u{1f}';
@@ -108,96 +104,6 @@ fn edges(connection: &Connection) -> DbResult<Vec<GraphEdge>> {
     Ok(rows)
 }
 
-/// The titles worth looking for, as one automaton.
-///
-/// Aho-Corasick because the alternative is every title against every note: at
-/// 3,000 notes that is nine million substring searches, and this is one pass
-/// over each note's text whatever the number of titles.
-struct TitleIndex {
-    automaton: AhoCorasick,
-    /// The note each pattern resolves to, by pattern index.
-    targets: Vec<String>,
-}
-
-impl TitleIndex {
-    fn build(titles: impl IntoIterator<Item = (String, String)>) -> DbResult<Option<Self>> {
-        let mut seen = HashSet::new();
-        let mut patterns = Vec::new();
-        let mut targets = Vec::new();
-        for (id, title) in titles {
-            let folded = title.trim().to_lowercase();
-            if folded.chars().count() < MIN_MENTION_TITLE_CHARS {
-                continue;
-            }
-            // First row wins, as it does when a bare `[[Title]]` is resolved.
-            if seen.insert(folded.clone()) {
-                patterns.push(folded);
-                targets.push(id);
-            }
-        }
-        if patterns.is_empty() {
-            return Ok(None);
-        }
-        // `Standard`, not leftmost: "Damping" and "Damping ratio" are both
-        // mentioned by a sentence that contains the longer one.
-        let automaton = AhoCorasick::builder()
-            .match_kind(MatchKind::Standard)
-            .build(&patterns)
-            .map_err(|error| DbError::Other(format!("title index: {error}")))?;
-        Ok(Some(Self { automaton, targets }))
-    }
-
-    /// Each target named in `folded`, with where its first mention starts.
-    fn mentions_in<'a>(&'a self, folded: &'a str) -> impl Iterator<Item = (&'a str, usize)> + 'a {
-        let mut seen = HashSet::new();
-        self.automaton
-            .find_overlapping_iter(folded)
-            .filter(move |found| is_whole_word(folded, found.start(), found.end()))
-            .filter_map(move |found| {
-                let index = found.pattern().as_usize();
-                seen.insert(index)
-                    .then(|| (self.targets[index].as_str(), found.start()))
-            })
-    }
-}
-
-fn is_word_char(character: char) -> bool {
-    character.is_alphanumeric() || character == '_'
-}
-
-fn is_whole_word(text: &str, start: usize, end: usize) -> bool {
-    let before = text[..start].chars().next_back();
-    let after = text[end..].chars().next();
-    !before.is_some_and(is_word_char) && !after.is_some_and(is_word_char)
-}
-
-/// The text around a mention, cut from the original rather than the folded
-/// copy so it reads as the student wrote it. Counted in characters: lowercasing
-/// can change a string's byte length, and a byte offset from one would split a
-/// character in the other.
-fn snippet_at(text: &str, folded: &str, folded_start: usize) -> String {
-    let position = folded[..folded_start].chars().count();
-    let from = position.saturating_sub(SNIPPET_LEAD_CHARS);
-    let cut: String = text
-        .chars()
-        .skip(from)
-        .take(SNIPPET_CHARS)
-        .map(|character| {
-            if character.is_whitespace() {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect();
-    let cut = cut.trim();
-    if from > 0 {
-        format!("… {cut}")
-    } else {
-        cut.to_owned()
-    }
-}
-
 struct LiveText {
     id: String,
     title: String,
@@ -236,7 +142,7 @@ fn all_mentions(connection: &Connection, edges: &[GraphEdge]) -> DbResult<Vec<Gr
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows
     };
-    let Some(index) = TitleIndex::build(titles)? else {
+    let Some(index) = TitleIndex::build(titles) else {
         return Ok(Vec::new());
     };
 
@@ -249,8 +155,9 @@ fn all_mentions(connection: &Connection, edges: &[GraphEdge]) -> DbResult<Vec<Gr
 
     let mut mentions = Vec::new();
     for note in &notes {
-        let folded = note.plain_text.to_lowercase();
+        let folded = FoldedText::new(&note.plain_text);
         for (target, _) in index.mentions_in(&folded) {
+            let target = target.as_str();
             if target == note.id
                 || !live.contains(target)
                 || linked.contains(&(note.id.as_str(), target))
@@ -290,7 +197,7 @@ pub fn list_unlinked_mentions(store: &Store, note_id: &str) -> DbResult<Vec<Unli
         if resolve_wiki_title_in(connection, title.trim())?.as_deref() != Some(note_id) {
             return Ok(Vec::new());
         }
-        let Some(index) = TitleIndex::build([(note_id.to_owned(), title)])? else {
+        let Some(index) = TitleIndex::build([(note_id.to_owned(), title)]) else {
             return Ok(Vec::new());
         };
 
@@ -308,11 +215,14 @@ pub fn list_unlinked_mentions(store: &Store, note_id: &str) -> DbResult<Vec<Unli
             if note.id == note_id || linked.contains(&note.id) {
                 continue;
             }
-            let folded = note.plain_text.to_lowercase();
-            let first = index.mentions_in(&folded).next().map(|(_, start)| start);
+            let folded = FoldedText::new(&note.plain_text);
+            let first = index
+                .mentions_in(&folded)
+                .first()
+                .map(|(_, found)| found.start);
             if let Some(start) = first {
                 mentions.push(UnlinkedMention {
-                    snippet: snippet_at(&note.plain_text, &folded, start),
+                    snippet: mention_snippet(&note.plain_text, start),
                     source_id: note.id,
                     source_title: note.title,
                     updated_at: note.updated_at,
@@ -530,8 +440,7 @@ mod tests {
         // 'İ' lowercases to two characters; a byte offset carried from the
         // folded copy into the original would land inside one.
         let original = "İİİİ İstanbul trip — the Damping lecture";
-        let folded = original.to_lowercase();
-        let start = folded.find("damping").unwrap();
-        assert!(snippet_at(original, &folded, start).contains("Damping"));
+        let found = notabene_core::mentions::find_mention(original, "damping").unwrap();
+        assert!(mention_snippet(original, found.start).contains("Damping"));
     }
 }

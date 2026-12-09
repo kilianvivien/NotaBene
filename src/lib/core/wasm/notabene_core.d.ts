@@ -1,0 +1,150 @@
+/* tslint:disable */
+/* eslint-disable */
+
+/**
+ * Many titles, one automaton: the in-memory adapter's graph scans every live
+ * note once instead of once per title.
+ */
+export class MentionIndex {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The positions (in the constructor's list) of every title `text`
+     * mentions, once each.
+     */
+    mentionsIn(text: string): Uint32Array;
+    /**
+     * Titles in priority order: a duplicate belongs to its first holder.
+     */
+    constructor(titles: string[]);
+}
+
+export function adaptCase(term: string, typed: string): string;
+
+export function coreVersion(): string;
+
+export function deriveTitle(json: string, fallback: string): string;
+
+export function docHasFeature(json: string, feature: string): boolean;
+
+/**
+ * `[words, characters, readingMinutes]`.
+ */
+export function docStats(json: string): Uint32Array;
+
+/**
+ * `docToMarkdown` over a document's JSON.
+ */
+export function docToMarkdown(json: string): string;
+
+/**
+ * `[start, end]` in UTF-16 code units, or `undefined`.
+ */
+export function findMention(text: string, title: string): Uint32Array | undefined;
+
+export function flattenDoc(json: string): string;
+
+export function foldKey(value: string): string;
+
+export function isLowerCase(value: string): boolean;
+
+export function isMentionableTitle(title: string): boolean;
+
+/**
+ * True when `character` is one code point of a vocabulary word.
+ */
+export function isVocabularyWordCharacter(character: string): boolean;
+
+/**
+ * `markdownToDoc`, as the document's JSON. `resolve`, in the Obsidian
+ * dialect, is called with each link's target and returns
+ * `{ title, noteId }`; a throw or a malformed answer is an error.
+ */
+export function markdownToDoc(source: string, obsidian: boolean, resolve?: Function | null): string;
+
+export function mentionKey(title: string): string;
+
+/**
+ * `start` is a UTF-16 offset, as `findMention` returns it.
+ */
+export function mentionSnippet(text: string, start: number): string;
+
+export function normalizeTerm(value: string): string;
+
+/**
+ * `DocNodeSchema.safeParse(JSON.parse(json))`, as `parseNoteDoc` reports it.
+ */
+export function parseDocNode(json: string): string;
+
+/**
+ * `NoteDocSchema.safeParse(JSON.parse(json))`, as JSON:
+ * `{ ok: true, value }` or `{ ok: false, path, message }`.
+ */
+export function parseNoteDoc(json: string): string;
+
+export function searchFold(value: string): string;
+
+export function wordAtEnd(text: string): string;
+
+export function wordsIn(text: string): string[];
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_mentionindex_free: (a: number, b: number) => void;
+    readonly adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly coreVersion: () => [number, number];
+    readonly deriveTitle: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly docHasFeature: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly docStats: (a: number, b: number) => [number, number, number, number];
+    readonly docToMarkdown: (a: number, b: number) => [number, number, number, number];
+    readonly findMention: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly flattenDoc: (a: number, b: number) => [number, number, number, number];
+    readonly foldKey: (a: number, b: number) => [number, number];
+    readonly isLowerCase: (a: number, b: number) => number;
+    readonly isMentionableTitle: (a: number, b: number) => number;
+    readonly isVocabularyWordCharacter: (a: number, b: number) => number;
+    readonly markdownToDoc: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly mentionKey: (a: number, b: number) => [number, number];
+    readonly mentionSnippet: (a: number, b: number, c: number) => [number, number];
+    readonly mentionindex_mentionsIn: (a: number, b: number, c: number) => [number, number];
+    readonly mentionindex_new: (a: number, b: number) => number;
+    readonly normalizeTerm: (a: number, b: number) => [number, number];
+    readonly parseDocNode: (a: number, b: number) => [number, number];
+    readonly parseNoteDoc: (a: number, b: number) => [number, number];
+    readonly searchFold: (a: number, b: number) => [number, number];
+    readonly wordAtEnd: (a: number, b: number) => [number, number];
+    readonly wordsIn: (a: number, b: number) => [number, number];
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __externref_table_dealloc: (a: number) => void;
+    readonly __externref_drop_slice: (a: number, b: number) => void;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

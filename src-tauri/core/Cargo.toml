@@ -1,0 +1,20 @@
+[package]
+name = "notabene-core"
+version = "0.1.0"
+description = "NotaBene's shared rules: the document model and the pure text and format work, built natively into the app and to WASM for the webview"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# No Tauri, no I/O, no platform code (plan §7). The app links this crate
+# natively; `core-wasm` wraps it for the webview, the dev shell and Vitest.
+# One implementation, two targets: keep the dependency list short, because
+# every crate here is also bytes in the WASM bundle.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# `unbounded_depth` only adds the switch; `doc::parse_json` bounds depth itself.
+# `preserve_order`: attributes keep their order, as a JavaScript object does,
+# so `JSON.stringify` of a drawing reads the same from either side.
+serde_json = { version = "1", features = ["unbounded_depth", "preserve_order"] }
+unicode-normalization = "0.1"
+aho-corasick = "1"
