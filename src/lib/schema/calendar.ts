@@ -98,13 +98,37 @@ export const MappedRruleSchema = z.object({
   count: z.number().nullable(),
 });
 
-/** A weekly series a course meeting can hold, ending on `until`. */
-export const WeeklySeriesSchema = z
-  .object({
-    weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-    until: z.string().max(20),
-  })
-  .nullable();
+/** One event read as a timetable session: the meeting it would be, without
+ * the id the planner gives it, or why it is not one. Checked again by
+ * `CourseMeetingSchema` when the timetable is written, as before. */
+export const TimetableSessionSchema = z.union([
+  z.object({
+    meeting: z.object({
+      title: z.string().max(300).nullable(),
+      start: z.number(),
+      end: z.number(),
+      location: z.string().nullable(),
+      from: z.string(),
+      until: z.string(),
+      weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+      skip: z.array(z.string()),
+      templateId: z.null(),
+      importKey: z.string().max(2_000),
+    }),
+  }),
+  z.object({
+    skip: z.enum([
+      'override',
+      'allDay',
+      'noEnd',
+      'deadline',
+      'multiDay',
+      'unsupportedRepeat',
+    ]),
+  }),
+]);
+
+export const TimetableSessionsSchema = z.array(TimetableSessionSchema);
 
 export const CalendarExportSchema = z.object({
   ics: z.string(),

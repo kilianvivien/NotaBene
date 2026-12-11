@@ -630,7 +630,8 @@ function corpus() {
 describe('the calendar rules, against their golden output', () => {
   const original = process.env.TZ;
   afterAll(() => {
-    process.env.TZ = original;
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
   });
 
   for (const zone of ZONES) {

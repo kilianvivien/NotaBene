@@ -177,9 +177,9 @@ export function coreMapRrule(rrule: string): unknown {
   return JSON.parse(wasm.icsMapRrule(rrule));
 }
 
-/** `{ weekdays, until }` for a weekly series a meeting can hold, or `null`. */
-export function coreWeeklySeries(rrule: string, startDay: string): unknown {
-  return JSON.parse(wasm.icsWeeklySeries(rrule, startDay));
+/** Each event as a timetable session: `{ meeting }` or `{ skip }`, in order. */
+export function coreTimetableSessions(events: unknown[]): unknown {
+  return JSON.parse(wasm.icsTimetableSessions(JSON.stringify(events)));
 }
 
 export const coreIcsEscape = wasm.icsEscape;

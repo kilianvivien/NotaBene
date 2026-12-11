@@ -15,6 +15,7 @@
 //! `Date` built from fields normalises them as `new Date(y, m, d)` does.
 
 pub mod read;
+pub mod session;
 pub mod write;
 
 pub use read::{
@@ -22,6 +23,7 @@ pub use read::{
     IcsAlarm, IcsComponent, IcsDate, IcsDateKind, IcsKind, IcsRead, IcsRefusal, IcsSkipped,
     MappedRrule, RruleFidelity, RruleRecurrence, WeeklySeries, MAX_ICS_BYTES, MAX_ICS_EVENTS,
 };
+pub use session::{read_session, read_sessions, SessionEvent, SessionRead};
 pub use write::{
     duration_before, escape_text, fold_line, recurrence_to_rrule, tasks_to_ics, timetable_to_ics,
     CalendarExport, CalendarOptions, CalendarTask, LocalDateTime, RecurrenceRule, TimetableCourse,

@@ -996,6 +996,15 @@ mod tests {
             map_rrule("FREQ=DAILY;COUNT=").fidelity,
             RruleFidelity::Exact
         );
+        let infinite = map_rrule("FREQ=DAILY;COUNT=Infinity");
+        assert_eq!(
+            (infinite.fidelity, infinite.count),
+            (RruleFidelity::Exact, None)
+        );
+        assert_eq!(
+            map_rrule("FREQ=DAILY;COUNT=inf").fidelity,
+            RruleFidelity::Exact
+        );
         assert_eq!(
             map_rrule("FREQ=MONTHLY;BYDAY=1MO").fidelity,
             RruleFidelity::Unsupported
@@ -1053,5 +1062,14 @@ mod tests {
         );
         assert_eq!(weekly_series("FREQ=WEEKLY;COUNT=1e400", "2026-09-10"), None);
         assert_eq!(weekly_series("FREQ=WEEKLY;COUNT=1e12", "2026-09-10"), None);
+        // Uppercased before `Number()`, which reads neither as a number.
+        assert_eq!(
+            weekly_series("FREQ=WEEKLY;UNTIL=20261201;COUNT=inf", "2026-09-10"),
+            None
+        );
+        assert_eq!(
+            weekly_series("FREQ=WEEKLY;UNTIL=20261201;COUNT=infinity", "2026-09-10"),
+            None
+        );
     }
 }

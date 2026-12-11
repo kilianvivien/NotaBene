@@ -415,10 +415,11 @@ pub fn ics_map_rrule(rrule: &str) -> String {
     to_json(&ics::map_rrule(rrule))
 }
 
-/// `{ weekdays, until }` or `null`.
-#[wasm_bindgen(js_name = icsWeeklySeries)]
-pub fn ics_weekly_series(rrule: &str, start_day: &str) -> String {
-    to_json(&ics::weekly_series(rrule, start_day))
+/// Each event as `{ meeting }` or `{ skip }`, in order.
+#[wasm_bindgen(js_name = icsTimetableSessions)]
+pub fn ics_timetable_sessions(events: &str) -> Result<String, JsError> {
+    let events: Vec<ics::SessionEvent> = from_json(events)?;
+    Ok(to_json(&ics::read_sessions(&events)))
 }
 
 #[wasm_bindgen(js_name = icsEscape)]
