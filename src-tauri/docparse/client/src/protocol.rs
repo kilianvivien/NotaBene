@@ -41,6 +41,10 @@ pub const CONVERSION_TIMEOUT: Duration = Duration::from_secs(300);
 /// helper must not outlive it parsing forever.
 pub const HELPER_DEADLINE: Duration = Duration::from_secs(330);
 
+/// Pages one `pdfPageText` request may name. A deck the student is reviewing
+/// against has tens; this is a bound, not a budget.
+pub const MAX_TEXT_PAGES: usize = 5_000;
+
 /// Recognised text for one page, on its way back to the PDF assembler.
 ///
 /// `page` is 1-indexed, matching how `ConvertError::NeedsOcr` names pages.
@@ -64,12 +68,26 @@ pub enum Request {
         length: u64,
         pages: Vec<OcrPageText>,
     },
+    /// `document_pdf_page_text`: the text of some pages of a PDF, 1-indexed.
+    #[serde(rename_all = "camelCase")]
+    PdfPageText { length: u64, pages: Vec<u32> },
+}
+
+/// One page's text, as pdf.js gave it to the review before 1.8: the page's
+/// text runs in reading order, joined by spaces, whitespace collapsed.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PageText {
+    /// 1-indexed.
+    pub page: u32,
+    pub text: String,
 }
 
 impl Request {
     pub fn length(&self) -> u64 {
         match self {
-            Request::Convert { length, .. } | Request::ConvertPdfWithOcr { length, .. } => *length,
+            Request::Convert { length, .. }
+            | Request::ConvertPdfWithOcr { length, .. }
+            | Request::PdfPageText { length, .. } => *length,
         }
     }
 
@@ -78,6 +96,7 @@ impl Request {
             Request::Convert { filename, .. } | Request::ConvertPdfWithOcr { filename, .. } => {
                 filename
             }
+            Request::PdfPageText { .. } => "",
         }
     }
 
@@ -94,6 +113,11 @@ impl Request {
         if self.filename().len() > MAX_FILENAME_BYTES {
             return Err("read_failed:the file name is too long".into());
         }
+        if let Request::PdfPageText { pages, .. } = self {
+            if pages.len() > MAX_TEXT_PAGES || pages.contains(&0) {
+                return Err("read_failed:the page list is not one NotaBene asks for".into());
+            }
+        }
         Ok(())
     }
 }
@@ -104,6 +128,8 @@ impl Request {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Response {
     Ok(ImportedDocument),
+    /// The answer to `PdfPageText`, and only to it.
+    Pages(Vec<PageText>),
     Err(String),
 }
 
@@ -173,6 +199,26 @@ mod tests {
         .unwrap();
         assert!(!header.contains('\n'), "{header}");
         assert!(header.contains("\"op\":\"convertPdfWithOcr\""), "{header}");
+    }
+
+    #[test]
+    fn a_page_text_request_names_pages_from_one_and_within_the_bound() {
+        let header = serde_json::to_string(&Request::PdfPageText {
+            length: 3,
+            pages: vec![1, 4],
+        })
+        .unwrap();
+        assert_eq!(header, r#"{"op":"pdfPageText","length":3,"pages":[1,4]}"#);
+        let zero = Request::PdfPageText {
+            length: 3,
+            pages: vec![0],
+        };
+        assert!(zero.check().unwrap_err().starts_with("read_failed:"));
+        let many = Request::PdfPageText {
+            length: 3,
+            pages: vec![1; MAX_TEXT_PAGES + 1],
+        };
+        assert!(many.check().is_err());
     }
 
     #[test]

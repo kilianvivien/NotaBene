@@ -19,7 +19,9 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
 use base64::Engine;
-use notabene_docparse_client::protocol::{ImportedDocument, OcrPageText, Request};
+use notabene_docparse_client::protocol::{
+    ImportedDocument, OcrPageText, PageText, Request, MAX_INPUT_BYTES,
+};
 use notabene_docparse_client::supervisor::{self, Helper, Limits, Slot};
 use tauri::{AppHandle, Manager, State};
 
@@ -221,6 +223,55 @@ pub async fn document_import_pdf_ocr(
     .await
 }
 
+/// The text of some pages of an attached PDF (plan §7 item 7): the slide
+/// text a lecture review reads for spelling. The file is read here by asset
+/// id, so its bytes never cross IPC, and parsed in the helper like any other
+/// document. Pages are 1-indexed; a page with no text is left out.
+#[tauri::command]
+pub async fn document_pdf_page_text(
+    jobs: State<'_, DocumentJobs>,
+    access: State<'_, crate::db::location::LibraryAccess>,
+    asset_id: String,
+    pages: Vec<u32>,
+    job_id: Option<String>,
+) -> Result<Vec<PageText>, String> {
+    if let Some(id) = &job_id {
+        check_job_id(id)?;
+    }
+    let path = crate::commands::asset_file_path(&access, &asset_id)
+        .map_err(|error| format!("read_failed:{error}"))?;
+    let slot = match &job_id {
+        Some(id) => jobs.register(id)?,
+        None => Slot::default(),
+    };
+    let helper = helper();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let helper = helper?;
+        let size = std::fs::metadata(&path)
+            .map_err(|error| format!("read_failed:the attachment's file: {error}"))?
+            .len();
+        if size > MAX_INPUT_BYTES {
+            return Err(format!(
+                "too_large:the document is larger than {} MB",
+                MAX_INPUT_BYTES / (1024 * 1024)
+            ));
+        }
+        let bytes = std::fs::read(&path)
+            .map_err(|error| format!("read_failed:the attachment's file: {error}"))?;
+        let request = Request::PdfPageText {
+            length: bytes.len() as u64,
+            pages,
+        };
+        supervisor::run_pages(&helper, &request, &bytes, &Limits::default(), &slot)
+    })
+    .await
+    .map_err(|error| format!("conversion_failed:{error}"));
+    if let Some(id) = &job_id {
+        jobs.finish(id);
+    }
+    result?
+}
+
 /// Kill a conversion the student walked away from. Unknown ids are fine: the
 /// run may have finished a moment ago.
 #[tauri::command]
@@ -247,6 +298,70 @@ mod tests {
             &Limits::default(),
             &Slot::default(),
         )
+    }
+
+    /// One Helvetica line on one page, written by hand.
+    fn one_page_pdf(text: &str) -> Vec<u8> {
+        let stream = format!("BT /F1 18 Tf 40 200 Td ({text}) Tj ET");
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_owned(),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+            format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+        ];
+        let mut pdf = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (index, body) in objects.iter().enumerate() {
+            offsets.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+        }
+        let start = pdf.len();
+        pdf.extend_from_slice(format!("xref\n0 6\n0000000000 65535 f \n").as_bytes());
+        for offset in offsets {
+            pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        pdf.extend_from_slice(
+            format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n").as_bytes(),
+        );
+        pdf
+    }
+
+    #[test]
+    fn reads_a_pdf_page_s_text_through_the_helper() {
+        let pdf = one_page_pdf("Facteur de qualite");
+        let request = Request::PdfPageText {
+            length: pdf.len() as u64,
+            pages: vec![1, 2],
+        };
+        let pages = supervisor::run_pages(
+            &helper().unwrap(),
+            &request,
+            &pdf,
+            &Limits::default(),
+            &Slot::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            pages,
+            vec![PageText {
+                page: 1,
+                text: "Facteur de qualite".into()
+            }]
+        );
+        // A conversion request is not answered by the page reader's door.
+        let convert = Request::Convert {
+            filename: "a.md".into(),
+            length: 1,
+        };
+        assert!(supervisor::run_pages(
+            &helper().unwrap(),
+            &convert,
+            b"a",
+            &Limits::default(),
+            &Slot::default()
+        )
+        .is_err());
     }
 
     #[test]

@@ -266,6 +266,7 @@ pub fn run() {
             document_import::document_import_bytes,
             document_import::document_import_pdf_ocr,
             document_import::document_import_cancel,
+            document_import::document_pdf_page_text,
             folder_import::folder_import_pick,
             grants::dialog_pick_files,
             grants::dialog_pick_save,

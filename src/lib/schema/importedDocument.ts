@@ -29,6 +29,11 @@ export const ImportedAssetSchema = z.object({
   data: z.string(),
 });
 
+/** `document_pdf_page_text`'s answer: pages 1-indexed, each with text. */
+export const PdfPageTextsSchema = z
+  .array(z.object({ page: z.number().int().positive(), text: z.string().min(1) }))
+  .max(5_000);
+
 /**
  * What the conversion could not carry, as a code and a count.
  *

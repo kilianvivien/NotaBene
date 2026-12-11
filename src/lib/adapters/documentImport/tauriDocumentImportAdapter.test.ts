@@ -83,4 +83,32 @@ describe('tauriDocumentImportAdapter', () => {
     await expect(running).rejects.toThrow('cancelled:');
     expect(bridge.invoke).not.toHaveBeenCalled();
   });
+
+  it('reads slide text by asset id, never sending the file, and parses the answer', async () => {
+    const load = vi.fn();
+    const reading = tauriDocumentImportAdapter.pdfPageTexts(
+      { assetId: 'ab12', load },
+      [3, 1, 3],
+    );
+    await vi.waitFor(() => expect(bridge.invoke).toHaveBeenCalledTimes(1));
+    const [command, args] = bridge.invoke.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(command).toBe('document_pdf_page_text');
+    expect(args).toEqual({ assetId: 'ab12', pages: [3, 1], jobId: expect.any(String) });
+    bridge.finish([{ page: 1, text: 'Cours 4' }]);
+    expect(await reading).toEqual(new Map([[1, 'Cours 4']]));
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('refuses an answer that is not page text', async () => {
+    const reading = tauriDocumentImportAdapter.pdfPageTexts(
+      { assetId: 'ab12', load: async () => null },
+      [1],
+    );
+    await vi.waitFor(() => expect(bridge.invoke).toHaveBeenCalledTimes(1));
+    bridge.finish([{ page: 0, text: 'x' }]);
+    await expect(reading).rejects.toThrow();
+  });
 });

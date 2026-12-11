@@ -35,4 +35,16 @@ export interface DocumentImportAdapter {
     pages: OcrPageText[],
     options?: ExtractOptions,
   ): Promise<ImportedDocument>;
+  /**
+   * The text of some pages of an attached PDF, by 1-indexed page; a page with
+   * no text is absent. The review reads slide text with it, for spelling.
+   * The desktop build reads the file by asset id in the document helper, so
+   * neither the bytes nor a parser reach the webview; `load` is for a build
+   * without one.
+   */
+  pdfPageTexts(
+    asset: { assetId: string; load(): Promise<Blob | null> },
+    pages: Iterable<number>,
+    options?: ExtractOptions,
+  ): Promise<Map<number, string>>;
 }

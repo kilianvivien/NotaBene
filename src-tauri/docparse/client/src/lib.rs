@@ -7,5 +7,5 @@
 pub mod protocol;
 pub mod supervisor;
 
-pub use protocol::{ImportedDocument, OcrPageText, Request, Response};
-pub use supervisor::{run, Helper, Limits, Slot};
+pub use protocol::{ImportedDocument, OcrPageText, PageText, Request, Response};
+pub use supervisor::{run, run_pages, Helper, Limits, Slot};
