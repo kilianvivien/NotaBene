@@ -22,7 +22,9 @@ serde = { version = "1", features = ["derive"] }
 # `unbounded_depth` only adds the switch; `doc::parse_json` bounds depth itself.
 # `preserve_order`: attributes keep their order, as a JavaScript object does,
 # so `JSON.stringify` of a drawing reads the same from either side.
-serde_json = { version = "1", features = ["unbounded_depth", "preserve_order"] }
+# `float_roundtrip`: a number parses to the double `JSON.parse` gives, not one
+# ULP off, which transcript times on the lecture clock depend on.
+serde_json = { version = "1", features = ["unbounded_depth", "preserve_order", "float_roundtrip"] }
 unicode-normalization = "0.1"
 aho-corasick = "1"
 # WHATWG URL parsing: which links an export keeps is `new URL()`'s answer.

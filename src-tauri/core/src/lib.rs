@@ -13,4 +13,5 @@ pub mod markdown;
 pub mod mentions;
 pub mod unicode;
 mod unicode_tables;
+pub mod transcript;
 pub mod vocabulary;

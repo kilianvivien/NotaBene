@@ -5,7 +5,9 @@
 //! lives here. The TypeScript side reaches these only through
 //! `src/lib/core/index.ts`.
 
-use notabene_core::{doc, doc_text, export, fold, markdown, mentions, unicode, vocabulary};
+use notabene_core::{
+    doc, doc_text, export, fold, markdown, mentions, transcript, unicode, vocabulary,
+};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = coreVersion)]
@@ -369,4 +371,44 @@ pub fn anki_file_name(deck: &str) -> Result<String, JsError> {
     let deck: export::anki::Deck =
         serde_json::from_str(deck).map_err(|error| JsError::new(&error.to_string()))?;
     Ok(export::anki::anki_file_name(&deck))
+}
+
+fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, JsError> {
+    serde_json::from_str(json).map_err(|error| JsError::new(&error.to_string()))
+}
+
+fn to_json(value: &impl serde::Serialize) -> String {
+    serde_json::to_string(value).expect("a transcript always serialises")
+}
+
+/// `[PARAGRAPH_PAUSE_MS, PARAGRAPH_TARGET_MS, REVIEW_CONFIDENCE]`.
+#[wasm_bindgen(js_name = transcriptConstants)]
+pub fn transcript_constants() -> Vec<f64> {
+    vec![
+        transcript::PARAGRAPH_PAUSE_MS,
+        transcript::PARAGRAPH_TARGET_MS,
+        transcript::REVIEW_CONFIDENCE,
+    ]
+}
+
+/// `WindowTranscript[]` in, `TranscriptSegment[]` out, as JSON.
+#[wasm_bindgen(js_name = stitchWindows)]
+pub fn stitch_windows(windows: &str) -> Result<String, JsError> {
+    let windows: Vec<transcript::WindowTranscript> = from_json(windows)?;
+    Ok(to_json(&transcript::stitch_windows(&windows)))
+}
+
+/// `TranscriptSegment[]` in, `TranscriptParagraph[]` out, as JSON.
+#[wasm_bindgen(js_name = groupParagraphs)]
+pub fn group_paragraphs(segments: &str) -> Result<String, JsError> {
+    let segments: Vec<transcript::TranscriptSegment> = from_json(segments)?;
+    Ok(to_json(&transcript::group_paragraphs(&segments)))
+}
+
+/// `TranscriptParagraph[]` in, `{ blocks, passages }` out, as JSON.
+#[wasm_bindgen(js_name = transcriptBlocks)]
+pub fn transcript_blocks(paragraphs: &str, recording_id: &str) -> Result<String, JsError> {
+    let paragraphs: Vec<transcript::TranscriptParagraph> = from_json(paragraphs)?;
+    let (blocks, passages) = transcript::transcript_blocks(&paragraphs, recording_id);
+    Ok(serde_json::json!({ "blocks": blocks, "passages": passages }).to_string())
 }
