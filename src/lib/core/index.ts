@@ -222,3 +222,29 @@ export function corePlanSourceImport(
     ),
   );
 }
+
+// Transcripts ----------------------------------------------------------------
+
+const [pauseMs = 0, targetMs = 0, reviewConfidence = 0] = wasm.transcriptConstants();
+export const PARAGRAPH_PAUSE_MS = pauseMs;
+export const PARAGRAPH_TARGET_MS = targetMs;
+export const REVIEW_CONFIDENCE = reviewConfidence;
+
+/** `stitchWindows` in Rust: JSON across, once per transcription. */
+export function coreStitchWindows(windows: unknown[]): unknown[] {
+  return JSON.parse(wasm.stitchWindows(JSON.stringify(windows))) as unknown[];
+}
+
+export function coreGroupParagraphs(segments: unknown[]): unknown[] {
+  return JSON.parse(wasm.groupParagraphs(JSON.stringify(segments))) as unknown[];
+}
+
+export function coreTranscriptBlocks(
+  paragraphs: unknown[],
+  recordingId: string,
+): { blocks: unknown[]; passages: number } {
+  return JSON.parse(wasm.transcriptBlocks(JSON.stringify(paragraphs), recordingId)) as {
+    blocks: unknown[];
+    passages: number;
+  };
+}
