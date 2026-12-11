@@ -58,6 +58,50 @@ export function flattenDoc(json: string): string;
 
 export function foldKey(value: string): string;
 
+/**
+ * `TranscriptSegment[]` in, `TranscriptParagraph[]` out, as JSON.
+ */
+export function groupParagraphs(segments: string): string;
+
+/**
+ * One date or date-time as written, or `null`.
+ */
+export function icsDate(value: string, value_param?: string | null, tzid?: string | null): string;
+
+export function icsDuration(value: string): number | undefined;
+
+export function icsDurationBefore(milliseconds: number): string;
+
+export function icsEscape(value: string): string;
+
+export function icsFoldLine(line: string): string;
+
+export function icsMapRrule(rrule: string): string;
+
+/**
+ * `{ ok: true, value: { events, skipped } }` or `{ ok: false, refusal }`.
+ */
+export function icsRead(text: string): string;
+
+export function icsRecurrenceToRrule(rule: string, due_day: number): string;
+
+/**
+ * `{ ics, exported, withoutDueDate }`.
+ */
+export function icsTasks(tasks: string, options: string): string;
+
+/**
+ * `{ ics, exported }`.
+ */
+export function icsTimetable(courses: string, options: string): string;
+
+/**
+ * Each event as `{ meeting }` or `{ skip }`, in order.
+ */
+export function icsTimetableSessions(events: string): string;
+
+export function icsUnescape(value: string): string;
+
 export function isLowerCase(value: string): boolean;
 
 export function isMentionableTitle(title: string): boolean;
@@ -112,6 +156,21 @@ export function readFolder(flavour_name: string, files: string, texts: any, comp
 
 export function searchFold(value: string): string;
 
+/**
+ * `WindowTranscript[]` in, `TranscriptSegment[]` out, as JSON.
+ */
+export function stitchWindows(windows: string): string;
+
+/**
+ * `TranscriptParagraph[]` in, `{ blocks, passages }` out, as JSON.
+ */
+export function transcriptBlocks(paragraphs: string, recording_id: string): string;
+
+/**
+ * `[PARAGRAPH_PAUSE_MS, PARAGRAPH_TARGET_MS, REVIEW_CONFIDENCE]`.
+ */
+export function transcriptConstants(): Float64Array;
+
 export function wordAtEnd(text: string): string;
 
 export function wordsIn(text: string): string[];
@@ -134,6 +193,19 @@ export interface InitOutput {
     readonly findMention: (a: number, b: number, c: number, d: number) => [number, number];
     readonly flattenDoc: (a: number, b: number) => [number, number, number, number];
     readonly foldKey: (a: number, b: number) => [number, number];
+    readonly groupParagraphs: (a: number, b: number) => [number, number, number, number];
+    readonly icsDate: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly icsDuration: (a: number, b: number) => [number, number];
+    readonly icsDurationBefore: (a: number) => [number, number];
+    readonly icsEscape: (a: number, b: number) => [number, number];
+    readonly icsFoldLine: (a: number, b: number) => [number, number];
+    readonly icsMapRrule: (a: number, b: number) => [number, number];
+    readonly icsRead: (a: number, b: number) => [number, number];
+    readonly icsRecurrenceToRrule: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly icsTasks: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly icsTimetable: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly icsTimetableSessions: (a: number, b: number) => [number, number, number, number];
+    readonly icsUnescape: (a: number, b: number) => [number, number];
     readonly isLowerCase: (a: number, b: number) => number;
     readonly isMentionableTitle: (a: number, b: number) => number;
     readonly isVocabularyWordCharacter: (a: number, b: number) => number;
@@ -149,6 +221,9 @@ export interface InitOutput {
     readonly planSourceImport: (a: number, b: number, c: number, d: number, e: any, f: any) => [number, number, number, number];
     readonly readFolder: (a: number, b: number, c: number, d: number, e: any, f: any, g: any) => [number, number, number, number];
     readonly searchFold: (a: number, b: number) => [number, number];
+    readonly stitchWindows: (a: number, b: number) => [number, number, number, number];
+    readonly transcriptBlocks: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly transcriptConstants: () => [number, number];
     readonly wordAtEnd: (a: number, b: number) => [number, number];
     readonly wordsIn: (a: number, b: number) => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
