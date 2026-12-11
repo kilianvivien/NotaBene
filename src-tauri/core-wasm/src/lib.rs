@@ -6,7 +6,7 @@
 //! `src/lib/core/index.ts`.
 
 use notabene_core::{
-    doc, doc_text, export, fold, markdown, mentions, transcript, unicode, vocabulary,
+    doc, doc_text, export, fold, ics, markdown, mentions, transcript, unicode, vocabulary,
 };
 use wasm_bindgen::prelude::*;
 
@@ -571,6 +571,12 @@ pub fn plan_source_import(
     to_json(&plan)
 }
 
+// Calendars --------------------------------------------------------------------
+
+fn to_json_string<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_string(value).expect("calendar values always serialise")
+}
+
 fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, JsError> {
     serde_json::from_str(json).map_err(|error| JsError::new(&error.to_string()))
 }
@@ -605,4 +611,85 @@ pub fn transcript_blocks(paragraphs: &str, recording_id: &str) -> Result<String,
     let paragraphs: Vec<transcript::TranscriptParagraph> = from_json(paragraphs)?;
     let (blocks, passages) = transcript::transcript_blocks(&paragraphs, recording_id);
     Ok(serde_json::json!({ "blocks": blocks, "passages": passages }).to_string())
+}
+
+/// `{ ok: true, value: { events, skipped } }` or `{ ok: false, refusal }`.
+#[wasm_bindgen(js_name = icsRead)]
+pub fn ics_read(text: &str) -> String {
+    match ics::parse_ics(text) {
+        Ok(read) => format!(r#"{{"ok":true,"value":{}}}"#, to_json_string(&read)),
+        Err(refusal) => format!(r#"{{"ok":false,"refusal":{}}}"#, to_json_string(&refusal)),
+    }
+}
+
+/// One date or date-time as written, or `null`.
+#[wasm_bindgen(js_name = icsDate)]
+pub fn ics_date(value: &str, value_param: Option<String>, tzid: Option<String>) -> String {
+    to_json_string(&ics::parse_ics_date(
+        value,
+        value_param.as_deref(),
+        tzid.as_deref(),
+    ))
+}
+
+#[wasm_bindgen(js_name = icsDuration)]
+pub fn ics_duration(value: &str) -> Option<f64> {
+    ics::parse_ics_duration(value)
+}
+
+#[wasm_bindgen(js_name = icsUnescape)]
+pub fn ics_unescape(value: &str) -> String {
+    ics::unescape_text(value)
+}
+
+#[wasm_bindgen(js_name = icsMapRrule)]
+pub fn ics_map_rrule(rrule: &str) -> String {
+    to_json_string(&ics::map_rrule(rrule))
+}
+
+/// Each event as `{ meeting }` or `{ skip }`, in order.
+#[wasm_bindgen(js_name = icsTimetableSessions)]
+pub fn ics_timetable_sessions(events: &str) -> Result<String, JsError> {
+    let events: Vec<ics::SessionEvent> = from_json(events)?;
+    Ok(to_json_string(&ics::read_sessions(&events)))
+}
+
+#[wasm_bindgen(js_name = icsEscape)]
+pub fn ics_escape(value: &str) -> String {
+    ics::escape_text(value)
+}
+
+#[wasm_bindgen(js_name = icsFoldLine)]
+pub fn ics_fold_line(line: &str) -> String {
+    ics::fold_line(line)
+}
+
+#[wasm_bindgen(js_name = icsDurationBefore)]
+pub fn ics_duration_before(milliseconds: f64) -> String {
+    ics::duration_before(milliseconds)
+}
+
+#[wasm_bindgen(js_name = icsRecurrenceToRrule)]
+pub fn ics_recurrence_to_rrule(rule: &str, due_day: f64) -> Result<String, JsError> {
+    Ok(ics::recurrence_to_rrule(&from_json(rule)?, due_day))
+}
+
+/// `{ ics, exported, withoutDueDate }`.
+#[wasm_bindgen(js_name = icsTasks)]
+pub fn ics_tasks(tasks: &str, options: &str) -> Result<String, JsError> {
+    let tasks: Vec<ics::CalendarTask> = from_json(tasks)?;
+    Ok(to_json_string(&ics::tasks_to_ics(
+        &tasks,
+        &from_json(options)?,
+    )))
+}
+
+/// `{ ics, exported }`.
+#[wasm_bindgen(js_name = icsTimetable)]
+pub fn ics_timetable(courses: &str, options: &str) -> Result<String, JsError> {
+    let courses: Vec<ics::TimetableCourse> = from_json(courses)?;
+    Ok(to_json_string(&ics::timetable_to_ics(
+        &courses,
+        &from_json(options)?,
+    )))
 }

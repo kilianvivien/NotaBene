@@ -248,3 +248,51 @@ export function coreTranscriptBlocks(
     passages: number;
   };
 }
+
+// Calendars ------------------------------------------------------------------
+//
+// The core reads and writes the format; the callers in `src/lib/import/ics.ts`
+// and `src/lib/export/ics.ts` turn its wall-clock values into instants (and
+// back) with the machine's zone, and parse what comes back through
+// `src/lib/schema/calendar.ts`. These return the core's JSON unparsed.
+
+/** `{ ok: true, value: { events, skipped } }` or `{ ok: false, refusal }`. */
+export function coreReadIcs(text: string): unknown {
+  return JSON.parse(wasm.icsRead(text));
+}
+
+/** One iCalendar date or date-time as written, or `null`. */
+export function coreIcsDate(value: string, valueParam?: string, tzid?: string): unknown {
+  return JSON.parse(wasm.icsDate(value, valueParam, tzid));
+}
+
+export function coreIcsDuration(value: string): number | null {
+  return wasm.icsDuration(value) ?? null;
+}
+
+export const coreIcsUnescape = wasm.icsUnescape;
+
+export function coreMapRrule(rrule: string): unknown {
+  return JSON.parse(wasm.icsMapRrule(rrule));
+}
+
+/** Each event as a timetable session: `{ meeting }` or `{ skip }`, in order. */
+export function coreTimetableSessions(events: unknown[]): unknown {
+  return JSON.parse(wasm.icsTimetableSessions(JSON.stringify(events)));
+}
+
+export const coreIcsEscape = wasm.icsEscape;
+export const coreIcsFoldLine = wasm.icsFoldLine;
+export const coreIcsDurationBefore = wasm.icsDurationBefore;
+
+export function coreRecurrenceToRrule(rule: unknown, dueDay: number): string {
+  return wasm.icsRecurrenceToRrule(JSON.stringify(rule), dueDay);
+}
+
+export function coreTasksToIcs(tasks: unknown[], options: unknown): unknown {
+  return JSON.parse(wasm.icsTasks(JSON.stringify(tasks), JSON.stringify(options)));
+}
+
+export function coreTimetableToIcs(courses: unknown[], options: unknown): unknown {
+  return JSON.parse(wasm.icsTimetable(JSON.stringify(courses), JSON.stringify(options)));
+}
