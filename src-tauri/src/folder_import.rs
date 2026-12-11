@@ -86,9 +86,35 @@ pub struct FolderManifest {
     truncated: bool,
 }
 
-/// Set by `folder_import_cancel`; the running read stops at its next file.
+/// Running `folder_import_notes` calls by the job id the webview gave them.
+/// `folder_import_cancel` sets the flag; the read stops at its next file.
 #[derive(Default)]
-pub struct FolderImportCancel(Arc<AtomicBool>);
+pub struct FolderImportCancel(Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>);
+
+impl FolderImportCancel {
+    fn register(&self, job_id: &str) -> Result<Arc<AtomicBool>, String> {
+        if job_id.is_empty()
+            || job_id.len() > 64
+            || !job_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        {
+            return Err("invalid:job id".into());
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        self.0
+            .lock()
+            .map_err(|_| "io:import jobs poisoned".to_owned())?
+            .insert(job_id.to_owned(), Arc::clone(&flag));
+        Ok(flag)
+    }
+
+    fn finish(&self, job_id: &str) {
+        if let Ok(mut jobs) = self.0.lock() {
+            jobs.remove(job_id);
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NotesProgress {
@@ -421,6 +447,7 @@ pub async fn folder_import_notes(
     cancel: State<'_, FolderImportCancel>,
     root: String,
     flavour: String,
+    job_id: String,
     progress: Channel<NotesProgress>,
 ) -> Result<FolderNotes, String> {
     let root = granted_root(&roots, &root)?;
@@ -428,22 +455,28 @@ pub async fn folder_import_notes(
         Some(flavour @ (Flavour::Markdown | Flavour::Obsidian)) => flavour,
         _ => return Err(format!("invalid:flavour {flavour}")),
     };
-    cancel.0.store(false, AtomicOrdering::Relaxed);
-    let cancel = Arc::clone(&cancel.0);
-    tauri::async_runtime::spawn_blocking(move || {
+    let flag = cancel.register(&job_id)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let report = |done: usize, total: usize| {
             let _ = progress.send(NotesProgress { done, total });
         };
-        read_notes(&root, flavour, &cancel, &report)
+        read_notes(&root, flavour, &flag, &report)
     })
     .await
-    .map_err(|error| format!("io:{error}"))?
+    .map_err(|error| format!("io:{error}"));
+    cancel.finish(&job_id);
+    result?
 }
 
-/// Stop the running `folder_import_notes` at its next file.
+/// Stop a running `folder_import_notes` at its next file. An unknown id is
+/// fine: the read may have finished a moment ago.
 #[tauri::command]
-pub fn folder_import_cancel(cancel: State<'_, FolderImportCancel>) {
-    cancel.0.store(true, AtomicOrdering::Relaxed);
+pub fn folder_import_cancel(cancel: State<'_, FolderImportCancel>, job_id: String) {
+    if let Ok(jobs) = cancel.0.lock() {
+        if let Some(flag) = jobs.get(&job_id) {
+            flag.store(true, AtomicOrdering::Relaxed);
+        }
+    }
 }
 
 #[cfg(test)]

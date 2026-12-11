@@ -66,12 +66,14 @@ export const tauriFolderImportAdapter: FolderImportAdapter = {
     options.signal?.throwIfAborted();
     const progress = new Channel<{ done: number; total: number }>();
     progress.onmessage = (step) => options.onProgress?.(step);
-    const cancel = () => void invoke('folder_import_cancel');
+    const jobId = crypto.randomUUID();
+    const cancel = () => void invoke('folder_import_cancel', { jobId });
     options.signal?.addEventListener('abort', cancel, { once: true });
     try {
       return await invoke<FolderNotes>('folder_import_notes', {
         root,
         flavour,
+        jobId,
         progress,
       });
     } catch (error) {
