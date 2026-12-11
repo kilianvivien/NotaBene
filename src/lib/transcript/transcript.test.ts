@@ -181,3 +181,34 @@ describe('transcriptBlocks', () => {
     ]);
   });
 });
+
+describe('the lecture clock through the core', () => {
+  // Deterministic, awkward doubles: seventeen significant digits, which a
+  // parser that is one ULP off would change.
+  const awkward = Array.from({ length: 200 }, (_, i) => (i * 0.1 + 1 / 3) * 1.0000001);
+
+  it('shifts every time by exactly what JavaScript would compute', () => {
+    const startMs = 61_237;
+    const stitched = stitchWindows([
+      {
+        window: { index: 0, startMs, endMs: startMs + 600_000 },
+        segments: [segment(awkward.map((start) => word('mot', start)))],
+      },
+    ]);
+    const offset = startMs / 1000;
+    expect(stitched[0]!.words.map((w) => [w.start, w.end])).toEqual(
+      awkward.map((start) => [start + offset, start + 0.3 + offset]),
+    );
+  });
+
+  it('rounds paragraph anchors as Math.round does', () => {
+    const paragraphs = groupParagraphs(
+      awkward.map((start) => segment([word(`mot${Math.round(start)}.`, start * 10)])),
+    );
+    for (const paragraph of paragraphs) {
+      expect(paragraph.startMs).toBe(Math.round(paragraph.words[0]!.start * 1000));
+      expect(paragraph.endMs).toBe(Math.round(paragraph.words.at(-1)!.end * 1000));
+    }
+    expect(paragraphs.length).toBeGreaterThan(1);
+  });
+});

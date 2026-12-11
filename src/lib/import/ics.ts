@@ -2,26 +2,44 @@
  * Reading an iCalendar file into tasks — strictly, and bounded.
  *
  * An `.ics` is untrusted text from anywhere (§11): a university's Moodle, a
- * shared class calendar, a file someone emailed. So the size and the event
- * count are checked before anything is parsed, only `VEVENT` and `VTODO` are
- * read, every property is length-capped, and nothing is approximated
- * silently: a rule that does not fit NotaBene's three recurrence presets
- * imports as one occurrence and says so.
+ * shared class calendar, a file someone emailed. The format is read by the
+ * core (`notabene_core::ics`, plan §7 item 3): it checks the size and the
+ * event count before anything is parsed, reads only `VEVENT` and `VTODO`,
+ * caps every property, and maps a rule onto NotaBene's three recurrence
+ * presets or says it cannot. What it hands back is wall-clock values; this
+ * file turns them into instants, because that needs the machine's zone, or a
+ * `TZID` only `Intl` can answer.
  *
  * Two halves, like the note importers: `parseIcs` reads, and the pure
  * `planCalendarImport` decides what each event would become — new, an update
  * to a task imported before, or unchanged — against the tasks already here.
  */
 import {
+  coreIcsDate,
+  coreIcsDuration,
+  coreIcsUnescape,
+  coreMapRrule,
+  coreReadIcs,
+} from '@/lib/core';
+import {
   anchorRecurrence,
   nextOccurrence,
   nextOccurrenceAfter,
 } from '@/lib/tasks/recurrence';
-import type { ImportWarning, Recurrence, Task } from '@/lib/schema';
+import {
+  ICS_READ_BOUNDS,
+  IcsDateValueSchema,
+  IcsReadSchema,
+  MappedRruleSchema,
+  MAX_ICS_BYTES,
+  overBounds,
+  type IcsDateValue,
+  type ImportWarning,
+  type Recurrence,
+  type Task,
+} from '@/lib/schema';
 
-/** A term's worth of calendars is well under this. */
-export const MAX_ICS_BYTES = 5 * 1024 * 1024;
-export const MAX_ICS_EVENTS = 5_000;
+export { MAX_ICS_BYTES, MAX_ICS_EVENTS } from '@/lib/schema';
 const MAX_TEXT = 10_000;
 
 export class IcsRefusal extends Error {
@@ -74,41 +92,7 @@ function warn(warnings: ImportWarning[], code: string): void {
 
 /** §3.3.11 in reverse. */
 export function unescapeText(value: string): string {
-  return value.replace(/\\([\\;,nN])/g, (_match, char: string) =>
-    char === 'n' || char === 'N' ? '\n' : char,
-  );
-}
-
-interface ContentLine {
-  name: string;
-  params: Record<string, string>;
-  value: string;
-}
-
-/** `DTSTART;TZID="Europe/Paris";VALUE=DATE-TIME:20260131T090000` */
-function parseLine(line: string): ContentLine | null {
-  let inQuotes = false;
-  let colon = -1;
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index];
-    if (char === '"') inQuotes = !inQuotes;
-    else if (char === ':' && !inQuotes) {
-      colon = index;
-      break;
-    }
-  }
-  if (colon <= 0) return null;
-  const [rawName, ...rawParams] = line.slice(0, colon).split(';');
-  const params: Record<string, string> = {};
-  for (const param of rawParams) {
-    const equals = param.indexOf('=');
-    if (equals > 0) {
-      params[param.slice(0, equals).toUpperCase()] = param
-        .slice(equals + 1)
-        .replace(/^"|"$/g, '');
-    }
-  }
-  return { name: rawName!.toUpperCase(), params, value: line.slice(colon + 1) };
+  return coreIcsUnescape(value);
 }
 
 /** The offset of `timeZone` from UTC at `instant`, in milliseconds. */
@@ -136,40 +120,38 @@ function zoneOffset(instant: number, timeZone: string): number {
 }
 
 /**
- * An iCalendar date or date-time, as an ISO instant.
+ * A date as the core read it, as an ISO instant.
  *
  * `Z` is UTC; a `TZID` is converted through `Intl`; a bare date-time is
  * floating and read as local time; a date alone is all-day, at local midnight
  * — which is how NotaBene stores a due day with no time.
  */
-export function parseIcsDate(
-  value: string,
-  params: Record<string, string>,
-  warnings: ImportWarning[] = [],
-): { iso: string; allDay: boolean } | null {
-  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(
-    value.trim(),
-  );
-  if (!match) return null;
-  const [, y, mo, d, h, mi, s, utc] = match;
-  const year = Number(y);
-  const month = Number(mo) - 1;
-  const day = Number(d);
-  if (h === undefined || params.VALUE === 'DATE') {
-    const date = new Date(year, month, day);
-    return Number.isNaN(date.getTime())
-      ? null
-      : { iso: date.toISOString(), allDay: true };
+function resolveIcsDate(
+  date: IcsDateValue,
+  warnings: ImportWarning[],
+): { iso: string; allDay: boolean } {
+  const month = date.month - 1;
+  if (date.kind === 'date') {
+    return { iso: new Date(date.year, month, date.day).toISOString(), allDay: true };
   }
-  const fields = [year, month, day, Number(h), Number(mi), Number(s)] as const;
-  if (utc) return { iso: new Date(Date.UTC(...fields)).toISOString(), allDay: false };
-  if (params.TZID) {
+  const fields = [
+    date.year,
+    month,
+    date.day,
+    date.hour,
+    date.minute,
+    date.second,
+  ] as const;
+  if (date.kind === 'utc') {
+    return { iso: new Date(Date.UTC(...fields)).toISOString(), allDay: false };
+  }
+  if (date.kind === 'zoned' && date.tzid) {
     try {
       const wall = Date.UTC(...fields);
       // Two passes, so a wall time near a clock change lands on the offset in
       // force at that moment rather than the one a few hours earlier.
-      let instant = wall - zoneOffset(wall, params.TZID);
-      instant = wall - zoneOffset(instant, params.TZID);
+      let instant = wall - zoneOffset(wall, date.tzid);
+      instant = wall - zoneOffset(instant, date.tzid);
       return { iso: new Date(instant).toISOString(), allDay: false };
     } catch {
       // A Windows zone name such as "Romance Standard Time" is not one `Intl`
@@ -180,187 +162,84 @@ export function parseIcsDate(
   return { iso: new Date(...fields).toISOString(), allDay: false };
 }
 
+/** An iCalendar date or date-time, as an ISO instant. */
+export function parseIcsDate(
+  value: string,
+  params: Record<string, string>,
+  warnings: ImportWarning[] = [],
+): { iso: string; allDay: boolean } | null {
+  const date = IcsDateValueSchema.nullable().parse(
+    coreIcsDate(value, params.VALUE, params.TZID),
+  );
+  return date ? resolveIcsDate(date, warnings) : null;
+}
+
 /** `P1W`, `-PT15M`, `P1DT2H30M`, in milliseconds. */
 export function parseIcsDuration(value: string): number | null {
-  const match =
-    /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(
-      value.trim(),
-    );
-  if (!match || value.trim() === 'P' || value.trim().endsWith('T')) return null;
-  const [, sign, w, d, h, m, s] = match;
-  const total =
-    (Number(w ?? 0) * 7 * 86_400 +
-      Number(d ?? 0) * 86_400 +
-      Number(h ?? 0) * 3_600 +
-      Number(m ?? 0) * 60 +
-      Number(s ?? 0)) *
-    1000;
-  return sign === '-' ? -total : total;
+  return coreIcsDuration(value);
 }
 
 export function parseIcs(text: string): IcsParse {
-  if (new TextEncoder().encode(text).length > MAX_ICS_BYTES)
-    throw new IcsRefusal('tooLarge');
-  // Unfold before anything else: a folded line is one property (§3.1).
-  const lines = text
-    .replace(/\r\n?/g, '\n')
-    .replace(/\n[ \t]/g, '')
-    .split('\n');
-  if (!lines.some((line) => line.trim().toUpperCase() === 'BEGIN:VCALENDAR')) {
-    throw new IcsRefusal('notCalendar');
-  }
-  const componentCount = lines.filter((line) =>
-    /^BEGIN:(VEVENT|VTODO)\s*$/i.test(line),
-  ).length;
-  if (componentCount > MAX_ICS_EVENTS) throw new IcsRefusal('tooManyEvents');
+  // UTF-8 is never shorter than UTF-16, so a string this long is too large
+  // before it is copied into the core, which measures the rest exactly.
+  if (text.length > MAX_ICS_BYTES) throw new IcsRefusal('tooLarge');
+  const raw = coreReadIcs(text);
+  const tooLarge = overBounds(raw, ICS_READ_BOUNDS);
+  if (tooLarge) throw new Error(`calendar reader: ${tooLarge}`);
+  const read = IcsReadSchema.parse(raw);
+  if (!read.ok) throw new IcsRefusal(read.refusal);
 
-  const events: IcsEvent[] = [];
-  const skipped: IcsParse['skipped'] = [];
+  // Each date is resolved in the order the reader used to meet it, so a
+  // zone `Intl` does not know is counted once per date that names it.
   const warnings: ImportWarning[] = [];
-
-  let stack: string[] = [];
-  let props: ContentLine[] = [];
-  let alarm: ContentLine[] | null = null;
-  let alarms: ContentLine[][] = [];
-
-  const finish = (kind: 'event' | 'todo') => {
-    const first = (name: string) => props.find((prop) => prop.name === name);
-    const text = (name: string, max = MAX_TEXT) =>
-      unescapeText(first(name)?.value ?? '')
-        .slice(0, max)
-        .trim();
-    const summary = text('SUMMARY', 500);
-    const dateProp =
-      kind === 'todo' ? (first('DUE') ?? first('DTSTART')) : first('DTSTART');
-    const start = dateProp
-      ? parseIcsDate(dateProp.value, dateProp.params, warnings)
-      : null;
-    if (!start) {
-      skipped.push({ summary, reason: 'noDate' });
-      return;
-    }
-
+  const events = read.value.events.map((component): IcsEvent => {
+    const start = resolveIcsDate(component.start, warnings);
     let durationMinutes: number | null = null;
-    const endProp = first(kind === 'todo' ? 'DTSTART' : 'DTEND');
-    if (kind === 'event' && endProp) {
-      const end = parseIcsDate(endProp.value, endProp.params, warnings);
-      if (end) durationMinutes = (Date.parse(end.iso) - Date.parse(start.iso)) / 60_000;
-    } else if (first('DURATION')) {
-      const duration = parseIcsDuration(first('DURATION')!.value);
-      if (duration !== null) durationMinutes = duration / 60_000;
+    if (component.end) {
+      const end = resolveIcsDate(component.end, warnings);
+      durationMinutes = (Date.parse(end.iso) - Date.parse(start.iso)) / 60_000;
+    } else if (component.durationMs !== null) {
+      durationMinutes = component.durationMs / 60_000;
     }
 
     let alarmBeforeMs: number | null = null;
-    for (const entries of alarms) {
-      const trigger = entries.find((prop) => prop.name === 'TRIGGER');
-      if (!trigger) continue;
-      if (trigger.params.VALUE === 'DATE-TIME') {
-        const at = parseIcsDate(trigger.value, trigger.params, warnings);
-        if (at) alarmBeforeMs = Date.parse(start.iso) - Date.parse(at.iso);
-      } else {
-        const offset = parseIcsDuration(trigger.value);
-        if (offset !== null) {
-          const fromEnd =
-            trigger.params.RELATED === 'END' && durationMinutes
-              ? durationMinutes * 60_000
-              : 0;
-          alarmBeforeMs = -(offset + fromEnd);
-        }
-      }
-      if (alarmBeforeMs !== null) break;
+    const alarm = component.alarm;
+    if (alarm?.kind === 'at') {
+      const at = resolveIcsDate(alarm.at, warnings);
+      alarmBeforeMs = Date.parse(start.iso) - Date.parse(at.iso);
+    } else if (alarm) {
+      const fromEnd = alarm.relatedEnd && durationMinutes ? durationMinutes * 60_000 : 0;
+      alarmBeforeMs = -(alarm.offsetMs + fromEnd);
     }
 
-    const uid = text('UID', 500) || `${summary}|${start.iso}`;
-    const status = (first('STATUS')?.value ?? '').toUpperCase();
-    events.push({
-      kind,
-      uid,
-      summary,
-      description: text('DESCRIPTION'),
+    return {
+      kind: component.kind,
+      uid: component.uid || `${component.summary}|${start.iso}`,
+      summary: component.summary,
+      description: component.description,
       start: start.iso,
       allDay: start.allDay,
       durationMinutes,
-      rrule: first('RRULE')?.value.trim() ?? null,
-      exceptions: props.some((prop) => prop.name === 'EXDATE' || prop.name === 'RDATE'),
-      overridesOccurrence: Boolean(first('RECURRENCE-ID')),
+      rrule: component.rrule,
+      exceptions: component.exceptions,
+      overridesOccurrence: component.overridesOccurrence,
       alarmBeforeMs,
-      completed:
-        kind === 'todo' && (status === 'COMPLETED' || Boolean(first('COMPLETED'))),
-      location: text('LOCATION', 500) || null,
-      categories: props
-        .filter((prop) => prop.name === 'CATEGORIES')
-        // Split on unescaped commas only: `\,` is a comma inside one name.
-        .flatMap((prop) => prop.value.split(/(?<!\\),/))
-        .map((name) => unescapeText(name).trim().slice(0, 200))
-        .filter(Boolean),
-      cancelled: status === 'CANCELLED',
-      exdates: props
-        .filter((prop) => prop.name === 'EXDATE')
-        .flatMap((prop) =>
-          prop.value
-            .split(',')
-            .map((value) => parseIcsDate(value, prop.params, warnings)?.iso)
-            .filter((iso): iso is string => Boolean(iso)),
-        )
+      completed: component.completed,
+      location: component.location,
+      categories: component.categories,
+      cancelled: component.cancelled,
+      exdates: component.exdates
+        .map((date) => resolveIcsDate(date, warnings).iso)
         .slice(0, 1_000),
-    });
-  };
+    };
+  });
 
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    if (!line) continue;
-    const parsed = parseLine(line);
-    if (!parsed) continue;
-    if (parsed.name === 'BEGIN') {
-      const component = parsed.value.trim().toUpperCase();
-      stack.push(component);
-      if (component === 'VEVENT' || component === 'VTODO') {
-        props = [];
-        alarms = [];
-      } else if (component === 'VALARM') {
-        alarm = [];
-      } else if (
-        !['VCALENDAR', 'VTIMEZONE', 'STANDARD', 'DAYLIGHT'].includes(component) &&
-        stack.length === 2
-      ) {
-        skipped.push({ summary: component, reason: 'unsupported' });
-      }
-      continue;
-    }
-    if (parsed.name === 'END') {
-      const component = stack.pop();
-      if (component === 'VALARM' && alarm) {
-        alarms.push(alarm);
-        alarm = null;
-      } else if (component === 'VEVENT') {
-        finish('event');
-      } else if (component === 'VTODO') {
-        finish('todo');
-      }
-      if (component !== parsed.value.trim().toUpperCase()) stack = [];
-      continue;
-    }
-    const current = stack[stack.length - 1];
-    if (current === 'VALARM' && alarm) alarm.push(parsed);
-    else if (current === 'VEVENT' || current === 'VTODO') props.push(parsed);
-  }
-
-  return { events, skipped, warnings };
+  return { events, skipped: read.value.skipped, warnings };
 }
 
 // ---------------------------------------------------------------------------
 // Recurrence
 // ---------------------------------------------------------------------------
-
-const WEEKDAY_CODES: Record<string, number> = {
-  SU: 0,
-  MO: 1,
-  TU: 2,
-  WE: 3,
-  TH: 4,
-  FR: 5,
-  SA: 6,
-};
 
 export interface MappedRule {
   /** The rule as a NotaBene preset, when its shape fits one. */
@@ -376,84 +255,17 @@ export interface MappedRule {
   count: number | null;
 }
 
+/** The core maps the rule's shape; anchoring it to `start` is the recurrence
+ * engine's, which runs in local time. */
 export function mapRrule(rrule: string, start: string): MappedRule {
-  const fields = new Map<string, string>();
-  for (const part of rrule.split(';')) {
-    const [key, value] = part.split('=');
-    if (key && value !== undefined) fields.set(key.toUpperCase(), value.toUpperCase());
-  }
-  const unsupported: MappedRule = {
-    recurrence: null,
-    fidelity: 'unsupported',
-    until: null,
-    count: null,
-  };
-  const freq = fields.get('FREQ');
-  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY') return unsupported;
-
-  const interval = Number(fields.get('INTERVAL') ?? '1');
-  if (!Number.isInteger(interval) || interval < 1 || interval > 52) return unsupported;
-
-  const recurrence: Recurrence = {
-    freq: freq.toLowerCase() as Recurrence['freq'],
-    interval,
-    weekdays: [],
-    monthDay: null,
-  };
-
-  const known = new Set([
-    'FREQ',
-    'INTERVAL',
-    'BYDAY',
-    'BYMONTHDAY',
-    'BYSETPOS',
-    'COUNT',
-    'UNTIL',
-    'WKST',
-  ]);
-  if ([...fields.keys()].some((key) => !known.has(key))) return unsupported;
-
-  const byDay = fields.get('BYDAY');
-  if (byDay) {
-    if (freq !== 'WEEKLY') return unsupported;
-    const days = byDay.split(',').map((code) => WEEKDAY_CODES[code]);
-    // `1MO` — "the first Monday" — has a numeric prefix and no preset.
-    if (days.some((day) => day === undefined)) return unsupported;
-    recurrence.weekdays = [...new Set(days as number[])].sort((a, b) => a - b);
-  }
-
-  const byMonthDay = fields.get('BYMONTHDAY');
-  const bySetPos = fields.get('BYSETPOS');
-  if (byMonthDay) {
-    if (freq !== 'MONTHLY') return unsupported;
-    const days = byMonthDay.split(',').map(Number);
-    if (days.length === 1 && days[0]! >= 1 && days[0]! <= 31 && !bySetPos) {
-      recurrence.monthDay = days[0]!;
-    } else if (
-      // What NotaBene exports for "the 30th, or the last day of a shorter
-      // month": 28,29,30 with BYSETPOS=-1.
-      bySetPos === '-1' &&
-      days.length >= 2 &&
-      days.every((day, index) => day === 28 + index) &&
-      days[days.length - 1]! <= 31
-    ) {
-      recurrence.monthDay = days[days.length - 1]!;
-    } else {
-      return unsupported;
-    }
-  } else if (bySetPos) {
-    return unsupported;
-  }
-
-  const anchored = anchorRecurrence(recurrence, start) ?? recurrence;
-  const untilValue = fields.get('UNTIL');
-  const until = untilValue ? (parseIcsDate(untilValue, {})?.iso ?? null) : null;
-  const count = fields.has('COUNT') ? Number(fields.get('COUNT')) : null;
+  const mapped = MappedRruleSchema.parse(coreMapRrule(rrule));
+  // The core's `monthDay` is `Number()` of the rule's text, as it always was.
+  const recurrence = mapped.recurrence as Recurrence | null;
   return {
-    recurrence: anchored,
-    fidelity: until || count ? 'simplified' : 'exact',
-    until,
-    count: count !== null && Number.isFinite(count) ? count : null,
+    recurrence: recurrence ? (anchorRecurrence(recurrence, start) ?? recurrence) : null,
+    fidelity: mapped.fidelity,
+    until: mapped.until ? resolveIcsDate(mapped.until, []).iso : null,
+    count: mapped.count,
   };
 }
 

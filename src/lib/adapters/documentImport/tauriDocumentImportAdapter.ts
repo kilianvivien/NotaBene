@@ -1,7 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { nanoid } from 'nanoid';
 import { encodeBlobBase64 } from '@/lib/archive/base64';
-import { ImportedDocumentSchema, type ImportedDocument } from '@/lib/schema';
+import {
+  ImportedDocumentSchema,
+  PdfPageTextsSchema,
+  type ImportedDocument,
+} from '@/lib/schema';
 import type { DocumentImportAdapter, ExtractOptions } from './DocumentImportAdapter';
 
 function parse(value: unknown): ImportedDocument {
@@ -18,8 +22,16 @@ function parse(value: unknown): ImportedDocument {
 async function convert(
   command: string,
   encode: () => Promise<Record<string, unknown>>,
-  { signal }: ExtractOptions = {},
+  options: ExtractOptions = {},
 ): Promise<ImportedDocument> {
+  return parse(await run(command, encode, options));
+}
+
+async function run(
+  command: string,
+  encode: () => Promise<Record<string, unknown>>,
+  { signal }: ExtractOptions = {},
+): Promise<unknown> {
   if (signal?.aborted) throw new Error('cancelled:the import was cancelled');
   const args = await encode();
   // Encoding a large document takes a moment, and nothing was listening.
@@ -29,7 +41,7 @@ async function convert(
     void invoke('document_import_cancel', { jobId }).catch(() => undefined);
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    return parse(await invoke(command, { ...args, jobId }));
+    return await invoke(command, { ...args, jobId });
   } finally {
     signal?.removeEventListener('abort', cancel);
   }
@@ -49,5 +61,15 @@ export const tauriDocumentImportAdapter: DocumentImportAdapter = {
       async () => ({ data: await encodeBlobBase64(bytes), filename, pages }),
       options,
     );
+  },
+  async pdfPageTexts(asset, pages, options) {
+    const answer = PdfPageTextsSchema.parse(
+      await run(
+        'document_pdf_page_text',
+        async () => ({ assetId: asset.assetId, pages: [...new Set(pages)] }),
+        options,
+      ),
+    );
+    return new Map(answer.map(({ page, text }) => [page, text]));
   },
 };

@@ -13,7 +13,7 @@ use anydoc::{ConvertError, Format};
 use base64::Engine;
 use notabene_docparse_client::protocol::{
     ImportDiagnostics, ImportWarning, ImportedAsset, ImportedDocument, ImportedMetadata,
-    ImportedSource, OcrPageText,
+    ImportedSource, OcrPageText, PageText,
 };
 
 use crate::render;
@@ -279,6 +279,43 @@ fn assemble_pages(
     }
 }
 
+/// The text of the named pages of a PDF, 1-indexed (plan §7 item 7).
+///
+/// The shape is what the review read from pdf.js before 1.8: each page's
+/// text runs in the order the page draws them, joined by spaces, whitespace
+/// collapsed. A page the document does not have is left out, and so is one
+/// with no text: a scanned slide has nothing to say here. On a slide deck
+/// this is pdf.js's string exactly; on two columns or two content boxes the
+/// runs come line by line across them, which spelling does not mind.
+pub fn pdf_page_texts(bytes: &[u8], pages: &[u32]) -> Result<Vec<PageText>, String> {
+    let wanted: std::collections::HashSet<u32> = pages.iter().copied().collect();
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let items = pdf_inspector::extract_text_with_positions_mem_with_options(
+        bytes,
+        Some(&wanted),
+        pdf_inspector::PositionOptions::new(),
+    )
+    .map_err(|error| format!("malformed:the PDF could not be read: {error}"))?;
+    let mut by_page: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+    for item in items {
+        if matches!(item.item_type, pdf_inspector::extractor::ItemType::Text)
+            && wanted.contains(&item.page)
+        {
+            by_page.entry(item.page).or_default().push(item.text);
+        }
+    }
+    Ok(by_page
+        .into_iter()
+        .filter_map(|(page, runs)| {
+            let text = runs.join(" ");
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!text.is_empty()).then_some(PageText { page, text })
+        })
+        .collect())
+}
+
 /// A PDF the webview has since read the scanned pages of.
 ///
 /// AnyDoc cannot help here: a PDF has no document-model form, and one scanned
@@ -520,5 +557,87 @@ mod tests {
     fn keeps_the_human_message_after_the_code() {
         let error = conversion_error(ConvertError::Encrypted);
         assert!(error.contains("document is encrypted"), "{error}");
+    }
+
+    /// A PDF written by hand: one Helvetica line per page, and a page that
+    /// draws nothing.
+    fn text_pdf(pages: &[&str]) -> Vec<u8> {
+        let mut pdf = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        let mut object = |pdf: &mut Vec<u8>, body: String| {
+            offsets.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", offsets.len()).as_bytes());
+        };
+        let count = pages.len();
+        object(&mut pdf, "<< /Type /Catalog /Pages 2 0 R >>".into());
+        let kids: Vec<String> = (0..count)
+            .map(|index| format!("{} 0 R", 4 + index * 2))
+            .collect();
+        object(
+            &mut pdf,
+            format!(
+                "<< /Type /Pages /Count {count} /Kids [{}] >>",
+                kids.join(" ")
+            ),
+        );
+        object(
+            &mut pdf,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        );
+        for (index, text) in pages.iter().enumerate() {
+            let contents = 5 + index * 2;
+            object(&mut pdf, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 3 0 R >> >> /Contents {contents} 0 R >>"));
+            let stream = if text.is_empty() {
+                String::new()
+            } else {
+                format!("BT /F1 18 Tf 40 200 Td ({text}) Tj 0 -30 Td (  second   line ) Tj ET")
+            };
+            object(
+                &mut pdf,
+                format!(
+                    "<< /Length {} >>\nstream\n{stream}\nendstream",
+                    stream.len()
+                ),
+            );
+        }
+        let start = pdf.len();
+        pdf.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes(),
+        );
+        for offset in &offsets {
+            pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        pdf.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n",
+                offsets.len() + 1
+            )
+            .as_bytes(),
+        );
+        pdf
+    }
+
+    #[test]
+    fn page_text_is_one_indexed_collapsed_and_skips_empty_or_missing_pages() {
+        let pdf = text_pdf(&["Cours 4 amorti", "", "Resonance"]);
+        let pages = pdf_page_texts(&pdf, &[1, 2, 3, 9]).unwrap();
+        assert_eq!(
+            pages,
+            vec![
+                PageText {
+                    page: 1,
+                    text: "Cours 4 amorti second line".into()
+                },
+                PageText {
+                    page: 3,
+                    text: "Resonance second line".into()
+                },
+            ]
+        );
+        assert_eq!(pdf_page_texts(&pdf, &[3]).unwrap()[0].page, 3);
+        assert!(pdf_page_texts(&pdf, &[]).unwrap().is_empty());
+        assert!(pdf_page_texts(b"not a pdf", &[1])
+            .unwrap_err()
+            .starts_with("malformed:"));
     }
 }

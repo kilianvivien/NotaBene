@@ -1,6 +1,10 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { decodeBase64 } from '@/lib/archive/base64';
-import type { FolderImportAdapter, FolderManifest } from './FolderImportAdapter';
+import type {
+  FolderImportAdapter,
+  FolderManifest,
+  FolderNotes,
+} from './FolderImportAdapter';
 
 interface FolderFile {
   path: string;
@@ -57,6 +61,27 @@ export const tauriFolderImportAdapter: FolderImportAdapter = {
       for (const file of files) out.set(file.path, file.text ?? '');
     }
     return out;
+  },
+  async readNotes(root, flavour, options = {}) {
+    options.signal?.throwIfAborted();
+    const progress = new Channel<{ done: number; total: number }>();
+    progress.onmessage = (step) => options.onProgress?.(step);
+    const jobId = crypto.randomUUID();
+    const cancel = () => void invoke('folder_import_cancel', { jobId });
+    options.signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      return await invoke<FolderNotes>('folder_import_notes', {
+        root,
+        flavour,
+        jobId,
+        progress,
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
+      throw error;
+    } finally {
+      options.signal?.removeEventListener('abort', cancel);
+    }
   },
   async readBytes(root, paths) {
     const out = new Map<string, Blob>();

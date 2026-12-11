@@ -5,7 +5,7 @@
  * whole of it. Applying is one `source: 'ai'` version per note touched, it
  * only ever inserts into the student's note, and marks only the transcript.
  */
-import { assets, library } from '@/lib/adapters';
+import { assets, documentImporter, library } from '@/lib/adapters';
 import {
   AiParseError,
   REVIEW_KINDS,
@@ -29,7 +29,6 @@ import {
   type SaidParagraph,
 } from '@/lib/review/lecture';
 import type { Attachment, Note, NoteDoc } from '@/lib/schema';
-import { pdfPageTexts } from '@/lib/pdf/pageText';
 import { slideKey } from '@/lib/slides/anchors';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -115,9 +114,12 @@ async function slideTexts(
     const wanted = pages.get(attachment.id);
     if (!wanted || signal?.aborted) continue;
     try {
-      const blob = await assets.get(attachment.assetId);
-      if (!blob) throw new Error(`no file for ${attachment.id}`);
-      for (const [page, text] of await pdfPageTexts(blob, wanted, signal)) {
+      const read = await documentImporter.pdfPageTexts(
+        { assetId: attachment.assetId, load: () => assets.get(attachment.assetId) },
+        wanted,
+        { signal },
+      );
+      for (const [page, text] of read) {
         texts.set(slideKey({ attachmentId: attachment.id, page }), text);
       }
     } catch {

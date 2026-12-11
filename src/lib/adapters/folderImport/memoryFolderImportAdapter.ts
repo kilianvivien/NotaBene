@@ -1,3 +1,4 @@
+import { coreReadFolder } from '@/lib/core';
 import type {
   FolderEntry,
   FolderImportAdapter,
@@ -25,7 +26,7 @@ export function createMemoryFolderImportAdapter(
       throw new Error('not_picked:only a folder chosen in the import panel can be read');
     return found;
   };
-  return {
+  const adapter: FolderImportAdapter = {
     supported: Object.keys(trees).length > 0,
     async pickFolder() {
       return options.picked ?? Object.keys(trees)[0] ?? null;
@@ -55,6 +56,22 @@ export function createMemoryFolderImportAdapter(
         }),
       );
     },
+    async readNotes(root, flavour, options = {}) {
+      options.signal?.throwIfAborted();
+      const manifest = await adapter.scan(root);
+      const notes = manifest.files.filter((file) =>
+        /\.(?:md|markdown)$/i.test(file.path),
+      );
+      const texts = Object.fromEntries(
+        await adapter.readText(
+          root,
+          notes.map((file) => file.path),
+        ),
+      );
+      const scan = coreReadFolder(flavour, manifest.files, texts);
+      options.onProgress?.({ done: notes.length, total: notes.length });
+      return { root, skipped: manifest.skipped, truncated: manifest.truncated, scan };
+    },
     async readBytes(root, paths) {
       const files = tree(root);
       return new Map(
@@ -66,6 +83,7 @@ export function createMemoryFolderImportAdapter(
       );
     },
   };
+  return adapter;
 }
 
 export const memoryFolderImportAdapter = createMemoryFolderImportAdapter();

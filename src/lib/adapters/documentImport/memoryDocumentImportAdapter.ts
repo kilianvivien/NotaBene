@@ -1,3 +1,4 @@
+import { pdfPageTexts } from '@/lib/pdf/pageText';
 import { ImportedDocumentSchema, type ImportedDocument } from '@/lib/schema';
 import type { DocumentImportAdapter } from './DocumentImportAdapter';
 
@@ -25,5 +26,12 @@ export const memoryDocumentImportAdapter: DocumentImportAdapter = {
   async extractPdfWithOcr() {
     // Reaching this means something offered OCR on a build that has none.
     throw new Error('not_supported:PDF conversion requires the NotaBene desktop app');
+  },
+  // The browser shell has no helper; pdf.js reads the page in the webview,
+  // as the desktop build did before 1.8.
+  async pdfPageTexts(asset, pages, options) {
+    const blob = await asset.load();
+    if (!blob) throw new Error(`not_found:${asset.assetId}`);
+    return pdfPageTexts(blob, pages, options?.signal);
   },
 };

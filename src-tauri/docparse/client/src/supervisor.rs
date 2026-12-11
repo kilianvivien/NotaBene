@@ -21,7 +21,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::protocol::{ImportedDocument, Request, Response, CONVERSION_TIMEOUT, MAX_OUTPUT_BYTES};
+use crate::protocol::{
+    ImportedDocument, PageText, Request, Response, CONVERSION_TIMEOUT, MAX_OUTPUT_BYTES,
+};
 
 /// The helper died: a signal, an abort, a stack overflow, a non-zero exit, or
 /// an answer that is not one. Translated in the webview (`import.parserCrashed`).
@@ -128,6 +130,44 @@ pub fn run(
     limits: &Limits,
     slot: &Slot,
 ) -> Result<ImportedDocument, String> {
+    match run_request(helper, request, body, limits, slot)? {
+        Response::Ok(document) => Ok(document),
+        _ => Err(fail(
+            E_CRASHED,
+            "the document reader answered another question",
+        )),
+    }
+}
+
+/// The text of some pages of a PDF (`Request::PdfPageText`).
+pub fn run_pages(
+    helper: &Helper,
+    request: &Request,
+    body: &[u8],
+    limits: &Limits,
+    slot: &Slot,
+) -> Result<Vec<PageText>, String> {
+    if !matches!(request, Request::PdfPageText { .. }) {
+        return Err(fail("read_failed", "not a page text request"));
+    }
+    match run_request(helper, request, body, limits, slot)? {
+        Response::Pages(pages) => Ok(pages),
+        _ => Err(fail(
+            E_CRASHED,
+            "the document reader answered another question",
+        )),
+    }
+}
+
+/// Spawn the helper for one request and read its one answer, which is never
+/// an `Err` here: that becomes the `Err` of the result.
+fn run_request(
+    helper: &Helper,
+    request: &Request,
+    body: &[u8],
+    limits: &Limits,
+    slot: &Slot,
+) -> Result<Response, String> {
     request.check()?;
     if request.length() != body.len() as u64 {
         return Err(fail(
@@ -215,8 +255,8 @@ pub fn run(
             return Err(fail(E_CRASHED, describe(&status)));
         }
         match serde_json::from_slice::<Response>(answer.trim_ascii_end()) {
-            Ok(Response::Ok(document)) => Ok(document),
             Ok(Response::Err(error)) => Err(error),
+            Ok(answer) => Ok(answer),
             Err(_) => {
                 log_crash(&status, &tail);
                 Err(fail(

@@ -31,6 +31,20 @@ export interface FolderManifest {
   truncated: boolean;
 }
 
+/** `folder_import_notes`'s answer: the walk's own findings, and the core's
+ * folder reader's scan, untrusted until the reader parses it. */
+export interface FolderNotes {
+  root: string;
+  skipped: FolderSkip[];
+  truncated: boolean;
+  scan: unknown;
+}
+
+export interface FolderNotesOptions {
+  signal?: AbortSignal;
+  onProgress?(progress: { done: number; total: number }): void;
+}
+
 export interface FolderImportAdapter {
   /** False on a build that cannot read folders at all — the choice stays
    * visible and disabled rather than disappearing. */
@@ -39,5 +53,13 @@ export interface FolderImportAdapter {
   pickFolder(): Promise<string | null>;
   scan(root: string): Promise<FolderManifest>;
   readText(root: string, paths: string[]): Promise<Map<string, string>>;
+  /** Walk, read and convert every note in one call — the core's folder
+   * reader (`notabene_core::sources::folder`). Pictures stay where they are
+   * until `readBytes`. */
+  readNotes(
+    root: string,
+    flavour: 'markdown' | 'obsidian',
+    options?: FolderNotesOptions,
+  ): Promise<FolderNotes>;
   readBytes(root: string, paths: string[]): Promise<Map<string, Blob>>;
 }

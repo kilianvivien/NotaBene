@@ -40,7 +40,7 @@ fn main() -> ExitCode {
     };
 
     let response = match convert_caught(request, body) {
-        Ok(document) => Response::Ok(document),
+        Ok(response) => response,
         Err(error) => Response::Err(error),
     };
 
@@ -62,15 +62,17 @@ fn main() -> ExitCode {
 /// and the app said so before the move (`conversion_failed:` from the
 /// `spawn_blocking` join). Keep that answer; only what cannot be caught -- an
 /// abort, a stack overflow -- becomes a crash.
-fn convert_caught(
-    request: Request,
-    body: Vec<u8>,
-) -> Result<notabene_docparse_client::ImportedDocument, String> {
+fn convert_caught(request: Request, body: Vec<u8>) -> Result<Response, String> {
     std::panic::catch_unwind(move || match request {
-        Request::Convert { filename, .. } => convert::convert(body, PathBuf::from(filename)),
+        Request::Convert { filename, .. } => {
+            convert::convert(body, PathBuf::from(filename)).map(Response::Ok)
+        }
         Request::ConvertPdfWithOcr {
             filename, pages, ..
-        } => convert::convert_pdf_with_ocr(body, PathBuf::from(filename), pages),
+        } => convert::convert_pdf_with_ocr(body, PathBuf::from(filename), pages).map(Response::Ok),
+        Request::PdfPageText { pages, .. } => {
+            convert::pdf_page_texts(&body, &pages).map(Response::Pages)
+        }
     })
     .unwrap_or_else(|payload| {
         let message = payload

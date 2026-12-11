@@ -17,12 +17,21 @@
  *   student has not mapped is never written.
  *
  * Times become floating local minutes from the instant the parser produced —
- * the wall-clock time the student will live the lecture at.
+ * the wall-clock time the student will live the lecture at. Reading an event
+ * as a session is the core's (`notabene_core::ics::session`); planning it
+ * against the courses already here is this file's.
  */
 import type { IcsEvent, IcsParse } from './ics';
 import { looksLikeDeadline } from './ics';
+import { coreTimetableSessions } from '@/lib/core';
 import { fold } from '@/lib/search/fold';
-import type { Course, CourseMeeting } from '@/lib/schema';
+import {
+  ICS_READ_BOUNDS,
+  overBounds,
+  TimetableSessionsSchema,
+  type Course,
+  type CourseMeeting,
+} from '@/lib/schema';
 import { localDay } from '@/lib/utils/calendar';
 import { newId } from '@/lib/schema';
 
@@ -54,104 +63,53 @@ export interface TimetablePlan {
   skipped: { summary: string; reason: TimetableSkipReason }[];
 }
 
-const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const;
-
 function minutesOf(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
 }
 
-/** `FREQ=WEEKLY` with an optional `BYDAY`, `UNTIL` or `COUNT`, and nothing
- * else — the only repetition a meeting can hold exactly. */
-function weeklyRule(
-  rrule: string,
-  start: Date,
-): { weekdays: number[]; until: string | null; count: number | null } | null {
-  const parts = new Map(
-    rrule.split(';').map((part) => {
-      const [name = '', value = ''] = part.split('=');
-      return [name.toUpperCase(), value.toUpperCase()] as const;
-    }),
-  );
-  if (parts.get('FREQ') !== 'WEEKLY') return null;
-  if ((parts.get('INTERVAL') ?? '1') !== '1') return null;
-  for (const name of parts.keys()) {
-    if (!['FREQ', 'INTERVAL', 'BYDAY', 'UNTIL', 'COUNT', 'WKST'].includes(name))
-      return null;
-  }
-  const byDay = parts.get('BYDAY');
-  const weekdays = byDay
-    ? byDay.split(',').map((code) => WEEKDAY_CODES.indexOf(code as never))
-    : [start.getDay()];
-  if (weekdays.some((day) => day < 0)) return null;
-  const untilRaw = parts.get('UNTIL');
-  let until: string | null = null;
-  if (untilRaw) {
-    const match = /^(\d{4})(\d{2})(\d{2})/.exec(untilRaw);
-    if (!match) return null;
-    until = `${match[1]}-${match[2]}-${match[3]}`;
-  }
-  const count = parts.has('COUNT') ? Number(parts.get('COUNT')) : null;
-  if (count !== null && !(count > 0)) return null;
-  return { weekdays: [...new Set(weekdays)].sort((a, b) => a - b), until, count };
-}
-
-/** The last day of a weekly series that stops after `count` meetings. */
-function untilForCount(from: Date, weekdays: number[], count: number): string {
-  let met = 0;
-  const day = new Date(from);
-  // Bounded: a count of n on one weekday ends within 7n days.
-  for (let step = 0; step < count * 7 + 7; step += 1) {
-    if (weekdays.includes(day.getDay())) {
-      met += 1;
-      if (met === count) return localDay(day);
-    }
-    day.setDate(day.getDate() + 1);
-  }
-  return localDay(day);
-}
-
 type Read = { meeting: Omit<CourseMeeting, 'id'> } | { skip: TimetableSkipReason };
 
-function readSession(event: IcsEvent): Read {
-  if (event.overridesOccurrence) return { skip: 'override' };
-  if (event.allDay) return { skip: 'allDay' };
-  if (event.durationMinutes === null || event.durationMinutes <= 0)
-    return { skip: 'noEnd' };
-  // A deadline is a task, not a class; the task import keeps it.
-  if (looksLikeDeadline(event)) return { skip: 'deadline' };
+/** An event's wall-clock values in the student's zone: what the core reads a
+ * session from. */
+function clockOf(event: IcsEvent, durationMinutes: number) {
   const startsAt = new Date(event.start);
-  const endsAt = new Date(startsAt.getTime() + event.durationMinutes * 60_000);
-  const day = localDay(startsAt);
-  // A session that runs past midnight is not a lecture a note is ready for.
-  if (localDay(new Date(endsAt.getTime() - 1)) !== day) return { skip: 'multiDay' };
-  const start = minutesOf(startsAt);
-  const end = minutesOf(endsAt) || 24 * 60 - 1;
-
-  const base = {
-    title: event.summary.trim().slice(0, 300) || null,
-    start,
-    end,
-    location: event.location,
-    from: day,
-    skip: [] as string[],
-    templateId: null,
-    importKey: `ics:${event.uid}`.slice(0, 2_000),
-  };
-  if (!event.rrule) {
-    return { meeting: { ...base, weekdays: [startsAt.getDay()], until: day } };
-  }
-  const rule = weeklyRule(event.rrule, startsAt);
-  // An endless series has no term to hold; the student can set one by hand.
-  if (!rule || (!rule.until && !rule.count)) return { skip: 'unsupportedRepeat' };
-  const until = rule.until ?? untilForCount(startsAt, rule.weekdays, rule.count!);
+  const endsAt = new Date(startsAt.getTime() + durationMinutes * 60_000);
+  const end = minutesOf(endsAt);
   return {
-    meeting: {
-      ...base,
-      weekdays: rule.weekdays,
-      until,
-      skip: [...new Set(event.exdates.map((iso) => localDay(new Date(iso))))].sort(),
-    },
+    day: localDay(startsAt),
+    endDay: localDay(new Date(endsAt.getTime() - 1)),
+    start: minutesOf(startsAt),
+    end: Number.isNaN(end) ? null : end,
+    skip: event.exdates.map((iso) => localDay(new Date(iso))),
   };
+}
+
+/**
+ * Every event as a session, or why it is not one, read by the core in one
+ * call (`notabene_core::ics::session`): a dated meeting by default, a weekly
+ * series only from a plain weekly `RRULE` that ends, ending at 23:59 at the
+ * latest. A deadline is a task, not a class — the task import keeps it.
+ */
+function readSessions(events: readonly IcsEvent[]): Read[] {
+  const raw = coreTimetableSessions(
+    events.map((event) => ({
+      uid: event.uid,
+      summary: event.summary,
+      location: event.location,
+      rrule: event.rrule,
+      allDay: event.allDay,
+      durationMinutes: event.durationMinutes,
+      overridesOccurrence: event.overridesOccurrence,
+      deadline: looksLikeDeadline(event),
+      clock:
+        event.durationMinutes !== null && event.durationMinutes > 0
+          ? clockOf(event, event.durationMinutes)
+          : null,
+    })),
+  );
+  const tooLarge = overBounds(raw, ICS_READ_BOUNDS);
+  if (tooLarge) throw new Error(`timetable reader: ${tooLarge}`);
+  return TimetableSessionsSchema.parse(raw);
 }
 
 const sameMeeting = (a: Omit<CourseMeeting, 'id'>, b: CourseMeeting) =>
@@ -184,7 +142,8 @@ export function planTimetableImport(
   const skipped: TimetablePlan['skipped'] = [];
   const seen = new Set<string>();
 
-  for (const event of parse.events) {
+  const reads = readSessions(parse.events);
+  for (const [index, event] of parse.events.entries()) {
     if (event.kind !== 'event') continue;
     const importKey = `ics:${event.uid}`.slice(0, 2_000);
     if (seen.has(importKey)) continue;
@@ -205,7 +164,7 @@ export function planTimetableImport(
         };
       }
     } else {
-      const read = readSession(event);
+      const read = reads[index]!;
       if ('skip' in read) {
         skipped.push({ summary: event.summary, reason: read.skip });
       } else {

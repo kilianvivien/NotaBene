@@ -20,15 +20,23 @@
 //!
 //! The walk returns a manifest only, so the preview can say "900 notes, 40
 //! images" before a single file has been read.
+//!
+//! Since 1.8 the notes are also converted here (`folder_import_notes`), by
+//! `notabene_core::sources`, so a vault crosses IPC once as converted notes
+//! rather than file by file as text. Pictures still wait for `folder_read`
+//! until the import stores them.
 
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use chrono::{DateTime, SecondsFormat, Utc};
+use notabene_core::sources::{self, folder::FolderReader, note::Flavour};
 use serde::Serialize;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -40,6 +48,10 @@ const MAX_FILES: usize = 20_000;
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 /// One `folder_read` call's worth. The webview batches under it.
 const MAX_READ_BYTES: u64 = 96 * 1024 * 1024;
+
+/// All the note text one `folder_import_notes` call reads. Every byte of it
+/// crosses IPC once, converted.
+const MAX_NOTES_TEXT_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Folders the student picked this session. A set rather than one slot so a
 /// second import in the same session does not revoke the first mid-read.
@@ -72,6 +84,52 @@ pub struct FolderManifest {
     skipped: Vec<FolderSkip>,
     /// The walk stopped at `MAX_FILES`. Said, never silent.
     truncated: bool,
+}
+
+/// Running `folder_import_notes` calls by the job id the webview gave them.
+/// `folder_import_cancel` sets the flag; the read stops at its next file.
+#[derive(Default)]
+pub struct FolderImportCancel(Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>);
+
+impl FolderImportCancel {
+    fn register(&self, job_id: &str) -> Result<Arc<AtomicBool>, String> {
+        if job_id.is_empty()
+            || job_id.len() > 64
+            || !job_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        {
+            return Err("invalid:job id".into());
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        self.0
+            .lock()
+            .map_err(|_| "io:import jobs poisoned".to_owned())?
+            .insert(job_id.to_owned(), Arc::clone(&flag));
+        Ok(flag)
+    }
+
+    fn finish(&self, job_id: &str) {
+        if let Ok(mut jobs) = self.0.lock() {
+            jobs.remove(job_id);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NotesProgress {
+    done: usize,
+    total: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderNotes {
+    root: String,
+    /// What the walk itself skipped; the reader's own skips are in `scan`.
+    skipped: Vec<FolderSkip>,
+    truncated: bool,
+    scan: sources::folder::FolderScan,
 }
 
 #[derive(Debug, Serialize)]
@@ -259,6 +317,79 @@ fn read(root: &Path, paths: &[String], as_text: bool) -> Result<Vec<FolderFile>,
     Ok(out)
 }
 
+fn read_text(path: &Path, relative: &str) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|error| format!("io:{relative}: {error}"))?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err(format!("too_large:{relative}"));
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
+}
+
+struct DiskReader<'a> {
+    root: &'a Path,
+    total_bytes: u64,
+    cancel: &'a AtomicBool,
+    progress: &'a dyn Fn(usize, usize),
+}
+
+impl FolderReader for DiskReader<'_> {
+    fn text(&mut self, relative: &str) -> Result<String, String> {
+        if self.cancel.load(AtomicOrdering::Relaxed) {
+            return Err("cancelled".into());
+        }
+        let text = read_text(&resolve(self.root, relative)?, relative)?;
+        self.total_bytes += text.len() as u64;
+        if self.total_bytes > MAX_NOTES_TEXT_BYTES {
+            return Err(format!("too_large:notes over {MAX_NOTES_TEXT_BYTES} bytes"));
+        }
+        Ok(text)
+    }
+
+    fn progress(&mut self, done: usize, total: usize) -> Result<(), String> {
+        if self.cancel.load(AtomicOrdering::Relaxed) {
+            return Err("cancelled".into());
+        }
+        (self.progress)(done, total);
+        Ok(())
+    }
+
+    fn host(&mut self, value: &str) -> Option<String> {
+        sources::url_host(value)
+    }
+}
+
+fn read_notes(
+    root: &Path,
+    flavour: Flavour,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(usize, usize),
+) -> Result<FolderNotes, String> {
+    let manifest = scan(root);
+    let files: Vec<sources::folder::FolderFile> = manifest
+        .files
+        .iter()
+        .map(|file| sources::folder::FolderFile {
+            path: file.path.clone(),
+            created_at: file.created_at.clone(),
+            modified_at: file.modified_at.clone(),
+        })
+        .collect();
+    let mut reader = DiskReader {
+        root,
+        total_bytes: 0,
+        cancel,
+        progress,
+    };
+    let scan = sources::folder::read_folder(flavour, &files, &sources::collate, &mut reader)?;
+    Ok(FolderNotes {
+        root: manifest.root,
+        skipped: manifest.skipped,
+        truncated: manifest.truncated,
+        scan,
+    })
+}
+
 /// Ask the student for a folder, and remember that they chose it.
 #[tauri::command]
 pub async fn folder_import_pick(
@@ -308,6 +439,46 @@ pub async fn folder_read(
         .map_err(|error| format!("io:{error}"))?
 }
 
+/// Read and convert every note under a picked folder (`flavour` is
+/// `markdown` or `obsidian`), reporting progress on `progress`.
+#[tauri::command]
+pub async fn folder_import_notes(
+    roots: State<'_, ImportRoots>,
+    cancel: State<'_, FolderImportCancel>,
+    root: String,
+    flavour: String,
+    job_id: String,
+    progress: Channel<NotesProgress>,
+) -> Result<FolderNotes, String> {
+    let root = granted_root(&roots, &root)?;
+    let flavour = match Flavour::parse(&flavour) {
+        Some(flavour @ (Flavour::Markdown | Flavour::Obsidian)) => flavour,
+        _ => return Err(format!("invalid:flavour {flavour}")),
+    };
+    let flag = cancel.register(&job_id)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let report = |done: usize, total: usize| {
+            let _ = progress.send(NotesProgress { done, total });
+        };
+        read_notes(&root, flavour, &flag, &report)
+    })
+    .await
+    .map_err(|error| format!("io:{error}"));
+    cancel.finish(&job_id);
+    result?
+}
+
+/// Stop a running `folder_import_notes` at its next file. An unknown id is
+/// fine: the read may have finished a moment ago.
+#[tauri::command]
+pub fn folder_import_cancel(cancel: State<'_, FolderImportCancel>, job_id: String) {
+    if let Ok(jobs) = cancel.0.lock() {
+        if let Some(flag) = jobs.get(&job_id) {
+            flag.store(true, AtomicOrdering::Relaxed);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -338,6 +509,43 @@ mod tests {
         fs::write(root.join("Index.md"), "[[Week 4]]").unwrap();
         fs::write(root.join(".obsidian/app.json"), "{}").unwrap();
         TempDir(fs::canonicalize(root).unwrap())
+    }
+
+    #[test]
+    fn reads_and_converts_a_vault_in_one_call_and_stops_on_cancel() {
+        let dir = vault();
+        fs::write(
+            dir.0.join("Index.md"),
+            "---\nsource: https://www.Example.org/a\n---\n[[Week 4]] ![[spring.png]]",
+        )
+        .unwrap();
+        let steps = Mutex::new(Vec::new());
+        let report = |done: usize, total: usize| steps.lock().unwrap().push((done, total));
+        let read = read_notes(&dir.0, Flavour::Obsidian, &AtomicBool::new(false), &report).unwrap();
+        let notes = &read.scan.notes;
+        assert_eq!(notes.len(), 2);
+        let index = notes
+            .iter()
+            .find(|note| note.source_key == "Index.md")
+            .unwrap();
+        assert_eq!(index.attachments[0].path, "Physics/attachments/spring.png");
+        assert!(index.markdown.contains("![](asset:nb-source-0)"));
+        assert_eq!(index.tags[0].name, "example.org");
+        let week = notes
+            .iter()
+            .find(|note| note.source_key == "Physics/Week 4.md")
+            .unwrap();
+        assert_eq!(week.markdown, "# Damping");
+        assert!(week.file_updated_at.is_some());
+        assert_eq!(steps.lock().unwrap().last(), Some(&(2, 2)));
+
+        let cancelled = read_notes(
+            &dir.0,
+            Flavour::Obsidian,
+            &AtomicBool::new(true),
+            &|_, _| {},
+        );
+        assert_eq!(cancelled.err().as_deref(), Some("cancelled"));
     }
 
     #[test]

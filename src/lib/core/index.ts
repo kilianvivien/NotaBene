@@ -149,3 +149,150 @@ export function coreDeckToAnkiTsv(
 export function coreAnkiFileName(deck: unknown): string {
   return wasm.ankiFileName(JSON.stringify(deck));
 }
+
+// Importing ------------------------------------------------------------------
+
+/** `new URL(value).hostname`, or `null` for what does not parse. */
+function urlHost(value: string): string | null {
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return null;
+  }
+}
+
+const localeCompare = (a: string, b: string): number => a.localeCompare(b);
+
+export type CoreFrontmatterValue = string | string[];
+
+export function coreParseFrontmatter(markdown: string): {
+  data: Record<string, CoreFrontmatterValue>;
+  body: string;
+  unsupported: string[];
+} {
+  return JSON.parse(wasm.parseFrontmatter(markdown));
+}
+
+/** `convertMarkdownNote` in Rust, as untrusted JSON: parse it before use. */
+export function coreConvertMarkdownNote(
+  text: string,
+  flavour: 'markdown' | 'obsidian' | 'notion',
+  title: string,
+  resolvers: {
+    attachment(href: string): string | null;
+    noteLink(href: string): string | null;
+  },
+): unknown {
+  return JSON.parse(
+    wasm.convertMarkdownNote(
+      text,
+      flavour,
+      title,
+      resolvers.attachment,
+      resolvers.noteLink,
+      urlHost,
+    ),
+  );
+}
+
+/** The folder reader over a manifest whose note texts are already in
+ * memory, as untrusted JSON. */
+export function coreReadFolder(
+  flavour: 'markdown' | 'obsidian',
+  files: { path: string; createdAt: string | null; modifiedAt: string | null }[],
+  texts: Record<string, string>,
+): unknown {
+  return JSON.parse(
+    wasm.readFolder(flavour, JSON.stringify(files), texts, localeCompare, urlHost),
+  );
+}
+
+/** `planSourceImport` in Rust, as untrusted JSON. */
+export function corePlanSourceImport(
+  scan: unknown,
+  context: unknown,
+  newId: () => string,
+): unknown {
+  return JSON.parse(
+    wasm.planSourceImport(
+      JSON.stringify(scan),
+      JSON.stringify(context),
+      newId,
+      localeCompare,
+    ),
+  );
+}
+
+// Transcripts ----------------------------------------------------------------
+
+const [pauseMs = 0, targetMs = 0, reviewConfidence = 0] = wasm.transcriptConstants();
+export const PARAGRAPH_PAUSE_MS = pauseMs;
+export const PARAGRAPH_TARGET_MS = targetMs;
+export const REVIEW_CONFIDENCE = reviewConfidence;
+
+/** `stitchWindows` in Rust: JSON across, once per transcription. */
+export function coreStitchWindows(windows: unknown[]): unknown[] {
+  return JSON.parse(wasm.stitchWindows(JSON.stringify(windows))) as unknown[];
+}
+
+export function coreGroupParagraphs(segments: unknown[]): unknown[] {
+  return JSON.parse(wasm.groupParagraphs(JSON.stringify(segments))) as unknown[];
+}
+
+export function coreTranscriptBlocks(
+  paragraphs: unknown[],
+  recordingId: string,
+): { blocks: unknown[]; passages: number } {
+  return JSON.parse(wasm.transcriptBlocks(JSON.stringify(paragraphs), recordingId)) as {
+    blocks: unknown[];
+    passages: number;
+  };
+}
+
+// Calendars ------------------------------------------------------------------
+//
+// The core reads and writes the format; the callers in `src/lib/import/ics.ts`
+// and `src/lib/export/ics.ts` turn its wall-clock values into instants (and
+// back) with the machine's zone, and parse what comes back through
+// `src/lib/schema/calendar.ts`. These return the core's JSON unparsed.
+
+/** `{ ok: true, value: { events, skipped } }` or `{ ok: false, refusal }`. */
+export function coreReadIcs(text: string): unknown {
+  return JSON.parse(wasm.icsRead(text));
+}
+
+/** One iCalendar date or date-time as written, or `null`. */
+export function coreIcsDate(value: string, valueParam?: string, tzid?: string): unknown {
+  return JSON.parse(wasm.icsDate(value, valueParam, tzid));
+}
+
+export function coreIcsDuration(value: string): number | null {
+  return wasm.icsDuration(value) ?? null;
+}
+
+export const coreIcsUnescape = wasm.icsUnescape;
+
+export function coreMapRrule(rrule: string): unknown {
+  return JSON.parse(wasm.icsMapRrule(rrule));
+}
+
+/** Each event as a timetable session: `{ meeting }` or `{ skip }`, in order. */
+export function coreTimetableSessions(events: unknown[]): unknown {
+  return JSON.parse(wasm.icsTimetableSessions(JSON.stringify(events)));
+}
+
+export const coreIcsEscape = wasm.icsEscape;
+export const coreIcsFoldLine = wasm.icsFoldLine;
+export const coreIcsDurationBefore = wasm.icsDurationBefore;
+
+export function coreRecurrenceToRrule(rule: unknown, dueDay: number): string {
+  return wasm.icsRecurrenceToRrule(JSON.stringify(rule), dueDay);
+}
+
+export function coreTasksToIcs(tasks: unknown[], options: unknown): unknown {
+  return JSON.parse(wasm.icsTasks(JSON.stringify(tasks), JSON.stringify(options)));
+}
+
+export function coreTimetableToIcs(courses: unknown[], options: unknown): unknown {
+  return JSON.parse(wasm.icsTimetable(JSON.stringify(courses), JSON.stringify(options)));
+}
