@@ -1,5 +1,40 @@
 # Release notes
 
+## NotaBene 1.8.0 — 11 December 2026
+
+Faster, sturdier imports and exports, with the file work moved into Rust
+underneath. Nothing about how you take notes changes.
+
+- **Import a Markdown folder or Obsidian vault in one pass.** The Mac app
+  reads and converts the whole folder natively instead of note by note,
+  with progress you can stop. Notion exports are also read natively.
+- **Faster exports.** Markdown, HTML, Word and Anki exports are written
+  natively and saved straight to the place you choose. NotaBene refuses an
+  export if a selected note changed while the save panel was open.
+- **Sturdier calendars.** Importing and exporting `.ics` files and
+  timetables now uses the same native reader. A calendar with an absurdly
+  long duration or a weekly series running past the year 9999 is now
+  skipped instead of stalling the import.
+- **Slide text read in the document helper.** The lecture review reads a
+  PDF's slide text in the same separate process that already converts
+  documents, so a damaged file is contained there.
+- Every parser that reads files from elsewhere (Markdown, calendars,
+  folders, documents) was fuzzed before release.
+
+**Before you update.** Make a backup (⌘⇧B). This release keeps the same
+library format as 1.7.0.
+
+**Verification.** The production web build, lint, 1,743 JavaScript tests,
+43 Chromium tests, and 312 Rust workspace tests passed; the calendar,
+folder import and transcript rules were checked against the previous
+TypeScript output. The full-year macOS performance walkthrough, the
+real-vault and Notion re-imports and the full desktop release QA remain
+open.
+
+**Download** [NotaBene 1.8.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.8.0/NotaBene_1.8.0_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v1.7.0...v1.8.0)
+
 ## NotaBene 1.7.0 — 7 December 2026
 
 Keep a full year of notes, slides and recordings in one library.

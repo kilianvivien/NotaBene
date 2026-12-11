@@ -749,3 +749,16 @@ Core notes (1.8, plan §7) worth knowing before touching it:
   selection if a note changed while the save panel was open. PDF keeps its
   existing renderer. `src/lib/core/export.test.ts` checks golden output from
   the TypeScript exporters, including normalized Word parts from `docx` 9.
+- Folder and Obsidian reading, the import plan (`sources/`), `.ics` read and
+  write (`ics/`) and transcript stitching (`transcript.rs`) are core rules;
+  their TypeScript files are thin wrappers that parse the result through Zod
+  (`schema/sourceImport.ts`, `schema/calendar.ts`). `folder_import_notes`
+  reads a vault in one call. `import/sources/oracle/` is the pre-1.8
+  TypeScript, kept only as a test oracle — never import it from app code.
+  Turning `.ics` wall-clock values into instants stays in TypeScript: the
+  core has no zone database.
+- PDF slide text comes from the document helper (`document_pdf_page_text`);
+  pdf-inspector reads across columns, so its page order can differ from
+  pdf.js on multi-column pages.
+- Podcast WAV join and MP3 encode stay in the webview (owner, 1.8): every
+  Rust MP3 encoder is copyleft or not LAME.

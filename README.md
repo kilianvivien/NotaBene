@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Platform: macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Built with Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v1.7.0"><img alt="Latest release: 1.7.0" src="https://img.shields.io/badge/release-1.7.0-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v1.8.0"><img alt="Latest release: 1.8.0" src="https://img.shields.io/badge/release-1.8.0-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -50,7 +50,7 @@ cloud sync and no collaboration. Your library is a folder on your Mac.
 
 ## Download
 
-**[NotaBene 1.7.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.7.0/NotaBene_1.7.0_aarch64.dmg)**
+**[NotaBene 1.8.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.8.0/NotaBene_1.8.0_aarch64.dmg)**
 — macOS 13 Ventura or newer. On-device transcription needs macOS 26 or newer;
 on older versions, transcription is available through Mistral or Albert API
 with your own API key. Apple Intelligence as a provider needs macOS 27.
@@ -192,15 +192,15 @@ go only to built-in providers, your own machine, or an address you approved.
 
 ## Status
 
-**NotaBene 1.7.0** reopens the last note, reduces how much audio and image data
-is copied into the editor, and shows backup and restore progress. Record at
-Compact quality or reclaim space from existing recordings in Data & Storage.
-Make a backup before updating from an earlier version.
+**NotaBene 1.8.0** moves imports, exports and calendars onto a shared Rust
+core: a Markdown folder or Obsidian vault is read in one pass, exports are
+written natively, and every parser of outside files was fuzzed. Nothing about
+taking notes changes. Make a backup before updating from an earlier version.
 NotaBene updates itself from 1.4.9 on — it checks GitHub after launch and every
 few hours, installs while you keep working, and restarts when you choose, after
 checking each download against NotaBene's update signature. Copies of 1.4.8 or
 earlier need one manual install. Details are in the
-[1.7.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v1.7.0).
+[1.8.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v1.8.0).
 The app is not signed with a Developer ID or notarized.
 
 See also the [security policy](./SECURITY.md) and
