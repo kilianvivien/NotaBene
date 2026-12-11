@@ -23,6 +23,12 @@ export function adaptCase(term: string, typed: string): string;
 
 export function ankiFileName(deck: string): string;
 
+/**
+ * One Markdown file to a source note, as JSON. The resolvers answer with a
+ * string or `null`.
+ */
+export function convertMarkdownNote(text: string, flavour_name: string, title: string, resolve_attachment: Function, resolve_note_link: Function, host: Function): string;
+
 export function coreVersion(): string;
 
 export function deckToAnkiTsv(deck: string, options: string): string;
@@ -83,10 +89,26 @@ export function normalizeTerm(value: string): string;
 export function parseDocNode(json: string): string;
 
 /**
+ * `parseFrontmatter`, as `{ data, body, unsupported }`.
+ */
+export function parseFrontmatter(markdown: string): string;
+
+/**
  * `NoteDocSchema.safeParse(JSON.parse(json))`, as JSON:
  * `{ ok: true, value }` or `{ ok: false, path, message }`.
  */
 export function parseNoteDoc(json: string): string;
+
+/**
+ * `planSourceImport` over the scan's and the library's JSON.
+ */
+export function planSourceImport(scan: string, context: string, new_id: Function, compare: Function): string;
+
+/**
+ * The folder reader over files already in memory: `files` is the
+ * manifest's JSON, `texts` maps each note's path to its text.
+ */
+export function readFolder(flavour_name: string, files: string, texts: any, compare: Function, host: Function): string;
 
 export function searchFold(value: string): string;
 
@@ -101,6 +123,7 @@ export interface InitOutput {
     readonly __wbg_mentionindex_free: (a: number, b: number) => void;
     readonly adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
     readonly ankiFileName: (a: number, b: number) => [number, number, number, number];
+    readonly convertMarkdownNote: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any, i: any) => [number, number, number, number];
     readonly coreVersion: () => [number, number];
     readonly deckToAnkiTsv: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly deriveTitle: (a: number, b: number, c: number, d: number) => [number, number, number, number];
@@ -121,7 +144,10 @@ export interface InitOutput {
     readonly mentionindex_new: (a: number, b: number) => number;
     readonly normalizeTerm: (a: number, b: number) => [number, number];
     readonly parseDocNode: (a: number, b: number) => [number, number];
+    readonly parseFrontmatter: (a: number, b: number) => [number, number, number, number];
     readonly parseNoteDoc: (a: number, b: number) => [number, number];
+    readonly planSourceImport: (a: number, b: number, c: number, d: number, e: any, f: any) => [number, number, number, number];
+    readonly readFolder: (a: number, b: number, c: number, d: number, e: any, f: any, g: any) => [number, number, number, number];
     readonly searchFold: (a: number, b: number) => [number, number];
     readonly wordAtEnd: (a: number, b: number) => [number, number];
     readonly wordsIn: (a: number, b: number) => [number, number];

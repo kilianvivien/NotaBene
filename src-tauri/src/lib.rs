@@ -143,6 +143,7 @@ pub fn run() {
             app.manage(store);
             app.manage(library_access);
             app.manage(folder_import::ImportRoots::default());
+            app.manage(folder_import::FolderImportCancel::default());
             app.manage(grants::Grants::load(handle));
             app.manage(backup::BackupJobs::default());
             app.manage(note_export::ExportJobs::default());
@@ -271,6 +272,8 @@ pub fn run() {
             grants::dialog_pick_folder,
             folder_import::folder_scan,
             folder_import::folder_read,
+            folder_import::folder_import_notes,
+            folder_import::folder_import_cancel,
             notion_import::notion_open,
             notion_import::notion_read,
             notion_import::notion_close,

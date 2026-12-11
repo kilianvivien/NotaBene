@@ -11,6 +11,7 @@ pub mod fold;
 pub mod js;
 pub mod markdown;
 pub mod mentions;
+pub mod sources;
 pub mod unicode;
 mod unicode_tables;
 pub mod vocabulary;

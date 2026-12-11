@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frontmatterList, parseFrontmatter } from './frontmatter';
+import { parseFrontmatter } from './frontmatter';
 
 describe('parseFrontmatter', () => {
   it('reads scalars, flow sequences and block sequences, and strips the block', () => {
@@ -59,13 +59,5 @@ describe('parseFrontmatter', () => {
   it('leaves a note without a closed block untouched', () => {
     const text = '---\nnot: closed\n\nJust a rule above.';
     expect(parseFrontmatter(text)).toEqual({ data: {}, body: text, unsupported: [] });
-  });
-
-  it('treats a single value as a one-item list', () => {
-    expect(frontmatterList('physics waves')).toEqual(['physics', 'waves']);
-    expect(frontmatterList('Ada Lovelace; Alan Turing', /\s*;\s*/)).toEqual([
-      'Ada Lovelace',
-      'Alan Turing',
-    ]);
   });
 });

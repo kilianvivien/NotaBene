@@ -370,3 +370,201 @@ pub fn anki_file_name(deck: &str) -> Result<String, JsError> {
         serde_json::from_str(deck).map_err(|error| JsError::new(&error.to_string()))?;
     Ok(export::anki::anki_file_name(&deck))
 }
+
+// Importing ------------------------------------------------------------------
+
+use notabene_core::sources;
+
+fn js_error(error: impl std::fmt::Display) -> JsError {
+    JsError::new(&error.to_string())
+}
+
+fn to_json<T: serde::Serialize>(value: &T) -> Result<String, JsError> {
+    serde_json::to_string(value).map_err(js_error)
+}
+
+/// A JavaScript callback that answers with a string or nothing. A throw is
+/// kept and reported once the core is done, as `markdownToDoc` does.
+struct Callback<'a> {
+    function: &'a js_sys::Function,
+    failure: &'a mut Option<String>,
+}
+
+impl Callback<'_> {
+    fn call(&mut self, args: &[&str]) -> Option<String> {
+        if self.failure.is_some() {
+            return None;
+        }
+        let array = js_sys::Array::new();
+        for arg in args {
+            array.push(&JsValue::from_str(arg));
+        }
+        match self.function.apply(&JsValue::NULL, &array) {
+            Ok(answer) => answer.as_string(),
+            Err(error) => {
+                *self.failure = Some(error.as_string().unwrap_or_else(|| "callback threw".into()));
+                None
+            }
+        }
+    }
+}
+
+fn js_compare(function: &js_sys::Function) -> impl Fn(&str, &str) -> std::cmp::Ordering + '_ {
+    move |a, b| {
+        let answer = function
+            .call2(&JsValue::NULL, &JsValue::from_str(a), &JsValue::from_str(b))
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or(0.0);
+        answer
+            .partial_cmp(&0.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    }
+}
+
+fn flavour(name: &str) -> Result<sources::note::Flavour, JsError> {
+    sources::note::Flavour::parse(name)
+        .ok_or_else(|| JsError::new(&format!("unknown flavour {name}")))
+}
+
+/// `parseFrontmatter`, as `{ data, body, unsupported }`.
+#[wasm_bindgen(js_name = parseFrontmatter)]
+pub fn parse_frontmatter(markdown: &str) -> Result<String, JsError> {
+    to_json(&sources::frontmatter::parse_frontmatter(markdown))
+}
+
+struct JsResolvers<'a> {
+    attachment: Callback<'a>,
+    note_link: Callback<'a>,
+    host: Callback<'a>,
+}
+
+impl sources::note::Resolvers for JsResolvers<'_> {
+    fn attachment(&mut self, href: &str) -> Option<String> {
+        self.attachment.call(&[href])
+    }
+    fn note_link(&mut self, href: &str) -> Option<String> {
+        self.note_link.call(&[href])
+    }
+    fn host(&mut self, url: &str) -> Option<String> {
+        self.host.call(&[url])
+    }
+}
+
+/// One Markdown file to a source note, as JSON. The resolvers answer with a
+/// string or `null`.
+#[wasm_bindgen(js_name = convertMarkdownNote)]
+pub fn convert_markdown_note(
+    text: &str,
+    flavour_name: &str,
+    title: &str,
+    resolve_attachment: &js_sys::Function,
+    resolve_note_link: &js_sys::Function,
+    host: &js_sys::Function,
+) -> Result<String, JsError> {
+    let (mut a, mut b, mut c) = (None, None, None);
+    let note = {
+        let mut resolvers = JsResolvers {
+            attachment: Callback {
+                function: resolve_attachment,
+                failure: &mut a,
+            },
+            note_link: Callback {
+                function: resolve_note_link,
+                failure: &mut b,
+            },
+            host: Callback {
+                function: host,
+                failure: &mut c,
+            },
+        };
+        sources::note::convert_markdown_note(
+            sources::note::ConvertInput {
+                text,
+                flavour: flavour(flavour_name)?,
+                title,
+            },
+            &mut resolvers,
+        )
+    };
+    if let Some(failure) = a.or(b).or(c) {
+        return Err(JsError::new(&failure));
+    }
+    to_json(&note)
+}
+
+struct JsFolderReader<'a> {
+    texts: JsValue,
+    host: Callback<'a>,
+}
+
+impl sources::folder::FolderReader for JsFolderReader<'_> {
+    fn text(&mut self, path: &str) -> Result<String, String> {
+        js_sys::Reflect::get(&self.texts, &JsValue::from_str(path))
+            .ok()
+            .and_then(|value| value.as_string())
+            .ok_or_else(|| format!("not_found:{path}"))
+    }
+    fn progress(&mut self, _done: usize, _total: usize) -> Result<(), String> {
+        Ok(())
+    }
+    fn host(&mut self, url: &str) -> Option<String> {
+        self.host.call(&[url])
+    }
+}
+
+/// The folder reader over files already in memory: `files` is the
+/// manifest's JSON, `texts` maps each note's path to its text.
+#[wasm_bindgen(js_name = readFolder)]
+pub fn read_folder(
+    flavour_name: &str,
+    files: &str,
+    texts: JsValue,
+    compare: &js_sys::Function,
+    host: &js_sys::Function,
+) -> Result<String, JsError> {
+    let files: Vec<sources::folder::FolderFile> = serde_json::from_str(files).map_err(js_error)?;
+    let compare = js_compare(compare);
+    let mut failure = None;
+    let scan = {
+        let mut reader = JsFolderReader {
+            texts,
+            host: Callback {
+                function: host,
+                failure: &mut failure,
+            },
+        };
+        sources::folder::read_folder(flavour(flavour_name)?, &files, &compare, &mut reader)
+            .map_err(|error| JsError::new(&error))?
+    };
+    if let Some(failure) = failure {
+        return Err(JsError::new(&failure));
+    }
+    to_json(&scan)
+}
+
+/// `planSourceImport` over the scan's and the library's JSON.
+#[wasm_bindgen(js_name = planSourceImport)]
+pub fn plan_source_import(
+    scan: &str,
+    context: &str,
+    new_id: &js_sys::Function,
+    compare: &js_sys::Function,
+) -> Result<String, JsError> {
+    let scan: sources::plan::PlanScan = serde_json::from_str(scan).map_err(js_error)?;
+    let context: sources::plan::PlanContext = serde_json::from_str(context).map_err(js_error)?;
+    let compare = js_compare(compare);
+    let mut failure = None;
+    let plan = {
+        let mut callback = Callback {
+            function: new_id,
+            failure: &mut failure,
+        };
+        let mut mint = || callback.call(&[]).unwrap_or_default();
+        sources::plan::plan_source_import(&scan, &context, &mut mint, &compare)
+    };
+    if let Some(failure) = failure {
+        return Err(JsError::new(&failure));
+    }
+    to_json(&plan)
+}

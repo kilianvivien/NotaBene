@@ -149,3 +149,76 @@ export function coreDeckToAnkiTsv(
 export function coreAnkiFileName(deck: unknown): string {
   return wasm.ankiFileName(JSON.stringify(deck));
 }
+
+// Importing ------------------------------------------------------------------
+
+/** `new URL(value).hostname`, or `null` for what does not parse. */
+function urlHost(value: string): string | null {
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return null;
+  }
+}
+
+const localeCompare = (a: string, b: string): number => a.localeCompare(b);
+
+export type CoreFrontmatterValue = string | string[];
+
+export function coreParseFrontmatter(markdown: string): {
+  data: Record<string, CoreFrontmatterValue>;
+  body: string;
+  unsupported: string[];
+} {
+  return JSON.parse(wasm.parseFrontmatter(markdown));
+}
+
+/** `convertMarkdownNote` in Rust, as untrusted JSON: parse it before use. */
+export function coreConvertMarkdownNote(
+  text: string,
+  flavour: 'markdown' | 'obsidian' | 'notion',
+  title: string,
+  resolvers: {
+    attachment(href: string): string | null;
+    noteLink(href: string): string | null;
+  },
+): unknown {
+  return JSON.parse(
+    wasm.convertMarkdownNote(
+      text,
+      flavour,
+      title,
+      resolvers.attachment,
+      resolvers.noteLink,
+      urlHost,
+    ),
+  );
+}
+
+/** The folder reader over a manifest whose note texts are already in
+ * memory, as untrusted JSON. */
+export function coreReadFolder(
+  flavour: 'markdown' | 'obsidian',
+  files: { path: string; createdAt: string | null; modifiedAt: string | null }[],
+  texts: Record<string, string>,
+): unknown {
+  return JSON.parse(
+    wasm.readFolder(flavour, JSON.stringify(files), texts, localeCompare, urlHost),
+  );
+}
+
+/** `planSourceImport` in Rust, as untrusted JSON. */
+export function corePlanSourceImport(
+  scan: unknown,
+  context: unknown,
+  newId: () => string,
+): unknown {
+  return JSON.parse(
+    wasm.planSourceImport(
+      JSON.stringify(scan),
+      JSON.stringify(context),
+      newId,
+      localeCompare,
+    ),
+  );
+}
