@@ -5,7 +5,7 @@
 //! lives here. The TypeScript side reaches these only through
 //! `src/lib/core/index.ts`.
 
-use notabene_core::{doc, doc_text, export, fold, markdown, mentions, unicode, vocabulary};
+use notabene_core::{doc, doc_text, export, fold, ics, markdown, mentions, unicode, vocabulary};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = coreVersion)]
@@ -369,4 +369,91 @@ pub fn anki_file_name(deck: &str) -> Result<String, JsError> {
     let deck: export::anki::Deck =
         serde_json::from_str(deck).map_err(|error| JsError::new(&error.to_string()))?;
     Ok(export::anki::anki_file_name(&deck))
+}
+
+// Calendars --------------------------------------------------------------------
+
+fn to_json<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_string(value).expect("calendar values always serialise")
+}
+
+fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, JsError> {
+    serde_json::from_str(json).map_err(|error| JsError::new(&error.to_string()))
+}
+
+/// `{ ok: true, value: { events, skipped } }` or `{ ok: false, refusal }`.
+#[wasm_bindgen(js_name = icsRead)]
+pub fn ics_read(text: &str) -> String {
+    match ics::parse_ics(text) {
+        Ok(read) => format!(r#"{{"ok":true,"value":{}}}"#, to_json(&read)),
+        Err(refusal) => format!(r#"{{"ok":false,"refusal":{}}}"#, to_json(&refusal)),
+    }
+}
+
+/// One date or date-time as written, or `null`.
+#[wasm_bindgen(js_name = icsDate)]
+pub fn ics_date(value: &str, value_param: Option<String>, tzid: Option<String>) -> String {
+    to_json(&ics::parse_ics_date(
+        value,
+        value_param.as_deref(),
+        tzid.as_deref(),
+    ))
+}
+
+#[wasm_bindgen(js_name = icsDuration)]
+pub fn ics_duration(value: &str) -> Option<f64> {
+    ics::parse_ics_duration(value)
+}
+
+#[wasm_bindgen(js_name = icsUnescape)]
+pub fn ics_unescape(value: &str) -> String {
+    ics::unescape_text(value)
+}
+
+#[wasm_bindgen(js_name = icsMapRrule)]
+pub fn ics_map_rrule(rrule: &str) -> String {
+    to_json(&ics::map_rrule(rrule))
+}
+
+/// `{ weekdays, until }` or `null`.
+#[wasm_bindgen(js_name = icsWeeklySeries)]
+pub fn ics_weekly_series(rrule: &str, start_day: &str) -> String {
+    to_json(&ics::weekly_series(rrule, start_day))
+}
+
+#[wasm_bindgen(js_name = icsEscape)]
+pub fn ics_escape(value: &str) -> String {
+    ics::escape_text(value)
+}
+
+#[wasm_bindgen(js_name = icsFoldLine)]
+pub fn ics_fold_line(line: &str) -> String {
+    ics::fold_line(line)
+}
+
+#[wasm_bindgen(js_name = icsDurationBefore)]
+pub fn ics_duration_before(milliseconds: f64) -> String {
+    ics::duration_before(milliseconds)
+}
+
+#[wasm_bindgen(js_name = icsRecurrenceToRrule)]
+pub fn ics_recurrence_to_rrule(rule: &str, due_day: f64) -> Result<String, JsError> {
+    Ok(ics::recurrence_to_rrule(&from_json(rule)?, due_day))
+}
+
+/// `{ ics, exported, withoutDueDate }`.
+#[wasm_bindgen(js_name = icsTasks)]
+pub fn ics_tasks(tasks: &str, options: &str) -> Result<String, JsError> {
+    let tasks: Vec<ics::CalendarTask> = from_json(tasks)?;
+    Ok(to_json(&ics::tasks_to_ics(&tasks, &from_json(options)?)))
+}
+
+/// `{ ics, exported }`.
+#[wasm_bindgen(js_name = icsTimetable)]
+pub fn ics_timetable(courses: &str, options: &str) -> Result<String, JsError> {
+    let courses: Vec<ics::TimetableCourse> = from_json(courses)?;
+    Ok(to_json(&ics::timetable_to_ics(
+        &courses,
+        &from_json(options)?,
+    )))
 }

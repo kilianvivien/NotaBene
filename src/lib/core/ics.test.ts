@@ -4,6 +4,11 @@
  * (plan §7 item 3). Every zone below runs the same corpus: the reader's
  * instants and the writers' floating times depend on the machine's zone, and
  * the port must agree with the old code in each of them, byte for byte.
+ *
+ * One entry was changed on purpose with the move: a duration too long to be
+ * a finite number (`P999…D`) now reads as no duration. The TypeScript gave
+ * `Infinity`, which JSON cannot carry and which threw a `RangeError` once it
+ * reached an alarm's reminder time.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import {

@@ -21,8 +21,9 @@
  */
 import type { IcsEvent, IcsParse } from './ics';
 import { looksLikeDeadline } from './ics';
+import { coreWeeklySeries } from '@/lib/core';
 import { fold } from '@/lib/search/fold';
-import type { Course, CourseMeeting } from '@/lib/schema';
+import { WeeklySeriesSchema, type Course, type CourseMeeting } from '@/lib/schema';
 import { localDay } from '@/lib/utils/calendar';
 import { newId } from '@/lib/schema';
 
@@ -54,60 +55,8 @@ export interface TimetablePlan {
   skipped: { summary: string; reason: TimetableSkipReason }[];
 }
 
-const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const;
-
 function minutesOf(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
-}
-
-/** `FREQ=WEEKLY` with an optional `BYDAY`, `UNTIL` or `COUNT`, and nothing
- * else — the only repetition a meeting can hold exactly. */
-function weeklyRule(
-  rrule: string,
-  start: Date,
-): { weekdays: number[]; until: string | null; count: number | null } | null {
-  const parts = new Map(
-    rrule.split(';').map((part) => {
-      const [name = '', value = ''] = part.split('=');
-      return [name.toUpperCase(), value.toUpperCase()] as const;
-    }),
-  );
-  if (parts.get('FREQ') !== 'WEEKLY') return null;
-  if ((parts.get('INTERVAL') ?? '1') !== '1') return null;
-  for (const name of parts.keys()) {
-    if (!['FREQ', 'INTERVAL', 'BYDAY', 'UNTIL', 'COUNT', 'WKST'].includes(name))
-      return null;
-  }
-  const byDay = parts.get('BYDAY');
-  const weekdays = byDay
-    ? byDay.split(',').map((code) => WEEKDAY_CODES.indexOf(code as never))
-    : [start.getDay()];
-  if (weekdays.some((day) => day < 0)) return null;
-  const untilRaw = parts.get('UNTIL');
-  let until: string | null = null;
-  if (untilRaw) {
-    const match = /^(\d{4})(\d{2})(\d{2})/.exec(untilRaw);
-    if (!match) return null;
-    until = `${match[1]}-${match[2]}-${match[3]}`;
-  }
-  const count = parts.has('COUNT') ? Number(parts.get('COUNT')) : null;
-  if (count !== null && !(count > 0)) return null;
-  return { weekdays: [...new Set(weekdays)].sort((a, b) => a - b), until, count };
-}
-
-/** The last day of a weekly series that stops after `count` meetings. */
-function untilForCount(from: Date, weekdays: number[], count: number): string {
-  let met = 0;
-  const day = new Date(from);
-  // Bounded: a count of n on one weekday ends within 7n days.
-  for (let step = 0; step < count * 7 + 7; step += 1) {
-    if (weekdays.includes(day.getDay())) {
-      met += 1;
-      if (met === count) return localDay(day);
-    }
-    day.setDate(day.getDate() + 1);
-  }
-  return localDay(day);
 }
 
 type Read = { meeting: Omit<CourseMeeting, 'id'> } | { skip: TimetableSkipReason };
@@ -140,15 +89,17 @@ function readSession(event: IcsEvent): Read {
   if (!event.rrule) {
     return { meeting: { ...base, weekdays: [startsAt.getDay()], until: day } };
   }
-  const rule = weeklyRule(event.rrule, startsAt);
-  // An endless series has no term to hold; the student can set one by hand.
-  if (!rule || (!rule.until && !rule.count)) return { skip: 'unsupportedRepeat' };
-  const until = rule.until ?? untilForCount(startsAt, rule.weekdays, rule.count!);
+  // `FREQ=WEEKLY` with an optional `BYDAY`, `UNTIL` or `COUNT`, and nothing
+  // else — the only repetition a meeting can hold exactly — read by the core
+  // from the first session's day. An endless series has no term to hold; the
+  // student can set one by hand.
+  const series = WeeklySeriesSchema.parse(coreWeeklySeries(event.rrule, day));
+  if (!series) return { skip: 'unsupportedRepeat' };
   return {
     meeting: {
       ...base,
-      weekdays: rule.weekdays,
-      until,
+      weekdays: series.weekdays,
+      until: series.until,
       skip: [...new Set(event.exdates.map((iso) => localDay(new Date(iso))))].sort(),
     },
   };
