@@ -1,6 +1,6 @@
 # Release notes
 
-## NotaBene 1.9.0 — Unreleased
+## NotaBene 1.9.0 — 13 December 2026
 
 - **Search inside handouts and slides.** Use search or ⌘K to find text on
   a PDF page. Open a match to jump there. If the note is already open, the
@@ -25,8 +25,12 @@ to schema 12. Earlier versions open it read-only and cannot restore a v12
 backup. PDF indexes rebuild from attachments. Calendar subscriptions are
 local to this Mac and must be added again after replacing the library.
 
-Live text remains an opt-in preview. Desktop release checks are pending.
-This development build is unsigned and has not been notarized.
+Live text remains an opt-in preview. The app is ad-hoc signed and not
+notarized.
+
+**Download** [NotaBene 1.9.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.9.0/NotaBene_1.9.0_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v1.8.0...v1.9.0)
 
 ## NotaBene 1.8.0 — 11 December 2026
 

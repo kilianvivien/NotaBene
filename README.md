@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Platform: macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Built with Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v1.8.0"><img alt="Latest release: 1.8.0" src="https://img.shields.io/badge/release-1.8.0-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0"><img alt="Latest release: 1.9.0" src="https://img.shields.io/badge/release-1.9.0-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -50,7 +50,7 @@ cloud sync and no collaboration. Your library is a folder on your Mac.
 
 ## Download
 
-**[NotaBene 1.8.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.8.0/NotaBene_1.8.0_aarch64.dmg)**
+**[NotaBene 1.9.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.9.0/NotaBene_1.9.0_aarch64.dmg)**
 — macOS 13 Ventura or newer. On-device transcription needs macOS 26 or newer;
 on older versions, transcription is available through Mistral or Albert API
 with your own API key. Apple Intelligence as a provider needs macOS 27.
@@ -187,25 +187,21 @@ Secrets never appear in an export or backup.
 No accounts, cloud sync, telemetry, analytics or ads. Network use covers
 configured AI providers, hosted transcription or voice, model downloads,
 requested web sources and automatic update checks. Local models and Apple
-Intelligence stay on your Mac. In 1.9, subscribing to a calendar also lets
+Intelligence stay on your Mac. Subscribing to a calendar also lets
 NotaBene contact that calendar on launch and when you refresh it.
 
 ## Status
 
-**In development · 1.9.0** adds PDF page search, calendar subscriptions,
-slides that follow lecture playback and on-device filtering of related notes.
-[Read the upgrade notes](./RELEASE_NOTES.md) before opening an existing
-library with the development build. The current download remains 1.8.0.
-
-**NotaBene 1.8.0** moves imports, exports and calendars onto a shared Rust
-core: a Markdown folder or Obsidian vault is read in one pass, exports are
-written natively, and every parser of outside files was fuzzed. Nothing about
-taking notes changes. Make a backup before updating from an earlier version.
-NotaBene updates itself from 1.4.9 on — it checks GitHub after launch and every
-few hours, installs while you keep working, and restarts when you choose, after
-checking each download against NotaBene's update signature. Copies of 1.4.8 or
-earlier need one manual install. Details are in the
-[1.8.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v1.8.0).
+**NotaBene 1.9.0** is for revision season: search finds text on the pages
+of attached PDFs and slides, a school calendar can be subscribed to by its
+HTTPS link, slides follow along when a lecture recording plays, and related
+notes are filtered with on-device sentence embeddings. It upgrades the library
+to schema 12, which earlier versions open read-only, so make a backup before
+updating. NotaBene updates itself from 1.4.9 on — it checks GitHub after launch
+and every few hours, installs while you keep working, and restarts when you
+choose, after checking each download against NotaBene's update signature.
+Copies of 1.4.8 or earlier need one manual install. Details are in the
+[1.9.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0).
 The app is not signed with a Developer ID or notarized.
 
 See also the [security policy](./SECURITY.md) and
