@@ -148,6 +148,12 @@ describe('planCalendarImport', () => {
     const plan = planCalendarImport(parseIcs(calendar(MOODLE, LECTURE)), [], now);
     const lecture = plan.tasks.find((task) => task.event.uid === 'lecture@uni')!;
     expect(looksLikeDeadline(lecture.event)).toBe(false);
+    for (const summary of ['Échéance du devoir', 'Travail à rendre', 'Échéance finale']) {
+      expect(looksLikeDeadline({ ...lecture.event, summary })).toBe(true);
+    }
+    expect(looksLikeDeadline({ ...lecture.event, summary: 'Exemplaire du traité' })).toBe(
+      false,
+    );
     // The weekly lecture stands for its series, so it is due next Monday.
     expect(lecture.recurrence).toMatchObject({ freq: 'weekly', weekdays: [1] });
     expect(lecture.dueAt >= now).toBe(true);

@@ -2491,6 +2491,29 @@
       "imagesFailed_other": "{{count}} images could not be stored; their captions were kept instead."
     }
   },
+  "feeds": {
+    "heading": "Calendar subscriptions",
+    "privacy": "The private address stays on this Mac. NotaBene checks for changes at launch and when you refresh. Review changes here before applying them. Replacing the library clears subscriptions.",
+    "url": "Private HTTPS calendar URL",
+    "kind": "Import as",
+    "deadlines": "Deadlines only",
+    "tasks": "Upcoming tasks",
+    "timetable": "Course timetable",
+    "subscribe": "Subscribe",
+    "refresh": "Refresh",
+    "remove": "Unsubscribe",
+    "busy": "Checking calendar…",
+    "review_one": "Subscription {{number}} · {{count}} change",
+    "review_other": "Subscription {{number}} · {{count}} changes",
+    "new": "Add",
+    "changed": "Update",
+    "cancelled": "Cancel",
+    "apply": "Apply changes",
+    "applied": "Calendar updated.",
+    "error": "Calendar unavailable. Check the HTTPS link and course, then refresh.",
+    "available": "Calendar changes available. Open Import calendar to review.",
+    "missing": "Course unavailable"
+  },
   "calendar": {
     "exportTitle": "Export tasks to Calendar",
     "exportDescription": "An .ics file Apple Calendar and other calendar apps can open. Each task with a due date becomes an event.",

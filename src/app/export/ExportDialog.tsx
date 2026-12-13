@@ -25,7 +25,7 @@ export function ExportDialog() {
   const setOpen = useUiStore((state) => state.setExportOpen);
   const selected = useUiStore((state) => state.selectedNoteId);
   const multiSelection = useUiStore((state) => state.multiSelection);
-  const visibleNotes = useLibraryStore((state) => state.notes);
+  const totalNotes = useLibraryStore((state) => state.totalNotes);
   const preset = useSettingsStore((state) => state.settings.exportPreset);
   const updateSettings = useSettingsStore((state) => state.update);
   const [scope, setScope] = useState<'selected' | 'view'>('selected');
@@ -36,14 +36,8 @@ export function ExportDialog() {
     DEFAULT_MANUSCRIPT_OPTIONS,
   );
 
-  const ids =
-    scope === 'view'
-      ? visibleNotes.map((note) => note.id)
-      : multiSelection.length
-        ? multiSelection
-        : selected
-          ? [selected]
-          : [];
+  const ids = multiSelection.length ? multiSelection : selected ? [selected] : [];
+  const count = scope === 'view' ? totalNotes : ids.length;
 
   function setPreset(patch: Partial<AppSettings['exportPreset']>) {
     void updateSettings({ exportPreset: { ...preset, ...patch } });
@@ -53,7 +47,7 @@ export function ExportDialog() {
     setWorking(true);
     setMessage('');
     setFailed(false);
-    const result = await exportNotesCommand(ids, {
+    const result = await exportNotesCommand(scope === 'view' ? 'view' : ids, {
       ...preset,
       layout: preset.format === 'pdf' || manuscript.enabled ? 'combined' : preset.layout,
       language: i18n.language,
@@ -88,7 +82,7 @@ export function ExportDialog() {
           <GlassButton
             size="sm"
             variant="accent"
-            disabled={!ids.length || working}
+            disabled={!count || working}
             onClick={() => void run()}
           >
             {working ? t('export.exporting') : t('export.action')}
@@ -221,7 +215,7 @@ export function ExportDialog() {
         </FieldSection>
       )}
 
-      <FieldNote>{t('export.noteCount', { count: ids.length })}</FieldNote>
+      <FieldNote>{t('export.noteCount', { count })}</FieldNote>
       {message && <FieldNote tone={failed ? 'danger' : 'muted'}>{message}</FieldNote>}
     </Dialog>
   );

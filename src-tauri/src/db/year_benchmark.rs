@@ -244,7 +244,10 @@ fn recording(scratch: &Path, seed: u32, minutes: usize) -> Option<Vec<u8>> {
     let _ = fs::remove_file(&wav);
     // On a Mac a failed encode is a broken fixture, not a missing tool: a
     // year with no audio would pass every recording row unmeasured.
-    assert!(status.success(), "afconvert could not encode the fixture's lecture");
+    assert!(
+        status.success(),
+        "afconvert could not encode the fixture's lecture"
+    );
     let bytes = fs::read(&m4a).ok();
     let _ = fs::remove_file(&m4a);
     bytes
@@ -560,6 +563,44 @@ fn year_library() {
         )
         .unwrap();
         ((), format!("{} hits", hits.len()))
+    });
+    time(&mut rows, "PDF backfill (without idle delays)", || {
+        use notabene_docparse_client::{run_pages, Helper, Limits, Request, Slot};
+        let helper = Helper::new(env!("NOTABENE_DOCPARSE_BUILT"));
+        let pending = super::pdf_index::pending(&store).unwrap();
+        assert_eq!(pending.len(), PDFS);
+        let mut total = 0;
+        for (id, asset) in pending {
+            let bytes = fs::read(asset_root.join(&asset[..2]).join(&asset)).unwrap();
+            let request = Request::PdfPageText {
+                length: bytes.len() as u64,
+                pages: (1..=5000).collect(),
+            };
+            let pages = run_pages(
+                &helper,
+                &request,
+                &bytes,
+                &Limits::default(),
+                &Slot::default(),
+            )
+            .unwrap();
+            total += pages.len();
+            super::pdf_index::publish(&store, &id, &asset, pages).unwrap();
+        }
+        assert_eq!(total, 200 + (PDFS - 1) * 40);
+        ((), format!("{total} pages"))
+    });
+    time(&mut rows, "Search: PDF pages and count", || {
+        let q = NoteQuery {
+            text: Some("topic14".into()),
+            pdf_pages: Some(true),
+            sort: Some("relevance".into()),
+            ..Default::default()
+        };
+        let hits = notes::query(&store, &q).unwrap();
+        let count = notes::count(&store, &q).unwrap();
+        assert_eq!(count, PDFS as i64);
+        ((), format!("{} notes, {} returned", count, hits.len()))
     });
     time(&mut rows, "Graph read, with mentions", || {
         let graph = graph::read(&store, true).unwrap();

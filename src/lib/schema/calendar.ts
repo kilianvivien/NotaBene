@@ -140,3 +140,12 @@ export const TimetableExportSchema = z.object({
   ics: z.string(),
   exported: count,
 });
+
+/** Machine-local subscription. The address itself only lives in SecretsAdapter. */
+export const CalendarFeedSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{12}$/),
+  kind: z.enum(['tasks', 'deadlines', 'timetable']),
+  courseId: z.string().min(1).nullable(),
+});
+export type CalendarFeed = z.infer<typeof CalendarFeedSchema>;
+export const CalendarFeedsSchema = z.array(CalendarFeedSchema).max(32);

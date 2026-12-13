@@ -58,6 +58,24 @@ const held = RELATED_FIXTURES.filter((fixture) => fixture.held);
 beforeEach(() => memoryLibraryAdapter.reset());
 
 describe('quality, on a labelled library', () => {
+  it('filters weak alternatives locally and falls back if the helper is unavailable', async () => {
+    for (const id of ['source', 'one', 'two', 'three'])
+      await add(id, 'Cellular respiration ' + id, 'Mitochondria generate energy');
+    const original = await related('source');
+    expect(original).toHaveLength(3);
+    try {
+      library.relatedSimilarity = async () => [0.95, 0.94, 0.88];
+      expect(await related('source')).toEqual(original.slice(0, 2));
+      library.relatedSimilarity = async () => [0.95, Number.NaN, 0.5];
+      expect(await related('source')).toEqual(original);
+      library.relatedSimilarity = async () => {
+        throw new Error('unavailable');
+      };
+      expect(await related('source')).toEqual(original);
+    } finally {
+      delete library.relatedSimilarity;
+    }
+  });
   it('finds what belongs together and little else', async () => {
     await seed();
     const result = await score(tuned);

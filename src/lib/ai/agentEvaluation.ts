@@ -33,8 +33,8 @@ export interface AgentEvalCase {
   id: string;
   /** Exactly what a student would type. */
   instruction: string;
-  /** `library`, or the id of the course the run is scoped to. */
-  scope: { kind: 'library' } | { kind: 'course'; courseId: string };
+  scope: import('@/lib/schema').AgentScope;
+  skillInput?: import('@/lib/commands/agentCommands').PlanAgentSkillInput;
   /** Answers the harness gives, in order, if the agent asks. */
   answers?: string[];
   /** What the student types next, each run as a follow-up to the run before

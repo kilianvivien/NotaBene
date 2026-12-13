@@ -9,7 +9,19 @@
  * changed to reach them. Never tune against the `held` half.
  * `NB_RELATED=1` prints the figures and every miss.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { keyTerms } from './related';
+import {
+  createCourse,
+  type LibraryGraph,
+  type NoteMatch,
+  type UnlinkedMention,
+  type Backlink,
+} from '@/lib/schema';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { markdownToDoc } from '@/editor/markdown';
 import { library } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
@@ -72,3 +84,100 @@ describe('find_related on the labelled corpus', () => {
     expect(held.precision).toBeGreaterThanOrEqual(0.85);
   });
 });
+
+// Opt in with NB_RELATED_NATIVE=1. Keep ranking and the tool in TypeScript,
+// but get the candidate order, graph, mentions and backlinks from SQLite.
+it.skipIf(!process.env.NB_RELATED_NATIVE)(
+  'measures find_related against 3,000 native rows',
+  async () => {
+    await seed();
+    const data = await library.exportLibrary();
+    data.courses = [...new Set(RELATED_FIXTURES.map((f) => f.course))].map((id) =>
+      createCourse({ id, name: id }),
+    );
+    const terms = data.notes.map(
+      (n) =>
+        [
+          n.id,
+          keyTerms(n.title, n.doc)
+            .map((t) => t.key)
+            .join(' '),
+        ] as const,
+    );
+    const pool = RELATED_FIXTURES.flatMap((f) => f.markdown.split(/\s+/));
+    for (let i = 0; data.notes.length < 3000; i++) {
+      const plainText = Array.from(
+        { length: 14 },
+        (_, at) => pool[(i * 7919 + at * 104729) % pool.length],
+      ).join(' ');
+      data.notes.push(
+        createNote({
+          id: 'filler-' + i,
+          title: 'Lecture ' + i,
+          plainText,
+          doc: markdownToDoc(plainText),
+        }),
+      );
+    }
+    await library.importLibrary(data, 'replace');
+    const root = mkdtempSync(join(tmpdir(), 'nb-related-'));
+    try {
+      writeFileSync(join(root, 'input.json'), JSON.stringify([data, terms]));
+      execFileSync(
+        'cargo',
+        ['test', '--lib', 'related_native_reads', '--', '--ignored'],
+        {
+          cwd: 'src-tauri',
+          env: { ...process.env, NB_RELATED_DIR: root },
+          stdio: 'inherit',
+        },
+      );
+      const [graph, rows]: [
+        LibraryGraph,
+        Record<
+          string,
+          { hits: NoteMatch[]; mentions: UnlinkedMention[]; links: Backlink[] }
+        >,
+      ] = JSON.parse(readFileSync(join(root, 'reads.json'), 'utf8'));
+      vi.spyOn(library, 'getGraph').mockResolvedValue(graph);
+      vi.spyOn(library, 'listBacklinks').mockImplementation(
+        async (id) => rows[id]?.links ?? [],
+      );
+      vi.spyOn(library, 'listUnlinkedMentions').mockImplementation(
+        async (id) => rows[id]!.mentions,
+      );
+      vi.spyOn(library, 'searchNotes').mockImplementation(async (query) => {
+        const id = terms.find(([, text]) => text === query.text)![0];
+        return rows[id]!.hits.slice(0, query.limit);
+      });
+      const helper = process.env.NB_SIMILARITY_HELPER;
+      if (helper)
+        library.relatedSimilarity = async (texts) => {
+          const scores = JSON.parse(
+            execFileSync(helper, ['similarity'], {
+              input: JSON.stringify(texts),
+              encoding: 'utf8',
+            }),
+          ) as number[];
+          if (process.env.NB_TRAIN_ONLY)
+            process.stdout.write(
+              JSON.stringify([
+                texts[0]?.slice(0, 20),
+                texts.slice(1).map((text, i) => [text.slice(0, 15), scores[i]]),
+              ]) + '\n',
+            );
+          return scores;
+        };
+      for (const held of process.env.NB_TRAIN_ONLY ? [false] : [false, true]) {
+        const result = await score(RELATED_FIXTURES.filter((f) => !!f.held === held));
+        process.stdout.write(JSON.stringify({ held, ...result }) + '\n');
+        expect(result.notes).toBeGreaterThan(0);
+      }
+    } finally {
+      delete library.relatedSimilarity;
+      vi.restoreAllMocks();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  180000,
+);

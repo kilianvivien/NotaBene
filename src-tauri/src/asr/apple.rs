@@ -40,13 +40,37 @@ pub type RunningHelper = Arc<Mutex<Option<Child>>>;
 /// `{"error": code, "message"}` on stderr and become `ASR_APPLE_{CODE}: …`,
 /// which the webview translates.
 pub fn run(arguments: &[String], running: Option<&RunningHelper>) -> Result<Value, String> {
+    run_with_input(arguments, running, None)
+}
+
+pub(crate) fn run_with_input(
+    arguments: &[String],
+    running: Option<&RunningHelper>,
+    input: Option<Vec<u8>>,
+) -> Result<Value, String> {
+    let timeout = if input.is_some() {
+        Duration::from_secs(5)
+    } else {
+        CALL_TIMEOUT
+    };
     let mut child = Command::new(helper_path()?)
         .args(arguments)
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("ASR_UNSUPPORTED: {error}"))?;
+    if let Some(bytes) = input {
+        let mut stdin = child.stdin.take().ok_or("no helper input")?;
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = stdin.write_all(&bytes);
+        });
+    }
     let mut stdout = child.stdout.take().ok_or("no helper output")?;
     let mut stderr = child.stderr.take().ok_or("no helper output")?;
 
@@ -79,7 +103,7 @@ pub fn run(arguments: &[String], running: Option<&RunningHelper>) -> Result<Valu
                 guard.take();
                 break status;
             }
-            if started.elapsed() > CALL_TIMEOUT {
+            if started.elapsed() > timeout {
                 if let Some(mut child) = guard.take() {
                     let _ = child.kill();
                     let _ = child.wait();

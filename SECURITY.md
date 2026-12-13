@@ -17,7 +17,13 @@ least-sensitive proof needed to demonstrate impact.
 
 ## Security boundaries
 
-- API keys use macOS Keychain, with a `0600` app-data fallback.
+- API keys and private calendar feed URLs use macOS Keychain, with a
+  `0600` app-data fallback. Subscriptions contact the configured HTTPS
+  calendar on launch or manual refresh. Each redirect is checked against
+  the same public-host rules. Applying changes requires review.
+- PDF page text is indexed locally from the document helper. The index is
+  derived from attachments, excluded from backups and rebuilt on restore.
+  Related-note embeddings are computed locally and discarded.
 - The MCP server binds to loopback, validates `Host`, requires a pairing token,
   exposes no permanent-delete tool, and sends writes through the versioned
   command layer.

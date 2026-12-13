@@ -122,7 +122,13 @@ export async function searchNotesCommand(
     const { unresolvable, ...query } = resolveSearch(raw, courses, tags);
     if (unresolvable) return ok([]);
     return ok(
-      await library.queryNotes({ scope: 'live', sort: 'relevance', ...query, limit }),
+      await library.queryNotes({
+        scope: 'live',
+        sort: 'relevance',
+        pdfPages: true,
+        ...query,
+        limit,
+      }),
     );
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
@@ -287,6 +293,7 @@ export async function updateNoteCommand(
   context: CommandContext = USER,
 ): Promise<CommandResult<Note>> {
   const result = await applyNoteUpdate(input, context);
+  if (result.ok) useLibraryStore.getState().previewNote(result.value);
   await refreshCurrentView();
   return result;
 }

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { useEditorStore } from '@/lib/state/editorStore';
+import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { reorderNotesCommand } from '@/lib/commands';
 import { viewToQuery } from './viewQuery';
@@ -41,7 +41,7 @@ export function NoteList() {
   const setMultiSelection = useUiStore((state) => state.setMultiSelection);
   const toggleInMultiSelection = useUiStore((state) => state.toggleInMultiSelection);
   const clearMultiSelection = useUiStore((state) => state.clearMultiSelection);
-  const openNote = useEditorStore((state) => state.openNote);
+
   const viewSorts = useSettingsStore((state) => state.settings.viewSorts);
   const updateSettings = useSettingsStore((state) => state.update);
   const key = viewKey(view);
@@ -161,7 +161,8 @@ export function NoteList() {
     }
     rangeAnchor.current = noteId;
     selectNote(noteId);
-    void openNote(noteId);
+    const note = notes.find((entry) => entry.id === noteId);
+    if (note) void openSearchHitCommand(note);
   }
 
   /** A row is highlighted by the bulk selection when there is one, and by the
@@ -237,7 +238,50 @@ export function NoteList() {
           // Scoped to the list rather than the window: Escape already belongs
           // to whatever dialog is open and then to concentration mode, and a
           // global handler here would take it from both.
-          onKeyDown={(event) => {
+          onKeyDown={async (event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              const row = (event.target as HTMLElement).closest<HTMLElement>(
+                '[data-note-index]',
+              );
+              if (!row) return;
+              event.preventDefault();
+              const next =
+                Number(row.dataset.noteIndex) + (event.key === 'ArrowDown' ? 1 : -1);
+              if (next < 0 || next >= totalNotes) return;
+              const extend = event.shiftKey;
+              if (next >= notes.length) await appendNotes();
+              const current = useLibraryStore.getState().notes;
+              const target = current[next];
+              if (
+                !target ||
+                current[Number(row.dataset.noteIndex)]?.id !== row.dataset.noteId ||
+                !scrollArea.current
+              )
+                return;
+              if (extend) {
+                const from = current.findIndex(
+                  (n) => n.id === (rangeAnchor.current ?? row.dataset.noteId),
+                );
+                if (from >= 0) {
+                  rangeAnchor.current = current[from]!.id;
+                  setMultiSelection(
+                    current
+                      .slice(Math.min(next, from), Math.max(next, from) + 1)
+                      .map((n) => n.id),
+                  );
+                }
+              } else {
+                rangeAnchor.current = target.id;
+                selectNote(target.id);
+                void openSearchHitCommand(target);
+              }
+              requestAnimationFrame(() =>
+                scrollArea.current
+                  ?.querySelector<HTMLElement>('[data-note-index="' + next + '"]')
+                  ?.focus(),
+              );
+              return;
+            }
             if (event.key !== 'Escape' || !multiSelection.length) return;
             event.stopPropagation();
             clearMultiSelection();
@@ -308,6 +352,8 @@ export function NoteList() {
                 <button
                   type="button"
                   role="option"
+                  data-note-index={index}
+                  data-note-id={note.id}
                   onClick={(event) => onSelect(note.id, event)}
                   aria-current={selectedNoteId === note.id ? 'true' : undefined}
                   aria-selected={isSelected(note.id)}
@@ -329,7 +375,9 @@ export function NoteList() {
                   </span>
                   <span className="flex items-baseline gap-2">
                     <span className="shrink-0 text-[12px] text-nb-text-3">
-                      {formatDate(note.updatedAt, i18n.language)}
+                      {note.pdfHit
+                        ? t('pdf.pageShort', { page: note.pdfHit.page })
+                        : formatDate(note.updatedAt, i18n.language)}
                     </span>
                     <span className="truncate text-[12px] text-nb-text-3">
                       <HighlightedSnippet value={note.snippet} />

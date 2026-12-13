@@ -8,7 +8,7 @@
 use super::{DbResult, Store};
 
 /// Must match `SCHEMA_VERSION` in `src/lib/schema/schema.ts`.
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 
 const V1: &str = include_str!("schema.sql");
 const V2: &str = r#"
@@ -290,6 +290,9 @@ pub fn run(store: &Store) -> DbResult<()> {
         }
         if current < 11 && lacks_column(transaction, "attachments", "imported_annotation_keys_json")? {
             transaction.execute_batch(V11)?;
+        }
+        if current < 12 {
+            transaction.execute_batch(include_str!("pdf_index.sql"))?;
         }
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())

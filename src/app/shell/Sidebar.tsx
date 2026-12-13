@@ -82,7 +82,7 @@ export function Sidebar() {
   const view = useUiStore((state) => state.view);
   const setView = useUiStore((state) => state.setView);
   const selectNote = useUiStore((state) => state.selectNote);
-  const note = useEditorStore((state) => state.note);
+  const noteTitle = useEditorStore((state) => state.note?.title);
   const openNote = useEditorStore((state) => state.openNote);
   const { collapsed, toggle: toggleSection } = useCollapsedSections();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -397,7 +397,7 @@ export function Sidebar() {
             <GlassIconButton
               label={t('organization.saveAsTemplate')}
               className="size-6"
-              disabled={!note}
+              disabled={noteTitle === undefined}
               onClick={() => setTemplateNameOpen(true)}
             >
               <Plus size={13} />
@@ -449,9 +449,10 @@ export function Sidebar() {
       <NameDialog
         open={templateNameOpen}
         label={t('organization.saveAsTemplate')}
-        initialValue={note?.title ?? ''}
+        initialValue={noteTitle ?? ''}
         onClose={() => setTemplateNameOpen(false)}
         onSubmit={async (name) => {
+          const note = useEditorStore.getState().note;
           if (!note) return;
           const result = await saveNoteAsTemplateCommand(note, name, false);
           if (result.ok) setTemplateNameOpen(false);

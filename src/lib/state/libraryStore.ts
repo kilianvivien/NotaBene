@@ -13,6 +13,7 @@ import { library } from '@/lib/adapters';
 import type { NoteQuery, TaskQuery } from '@/lib/adapters';
 import type {
   Course,
+  Note,
   NoteSummary,
   NoteTemplate,
   PendingRecovery,
@@ -67,7 +68,8 @@ interface LibraryState {
   /** Re-read every task and link. Called after any task write. */
   refreshTasks(): Promise<void>;
   /** Run a note query and remember it as the current view. */
-  refreshNotes(query: NoteQuery): Promise<void>;
+  refreshNotes(query: NoteQuery, preservePages?: boolean): Promise<void>;
+  previewNote(note: Note): void;
   appendNotes(): Promise<void>;
   /** Re-run the last query. Used after any write, so the list never shows a
    * stale title or snippet. */
@@ -78,6 +80,7 @@ const DEFAULT_QUERY: NoteQuery = { scope: 'live', sort: 'updated', limit: 200 };
 const DEFAULT_TASK_QUERY: TaskQuery = { scope: 'live', sort: 'due' };
 const TRASHED_TASK_QUERY: TaskQuery = { scope: 'trashed', sort: 'due' };
 let noteQueryGeneration = 0;
+let pendingView: { query: NoteQuery; preservePages: boolean } | null = null;
 
 export const useLibraryStore = create<LibraryState>()(
   immer((set, get) => ({
@@ -180,25 +183,52 @@ export const useLibraryStore = create<LibraryState>()(
       });
     },
 
-    async refreshNotes(query) {
+    previewNote(note) {
+      // Only patch the visible row after the write succeeds. The query owns
+      // membership, ordering and snippets (including PDF matches).
+      set((state) => {
+        const row = state.notes.find((entry) => entry.id === note.id);
+        if (row)
+          Object.assign(row, {
+            title: note.title,
+            pinned: note.pinned,
+            updatedAt: note.updatedAt,
+            tagIds: note.tagIds,
+            courseId: note.courseId,
+            sectionId: note.sectionId,
+          });
+      });
+    },
+
+    async refreshNotes(query, preservePages = false) {
       const generation = ++noteQueryGeneration;
       const normalized = { ...query, offset: 0 };
-      const [notes, totalNotes] = await Promise.all([
-        library.queryNotes(normalized),
-        library.countNotes(normalized),
-      ]);
-      if (generation !== noteQueryGeneration) return;
-      set((state) => {
-        state.notes = notes;
-        state.totalNotes = totalNotes;
-        state.lastQuery = normalized;
-      });
+      pendingView = { query: normalized, preservePages };
+      try {
+        const [notes, totalNotes] = await Promise.all([
+          library.queryNotes(
+            preservePages
+              ? { ...normalized, limit: Math.max(query.limit ?? 200, get().notes.length) }
+              : normalized,
+          ),
+          library.countNotes(normalized),
+        ]);
+        if (generation !== noteQueryGeneration) return;
+        set((state) => {
+          state.loadingMore = false;
+          state.notes = notes;
+          state.totalNotes = totalNotes;
+          state.lastQuery = normalized;
+        });
+      } finally {
+        if (generation === noteQueryGeneration) pendingView = null;
+      }
     },
 
     async appendNotes() {
       const generation = noteQueryGeneration;
       const { notes, totalNotes, lastQuery, loadingMore } = get();
-      if (loadingMore || notes.length >= totalNotes) return;
+      if (pendingView || loadingMore || notes.length >= totalNotes) return;
       set((state) => {
         state.loadingMore = true;
       });
@@ -219,7 +249,12 @@ export const useLibraryStore = create<LibraryState>()(
     },
 
     async refreshCurrentView() {
-      await get().refreshNotes(get().lastQuery);
+      // Preserve the loaded pages across autosave without changing the page size.
+      // An autosave or PDF backfill may finish while another view is opening.
+      await get().refreshNotes(
+        pendingView?.query ?? get().lastQuery,
+        pendingView?.preservePages ?? true,
+      );
     },
   })),
 );

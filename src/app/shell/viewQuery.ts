@@ -22,7 +22,7 @@ function parsedSearch(raw: string, context: ViewQueryContext): NoteQuery {
   // A deliberately impossible tag id makes an unresolved named filter return
   // zero rows rather than silently widening the search.
   if (unresolvable) query.tagIds = ['__notabene_unresolvable__'];
-  return query;
+  return query.textExpression || query.text ? { ...query, pdfPages: true } : query;
 }
 
 export function viewToQuery(view: ViewKind, context: ViewQueryContext = {}): NoteQuery {

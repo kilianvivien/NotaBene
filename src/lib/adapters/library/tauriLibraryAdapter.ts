@@ -42,6 +42,10 @@ import type {
 
 export const tauriLibraryAdapter: LibraryAdapter = {
   init: () => invoke('library_init'),
+  relatedSimilarity: (texts) => invoke('related_similarity', { texts }),
+  pendingPdfs: () => invoke('pdf_index_pending'),
+  indexPdf: (attachmentId, assetId) =>
+    invoke('pdf_index_attachment', { attachmentId, assetId }),
 
   listCourses: () => invoke('library_list_courses'),
   upsertCourse: (course: Course) => invoke('library_upsert_course', { course }),

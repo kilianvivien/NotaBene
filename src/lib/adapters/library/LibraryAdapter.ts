@@ -50,6 +50,7 @@ export interface NoteTextExpression {
 
 /** Parsed form of the search box. See `src/lib/search/query.ts`. */
 export interface NoteQuery {
+  pdfPages?: boolean;
   /** Free text for legacy callers, or the positive terms for snippets. */
   text?: string;
   /** The search box's parsed text, which takes precedence over `text`. */
@@ -133,6 +134,9 @@ export interface SnapshotRetentionPolicy {
 export interface LibraryAdapter {
   /** Open the store and run pending migrations. Safe to call more than once. */
   init(): Promise<void>;
+  relatedSimilarity?(texts: string[]): Promise<number[]>;
+  pendingPdfs?(): Promise<[string, string][]>;
+  indexPdf?(attachmentId: string, assetId: string): Promise<void>;
 
   listCourses(): Promise<Course[]>;
   upsertCourse(course: Course): Promise<void>;

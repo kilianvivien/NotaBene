@@ -13,6 +13,7 @@ pub mod location;
 pub mod migrations;
 pub mod model;
 pub mod notes;
+pub mod pdf_index;
 pub mod organization;
 #[cfg(test)]
 mod source_benchmark;

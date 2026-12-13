@@ -15,6 +15,7 @@ import {
   answerAgentQuestionCommand,
   applyAgentChangesetCommand,
   planAgentCommand,
+  planAgentSkillCommand,
   runAgentCommand,
 } from '@/lib/commands/agentCommands';
 import { agentToolParameters } from '@/lib/mcp/toolHandlers';
@@ -37,6 +38,8 @@ import {
   CARNOT_DIAGRAM_ASSET_ID,
   CARNOT_DIAGRAM_PNG_BASE64,
 } from './fixtures/agentEvaluationImage';
+import { localDay } from '@/lib/utils/calendar';
+import { AGENT_SKILL_IDS, skillInstruction, skillScope } from './agentSkills';
 import { providerById, secretKeyFor } from './providers';
 
 export interface AgentEvalOptions {
@@ -57,6 +60,40 @@ export interface AgentEvalProvider {
   visionModel?: string;
   key?: string;
   baseUrl?: string | null;
+}
+
+/** Paired cost measurement, isolated from the default paid corpus. The typed
+ * half receives exactly the procedure and scope that the fixed plan uses. */
+export function skillComparisonCases(today = new Date()): AgentEvalCase[] {
+  const fixture = agentEvaluationLibrary();
+  const note = fixture.notes.find((n) => n.id === 'eval-lecture-7')!;
+  const course = fixture.courses.find((c) => c.id === 'eval-course-physics')!;
+  const exam = new Date(today);
+  exam.setDate(exam.getDate() + 14);
+  const context = { note, course, today: localDay(today), examDate: localDay(exam) };
+  return AGENT_SKILL_IDS.flatMap((skill) => {
+    const base: AgentEvalCase = {
+      id: 'typed-' + skill,
+      scope: skillScope(skill, context),
+      instruction: skillInstruction(skill, context),
+      toolModelTokens: skill === 'prepareExam' ? 32768 : 0,
+      check: (_state, run) =>
+        run.calls.some((call) => call.status === 'succeeded')
+          ? []
+          : ['no successful calls'],
+    };
+    return [
+      base,
+      {
+        ...base,
+        id: 'skill-' + skill,
+        skillInput:
+          skill === 'afterLecture'
+            ? { skill, noteId: note.id }
+            : { skill, courseId: course.id, examDate: context.examDate },
+      },
+    ];
+  });
 }
 
 /** The cases asked for, in the corpus's order. An id that names no case is an
@@ -93,6 +130,8 @@ export async function configureAgentProvider(
   await useSettingsStore.getState().update({
     aiFeatureModels: {
       agent: { providerId: definition.id, model },
+      synthesis: { providerId: definition.id, model },
+      flashcards: { providerId: definition.id, model },
       // Named, so that the picture cannot go to another provider that happens
       // to be usable. The agent's own model need not read pictures.
       imageDrawing: { providerId: definition.id, model: visionModel },
@@ -173,12 +212,27 @@ export async function runAgentCase(
 
   const started = Date.now();
   const budget = budgetFor(options);
+  // Baseline evaluations historically count execution only. Include planning
+  // in the paired comparison, where skipping that call is part of the saving.
+  let planCost = 0;
   try {
-    const planned = await planAgentCommand({
-      instruction: testCase.instruction,
-      scope: testCase.scope,
-      ...(budget ? { budget } : {}),
-    });
+    const planned = testCase.skillInput
+      ? await planAgentSkillCommand({
+          ...testCase.skillInput,
+          tokenCeiling: budget?.tokenCeiling,
+        })
+      : await planAgentCommand(
+          {
+            instruction: testCase.instruction,
+            scope: testCase.scope,
+            ...(budget ? { budget } : {}),
+          },
+          {
+            onUsage(tokens) {
+              if (testCase.id.startsWith('typed-')) planCost += tokens;
+            },
+          },
+        );
     if (!planned.ok) {
       return scoreAgentCase(
         testCase,
@@ -187,7 +241,7 @@ export async function runAgentCase(
           calls: [],
           questions: 0,
           // A plan that failed was still asked for; nobody reported its cost.
-          tokensUsed: planningTokens(),
+          tokensUsed: testCase.skillInput ? 0 : planCost || planningTokens(),
           wallMs: Date.now() - started,
           error: `plan: ${planned.message}`,
         },
@@ -254,7 +308,7 @@ export async function runAgentCase(
           (total, entry) => total + (entry.questions?.length ?? 0),
           0,
         ),
-        tokensUsed: runs.reduce((total, entry) => total + entry.tokensUsed, 0),
+        tokensUsed: runs.reduce((total, entry) => total + entry.tokensUsed, planCost),
         wallMs: Date.now() - started,
         error: run.error,
       },
@@ -312,13 +366,20 @@ export function estimateAgentCases(
   return cases.map((testCase) => {
     const turns = ASSUMED_TURNS + (testCase.followUps?.length ?? 0) * TURNS_PER_FOLLOW_UP;
     let tokens =
-      planning * (1 + (testCase.followUps?.length ?? 0)) +
+      planning * ((testCase.skillInput ? 0 : 1) + (testCase.followUps?.length ?? 0)) +
       (testCase.toolModelTokens ?? 0);
     for (let turn = 0; turn < turns; turn += 1) {
       const input = tools + PROMPT_OVERHEAD_CHARS + turn * TRANSCRIPT_GROWTH_CHARS;
       tokens += input / charsPerToken + OUTPUT_TOKENS_PER_TURN;
     }
-    return { caseId: testCase.id, turns, tokens: Math.round(tokens) };
+    // 1.9 Mistral pairs reached 115k on exam prep and 98k on course
+    // organisation. A three-turn estimate underprices both by a wide margin.
+    const floor = /^(typed|skill)-prepareExam$/.test(testCase.id)
+      ? 120_000
+      : /^(typed|skill)-tidyCourse$/.test(testCase.id)
+        ? 100_000
+        : 0;
+    return { caseId: testCase.id, turns, tokens: Math.max(floor, Math.round(tokens)) };
   });
 }
 

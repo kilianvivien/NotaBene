@@ -539,8 +539,19 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 - Slide text reaches the review for spelling only, out of the transcript's
   share of the window, and only when there are slides.
 
+- Schema 12 adds only derived PDF page data (`db/pdf_index.sql`). Keep it
+  out of backups. The UI opts into page hits with `pdfPages`. Agent and MCP
+  searches stay note-only. Rebuild on attachment changes, launch and restore.
+- Subscribed calendar feeds check over HTTPS at launch and by request.
+  Keep URLs in SecretsAdapter, mappings local to the library directory and
+  changes behind review. Never log the request or include URLs in errors.
+- Regenerate the document type fixture from `src-tauri` with
+  `NB_GENERATE_DOC_TYPES=1 cargo test -p notabene-core generated_document_types`.
+  The contract test checks both directions against Zod. Zod remains authoritative.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
-  read: no model, no index, nothing stored. It never lists what the tab already
+  local read. The speech helper can filter lexical matches with on-device
+  sentence embeddings (bounded excerpts over stdin, no downloads or storage).
+  Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
   carries its reason. The labelled corpus is `related/fixtures.ts`; never tune
   on the `held` half.

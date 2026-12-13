@@ -50,7 +50,7 @@ interface EditorState {
   error: string | null;
   conflict: { mine: Note; theirs: Note } | null;
 
-  openNote(noteId: string): Promise<void>;
+  openNote(noteId: string, options?: { keepCurrent?: boolean }): Promise<void>;
   closeNote(): Promise<void>;
   /** Called by the editor on every transaction. Cheap: it only marks dirty and
    * arms the timers. */
@@ -70,6 +70,7 @@ let journalInFlight: Promise<void> = Promise.resolve();
 /** Serializes durable saves. Callers such as `openNote` must be able to wait
  * for the outgoing note even when an autosave was already on the wire. */
 let flushInFlight: Promise<void> | null = null;
+let navigation = 0;
 /** When the last `openNote` began, for the editor's `notabene-note-images`. */
 let openStartedAt: number | null = null;
 
@@ -95,13 +96,18 @@ export const useEditorStore = create<EditorState>()(
     error: null,
     conflict: null,
 
-    async openNote(noteId) {
+    async openNote(noteId, options) {
+      const request = ++navigation;
+      // Clicking back to the visible row cancels a slower open without
+      // replacing an active editing session or resetting its undo history.
+      if (options?.keepCurrent && get().note?.id === noteId) return;
       const started = performance.now();
       openStartedAt = started;
       if (get().note?.id !== noteId) await finishDictationBeforeNavigation();
       // Never lose the outgoing note's edits to a click on another one.
       await get().flush();
       const note = await library.getNote(noteId);
+      if (request !== navigation) return;
       set((state) => {
         state.note = note;
         state.saveState = 'idle';
@@ -119,8 +125,10 @@ export const useEditorStore = create<EditorState>()(
     },
 
     async closeNote() {
+      const request = ++navigation;
       await finishDictationBeforeNavigation();
       await get().flush();
+      if (request !== navigation) return;
       clearTimers();
       set((state) => {
         state.note = null;

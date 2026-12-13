@@ -1,5 +1,33 @@
 # Release notes
 
+## NotaBene 1.9.0 — Unreleased
+
+- **Search inside handouts and slides.** Use search or ⌘K to find text on
+  a PDF page. Open a match to jump there. If the note is already open, the
+  page appears beside it. Existing PDFs are indexed gradually on this Mac.
+  Scanned pages need a text layer to appear in results.
+- **Replay a lecture with its slides.** Open the slide pane with ⌥⌘Y and
+  play a recording. Where a paragraph has both markers, the slide follows
+  along. Turn a page yourself to pause following until the next play.
+- **Subscribe to a school calendar.** In Import a calendar, use the private
+  HTTPS link for deadlines, upcoming tasks or a course timetable. NotaBene
+  checks on launch and when you refresh. Review changes before applying
+  them. Unsubscribing leaves imported items in place.
+- **Fewer unrelated suggestions.** Related notes can use on-device English
+  and French sentence embeddings to filter weaker matches. No download or
+  AI provider is required. Word matching still works without the model.
+- **Work in long lists.** Use the arrow keys to navigate, or hold Shift
+  to extend a selection. Saving keeps loaded pages. Exporting the current
+  view includes matches beyond the first 200 notes.
+
+**Before updating, make a backup (⌘⇧B).** Opening the library upgrades it
+to schema 12. Earlier versions open it read-only and cannot restore a v12
+backup. PDF indexes rebuild from attachments. Calendar subscriptions are
+local to this Mac and must be added again after replacing the library.
+
+Live text remains an opt-in preview. Desktop release checks are pending.
+This development build is unsigned and has not been notarized.
+
 ## NotaBene 1.8.0 — 11 December 2026
 
 Faster, sturdier imports and exports, with the file work moved into Rust

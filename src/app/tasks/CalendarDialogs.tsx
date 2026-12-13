@@ -7,6 +7,9 @@
  * university timetable is mostly class meetings, and those are not tasks —
  * they become the courses' timetables instead, one group per category.
  */
+import { CalendarFeeds } from './CalendarFeeds';
+import { web } from '@/lib/adapters';
+import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { CalendarClock, CalendarDays, CalendarRange, ListChecks } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -245,6 +248,7 @@ interface ImportResult {
 export function CalendarImportDialog() {
   const { t, i18n } = useTranslation();
   const open = useUiStore((state) => state.calendarImportOpen);
+  const writable = useLibraryAccessStore((state) => state.status?.readOnly === false);
   const setOpen = useUiStore((state) => state.setCalendarImportOpen);
   const courses = useLibraryStore((state) => state.courses);
 
@@ -419,6 +423,7 @@ export function CalendarImportDialog() {
       <div className="flex flex-col gap-3">
         {error && <FieldNote tone="danger">{error}</FieldNote>}
         {!file && <FieldNote>{t('calendar.importHint')}</FieldNote>}
+        {open && !file && writable && web.fetchCalendar && <CalendarFeeds />}
 
         {file && !summary && (
           <>

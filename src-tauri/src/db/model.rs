@@ -141,6 +141,15 @@ pub struct NoteSummary {
     pub updated_at: String,
     pub order: i64,
     pub snippet: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdf_hit: Option<PdfHit>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfHit {
+    pub attachment_id: String,
+    pub page: u32,
 }
 
 /// A summary with the relevance score that put it there.
@@ -476,6 +485,7 @@ pub struct Library {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteQuery {
+    pub pdf_pages: Option<bool>,
     pub text: Option<String>,
     pub text_expression: Option<NoteTextExpression>,
     #[serde(default, deserialize_with = "double_option")]

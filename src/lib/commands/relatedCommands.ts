@@ -1,9 +1,10 @@
 /**
  * The inspector's *Related notes* (plan §4 item 7): the reads. What counts as
- * related is `lib/related/related.ts`. Writes nothing, and calls no model.
+ * related is `lib/related/related.ts`. Writes nothing, and uses only local data.
  */
 import { library } from '@/lib/adapters';
 import {
+  relatedExcerpt,
   keyTerms,
   MAX_RELATED,
   rankRelated,
@@ -20,6 +21,9 @@ import { fail, ok, type CommandResult } from './types';
 const CANDIDATE_LIMIT = 30;
 /** Links worth following one step further. */
 const NEIGHBOUR_LIMIT = 8;
+// On the training split, weaker alternatives include many near-duplicate
+// distractors, especially in French. Prefer fewer, high-confidence results.
+const MIN_RELATIVE_SIMILARITY = 0.98;
 
 const visible = (note: Note | null): note is Note =>
   !!note && !note.archived && !note.trashedAt && !isTranscriptNote(note.doc);
@@ -72,7 +76,29 @@ export async function findRelatedCommand(
         doc: found.doc,
       });
     }
-    const related = rankRelated({ courseId: note.courseId, terms }, candidates);
+    let related = rankRelated({ courseId: note.courseId, terms }, candidates);
+    // Keep an explainable lexical shortlist. A local model can prune weak
+    // alternatives but never invent a reason or remove an explicit link.
+    if (related.length > 1 && library.relatedSimilarity) {
+      const excerpts = related.map((row) => {
+        const candidate = candidates.find((c) => c.noteId === row.noteId)!;
+        return relatedExcerpt(candidate.title, candidate.doc);
+      });
+      const scores = await library
+        .relatedSimilarity([relatedExcerpt(note.title, note.doc), ...excerpts])
+        .catch(() => []);
+      if (
+        scores.length === related.length &&
+        scores.every((s) => Number.isFinite(s) && Math.abs(s) <= 1.001)
+      ) {
+        const best = Math.max(...scores);
+        // Retain the strongest lexical match even if the source language is ambiguous.
+        if (best > 0)
+          related = related.filter(
+            (_, index) => index === 0 || scores[index]! >= best * MIN_RELATIVE_SIMILARITY,
+          );
+      }
+    }
 
     // One link away from something this note is linked with.
     const listed = new Set([...shown, ...related.map((row) => row.noteId)]);
@@ -136,7 +162,7 @@ export interface RelatedToolInput {
  * The inspector splits this over three lists because it draws them; a model
  * does not see the tab, so links and mentions come first here, as facts, and
  * the inspector's *Related notes* (with its own cut-off) after them. Nothing
- * is written and no model is called.
+ * is written or sent to a provider.
  */
 export async function findRelatedForToolCommand(input: RelatedToolInput): Promise<
   CommandResult<{

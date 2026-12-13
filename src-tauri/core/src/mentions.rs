@@ -50,12 +50,42 @@ pub struct FoldedText<'a> {
     original: &'a str,
     folded: String,
     /// For each byte of `folded`, the byte offset in `original` of the
-    /// character it was folded from; one extra entry for the end.
+    /// character it was folded from, plus one entry for the end.
+    /// Empty when the folded string has identical byte boundaries.
     origin: Vec<u32>,
+}
+
+// ASCII case changes preserve offsets. Skip runs of ordinary prose in
+// chunks, checking individual characters only around non-ASCII text.
+fn only_ascii_changes(mut text: &str) -> bool {
+    while !text.is_empty() {
+        let (chunk, rest) = text.split_at(text.floor_char_boundary(256));
+        if !chunk.is_ascii()
+            && chunk
+                .chars()
+                .any(|c| !c.is_ascii() && (c == 'ς' || c.to_lowercase().ne([c])))
+        {
+            return false;
+        }
+        text = rest;
+    }
+    true
 }
 
 impl<'a> FoldedText<'a> {
     pub fn new(original: &'a str) -> Self {
+        if only_ascii_changes(original) {
+            return Self {
+                original,
+                folded: original.to_ascii_lowercase(),
+                origin: Vec::new(),
+            };
+        }
+        Self::by_char(original)
+    }
+
+    /// The general path, mapping every folded byte back to its character.
+    fn by_char(original: &'a str) -> Self {
         let mut folded = String::with_capacity(original.len());
         let mut origin = Vec::with_capacity(original.len() + 1);
         for (byte, character) in original.char_indices() {
@@ -79,6 +109,9 @@ impl<'a> FoldedText<'a> {
     /// The original byte range of a folded match. The end is the end of the
     /// original character holding the match's last folded byte.
     fn original_range(&self, start: usize, end: usize) -> (usize, usize) {
+        if self.origin.is_empty() {
+            return (start, end);
+        }
         let from = self.origin[start] as usize;
         let last = self.origin[end - 1] as usize;
         let to = last
@@ -99,6 +132,9 @@ impl<'a> FoldedText<'a> {
     /// A match that begins inside one character's folding (the `̇` of `i̇`)
     /// is not a match of the original text.
     fn on_boundaries(&self, start: usize, end: usize) -> bool {
+        if self.origin.is_empty() {
+            return true; // UTF-8 patterns always match at character boundaries.
+        }
         let starts_clean = start == 0 || self.origin[start - 1] != self.origin[start];
         let ends_clean = self.origin[end] != self.origin[end - 1];
         starts_clean && ends_clean
@@ -200,6 +236,62 @@ pub fn mention_snippet(text: &str, start: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matching_preserves_offsets_on_both_paths() {
+        for prefix in ["Résumé — ", "résumé — ", "İσς ", "📚 "] {
+            let text = format!("{prefix}DAMPING");
+            let hit = find_mention(&text, "damping").unwrap();
+            assert_eq!(&text[hit.start..hit.end], "DAMPING");
+        }
+        assert_eq!(FoldedText::new("άλφα ς").as_str(), "άλφα σ");
+        let crossing = format!("{}İΘ", "A".repeat(255));
+        assert_eq!(FoldedText::new(&crossing).as_str(), fold(&crossing));
+    }
+
+    /// The offset-preserving shortcut must find exactly what the general path
+    /// finds, including next to characters whose lowercase changes length.
+    #[test]
+    fn shortcut_agrees_with_the_general_path() {
+        const PIECES: [&str; 18] = [
+            "a", "B", " ", "damping", "DAMPING", "é", "É", "İ", "ẞ", "\u{212A}", "\u{2126}", "ς",
+            "Σ", "📚", "-", "\n", "x", "Ratio",
+        ];
+        let titles = [
+            "Damping ratio",
+            "damping",
+            "Kelvin",
+            "\u{212A}elvin",
+            "Ωmega",
+            "İstanbul",
+        ];
+        let index =
+            TitleIndex::build(titles.iter().enumerate().map(|(i, t)| (i, t.to_string()))).unwrap();
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        for _ in 0..20_000 {
+            let mut text = String::new();
+            for _ in 0..(seed % 24) {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                text.push_str(PIECES[(seed >> 33) as usize % PIECES.len()]);
+            }
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let fast = FoldedText::new(&text);
+            let slow = FoldedText::by_char(&text);
+            assert_eq!(fast.as_str(), slow.as_str(), "{text:?}");
+            let found = |folded: &FoldedText<'_>| {
+                index
+                    .mentions_in(folded)
+                    .into_iter()
+                    .map(|(i, m)| (*i, m))
+                    .collect::<Vec<_>>()
+            };
+            let hits = found(&fast);
+            assert_eq!(hits, found(&slow), "{text:?}");
+            for (_, hit) in hits {
+                assert!(text.is_char_boundary(hit.start) && text.is_char_boundary(hit.end));
+            }
+        }
+    }
 
     #[test]
     fn whole_words_only() {

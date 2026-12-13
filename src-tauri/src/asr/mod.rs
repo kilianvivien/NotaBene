@@ -14,7 +14,7 @@
 //! job deletes it, and a launch deletes whatever a crash left, since nothing
 //! can be running in a process that has just started.
 
-mod apple;
+pub(crate) mod apple;
 pub(crate) mod audio;
 pub mod live;
 

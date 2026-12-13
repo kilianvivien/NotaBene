@@ -195,3 +195,34 @@ test('gives the review the words on the slides', async ({ page }) => {
   expect(sent).toContain('The Nernst equation');
   expect(sent).not.toContain('Galvanic cells');
 });
+
+test('opens a PDF match from the palette on the exact slide', async ({ page }) => {
+  await openApp(page, 'empty');
+  await seed(page);
+  // Only the native adapter indexes PDFs. Return its query shape over the
+  // real attachment and let the webview load the PDF and navigate normally.
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { library } = await load('/src/lib/adapters/index.ts');
+    const { useUiStore } = await load('/src/lib/state/uiStore.ts');
+    const [note] = await library.queryNotes({ scope: 'live' });
+    const [attachment] = await library.listAttachments(note.id);
+    const original = library.queryNotes.bind(library);
+    library.queryNotes = async (q: { pdfPages?: boolean }) =>
+      q.pdfPages
+        ? [
+            {
+              ...note,
+              snippet: '<mark>Galvanic</mark> cells',
+              pdfHit: { attachmentId: attachment.id, page: 2 },
+            },
+          ]
+        : original(q);
+    useUiStore.getState().setCommandPaletteOpen(true);
+  });
+  const commands = page.getByRole('dialog', { name: 'Commands' });
+  await commands.getByRole('combobox').fill('Galvanic');
+  await expect(commands).toContainText('p. 2');
+  await commands.getByRole('combobox').press('Enter');
+  await expect(page.getByRole('img', { name: 'Slide 2 of 3' })).toBeVisible();
+});

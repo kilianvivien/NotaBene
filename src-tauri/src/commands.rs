@@ -37,6 +37,62 @@ pub fn library_init(store: State<'_, Store>) -> DbResult<()> {
     })
 }
 
+#[tauri::command]
+pub fn pdf_index_pending(
+    store: State<'_, crate::db::Store>,
+) -> crate::db::DbResult<Vec<(String, String)>> {
+    crate::db::pdf_index::pending(&store)
+}
+
+#[tauri::command]
+pub async fn pdf_index_attachment(
+    jobs: State<'_, crate::document_import::DocumentJobs>,
+    access: State<'_, crate::db::location::LibraryAccess>,
+    store: State<'_, crate::db::Store>,
+    attachment_id: String,
+    asset_id: String,
+) -> Result<(), String> {
+    let pages = (1..=notabene_docparse_client::protocol::MAX_TEXT_PAGES as u32).collect();
+    let result = crate::document_import::document_pdf_page_text(
+        jobs,
+        access,
+        asset_id.clone(),
+        pages,
+        Some(format!("index-{}", rand::random::<u64>())),
+    )
+    .await?;
+    if result.len() > 5000
+        || result.iter().any(|entry| !(1..=5000).contains(&entry.page))
+        || result.iter().map(|entry| entry.text.len()).sum::<usize>() > 16 * 1024 * 1024
+    {
+        return Err("too_large:pdf index".into());
+    }
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::db::pdf_index::publish(&store, &attachment_id, &asset_id, result)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn related_similarity(texts: Vec<String>) -> Result<Vec<f64>, String> {
+    if !(2..=6).contains(&texts.len()) || texts.iter().any(|text| text.len() > 4096) {
+        return Err("invalid excerpts".into());
+    }
+    let bytes = serde_json::to_vec(&texts).map_err(|e| e.to_string())?;
+    if bytes.len() > 65536 {
+        return Err("invalid excerpts".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = crate::asr::apple::run_with_input(&["similarity".into()], None, Some(bytes))?;
+        serde_json::from_value(result).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // -- courses & sections ------------------------------------------------------
 
 #[tauri::command]

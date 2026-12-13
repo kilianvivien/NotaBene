@@ -20,6 +20,7 @@ import AVFoundation
 import CoreMedia
 import Foundation
 import Speech
+import NaturalLanguage
 
 struct Failure: Error {
   let code: String
@@ -384,9 +385,39 @@ func run(_ command: String, _ flags: [String: [String]]) async throws {
   }
 }
 
+// Short excerpts only. No asset installation and no text in process arguments.
+// Use a single language space for every candidate compared to the same note.
+func similarities(_ texts: [String]) -> [Double] {
+  guard (2...6).contains(texts.count), let first = texts.first,
+    let language = NLLanguageRecognizer.dominantLanguage(for: first),
+    language == .english || language == .french,
+    let model = NLEmbedding.sentenceEmbedding(for: language)
+  else { return [] }
+  func unit(_ text: String) -> [Double]? {
+    guard let vector = model.vector(for: text) else { return nil }
+    let norm = sqrt(vector.reduce(0) { $0 + $1 * $1 })
+    guard norm > 0 else { return nil }
+    return vector.map { $0 / norm }
+  }
+  guard let source = unit(first) else { return [] }
+  var scores = [Double]()
+  for text in texts.dropFirst() {
+    guard let other = unit(text) else { return [] }
+    scores.append(zip(source, other).reduce(0) { $0 + $1.0 * $1.1 })
+  }
+  return scores
+}
+
 let arguments = CommandLine.arguments.dropFirst()
 guard let command = arguments.first else {
   fail(Failure(code: "usage", message: "notabene-speech status|install|detect|transcribe|live"))
+}
+if command == "similarity" {
+  guard let line = readLine(), line.utf8.count <= 65536,
+    let texts = try? JSONDecoder().decode([String].self, from: Data(line.utf8))
+  else { fail(Failure(code: "usage", message: "invalid excerpts")) }
+  emit(similarities(texts))
+  exit(0)
 }
 let flags = options(arguments.dropFirst())
 

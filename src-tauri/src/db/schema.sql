@@ -174,3 +174,5 @@ CREATE TABLE IF NOT EXISTS editor_journal (
     title       TEXT NOT NULL,
     written_at  TEXT NOT NULL
 );
+
+-- v12 adds derived PDF page text and invalidation triggers (pdf_index.sql).

@@ -10,7 +10,7 @@
 import { z } from 'zod';
 
 /** Bumped whenever a persisted shape changes. See `migrations.ts`. */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 const id = z.string().min(1);
 const isoDate = z.string().datetime({ offset: true });
@@ -246,6 +246,9 @@ export const NoteSummarySchema = NoteSchema.omit({
   lectureKey: true,
 }).extend({
   snippet: z.string().default(''),
+  pdfHit: z
+    .object({ attachmentId: z.string(), page: z.number().int().positive() })
+    .optional(),
 });
 export type NoteSummary = z.infer<typeof NoteSummarySchema>;
 

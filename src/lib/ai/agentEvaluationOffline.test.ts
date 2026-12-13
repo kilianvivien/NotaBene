@@ -22,6 +22,7 @@ import {
   runAgentCase,
   seedEvaluationLibrary,
   selectAgentCases,
+  skillComparisonCases,
 } from './agentEvaluationRunner';
 import { estimateAgentCases } from './agentEvaluationRunner';
 import { findRelatedForToolCommand } from '@/lib/commands/relatedCommands';
@@ -292,4 +293,15 @@ describe('the evaluation harness', () => {
     expect(native[0]!.tokens).toBeGreaterThan(json[0]!.tokens);
     expect(send).not.toHaveBeenCalled();
   });
+});
+
+it('pairs each fixed plan with its exact typed procedure and scope outside the paid default', () => {
+  const cases = skillComparisonCases();
+  expect(cases).toHaveLength(6);
+  for (const entry of cases.filter((c) => c.skillInput)) {
+    const typed = cases.find((c) => c.id === 'typed-' + entry.skillInput!.skill);
+    expect(typed?.scope).toEqual(entry.scope);
+    expect(typed?.instruction).toEqual(entry.instruction);
+    expect(selectAgentCases(undefined).some((c) => c.id === entry.id)).toBe(false);
+  }
 });

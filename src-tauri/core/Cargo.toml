@@ -32,3 +32,6 @@ url = { version = "2.5", optional = true }
 # A Word document is a zip: deflate and its checksum, nothing more.
 miniz_oxide = "0.8"
 crc32fast = "1"
+
+[dev-dependencies]
+ts-rs = "12"

@@ -38,13 +38,24 @@ const TAG_SEPARATOR: char = '\u{1f}';
 /// note's text, where the graph itself reads none.
 pub fn read(store: &Store, mentions: bool) -> DbResult<LibraryGraph> {
     store.with(|connection| {
-        let nodes = nodes(connection)?;
-        let edges = edges(connection)?;
-        let mentions = if mentions {
-            all_mentions(connection, &edges)?
+        let index = if mentions {
+            title_index(connection)?
         } else {
-            Vec::new()
+            None
         };
+        let (nodes, mut mentions) = nodes(connection, index.as_ref())?;
+        let edges = edges(connection)?;
+        if !mentions.is_empty() {
+            let live: HashSet<_> = nodes.iter().map(|note| note.id.as_str()).collect();
+            let linked: HashSet<_> = edges
+                .iter()
+                .map(|edge| (edge.source_id.as_str(), edge.target_id.as_str()))
+                .collect();
+            mentions.retain(|edge| {
+                live.contains(edge.target_id.as_str())
+                    && !linked.contains(&(edge.source_id.as_str(), edge.target_id.as_str()))
+            });
+        }
         Ok(LibraryGraph {
             nodes,
             edges,
@@ -53,31 +64,58 @@ pub fn read(store: &Store, mentions: bool) -> DbResult<LibraryGraph> {
     })
 }
 
-fn nodes(connection: &Connection) -> DbResult<Vec<GraphNode>> {
-    let mut statement = connection.prepare(
+// When scanning mentions, size and scan each text in one pass over the
+// rows. Retain only graph data, never the whole library's text.
+fn nodes(
+    connection: &Connection,
+    index: Option<&TitleIndex<String>>,
+) -> DbResult<(Vec<GraphNode>, Vec<GraphEdge>)> {
+    let mut mentions = Vec::new();
+    let projection = if index.is_some() {
+        "n.plain_text"
+    } else {
+        "length(n.plain_text)"
+    };
+    let mut statement = connection.prepare(&format!(
         "SELECT n.id, n.title, n.course_id, n.updated_at,
                 (SELECT group_concat(t.tag_id, char(31)) FROM note_tags t WHERE t.note_id = n.id),
-                length(n.plain_text)
+                {projection}
          FROM notes n
          WHERE n.trashed_at IS NULL AND n.archived = 0
          ORDER BY n.rowid",
-    )?;
+    ))?;
     let rows = statement
         .query_map([], |row| {
             let tags: Option<String> = row.get(4)?;
+            let id: String = row.get(0)?;
+            let size = if let Some(index) = index {
+                let text: String = row.get(5)?;
+                for (target, _) in index.mentions_in(&FoldedText::new(&text)) {
+                    if target != &id {
+                        mentions.push(GraphEdge {
+                            source_id: id.clone(),
+                            target_id: target.clone(),
+                        });
+                    }
+                }
+                // SQLite length() stops at the first NUL.
+                text.split('\0').next().unwrap_or_default().chars().count() as i64
+            } else {
+                row.get(5)?
+            };
             Ok(GraphNode {
-                id: row.get(0)?,
+                id,
                 title: row.get(1)?,
                 course_id: row.get(2)?,
                 updated_at: row.get(3)?,
-                size: row.get(5)?,
+                size,
                 tag_ids: tags
                     .map(|joined| joined.split(TAG_SEPARATOR).map(str::to_owned).collect())
                     .unwrap_or_default(),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows)
+    Ok((rows, mentions))
 }
 
 fn edges(connection: &Connection) -> DbResult<Vec<GraphEdge>> {
@@ -130,7 +168,7 @@ fn live_texts(connection: &Connection) -> DbResult<Vec<LiveText>> {
     Ok(rows)
 }
 
-fn all_mentions(connection: &Connection, edges: &[GraphEdge]) -> DbResult<Vec<GraphEdge>> {
+fn title_index(connection: &Connection) -> DbResult<Option<TitleIndex<String>>> {
     // Every title, Trash included: a trashed note still captures a bare
     // `[[Title]]`, so it must capture the mention too or the two would disagree.
     let titles = {
@@ -142,35 +180,7 @@ fn all_mentions(connection: &Connection, edges: &[GraphEdge]) -> DbResult<Vec<Gr
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows
     };
-    let Some(index) = TitleIndex::build(titles) else {
-        return Ok(Vec::new());
-    };
-
-    let notes = live_texts(connection)?;
-    let live: HashSet<&str> = notes.iter().map(|note| note.id.as_str()).collect();
-    let linked: HashSet<(&str, &str)> = edges
-        .iter()
-        .map(|edge| (edge.source_id.as_str(), edge.target_id.as_str()))
-        .collect();
-
-    let mut mentions = Vec::new();
-    for note in &notes {
-        let folded = FoldedText::new(&note.plain_text);
-        for (target, _) in index.mentions_in(&folded) {
-            let target = target.as_str();
-            if target == note.id
-                || !live.contains(target)
-                || linked.contains(&(note.id.as_str(), target))
-            {
-                continue;
-            }
-            mentions.push(GraphEdge {
-                source_id: note.id.clone(),
-                target_id: target.to_owned(),
-            });
-        }
-    }
-    Ok(mentions)
+    Ok(TitleIndex::build(titles))
 }
 
 /// The live notes that name `note_id` by title without linking to it.

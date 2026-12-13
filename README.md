@@ -184,13 +184,18 @@ Secrets never appear in an export or backup.
 
 ## Privacy
 
-No accounts, cloud sync, telemetry, analytics or ads. NotaBene reaches the
-network only when you ask it to: an AI request to the provider you chose (local
-models and Apple Intelligence stay on your Mac), hosted transcription or voice,
-a one-time voice download, saving a web page, or checking for a new version. AI requests
-go only to built-in providers, your own machine, or an address you approved.
+No accounts, cloud sync, telemetry, analytics or ads. Network use covers
+configured AI providers, hosted transcription or voice, model downloads,
+requested web sources and automatic update checks. Local models and Apple
+Intelligence stay on your Mac. In 1.9, subscribing to a calendar also lets
+NotaBene contact that calendar on launch and when you refresh it.
 
 ## Status
+
+**In development · 1.9.0** adds PDF page search, calendar subscriptions,
+slides that follow lecture playback and on-device filtering of related notes.
+[Read the upgrade notes](./RELEASE_NOTES.md) before opening an existing
+library with the development build. The current download remains 1.8.0.
 
 **NotaBene 1.8.0** moves imports, exports and calendars onto a shared Rust
 core: a Markdown folder or Obsidian vault is read in one pass, exports are

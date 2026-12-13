@@ -12,6 +12,8 @@
  * 3. **NotaBene prunes only its own folder.** Files in a folder the user picked
  *    sit beside their own documents and are never ours to delete.
  */
+import { indexPdfsCommand } from './pdfIndexCommands';
+import { clearCalendarFeedsCommand } from './calendarFeedCommands';
 import { measured, measureSince } from '@/lib/perf';
 import i18n from '@/lib/i18n';
 import {
@@ -282,8 +284,13 @@ export async function restoreBackupCommand(
     }
     job?.signal?.throwIfAborted();
     await library.importLibrary(backup.library, mode);
+    if (mode === 'replace')
+      await clearCalendarFeedsCommand().catch(() =>
+        console.warn('Calendar subscription cleanup failed'),
+      );
     invalidateVocabulary();
     await useLibraryStore.getState().bootstrap();
+    void indexPdfsCommand();
     measureSince('notabene-backup-restore', started, { mode });
     return ok({ safetyPath });
   } catch (error) {

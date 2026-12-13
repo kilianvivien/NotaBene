@@ -297,7 +297,7 @@ function nextInFiniteSeries(
  * Moodle writes "… is due" at the deadline with no duration; Canvas makes
  * assignments all-day. A timetable is timed, recurring, and an hour long. */
 const DEADLINE_WORDS =
-  /\b(due|deadline|assignment|homework|submission|submit|quiz|exam|test|closes|devoir|rendu|à rendre|échéance|remise|examen|partiel|contrôle|dm)\b/i;
+  /(?:^|[^\p{L}\p{N}_])(due|deadline|assignment|homework|submission|submit|quiz|exam|test|closes|devoir|rendu|à rendre|échéance|remise|examen|partiel|contrôle|dm)(?![\p{L}\p{N}_])/iu;
 
 export function looksLikeDeadline(event: IcsEvent): boolean {
   return (

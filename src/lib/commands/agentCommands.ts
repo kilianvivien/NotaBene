@@ -299,6 +299,7 @@ export async function planAgentCommand(
 }
 
 export interface PlanAgentSkillInput {
+  tokenCeiling?: number;
   skill: AgentSkillId;
   /** The lecture note, for *After the lecture*. */
   noteId?: string;
@@ -351,13 +352,16 @@ export async function planAgentSkillCommand(
     skillPlan(input.skill, context, (key, values) => i18n.t(key, values)),
     scopeDescription.noteReferences,
   );
+  const budget = isLargePlan(plan) ? LARGE_AGENT_BUDGET : DEFAULT_AGENT_BUDGET;
   const run: AgentRunRecord = {
     id: `agent_${newId()}`,
     instruction: skillInstruction(input.skill, context),
     skill: input.skill,
     scope,
     plan,
-    budget: isLargePlan(plan) ? LARGE_AGENT_BUDGET : DEFAULT_AGENT_BUDGET,
+    budget: input.tokenCeiling
+      ? { ...budget, tokenCeiling: Math.min(input.tokenCeiling, budget.tokenCeiling) }
+      : budget,
     status: 'planned',
     reviewed: planNeedsReview(plan, useSettingsStore.getState().settings.agentReview),
     calls: [],
@@ -847,6 +851,14 @@ export async function executeAgentTool(
   const excess = overBounds(args, TOOL_CALL_BOUNDS);
   if (excess) {
     return fail('invalid_input', `the arguments are too large: ${excess}`);
+  }
+  // An array has no courseId. Treat it as a repairable shape error before
+  // the course guard mistakes it for an attempt to cross the scope.
+  if (tool === 'organize' && Array.isArray(args.createSection)) {
+    return fail(
+      'invalid_input',
+      'Pass one createSection object per organize call. Group the moves for that section in the same call.',
+    );
   }
   const scoped = await enforceScope(record, tool, writtenNulls(tool, args));
   if (!scoped.ok) return scoped;

@@ -15,7 +15,8 @@ import { rememberOpenNote, restoreLastOpenNote } from '@/lib/state/lastOpenNote'
 import { useSettingsStore, watchSystemTheme } from '@/lib/state/settingsStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { setLocale } from '@/lib/i18n';
+import { checkCalendarFeedsCommand } from '@/lib/commands/calendarFeedCommands';
+import i18n, { setLocale } from '@/lib/i18n';
 import { CollapsiblePane } from './shell/CollapsiblePane';
 import { useChromeRevealed } from './shell/useChromeReveal';
 import { useWindowWidth } from './shell/useWindowWidth';
@@ -45,6 +46,9 @@ import { ImportDocumentDialog } from './import/ImportDocumentDialog';
 import { ImportSourceDialog } from './import/ImportSourceDialog';
 import { WelcomeScreen } from './onboarding/WelcomeScreen';
 import { HelpDialog } from './help/HelpDialog';
+import { followLectureSlides } from '@/lib/slides/follow';
+import { indexPdfsCommand } from '@/lib/commands/pdfIndexCommands';
+import { useAttachmentStore } from '@/lib/state/attachmentStore';
 import { CalendarExportDialog, CalendarImportDialog } from './tasks/CalendarDialogs';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { PdfReader } from '@/editor/attachments/PdfReader';
@@ -75,6 +79,7 @@ const LAUNCH_MAINTENANCE_IDLE_MS = 10_000;
 const LIBRARY_ACCESS_POLL_MS = 15_000;
 
 export function App() {
+  useEffect(followLectureSlides, []);
   const bootstrap = useLibraryStore((state) => state.bootstrap);
   const loadSettings = useSettingsStore((state) => state.load);
   const refreshLibraryAccess = useLibraryAccessStore((state) => state.refresh);
@@ -135,8 +140,12 @@ export function App() {
       () => void refreshLibraryAccess(),
       LIBRARY_ACCESS_POLL_MS,
     );
+    const stopIndex = useAttachmentStore.subscribe(() => {
+      if (!useLibraryAccessStore.getState().status?.readOnly) void indexPdfsCommand();
+    });
     const maintenanceIdle = window.setTimeout(() => {
       if (!useLibraryAccessStore.getState().status?.readOnly) {
+        void indexPdfsCommand();
         void collectAssetGarbageCommand();
       }
     }, LAUNCH_MAINTENANCE_IDLE_MS);
@@ -170,11 +179,21 @@ export function App() {
       // After bootstrap, so the first sweep — the one that delivers whatever
       // came due while the app was closed — runs against a loaded library.
       stopReminders = startReminderScheduler();
+      if (!readOnly)
+        void checkCalendarFeedsCommand()
+          .then(({ changed, failed }) => {
+            if (active && (changed || failed))
+              useUiStore
+                .getState()
+                .showStatusNotice(i18n.t(changed ? 'feeds.available' : 'feeds.error'));
+          })
+          .catch(() => useUiStore.getState().showStatusNotice(i18n.t('feeds.error')));
       await useMcpStore.getState().initialize();
       if (!readOnly) await purgeExpiredTrashCommand();
       await runScheduledBackupCommand();
     })();
     return () => {
+      stopIndex();
       delete document.documentElement.dataset.ready;
       active = false;
       window.clearInterval(backupHeartbeat);

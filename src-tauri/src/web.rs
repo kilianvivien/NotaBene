@@ -185,11 +185,31 @@ async fn read_capped(response: reqwest::Response, what: &str) -> Result<Vec<u8>,
 /// reqwest's own redirect policy would happily follow a public URL to
 /// `127.0.0.1`, which is exactly the trick the guard above exists to stop.
 pub async fn fetch_page(url: &str) -> Result<FetchedPage, String> {
+    fetch_document(url, false).await
+}
+
+// Never expose a token-bearing redirect or reqwest error to a caller.
+#[tauri::command]
+pub async fn web_fetch_calendar(url: String) -> Result<String, String> {
+    fetch_document(&url, true)
+        .await
+        .map(|page| page.html)
+        .map_err(|_| "calendar_unavailable".into())
+}
+
+async fn fetch_document(url: &str, calendar: bool) -> Result<FetchedPage, String> {
     crate::tls::ensure_provider();
 
     let mut current = reqwest::Url::parse(url).map_err(|error| format!("invalid_url:{error}"))?;
 
     for _ in 0..=MAX_REDIRECTS {
+        if calendar
+            && (current.scheme() != "https"
+                || !current.username().is_empty()
+                || current.password().is_some())
+        {
+            return Err("invalid_calendar".into());
+        }
         let client = pinned_client(check_destination(&current).await?)?;
 
         let response = client
@@ -229,12 +249,19 @@ pub async fn fetch_page(url: &str) -> Result<FetchedPage, String> {
             .and_then(|value| value.to_str().ok())
             .unwrap_or("")
             .to_owned();
-        if !content_type.is_empty() && !content_type.contains("html") {
+        if !calendar && !content_type.is_empty() && !content_type.contains("html") {
             return Err(format!("not_html:{content_type}"));
         }
 
         let final_url = response.url().to_string();
         let bytes = read_capped(response, "that page").await?;
+        if calendar
+            && (bytes.len() > 5 * 1024 * 1024
+                || !bytes.starts_with(b"BEGIN:VCALENDAR")
+                    && !bytes.starts_with(b"\xef\xbb\xbfBEGIN:VCALENDAR"))
+        {
+            return Err("invalid_calendar".into());
+        }
 
         return Ok(FetchedPage {
             final_url,
@@ -402,6 +429,26 @@ mod tests {
                     .await
                     .expect_err("this destination should have been refused")
             })
+    }
+
+    #[test]
+    fn rejects_private_or_cleartext_feeds_without_echoing_secrets() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        for url in [
+            "https://127.0.0.1/?token=private",
+            "http://example.org/private",
+            "https://user:private@example.org",
+        ] {
+            assert_eq!(
+                runtime
+                    .block_on(web_fetch_calendar(url.into()))
+                    .unwrap_err(),
+                "calendar_unavailable"
+            );
+        }
     }
 
     #[test]

@@ -79,6 +79,13 @@ function ownBlocks(doc: NoteDoc): { text: string; heading: boolean }[] {
   return blocks;
 }
 
+export function relatedExcerpt(title: string, doc: NoteDoc) {
+  return [title, ...ownBlocks(doc).map((block) => block.text)]
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 800);
+}
+
 export function keyTerms(title: string, doc: NoteDoc): KeyTerm[] {
   const found = new Map<string, { text: string; place: number; count: number }>();
   const add = (text: string, place: number) => {

@@ -6,7 +6,7 @@
  * they produce, and refuse what they refuse, at a path Zod also names. Any
  * difference fails here.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { DocNodeSchema, NoteDocSchema } from '@/lib/schema';
 import { coreParseDocNode, coreParseNoteDoc } from '@/lib/core';
 import {
@@ -81,4 +81,15 @@ describe('the document contract, Zod against Rust', () => {
     expect(result.ok).toBe(false);
     expect(result.ok ? '' : result.message).toMatch(/nested more than 500 deep/);
   });
+});
+
+it('keeps test-only generated Rust declarations assignable both ways', () => {
+  type Wire = import('./fixtures/docTypes.generated').WireDoc;
+  type Node = import('./fixtures/docTypes.generated').DocNode;
+  type Parsed = import('@/lib/schema').NoteDoc;
+  type ParsedNode = import('@/lib/schema').DocNode;
+  expectTypeOf<Wire>().toExtend<Parsed>();
+  expectTypeOf<Parsed>().toExtend<Wire>();
+  expectTypeOf<Node>().toExtend<ParsedNode>();
+  expectTypeOf<ParsedNode>().toExtend<Node>();
 });

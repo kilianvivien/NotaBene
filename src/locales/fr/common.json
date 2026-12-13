@@ -2491,6 +2491,29 @@
       "imagesFailed_other": "{{count}} images n’ont pas pu être enregistrées ; leurs légendes ont été conservées."
     }
   },
+  "feeds": {
+    "heading": "Abonnements aux calendriers",
+    "privacy": "L’adresse privée reste sur ce Mac. NotaBene vérifie les changements au démarrage et à chaque actualisation. Vérifiez-les ici avant de les appliquer. Le remplacement de la bibliothèque efface les abonnements.",
+    "url": "Adresse HTTPS privée du calendrier",
+    "kind": "Importer comme",
+    "deadlines": "Échéances uniquement",
+    "tasks": "Tâches à venir",
+    "timetable": "Emploi du temps",
+    "subscribe": "S’abonner",
+    "refresh": "Actualiser",
+    "remove": "Se désabonner",
+    "busy": "Vérification du calendrier…",
+    "review_one": "Abonnement {{number}} · {{count}} changement",
+    "review_other": "Abonnement {{number}} · {{count}} changements",
+    "new": "Ajout",
+    "changed": "Mise à jour",
+    "cancelled": "Annulation",
+    "apply": "Appliquer les changements",
+    "applied": "Calendrier mis à jour.",
+    "error": "Calendrier indisponible. Vérifiez le lien HTTPS et le cours, puis actualisez.",
+    "available": "Calendrier modifié. Ouvrez l’import de calendrier pour vérifier les changements.",
+    "missing": "Cours indisponible"
+  },
   "calendar": {
     "exportTitle": "Exporter les tâches vers Calendrier",
     "exportDescription": "Un fichier .ics que Calendrier d’Apple et les autres agendas savent ouvrir. Chaque tâche datée devient un événement.",

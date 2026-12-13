@@ -1,3 +1,4 @@
+import { useLibraryStore } from '@/lib/state/libraryStore';
 import { assets, dialog, exporter, library, type NoteExportFormat } from '@/lib/adapters';
 import { loadExportAssets } from '@/lib/export/assets';
 import type { ManuscriptExportOptions } from '@/lib/export/manuscript';
@@ -79,12 +80,22 @@ async function preparePdf(noteIds: string[], options: NoteExportOptions) {
 }
 
 export async function exportNotesCommand(
-  noteIds: string[],
+  selection: string[] | 'view',
   options: NoteExportOptions,
 ): Promise<CommandResult<string | undefined>> {
   const started = performance.now();
   const { format, layout, includeToc, language, manuscript, signal } = options;
   try {
+    signal?.throwIfAborted();
+    const { lastQuery, totalNotes } = useLibraryStore.getState();
+    const noteIds =
+      selection === 'view'
+        ? (
+            await library.queryNotes({ ...lastQuery, offset: 0, limit: totalNotes + 1 })
+          ).map((note) => note.id)
+        : selection;
+    if (selection === 'view' && noteIds.length !== totalNotes)
+      return fail('conflict', i18n.t('export.selectionChanged'));
     signal?.throwIfAborted();
     const prepared =
       format === 'pdf'

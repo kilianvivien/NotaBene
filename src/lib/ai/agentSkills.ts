@@ -152,7 +152,7 @@ export function skillInstruction(id: AgentSkillId, context: SkillContext): strin
     const course = context.course!.name;
     return [
       `Skill "Prepare an exam": the exam for the course "${course}" is on ${context.examDate}; today is ${context.today}.`,
-      "1. List the course's notes. Leave out transcripts and notes tagged type:summary.",
+      "1. List the course's notes. Leave out transcripts and notes tagged type:summary. Use the list to select IDs. Both study tools read the notes themselves, so read_note is only needed for ambiguous entries.",
       `2. synthesize_notes with style "revision" from the notes that carry the course's content, titled "Revision sheet — ${course}".`,
       "3. generate_flashcards from the same notes, into the revision sheet (its noteId and updatedAt from step 2's result).",
       `4. A study plan as tasks: one task per topic or group of notes, dated between tomorrow and the day before ${context.examDate}, each linked to the notes it covers; then one task for the exam itself on ${context.examDate}.`,
@@ -163,7 +163,7 @@ export function skillInstruction(id: AgentSkillId, context: SkillContext): strin
   return [
     `Skill "Tidy a course", on the course "${course}" only.`,
     "1. Read the course's sections and list its notes.",
-    '2. Move notes with no section into the section they belong to; create a section only when several notes share a subject no section covers. Tag notes with existing tags that clearly fit.',
+    '2. Move notes with no section into the section they belong to; create a section only when several notes share a subject no section covers. Use one createSection object per organize call with all its moves. Tag notes with existing tags that clearly fit.',
     '3. Merge only true duplicates — the same subject with overlapping text; read both to be sure — keeping the sources archived (sourceFate "archive").',
     "4. Find the course's unlinked mentions and link them all in one call.",
     'Never move a note out of the course. Steps with nothing to do go in notNeeded.',

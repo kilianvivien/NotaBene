@@ -28,6 +28,13 @@ fn row_to_summary(row: &Row<'_>) -> rusqlite::Result<NoteSummary> {
         updated_at: row.get("updated_at")?,
         order: row.get("order")?,
         snippet: row.get("snippet_text")?,
+        pdf_hit: match row.get::<_, Option<String>>("pdf_id")? {
+            Some(attachment_id) => Some(super::model::PdfHit {
+                attachment_id,
+                page: row.get("pdf_page")?,
+            }),
+            None => None,
+        },
     })
 }
 
@@ -50,7 +57,7 @@ const BM25_WEIGHTS: [f64; 5] = [10.0, 1.0, 6.0, 3.0, 0.5];
 
 pub fn query(store: &Store, query: &NoteQuery) -> DbResult<Vec<NoteSummary>> {
     store.with(|connection| {
-        let (sql, binds) = build_note_query(query, false)?;
+        let (sql, binds) = build_note_query(query, Projection::List)?;
         let mut statement = connection.prepare(&sql)?;
         let rows = statement
             .query_map(params_from_iter(binds.iter()), row_to_summary)?
@@ -62,16 +69,8 @@ pub fn query(store: &Store, query: &NoteQuery) -> DbResult<Vec<NoteSummary>> {
 
 pub fn count(store: &Store, query: &NoteQuery) -> DbResult<i64> {
     store.with(|connection| {
-        let (sql, mut binds) = build_note_query(query, false)?;
-        let from = sql
-            .find(" FROM notes n")
-            .ok_or_else(|| DbError::Other("note query has no FROM clause".into()))?;
-        let order = sql
-            .find(" ORDER BY")
-            .ok_or_else(|| DbError::Other("note query has no ORDER BY clause".into()))?;
-        let count_sql = format!("SELECT count(*){}", &sql[from..order]);
-        binds.truncate(binds.len().saturating_sub(2));
-        Ok(connection.query_row(&count_sql, params_from_iter(binds.iter()), |row| row.get(0))?)
+        let (sql, binds) = build_note_query(query, Projection::Count)?;
+        Ok(connection.query_row(&sql, params_from_iter(binds.iter()), |row| row.get(0))?)
     })
 }
 
@@ -84,7 +83,7 @@ pub fn count(store: &Store, query: &NoteQuery) -> DbResult<i64> {
 /// projection and the ordering.
 pub fn search(store: &Store, query: &NoteQuery) -> DbResult<Vec<NoteMatch>> {
     store.with(|connection| {
-        let (sql, binds) = build_note_query(query, true)?;
+        let (sql, binds) = build_note_query(query, Projection::Ranked)?;
         let mut statement = connection.prepare(&sql)?;
         let rows = statement
             .query_map(params_from_iter(binds.iter()), |row| {
@@ -101,10 +100,22 @@ pub fn search(store: &Store, query: &NoteQuery) -> DbResult<Vec<NoteMatch>> {
     })
 }
 
-/// One statement for both entry points, so a filter added for the note list is
+#[derive(PartialEq)]
+enum Projection {
+    List,
+    Ranked,
+    Count,
+}
+
+/// One statement for all entry points, so a filter added for the note list is
 /// a filter retrieval gets too.
-fn build_note_query(query: &NoteQuery, ranked: bool) -> DbResult<(String, Vec<SqlValue>)> {
+fn build_note_query(
+    query: &NoteQuery,
+    projection: Projection,
+) -> DbResult<(String, Vec<SqlValue>)> {
     {
+        let ranked = projection == Projection::Ranked;
+        let counting = projection == Projection::Count;
         let text_filter = note_text_filter(query);
         if ranked && text_filter.is_none() {
             return Err(DbError::Other(
@@ -112,7 +123,14 @@ fn build_note_query(query: &NoteQuery, ranked: bool) -> DbResult<(String, Vec<Sq
             ));
         }
         let has_text = matches!(text_filter, Some(NoteTextFilter::Match(_)));
+        let pages = !ranked && query.pdf_pages == Some(true);
+        let page_fields = if pages && has_text {
+            "hit.pdf_id, hit.pdf_page"
+        } else {
+            "NULL AS pdf_id, NULL AS pdf_page"
+        };
         let snippet = match (ranked, has_text) {
+            (false, true) if pages => "hit.excerpt",
             // A citation chip wants prose, not `<mark>` — nothing downstream of
             // the ranked path parses highlights, and it wants more of the note.
             (true, true) => "snippet(notes_fts, 1, '', '', ' … ', 64)",
@@ -131,15 +149,57 @@ fn build_note_query(query: &NoteQuery, ranked: bool) -> DbResult<(String, Vec<Sq
             (true, false) => ", 0.0 AS score".into(),
             (false, _) => String::new(),
         };
-        let mut sql = format!(
-            "SELECT n.id, n.course_id, n.section_id, n.title, n.pinned, \
+        let mut sql = if counting {
+            "SELECT count(*) FROM notes n".to_owned()
+        } else {
+            format!(
+                "SELECT n.id, n.course_id, n.section_id, n.title, n.pinned, \
              n.archived, n.trashed_at, n.created_at, n.updated_at, n.\"order\", \
-             {snippet} AS snippet_text{score} FROM notes n"
-        );
+             {page_fields}, {snippet} AS snippet_text{score} FROM notes n"
+            )
+        };
         let mut clauses: Vec<String> = Vec::new();
         let mut binds: Vec<SqlValue> = Vec::new();
 
         match text_filter {
+            Some(NoteTextFilter::Match(expression)) if pages && counting => {
+                // A count needs neither snippets nor per-note ranking.
+                sql.push_str(" JOIN (
+                    SELECT rowid AS note_row FROM notes_fts WHERE notes_fts MATCH ?
+                    UNION
+                    SELECT owner.rowid FROM pdf_fts JOIN pdf_pages p ON p.id=pdf_fts.rowid
+                    JOIN attachments a ON a.id=p.attachment_id JOIN notes owner ON owner.id=a.note_id
+                    WHERE pdf_fts MATCH ?
+                ) hit ON hit.note_row=n.rowid");
+                binds.extend([
+                    SqlValue::Text(expression.clone()),
+                    SqlValue::Text(expression),
+                ]);
+            }
+            Some(NoteTextFilter::Match(expression)) if pages => {
+                // Pick one row per note before applying pagination. A direct note
+                // match wins, otherwise take the best matching page. Materialize
+                // before the window function: FTS auxiliary functions need their cursor.
+                sql.push_str(" JOIN (
+                    WITH matches AS MATERIALIZED (
+                        SELECT rowid AS note_row, NULL AS pdf_id, NULL AS pdf_page,
+                            rank AS relevance, snippet(notes_fts, 1, '<mark>', '</mark>', ' … ', 32) AS excerpt
+                        FROM notes_fts WHERE notes_fts MATCH ?
+                        UNION ALL
+                        SELECT owner.rowid, a.id, p.page, pdf_fts.rank,
+                            substr(snippet(pdf_fts, 0, '<mark>', '</mark>', ' … ', 32),1,2048)
+                        FROM pdf_fts JOIN pdf_pages p ON p.id=pdf_fts.rowid
+                        JOIN attachments a ON a.id=p.attachment_id
+                        JOIN notes owner ON owner.id=a.note_id WHERE pdf_fts MATCH ?
+                    )
+                    SELECT *, row_number() OVER (PARTITION BY note_row ORDER BY pdf_id IS NOT NULL, relevance, pdf_id, pdf_page) AS choice
+                    FROM matches
+                ) hit ON hit.note_row=n.rowid AND hit.choice=1");
+                binds.extend([
+                    SqlValue::Text(expression.clone()),
+                    SqlValue::Text(expression),
+                ]);
+            }
             Some(NoteTextFilter::Match(expression)) => {
                 sql.push_str(" JOIN notes_fts ON notes_fts.rowid = n.rowid");
                 clauses.push("notes_fts MATCH ?".into());
@@ -148,6 +208,10 @@ fn build_note_query(query: &NoteQuery, ranked: bool) -> DbResult<(String, Vec<Sq
             // FTS5's NOT needs a positive left operand. Without one, take the
             // complement of the excluded matches within the ordinary filters.
             Some(NoteTextFilter::Exclude(expression)) => {
+                if pages {
+                    clauses.push("n.id NOT IN (SELECT a.note_id FROM pdf_fts JOIN pdf_pages p ON p.id=pdf_fts.rowid JOIN attachments a ON a.id=p.attachment_id WHERE pdf_fts MATCH ?)".into());
+                    binds.push(SqlValue::Text(expression.clone()));
+                }
                 clauses.push(
                     "n.rowid NOT IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)".into(),
                 );
@@ -229,6 +293,9 @@ fn build_note_query(query: &NoteQuery, ranked: bool) -> DbResult<(String, Vec<Sq
             sql.push_str(&clauses.join(" AND "));
         }
 
+        if counting {
+            return Ok((sql, binds));
+        }
         if ranked {
             // Deliberately *not* `n.pinned DESC` first. Pinning says "keep this
             // where I can see it", not "this answers the question" — floating a
@@ -246,10 +313,11 @@ fn build_note_query(query: &NoteQuery, ranked: bool) -> DbResult<(String, Vec<Sq
                 "created" => "n.created_at DESC",
                 "title" => "n.title COLLATE NOCASE ASC",
                 "manual" => "n.\"order\" ASC, n.updated_at DESC",
+                "relevance" if pages && has_text => "hit.relevance",
                 "relevance" if has_text => "notes_fts.rank",
                 _ => "n.updated_at DESC",
             };
-            sql.push_str(&format!(" ORDER BY n.pinned DESC, {order_by}"));
+            sql.push_str(&format!(" ORDER BY n.pinned DESC, {order_by}, n.id"));
         }
 
         sql.push_str(" LIMIT ? OFFSET ?");
@@ -876,7 +944,9 @@ pub(crate) fn resolve_id_links_in(connection: &Connection, notes: &[Note]) -> Db
              WHERE id IN (SELECT source_id FROM note_links WHERE target_id IS NULL)
                AND instr(doc_json, '\"noteId\":\"') > 0",
         )?
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     for (source, doc) in waiting {
         for target in wiki_targets(&serde_json::from_str(&doc)?) {
@@ -1558,6 +1628,74 @@ mod tests {
     }
 
     #[test]
+    fn pdf_hits_are_deduplicated_scoped_and_invalidated() {
+        use crate::db::pdf_index::*;
+        use notabene_docparse_client::PageText;
+        let temporary = temp_store();
+        let store = &temporary.store;
+        upsert(store, &note_with("n", "Lecture", "body")).unwrap();
+        store.with(|db| {
+            db.execute_batch("INSERT INTO assets(id,mime,bytes,created_at) VALUES ('x','application/pdf',10,'now'),('y','application/pdf',10,'now');
+            INSERT INTO attachments(id,note_id,asset_id,name,created_at) VALUES ('a','n','x','deck.pdf','now');")?;
+            Ok(())
+        }).unwrap();
+        let q = NoteQuery {
+            text: Some("ecole".into()),
+            sort: Some("relevance".into()),
+            pdf_pages: Some(true),
+            ..Default::default()
+        };
+        let pages = || {
+            vec![
+                PageText {
+                    page: 14,
+                    text: "École <script>".into(),
+                },
+                PageText {
+                    page: 15,
+                    text: "école another".into(),
+                },
+            ]
+        };
+        publish(store, "a", "x", pages()).unwrap();
+        assert!(pending(store).unwrap().is_empty());
+        assert_eq!(count(store, &q).unwrap(), 1);
+        let rows = query(store, &q).unwrap();
+        assert_eq!(rows[0].pdf_hit.as_ref().unwrap().page, 14);
+        assert!(rows[0].snippet.contains("<mark>École</mark>"));
+        assert!(query(
+            store,
+            &NoteQuery {
+                course_id: Some(Some("other".into())),
+                ..q.clone()
+            }
+        )
+        .unwrap()
+        .is_empty());
+        store
+            .with(|db| {
+                db.execute("UPDATE attachments SET asset_id='y'", [])?;
+                Ok(())
+            })
+            .unwrap();
+        publish(store, "a", "x", pages()).unwrap();
+        assert_eq!(count(store, &q).unwrap(), 0);
+        assert_eq!(pending(store).unwrap().len(), 1);
+        publish(store, "a", "y", pages()).unwrap();
+        purge(store, "n").unwrap();
+        store
+            .with(|db| {
+                assert_eq!(
+                    db.query_row("SELECT count(*) FROM pdf_fts", [], |row| row
+                        .get::<_, i64>(0))?,
+                    0
+                );
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
     fn count_uses_the_query_filters_but_not_its_page_limit() {
         let temporary = temp_store();
         let store = &temporary.store;
@@ -2186,6 +2324,45 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "invoked by findRelatedTool.measure.test.ts with a synthetic library"]
+    fn related_native_reads() {
+        use crate::db::{graph, transfer};
+        let root = std::path::PathBuf::from(std::env::var("NB_RELATED_DIR").unwrap());
+        let (library, terms): (crate::db::model::Library, Vec<(String, String)>) =
+            serde_json::from_slice(&std::fs::read(root.join("input.json")).unwrap()).unwrap();
+        assert_eq!(library.notes.len(), 3000);
+        let temporary = temp_store();
+        let store = &temporary.store;
+        transfer::import_library(store, &library, "replace").unwrap();
+        let graph = graph::read(store, true).unwrap();
+        let mut results = serde_json::Map::new();
+        for (id, text) in terms {
+            let hits = search(
+                store,
+                &NoteQuery {
+                    text: Some(text),
+                    text_match: Some("any".into()),
+                    sort: Some("relevance".into()),
+                    limit: Some(3000),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let mentions = graph::list_unlinked_mentions(store, &id).unwrap();
+            let links = list_backlinks(store, &id).unwrap();
+            results.insert(
+                id,
+                serde_json::json!({"hits":hits,"mentions":mentions,"links":links}),
+            );
+        }
+        std::fs::write(
+            root.join("reads.json"),
+            serde_json::to_vec(&(graph, results)).unwrap(),
+        )
+        .unwrap();
+    }
+
+    #[test]
     fn ten_thousand_note_search_stays_under_the_phase_c_budget() {
         let temporary = temp_store();
         let store = &temporary.store;
@@ -2225,6 +2402,7 @@ mod tests {
         // latency, not first-open disk I/O.
         let search = NoteQuery {
             text: Some("marqueurunique".into()),
+            pdf_pages: Some(true),
             sort: Some("relevance".into()),
             limit: Some(20),
             ..NoteQuery::default()

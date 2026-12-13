@@ -100,7 +100,7 @@ export function Inspector() {
   return (
     <aside
       aria-label={t('inspector.details')}
-      className="flex h-full w-full flex-col gap-4 overflow-y-auto border-l border-[var(--nb-divider)] bg-[var(--nb-sidebar-surface)] p-3"
+      className="flex h-full w-full flex-col gap-4 overflow-y-auto [scrollbar-gutter:stable] border-l border-[var(--nb-divider)] bg-[var(--nb-sidebar-surface)] p-3"
     >
       <GlassSegmentedControl<VisibleTab>
         label={t('inspector.details')}
@@ -165,7 +165,7 @@ export function Inspector() {
         ) : visibleTab === 'links' ? (
           <LinksPanel noteId={note.id} />
         ) : visibleTab === 'versions' ? (
-          <VersionsPanel noteId={note.id} />
+          <VersionsPanel key={note.id} noteId={note.id} />
         ) : (
           <InfoPanel onShowVersions={() => setTab('versions')} />
         )}
@@ -195,7 +195,7 @@ function PaneEmpty({ icon: Icon, children }: { icon: LucideIcon; children: strin
 function VersionsPanel({ noteId }: { noteId: string }) {
   const { t, i18n } = useTranslation();
   const current = useEditorStore((state) => state.note);
-  const [snapshots, setSnapshots] = useState<Omit<Snapshot, 'doc'>[]>([]);
+  const [snapshots, setSnapshots] = useState<Omit<Snapshot, 'doc'>[] | null>(null);
   const [selected, setSelected] = useState<Snapshot | null>(null);
   const [restoring, setRestoring] = useState(false);
 
@@ -236,6 +236,7 @@ function VersionsPanel({ noteId }: { noteId: string }) {
     setRestoring(false);
   }
 
+  if (!snapshots) return <ReadSkeleton />;
   if (!snapshots.length) {
     return <PaneEmpty icon={History}>{t('versions.empty')}</PaneEmpty>;
   }
@@ -704,7 +705,7 @@ function LinksPanel({ noteId }: { noteId: string }) {
       </section>
       <section>
         <PaneHeading>{t('inspector.backlinksHeading')}</PaneHeading>
-        <BacklinksPanel noteId={noteId} revision={revision} />
+        <BacklinksPanel key={noteId} noteId={noteId} revision={revision} />
       </section>
       <UnlinkedMentionsPanel
         noteId={noteId}
@@ -724,9 +725,18 @@ function PaneHeading({ children }: { children: string }) {
   );
 }
 
+function ReadSkeleton() {
+  return (
+    <div aria-hidden className="space-y-2 py-1 motion-safe:animate-pulse">
+      <div className="h-3 w-4/5 rounded bg-[var(--nb-hover)]" />
+      <div className="h-3 w-1/2 rounded bg-[var(--nb-hover)]" />
+    </div>
+  );
+}
+
 function BacklinksPanel({ noteId, revision }: { noteId: string; revision: number }) {
   const { t } = useTranslation();
-  const [backlinks, setBacklinks] = useState<Backlink[]>([]);
+  const [backlinks, setBacklinks] = useState<Backlink[] | null>(null);
   const selectNote = useUiStore((state) => state.selectNote);
   const openNote = useEditorStore((state) => state.openNote);
   useEffect(() => {
@@ -739,6 +749,7 @@ function BacklinksPanel({ noteId, revision }: { noteId: string; revision: number
     };
   }, [noteId, revision]);
 
+  if (!backlinks) return <ReadSkeleton />;
   if (!backlinks.length) {
     return <p className="text-[12px] text-nb-text-3">{t('inspector.noBacklinks')}</p>;
   }

@@ -53,6 +53,24 @@ describe('editor synchronization with note commands', () => {
     return created.value;
   }
 
+  it('cancels a slow open when the current note is selected again', async () => {
+    const current = await openFixture();
+    const next = memoryLibraryAdapter.seedNote({ title: 'Another' });
+    const entered = deferred(),
+      gate = deferred();
+    vi.spyOn(library, 'getNote').mockImplementationOnce(async () => {
+      entered.resolve();
+      await gate.promise;
+      return next;
+    });
+    const slow = useEditorStore.getState().openNote(next.id);
+    await entered.promise;
+    await useEditorStore.getState().openNote(current.id, { keepCurrent: true });
+    gate.resolve();
+    await slow;
+    expect(useEditorStore.getState().note?.id).toBe(current.id);
+  });
+
   it.each([
     { tagIds: ['exam'] },
     { pinned: true },

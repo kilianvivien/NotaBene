@@ -1,4 +1,7 @@
+import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { followLectureSlides } from '@/lib/slides/follow';
+import { useLecturePlaybackStore } from './lecturePlaybackStore';
 import { library } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { runAppCommand } from '@/lib/commands/appCommands';
@@ -47,6 +50,18 @@ beforeEach(async () => {
 });
 
 describe('slides beside the note', () => {
+  it('opens the exact page of the matched attachment and ignores a stale hit', async () => {
+    await openSearchHitCommand({
+      id: note.id,
+      pdfHit: { attachmentId: 'old', page: 14 },
+    });
+    expect(visibleSlide()).toMatchObject({ attachmentId: 'old', page: 14 });
+    await openSearchHitCommand({
+      id: note.id,
+      pdfHit: { attachmentId: 'missing', page: 1 },
+    });
+    expect(visibleSlide()).toMatchObject({ attachmentId: 'old', page: 14 });
+  });
   it('opens the newest PDF, then whichever was last shown, where it was left', async () => {
     await runAppCommand('slides.toggle');
     expect(visibleSlide()).toMatchObject({ attachmentId: 'new', page: 1 });
@@ -133,4 +148,58 @@ describe('slides beside the note', () => {
     expect(ui().slides).toBeNull();
     expect(useSlidesStore.getState().decks.map((deck) => deck.id)).toEqual(['old']);
   });
+});
+
+it('follows nested cues across decks and seeks, respecting manual turns until play', () => {
+  const cue = (
+    offsetMs: number,
+    attachmentId: string,
+    page: number,
+    recordingId = 'audio',
+  ) => ({
+    type: 'paragraph',
+    attrs: {
+      audioAnchor: { recordingId, offsetMs },
+      slideAnchor: { attachmentId, page },
+    },
+  });
+  useEditorStore.setState({
+    note: {
+      ...note,
+      doc: {
+        type: 'doc',
+        content: [
+          cue(2000, 'old', 2),
+          { type: 'blockquote', content: [cue(500, 'new', 3)] },
+          cue(600, 'old', 9, 'unrelated'),
+        ],
+      },
+    },
+  });
+  const player = useLecturePlaybackStore;
+  const stop = followLectureSlides();
+  try {
+    player.setState({
+      noteId: note.id,
+      currentId: 'audio',
+      playing: true,
+      positionMs: 0,
+    });
+    expect(visibleSlide()).toBeNull();
+    ui().openSlides({ id: 'new', noteId: note.id });
+    ui().setSlideCount('new', 10);
+    player.setState({ positionMs: 1000 });
+    expect(visibleSlide()?.page).toBe(3);
+    ui().turnSlide(5);
+    player.setState({ positionMs: 2500 });
+    expect(visibleSlide()?.page).toBe(5);
+    player.setState({ playing: false });
+    player.setState({ playing: true });
+    expect(visibleSlide()).toMatchObject({ attachmentId: 'old', page: 2 });
+    player.setState({ positionMs: 500 });
+    expect(visibleSlide()).toMatchObject({ attachmentId: 'new', page: 3 });
+  } finally {
+    stop();
+    player.setState({ playing: false, currentId: null, noteId: null });
+  }
 });

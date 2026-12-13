@@ -127,6 +127,8 @@ const MIGRATIONS: Record<number, Migration> = {
         )
       : input.attachments,
   }),
+  // v12 only adds derived PDF search data.
+  11: (input) => input,
 };
 
 export type ImportResult =

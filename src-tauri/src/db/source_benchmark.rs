@@ -63,7 +63,7 @@ pub(super) fn deck_pdf(seed: usize, page_count: usize, side: usize) -> Vec<u8> {
     for index in 0..page_count {
         let image = 3 + page_count + index * 2;
         pdf_object(&mut pdf, &mut offsets, format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 360] /Resources << /XObject << /Im {image} 0 R >> >> /Contents {} 0 R >>", image + 1,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 360] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> /XObject << /Im {image} 0 R >> >> /Contents {} 0 R >>", image + 1,
         ));
     }
     // The reader checks the page tree when opening. Keep its dictionaries
@@ -75,7 +75,7 @@ pub(super) fn deck_pdf(seed: usize, page_count: usize, side: usize) -> Vec<u8> {
         image.extend_from_slice(&pixels);
         image.extend_from_slice(b"\nendstream");
         pdf_object(&mut pdf, &mut offsets, image);
-        let draw = "q 360 0 0 360 0 0 cm /Im Do Q";
+        let draw = format!("q 360 0 0 360 0 0 cm /Im Do Q BT /F1 14 Tf 12 20 Td (Seminar{seed} topic{index}) Tj ET");
         pdf_object(
             &mut pdf,
             &mut offsets,

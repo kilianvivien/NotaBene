@@ -194,6 +194,23 @@ describe('agent command boundary', () => {
     expect(missingSuccessfulPlanTools(record.plan, record.calls)).toEqual([]);
   });
 
+  it('lets the model correct a section array without widening course scope', async () => {
+    const record = run({ kind: 'course', courseId: 'c' });
+    const signal = new AbortController().signal;
+    const section = { courseId: 'c', name: 'Week 1' };
+    await expect(
+      executeAgentTool(record, 'organize', { createSection: [section] }, signal),
+    ).resolves.toMatchObject({ ok: false, code: 'invalid_input' });
+    await expect(
+      executeAgentTool(
+        record,
+        'organize',
+        { createSection: { ...section, courseId: 'other' } },
+        signal,
+      ),
+    ).resolves.toMatchObject({ ok: false, code: 'scope_denied' });
+  });
+
   it('rejects notes and global structures outside a selected-note scope', async () => {
     const first = await createNoteCommand({ title: 'In scope' });
     const second = await createNoteCommand({ title: 'Outside' });

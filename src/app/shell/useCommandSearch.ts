@@ -10,11 +10,17 @@ import {
 } from '@/lib/commands';
 import { library } from '@/lib/adapters';
 import type { NoteSummary, Task } from '@/lib/schema';
-import { useEditorStore } from '@/lib/state/editorStore';
+import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { useUiStore } from '@/lib/state/uiStore';
 
 export type CommandSearchRow =
-  | { kind: 'note'; id: string; title: string; snippet: string }
+  | {
+      kind: 'note';
+      pdfHit?: NoteSummary['pdfHit'];
+      id: string;
+      title: string;
+      snippet: string;
+    }
   | { kind: 'task'; id: string; title: string; snippet: string; done: boolean }
   | { kind: 'action'; id: AppCommandId; label: string; keys: string | null };
 
@@ -98,7 +104,10 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
         kind: 'note' as const,
         id: note.id,
         title: note.title || t('noteList.untitled'),
-        snippet: note.snippet ?? '',
+        pdfHit: note.pdfHit,
+        snippet: note.pdfHit
+          ? t('pdf.pageShort', { page: note.pdfHit.page }) + ' · ' + note.snippet
+          : (note.snippet ?? ''),
       })),
       ...tasks.map((task) => ({
         kind: 'task' as const,
@@ -116,7 +125,7 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
 export async function chooseCommandSearchRow(row: CommandSearchRow): Promise<void> {
   if (row.kind === 'note') {
     useUiStore.getState().selectNote(row.id);
-    await useEditorStore.getState().openNote(row.id);
+    await openSearchHitCommand(row);
   } else if (row.kind === 'task') {
     useUiStore.getState().openTasksView({ taskId: row.id });
   } else {
