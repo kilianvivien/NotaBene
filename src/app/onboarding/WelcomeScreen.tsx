@@ -282,11 +282,18 @@ export function WelcomeScreen() {
               onClick={() => setPaused((value) => !value)}
             >
               {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
+              {playing && (
+                <svg
+                  key={feature}
+                  aria-hidden
+                  className="wl-progress"
+                  viewBox="0 0 32 32"
+                >
+                  <circle cx="16" cy="16" r="14.5" pathLength="100" />
+                </svg>
+              )}
             </button>
           </div>
-          {playing && (
-            <span key={feature} aria-hidden className="wl-progress is-running" />
-          )}
         </section>
       </div>
     </ModalOverlay>

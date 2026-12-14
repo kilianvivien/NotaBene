@@ -52,6 +52,7 @@
   --nb-t-slow: 420ms;
   --nb-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --nb-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --nb-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* Blur strength scales with surface importance */
   --nb-blur-window: 40px;

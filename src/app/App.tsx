@@ -295,6 +295,7 @@ export function App() {
           </main>
           <CollapsiblePane
             open={rightOpen}
+            edge="end"
             width={slides ? slidesWidth : INSPECTOR_WIDTH}
           >
             {/* Floats as an inset panel, mirroring the sidebar; opaque, because

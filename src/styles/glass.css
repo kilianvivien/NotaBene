@@ -175,6 +175,63 @@ html[data-theme='dark'] .nb-button-accent {
     }
   }
 
+  /* A sheet comes forward from slightly behind the glass, on the curve
+   * macOS uses for sheets: fast out of the gate and long to settle, with
+   * no overshoot. `backwards`, so no transform is left on the panel once it
+   * has arrived — a transform there would become the containing block of
+   * every `position: fixed` menu the sheet holds. */
+  @keyframes nb-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.965);
+    }
+  }
+
+  @keyframes nb-sheet-out {
+    to {
+      opacity: 0;
+      transform: translateY(4px) scale(0.975);
+    }
+  }
+
+  .nb-sheet.panel-anim {
+    animation: nb-sheet-in 320ms var(--nb-ease-sheet) backwards;
+  }
+
+  .nb-sheet.panel-anim-out {
+    animation: nb-sheet-out 150ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+
+  /* Menus and popovers open from where they were asked for: a short scale
+   * and fade, as AppKit's do, and no exit — a menu that has been answered
+   * should already be gone. `:where` keeps it below any popover that
+   * animates itself (the transcription popover grows from its tail). */
+  :where(.nb-popover) {
+    transform-origin: top center;
+    animation: nb-pop-in 150ms var(--nb-ease-out) backwards;
+  }
+
+  @keyframes nb-pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  /* Bars that rise from the foot of the window. */
+  :where(.nb-transport, .nb-lecture-player, .nb-status-capsule) {
+    transform-origin: bottom center;
+    animation-name: nb-dock-in;
+    animation-duration: 260ms;
+  }
+
+  @keyframes nb-dock-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+
   .window-anim {
     animation: nb-window-in var(--nb-t-slow) var(--nb-ease-out);
   }
@@ -237,6 +294,20 @@ html[data-theme='dark'] .nb-button-accent {
     transition:
       width var(--nb-t-base) var(--nb-ease-out),
       opacity var(--nb-t-fast) var(--nb-ease-out);
+  }
+
+  /* The content drifts towards its edge as the pane closes and back as it
+   * opens, so a floating panel reads as moving away, not as being cropped. */
+  .pane-collapse > .nb-pane-content {
+    transition: transform var(--nb-t-base) var(--nb-ease-out);
+  }
+
+  .pane-collapse.opacity-0 > .nb-pane-content[data-edge='start'] {
+    transform: translateX(-14px) scale(0.985);
+  }
+
+  .pane-collapse.opacity-0 > .nb-pane-content[data-edge='end'] {
+    transform: translateX(14px) scale(0.985);
   }
 }
 
