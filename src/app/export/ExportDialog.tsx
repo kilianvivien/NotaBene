@@ -90,68 +90,69 @@ export function ExportDialog() {
         </>
       }
     >
-      <FieldRow label={t('export.notes')}>
-        <GlassSelect
-          label={t('export.notes')}
-          value={scope}
-          onChange={(event) => setScope(event.target.value as typeof scope)}
-        >
-          <option value="selected">{t('export.selectedNotes')}</option>
-          <option value="view">{t('export.currentView')}</option>
-        </GlassSelect>
-      </FieldRow>
+      <div className="nb-field-group mb-4">
+        <FieldRow label={t('export.notes')}>
+          <GlassSelect
+            label={t('export.notes')}
+            value={scope}
+            onChange={(event) => setScope(event.target.value as typeof scope)}
+          >
+            <option value="selected">{t('export.selectedNotes')}</option>
+            <option value="view">{t('export.currentView')}</option>
+          </GlassSelect>
+        </FieldRow>
 
-      <FieldRow label={t('export.format')}>
-        <GlassSelect
-          label={t('export.format')}
-          value={preset.format}
-          onChange={(event) =>
-            setPreset({
-              format: event.target.value as AppSettings['exportPreset']['format'],
-            })
-          }
-        >
-          <option value="markdown">Markdown</option>
-          <option value="html">HTML</option>
-          <option value="pdf">PDF</option>
-          <option value="docx">DOCX</option>
-        </GlassSelect>
-      </FieldRow>
+        <FieldRow label={t('export.format')}>
+          <GlassSelect
+            label={t('export.format')}
+            value={preset.format}
+            onChange={(event) =>
+              setPreset({
+                format: event.target.value as AppSettings['exportPreset']['format'],
+              })
+            }
+          >
+            <option value="markdown">Markdown</option>
+            <option value="html">HTML</option>
+            <option value="pdf">PDF</option>
+            <option value="docx">DOCX</option>
+          </GlassSelect>
+        </FieldRow>
 
-      <FieldRow
-        label={t('export.layout')}
-        hint={
-          layoutLocked
-            ? manuscript.enabled
-              ? t('export.layoutManuscriptHint')
-              : t('export.layoutPdfHint')
-            : undefined
-        }
-      >
-        <GlassSelect
+        <FieldRow
           label={t('export.layout')}
-          value={layoutLocked ? 'combined' : preset.layout}
-          disabled={layoutLocked}
-          className="disabled:opacity-50"
-          onChange={(event) =>
-            setPreset({
-              layout: event.target.value as AppSettings['exportPreset']['layout'],
-            })
+          hint={
+            layoutLocked
+              ? manuscript.enabled
+                ? t('export.layoutManuscriptHint')
+                : t('export.layoutPdfHint')
+              : undefined
           }
         >
-          <option value="combined">{t('export.combined')}</option>
-          <option value="separate">{t('export.separate')}</option>
-        </GlassSelect>
-      </FieldRow>
+          <GlassSelect
+            label={t('export.layout')}
+            value={layoutLocked ? 'combined' : preset.layout}
+            disabled={layoutLocked}
+            className="disabled:opacity-50"
+            onChange={(event) =>
+              setPreset({
+                layout: event.target.value as AppSettings['exportPreset']['layout'],
+              })
+            }
+          >
+            <option value="combined">{t('export.combined')}</option>
+            <option value="separate">{t('export.separate')}</option>
+          </GlassSelect>
+        </FieldRow>
 
-      <FieldRow label={t('export.includeToc')} align="end">
-        <FieldToggle
-          label={t('export.includeToc')}
-          checked={preset.includeToc}
-          onChange={(includeToc) => setPreset({ includeToc })}
-        />
-      </FieldRow>
-
+        <FieldRow label={t('export.includeToc')} align="end">
+          <FieldToggle
+            label={t('export.includeToc')}
+            checked={preset.includeToc}
+            onChange={(includeToc) => setPreset({ includeToc })}
+          />
+        </FieldRow>
+      </div>
       {(preset.format === 'pdf' || preset.format === 'docx') && (
         <FieldSection
           title={t('export.manuscript')}
@@ -176,8 +177,13 @@ export function ExportDialog() {
                   ['runningHead', 'runningHead'],
                 ] as const
               ).map(([field, label]) => (
-                <FieldRow key={field} label={t(`export.${label}`)}>
+                <FieldRow
+                  key={field}
+                  htmlFor={`nb-manuscript-${field}`}
+                  label={t(`export.${label}`)}
+                >
                   <input
+                    id={`nb-manuscript-${field}`}
                     value={manuscript[field]}
                     onChange={(event) =>
                       setManuscript((value) => ({

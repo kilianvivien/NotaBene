@@ -1,7 +1,8 @@
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { toggleSummaryLabel } from '@/editor/extensions/Toggle';
 import { markdownToDoc } from '@/editor/markdown';
+import { renderLatex } from '@/lib/katex';
 import type { DocNode } from '@/lib/schema';
 import { cn } from '@/lib/utils/cn';
 
@@ -33,6 +34,32 @@ export function AiRichText({
   );
 }
 
+/**
+ * An equation drawn as the editor draws it, rather than its source in a code
+ * span: an answer about damping that reads `e^{-\gamma t}` is an answer the
+ * student has to compile in their head. KaTeX escapes what it is given and
+ * runs without `trust`, so model output stays inert; until it has loaded, and
+ * if it refuses, the source is what shows.
+ */
+function Latex({ latex, display }: { latex: string; display: boolean }) {
+  const element = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const target = element.current;
+    if (!target) return;
+    let current = true;
+    renderLatex(target, latex, display, () => current);
+    return () => {
+      current = false;
+    };
+  }, [latex, display]);
+  return (
+    <span
+      ref={element}
+      className={cn('nb-ai-math', display ? 'block text-center' : 'inline')}
+    />
+  );
+}
+
 function renderInline(node: DocNode, key: string): ReactNode {
   if (node.type === 'wikiLink') {
     return (
@@ -42,14 +69,7 @@ function renderInline(node: DocNode, key: string): ReactNode {
     );
   }
   if (node.type === 'math') {
-    return (
-      <code
-        key={key}
-        className="rounded px-1 py-0.5 font-[var(--nb-font-mono)] text-[0.92em]"
-      >
-        {String(node.attrs?.latex ?? '')}
-      </code>
-    );
+    return <Latex key={key} latex={String(node.attrs?.latex ?? '')} display={false} />;
   }
   if (node.type !== 'text') {
     return (node.content ?? []).map((child, index) =>
@@ -148,10 +168,7 @@ function renderBlock(node: DocNode, key: string): ReactNode {
         );
       }
       return (
-        <h5
-          key={key}
-          className="mb-1 mt-3 text-[12px] font-semibold uppercase tracking-[0.04em] text-nb-text-2"
-        >
+        <h5 key={key} className="mb-1 mt-3 text-[12px] font-semibold text-nb-text-2">
           {content}
         </h5>
       );
@@ -194,11 +211,8 @@ function renderBlock(node: DocNode, key: string): ReactNode {
       );
     case 'mathBlock':
       return (
-        <div
-          key={key}
-          className="my-3 overflow-x-auto rounded-nb-xs bg-[var(--nb-code-bg)] p-2 text-center font-[var(--nb-font-mono)] text-[12px]"
-        >
-          {String(node.attrs?.latex ?? '')}
+        <div key={key} className="my-3 overflow-x-auto py-1">
+          <Latex latex={String(node.attrs?.latex ?? '')} display />
         </div>
       );
     case 'bulletList':

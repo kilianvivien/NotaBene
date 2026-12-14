@@ -72,7 +72,7 @@ export function TaskPicker({
                   onChoose(task);
                   onClose();
                 }}
-                className="flex w-full items-center gap-2 rounded-nb-xs px-2 py-1.5 text-left text-[13px] hover:bg-[var(--nb-hover)]"
+                className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-[var(--nb-hover)]"
               >
                 <span
                   className={cn(

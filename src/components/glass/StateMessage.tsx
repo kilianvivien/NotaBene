@@ -29,13 +29,38 @@ export function StateMessage({
 }) {
   const Icon =
     icon ?? { loading: LoaderCircle, empty: FileText, error: CircleAlert }[state];
+  // Filling a pane, it is drawn as macOS draws an empty source list: a large
+  // quiet glyph above a title, the hint beneath. Inline, one line suffices.
+  if (fill) {
+    return (
+      <div className="mx-auto flex max-w-xs flex-1 flex-col items-center justify-center gap-1.5 px-6 py-6 text-center">
+        <Icon
+          size={30}
+          strokeWidth={1.25}
+          aria-hidden="true"
+          className={cn(
+            'mb-1.5 shrink-0 text-nb-text-3 opacity-70',
+            state === 'loading' && 'motion-safe:animate-spin',
+            state === 'error' && 'text-[var(--nb-warn)] opacity-100',
+          )}
+        />
+        <p
+          role={state === 'error' ? 'alert' : 'status'}
+          className="text-[14px] font-semibold text-nb-text-2"
+        >
+          {message}
+        </p>
+        {hint && <p className="text-[12px] text-nb-text-3">{hint}</p>}
+        {action && (
+          <GlassButton size="sm" className="mt-2" onClick={action.run}>
+            {action.label}
+          </GlassButton>
+        )}
+      </div>
+    );
+  }
   return (
-    <div
-      className={cn(
-        'mx-auto flex max-w-md flex-col items-center gap-2 px-4 py-4 text-center text-[12px] text-nb-text-3',
-        fill && 'flex-1 justify-center px-6',
-      )}
-    >
+    <div className="mx-auto flex max-w-md flex-col items-center gap-2 px-4 py-4 text-center text-[12px] text-nb-text-3">
       <div
         className="flex items-center justify-center gap-2"
         role={state === 'error' ? 'alert' : 'status'}
@@ -47,7 +72,7 @@ export function StateMessage({
             state === 'loading' ? 'shrink-0 motion-safe:animate-spin' : 'shrink-0'
           }
         />
-        <p className={cn(fill && 'text-[13px] text-nb-text-2')}>{message}</p>
+        <p>{message}</p>
       </div>
       {hint && <p className="text-[12px] text-nb-text-3">{hint}</p>}
       {action && (

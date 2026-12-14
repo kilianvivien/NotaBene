@@ -587,8 +587,8 @@ export function PodcastDialog() {
         {voicesError && <FieldNote tone="notice">{voicesError}</FieldNote>}
 
         {!script && (
-          <div className="flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-nb-sm border border-dashed border-[var(--nb-divider)] text-nb-text-3">
-            <Volume2 size={26} aria-hidden />
+          <div className="flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-[12px] bg-[var(--nb-inset-surface)] text-nb-text-3">
+            <Volume2 size={28} strokeWidth={1.25} aria-hidden />
             <p className="max-w-[46ch] px-6 text-center text-[12px] leading-snug">
               {t('ai.podcastEmpty')}
             </p>
@@ -698,7 +698,7 @@ export function PodcastDialog() {
                       </span>
                       <span className="min-w-0 flex-1">
                         {script.mode === 'dialogue' && (
-                          <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-nb-text-3">
+                          <span className="mr-1 text-[11px] font-semibold text-nb-text-3">
                             {segment.speaker}
                           </span>
                         )}

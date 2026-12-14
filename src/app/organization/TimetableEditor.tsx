@@ -242,7 +242,7 @@ function MeetingSummary({
         aria-label={t('organization.timetable.edit', {
           session: [when, `${meeting.start}–${meeting.end}`, ...what].join(', '),
         })}
-        className="grid w-full grid-cols-[minmax(7rem,auto)_auto_minmax(0,1fr)] items-baseline gap-x-3 rounded-nb-xs px-1 py-1.5 text-left text-[12px] hover:bg-[var(--nb-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
+        className="grid w-full grid-cols-[minmax(7rem,auto)_auto_minmax(0,1fr)] items-baseline gap-x-3 rounded-[8px] px-1 py-1.5 text-left text-[12px] hover:bg-[var(--nb-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
       >
         <span className="flex items-center gap-1 text-nb-text-2">
           {meeting.weekly && (
@@ -422,7 +422,7 @@ function MeetingEditor({
                           : [...meeting.weekdays, day],
                       })
                     }
-                    className="grid size-6 place-items-center rounded-nb-xs border border-[var(--nb-control-border)] text-[11px] font-medium text-nb-text-2 hover:bg-[var(--nb-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)] aria-pressed:border-[var(--nb-accent)] aria-pressed:bg-[var(--nb-accent-soft)] aria-pressed:text-[var(--nb-accent)]"
+                    className="grid size-6 place-items-center rounded-full border border-[var(--nb-control-border)] text-[11px] font-medium text-nb-text-2 hover:bg-[var(--nb-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)] aria-pressed:border-[var(--nb-accent)] aria-pressed:bg-[var(--nb-accent-soft)] aria-pressed:text-[var(--nb-accent)]"
                   >
                     {narrow}
                   </button>

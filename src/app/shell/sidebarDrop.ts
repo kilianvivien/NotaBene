@@ -32,8 +32,21 @@ export function sameView(a: ViewKind, b: ViewKind): boolean {
   return true;
 }
 
+/** A source-list row as Tahoe draws one: 30px tall, a 9px radius, the
+ * glyph in the accent and the label in ordinary text. */
 export const rowClass =
-  'group flex h-7 w-full items-center gap-2 rounded-nb-xs px-2 text-[13px] transition-colors duration-[var(--nb-t-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nb-accent-ring)]';
+  'nb-sidebar-row group flex h-[30px] w-full items-center gap-[9px] rounded-[9px] px-[9px] text-[13px] text-nb-text transition-colors duration-[var(--nb-t-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nb-accent-ring)]';
+
+/** The selected row is a neutral fill, not the accent: the accent already
+ * marks every glyph, and a tinted row beside a tinted note-list selection
+ * read as two competing selections. */
+export const rowSelectedClass = 'bg-[var(--nb-active)] font-medium';
+
+export const rowIdleClass = 'hover:bg-[var(--nb-hover)]';
+
+export function rowStateClass(selected: boolean): string {
+  return selected ? rowSelectedClass : rowIdleClass;
+}
 
 /** How a row looks while an acceptable note is hovering over it. Deliberately
  * loud — a drop target you have to squint at is a drop target that gets missed,

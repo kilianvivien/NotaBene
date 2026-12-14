@@ -70,7 +70,7 @@ export function CommandPalette() {
       }}
     >
       <div
-        className="nb-palette"
+        className="nb-popover nb-palette"
         role="dialog"
         aria-modal="true"
         aria-label={t('palette.title')}

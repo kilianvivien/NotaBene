@@ -36,6 +36,7 @@ import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
 import { Eyebrow, WaitingLine } from './AiPanelParts';
+import { AiRichText } from './AiRichText';
 import { SKILL_ICONS } from './skillIcons';
 import {
   agentErrorText,
@@ -74,24 +75,24 @@ export function RunView({
     !run.calls.some((call) => call.status === 'running');
 
   const steps = (
-    <ol className="space-y-1.5">
+    <ol className="space-y-2">
       {run.plan.steps.map((step, index) => {
         const titles = planStepTitles(run.plan, step);
         const description = userFacingAgentText(planText(run.plan, step.description));
         return (
-          <li key={index} className="flex gap-1.5 text-[11.5px] leading-relaxed">
-            <span className="mt-[3px] grid size-[15px] shrink-0 place-items-center rounded-full bg-[var(--nb-hover)] text-[9px] text-nb-text-3">
+          <li key={index} className="flex gap-2 text-[12.5px] leading-snug">
+            <span className="mt-px grid size-[17px] shrink-0 place-items-center rounded-full bg-[var(--nb-hover)] text-[10px] font-medium tabular-nums text-nb-text-3">
               {index + 1}
             </span>
-            <span className="min-w-0 text-nb-text-2">
+            <span className="min-w-0 text-nb-text">
               {description}
               {titles.length > 0 && (
-                <span className="ml-1 text-[10.5px] text-nb-text-3">
+                <span className="mt-0.5 block text-[11.5px] text-nb-text-3">
                   {titles.map((title) => `“${title}”`).join(' · ')}
                 </span>
               )}
               {gate && step.expectedTools.length > 0 && (
-                <span className="ml-1 text-[10.5px] text-nb-text-3">
+                <span className="mt-0.5 block text-[11.5px] text-nb-text-3">
                   {step.expectedTools.map((tool) => toolLabel(tool, t)).join(' · ')}
                 </span>
               )}
@@ -105,84 +106,83 @@ export function RunView({
   return (
     <>
       {gate ? (
-        <section className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5">
-          {run.skill ? (
-            <SkillHeading skill={run.skill} />
-          ) : (
-            <>
-              <Eyebrow>{t(run.parentRunId ? 'agent.followUp' : 'agent.asked')}</Eyebrow>
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-nb-text-3">
-                {run.instruction}
-              </p>
-            </>
+        <>
+          {!run.skill && (
+            <Instruction label={t(run.parentRunId ? 'agent.followUp' : 'agent.asked')}>
+              {run.instruction}
+            </Instruction>
           )}
-          <p className="mt-2 text-[10.5px] leading-relaxed text-nb-text-3">
-            {t('agent.reviewWhy')}
-          </p>
+          <section className="nb-ask-answer px-3.5 py-3">
+            {run.skill && <SkillHeading skill={run.skill} />}
+            <p
+              className={cn(
+                'text-[11.5px] leading-snug text-nb-text-3',
+                run.skill && 'mt-2',
+              )}
+            >
+              {t('agent.reviewWhy')}
+            </p>
 
-          <p className="mt-2.5 text-[12.5px] font-semibold leading-snug">
-            {planSummary ?? t('agent.planFallback')}
-          </p>
-          <div className="mt-2">{steps}</div>
+            <p className="mt-2 text-[13.5px] font-semibold leading-snug">
+              {planSummary ?? t('agent.planFallback')}
+            </p>
+            <div className="mt-2">{steps}</div>
 
-          {/* The ceilings, as a sentence. They were a four-column grid of numbers
+            {/* The ceilings, as a sentence. They were a four-column grid of numbers
               headed "Token ceiling", which is a unit nobody outside this file
               thinks in. What a run actually spends is `RunMeter`'s, once it runs. */}
-          <p className="mt-2.5 rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-1.5 text-[10.5px] leading-relaxed text-nb-text-3">
-            {limitsSentence(run, t)}
-          </p>
-          {/* On the gate, so a plan's origin is legible: a step the student did
+            <p className="mt-3 rounded-[10px] bg-[var(--nb-hover)] px-2.5 py-2 text-[11.5px] leading-snug text-nb-text-3">
+              {limitsSentence(run, t)}
+            </p>
+            {/* On the gate, so a plan's origin is legible: a step the student did
               not ask for may have come from a convention they set weeks ago. */}
-          {run.standingInstructions && (
-            <details className="mt-2 text-[10.5px] leading-relaxed text-nb-text-3">
-              <summary className="cursor-pointer">
-                {t('agent.instructions.applied')}
-              </summary>
-              <p className="mt-1 whitespace-pre-wrap rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-1.5">
-                {run.standingInstructions}
-              </p>
-              <button
-                type="button"
-                className="mt-1 text-[var(--nb-accent)] underline-offset-2 hover:underline"
-                onClick={() => {
-                  useUiStore.getState().setSettingsTab('agent');
-                  useUiStore.getState().setSettingsOpen(true);
-                }}
-              >
-                {t('agent.instructions.edit')}
-              </button>
-            </details>
-          )}
-        </section>
+            {run.standingInstructions && (
+              <details className="mt-2 text-[10.5px] leading-relaxed text-nb-text-3">
+                <summary className="cursor-pointer">
+                  {t('agent.instructions.applied')}
+                </summary>
+                <p className="mt-1 whitespace-pre-wrap rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-1.5">
+                  {run.standingInstructions}
+                </p>
+                <button
+                  type="button"
+                  className="mt-1 text-[var(--nb-accent)] underline-offset-2 hover:underline"
+                  onClick={() => {
+                    useUiStore.getState().setSettingsTab('agent');
+                    useUiStore.getState().setSettingsOpen(true);
+                  }}
+                >
+                  {t('agent.instructions.edit')}
+                </button>
+              </details>
+            )}
+          </section>
+        </>
       ) : (
         // Once the plan was approved it is context, not a decision: what was
         // asked, and the plan's steps ticking off as their work succeeds — the
         // calls themselves are the detail below.
-        <section className="px-1">
-          {run.skill ? (
-            <SkillHeading skill={run.skill} />
-          ) : (
-            <p
-              className={cn(
-                'line-clamp-2 leading-relaxed',
-                direct
-                  ? 'text-[12px] font-semibold text-nb-text'
-                  : 'text-[11.5px] text-nb-text-3',
+        <>
+          {!run.skill && <Instruction clamp>{run.instruction}</Instruction>}
+          {(run.skill || !direct) && (
+            <section className="nb-ask-answer px-3.5 py-3">
+              {run.skill && <SkillHeading skill={run.skill} />}
+              {!direct && (
+                <>
+                  <p
+                    className={cn(
+                      'text-[13.5px] font-semibold leading-snug',
+                      run.skill && 'mt-2',
+                    )}
+                  >
+                    {planSummary ?? t('agent.planFallback')}
+                  </p>
+                  <PlanProgress run={run} running={running} />
+                </>
               )}
-              title={run.instruction}
-            >
-              {run.instruction}
-            </p>
+            </section>
           )}
-          {!direct && (
-            <>
-              <p className="mt-1 text-[12px] font-semibold leading-snug">
-                {planSummary ?? t('agent.planFallback')}
-              </p>
-              <PlanProgress run={run} running={running} />
-            </>
-          )}
-        </section>
+        </>
       )}
 
       {running && run.pendingQuestion && <QuestionCard run={run} />}
@@ -203,7 +203,7 @@ export function RunView({
               </span>
               <StatusLabel status={run.status} />
             </summary>
-            <ul className="mt-1 divide-y divide-[var(--nb-divider)] rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] empty:hidden">
+            <ul className="nb-ask-answer mt-1.5 divide-y divide-[var(--nb-divider)] overflow-hidden empty:hidden">
               {run.calls.map((call) => (
                 <CallRow key={call.id} call={call} run={run} />
               ))}
@@ -226,7 +226,7 @@ export function RunView({
               {(run.questions ?? []).map((entry, index) => (
                 <li
                   key={index}
-                  className="rounded-nb-xs border border-dashed border-[var(--nb-divider)] px-2 py-1.5 text-[11px] leading-relaxed"
+                  className="rounded-[10px] bg-[var(--nb-inset-surface)] px-2.5 py-1.5 text-[11.5px] leading-relaxed"
                 >
                   <p className="text-nb-text-2">{entry.question}</p>
                   <p className="mt-0.5 text-nb-text-3">
@@ -247,16 +247,19 @@ export function RunView({
       {/* Not while running: a Result box under a live run is what made one look
           finished while the agent was still deciding whether it was. */}
       {!running && (run.summary || run.error || run.touchedNotes.length > 0) && (
-        <section className="rounded-nb-sm bg-[var(--nb-inset-surface)] px-3 py-2.5">
+        <section className="nb-ask-answer px-3.5 py-3">
           <Eyebrow>{t('agent.result')}</Eyebrow>
           {run.summary && (
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-nb-text-2">
-              {userFacingAgentText(run.summary) ?? t('agent.resultFallback')}
-            </p>
+            // The model writes its summary in Markdown like any answer, so it
+            // is drawn like one: "**Study tools**" is a title, not asterisks.
+            <AiRichText
+              className="mt-1 text-[12.5px] leading-normal"
+              markdown={userFacingAgentText(run.summary) ?? t('agent.resultFallback')}
+            />
           )}
           {run.error && (
-            <p className="mt-1 flex items-start gap-1.5 text-[11px] leading-relaxed text-[var(--nb-danger)]">
-              <AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden />
+            <p className="mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-[var(--nb-danger)]">
+              <AlertCircle size={13} className="mt-px shrink-0" aria-hidden />
               {agentErrorText(run.error) ?? t('agent.errorFallback')}
             </p>
           )}
@@ -264,7 +267,7 @@ export function RunView({
             <ReviewHandOff run={run} />
           )}
           {run.touchedNotes.length > 0 && (
-            <ul className="mt-1.5 flex flex-col gap-1">
+            <ul className="-mx-1.5 mt-2 flex flex-col gap-px border-t border-[var(--nb-divider)] pt-1.5">
               {run.touchedNotes.map((touched) => (
                 <li key={touched.noteId}>
                   <button
@@ -272,21 +275,21 @@ export function RunView({
                     onClick={() => onOpenNote(touched)}
                     title={touched.snapshotId ? t('agent.openDiff') : t('agent.openNote')}
                     className={cn(
-                      'flex w-full items-center gap-1.5 rounded-nb-xs px-1 py-1',
-                      'text-left text-[11px] text-nb-text-2',
+                      'flex w-full items-center gap-2 rounded-[8px] px-1.5 py-1',
+                      'text-left text-[12px] text-nb-text',
                       'transition-colors duration-[var(--nb-t-fast)]',
                       'hover:bg-[var(--nb-hover)] hover:text-[var(--nb-accent)]',
                     )}
                   >
                     <FileClock
-                      size={11}
+                      size={13}
                       aria-hidden
                       className="shrink-0 text-nb-text-3"
                     />
                     <span className="truncate">
                       {touched.title || t('editor.untitled')}
                     </span>
-                    <span className="ml-auto shrink-0 text-[10px] text-nb-text-3">
+                    <span className="ml-auto shrink-0 text-[11px] text-nb-text-3">
                       {touched.created ? t('agent.created') : t('agent.changed')}
                     </span>
                   </button>
@@ -384,10 +387,7 @@ function QuestionCard({ run }: { run: AgentRunRecord }) {
   }
 
   return (
-    <section
-      aria-live="polite"
-      className="rounded-nb-sm border border-[var(--nb-accent)] bg-[var(--nb-accent-soft)] px-3 py-2.5"
-    >
+    <section aria-live="polite" className="nb-ask-answer nb-agent-attention px-3.5 py-3">
       <Eyebrow>{t('agent.question.title')}</Eyebrow>
       <p className="mt-0.5 text-[12.5px] font-semibold leading-snug">
         {question.question}
@@ -421,7 +421,7 @@ function QuestionCard({ run }: { run: AgentRunRecord }) {
             send();
           }
         }}
-        className="mt-2 w-full resize-none rounded-nb-xs border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-2 py-1.5 text-[11.5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
+        className="mt-2 w-full resize-none rounded-[10px] border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-2.5 py-1.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
       />
       <div className="mt-1.5 flex justify-end">
         <GlassButton size="sm" variant="accent" disabled={!answer} onClick={send}>
@@ -508,20 +508,15 @@ function ChangesetCard({
   return (
     <section
       aria-live="polite"
-      className={cn(
-        'rounded-nb-sm px-3 py-2.5',
-        pending
-          ? 'border border-[var(--nb-accent)] bg-[var(--nb-accent-soft)]'
-          : 'border border-[var(--nb-divider)] bg-[var(--nb-paper)]',
-      )}
+      className={cn('nb-ask-answer px-3.5 py-3', pending && 'nb-agent-attention')}
     >
       <Eyebrow>{t('agent.changeset.title')}</Eyebrow>
       {pending && (
-        <p className="mt-0.5 text-[11px] leading-relaxed text-nb-text-3">
+        <p className="mt-0.5 text-[11.5px] leading-snug text-nb-text-3">
           {t('agent.changeset.intro', { count: summary.notes })}
         </p>
       )}
-      <ul className="mt-1.5 space-y-0.5 text-[11.5px] leading-relaxed text-nb-text-2">
+      <ul className="mt-2 space-y-0.5 text-[12.5px] font-medium leading-snug text-nb-text">
         {lines.map((line, index) => (
           <li key={index}>{line}</li>
         ))}
@@ -762,13 +757,7 @@ function SkillHeading({ skill }: { skill: AgentSkillId }) {
  * under way. A finished run ticks everything it did not report as failed:
  * a step it found unnecessary is part of a run that succeeded.
  */
-function PlanProgress({
-  run,
-  running,
-}: {
-  run: AgentRunRecord;
-  running: boolean;
-}) {
+function PlanProgress({ run, running }: { run: AgentRunRecord; running: boolean }) {
   const { t } = useTranslation();
   const succeeded = new Set(
     run.calls.filter((call) => call.status === 'succeeded').map((call) => call.tool),
@@ -861,15 +850,43 @@ function StatusLabel({ status }: { status: AgentRunRecord['status'] }) {
   );
 }
 
-function CallIcon({
-  status,
-}: {
-  status: AgentRunRecord['calls'][number]['status'];
-}) {
+function CallIcon({ status }: { status: AgentRunRecord['calls'][number]['status'] }) {
   if (status === 'running')
     return <Loader2 size={11} className="animate-spin text-[var(--nb-accent)]" />;
   if (status === 'succeeded')
     return <Check size={11} className="text-[var(--nb-success)]" />;
   if (status === 'failed') return <X size={11} className="text-[var(--nb-danger)]" />;
   return <Square size={9} className="text-nb-text-3" />;
+}
+
+/**
+ * What the student asked, drawn as Ask draws a question — the same bubble on
+ * the same side — so the two modes of one panel read as one conversation.
+ * `label` is said to a screen reader only: the bubble already shows whose
+ * words these are. `clamp` keeps a long instruction to two lines once the
+ * run has started and the plan below it is what matters.
+ */
+function Instruction({
+  label,
+  clamp = false,
+  children,
+}: {
+  label?: string;
+  clamp?: boolean;
+  children: string;
+}) {
+  return (
+    <div className="flex justify-end">
+      <p
+        title={clamp ? children : undefined}
+        className={cn(
+          'nb-ask-question max-w-[86%] whitespace-pre-wrap break-words px-3 py-[7px] text-[13px] leading-snug',
+          clamp && 'line-clamp-3',
+        )}
+      >
+        {label && <span className="sr-only">{label}: </span>}
+        {children}
+      </p>
+    </div>
+  );
 }

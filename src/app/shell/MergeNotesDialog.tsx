@@ -136,23 +136,26 @@ export function MergeNotesDialog() {
           arranged, and twelve of them truncated to 280px would be a list of
           "Cours de d…". */}
       <div className="py-2">
-        <span className="block text-[13px] leading-snug">{t('merge.sources')}</span>
+        <span className="block text-[13px] leading-snug font-semibold">
+          {t('merge.sources')}
+        </span>
         <span className="mt-0.5 block text-[11px] leading-snug text-nb-text-3">
           {t('merge.sourcesHint')}
         </span>
-        <ol className="mt-1.5 max-h-56 overflow-y-auto rounded-nb-sm border border-[var(--nb-divider)]">
+        <ol className="mt-2 max-h-56 overflow-y-auto rounded-[14px] bg-[var(--nb-sheet-row)] shadow-[0_0_0_0.5px_var(--nb-divider)]">
           {ordered.map((note, index) => (
             <li
               key={note.id}
               className={cn(
-                'flex min-w-0 items-center gap-1.5 py-0.5 pl-2 pr-1',
-                index > 0 && 'border-t border-[var(--nb-divider)]',
+                'relative flex min-h-10 min-w-0 items-center gap-2 py-1 pr-2 pl-3.5',
+                index > 0 &&
+                  'before:absolute before:inset-x-3.5 before:top-0 before:h-px before:bg-[var(--nb-divider)]',
               )}
             >
               <span className="w-4 shrink-0 tabular-nums text-[12px] text-nb-text-3">
                 {index + 1}
               </span>
-              <span className="min-w-0 flex-1 truncate text-[12.5px]">
+              <span className="min-w-0 flex-1 truncate text-[13px]">
                 {note.title || t('noteList.untitled')}
               </span>
               <GlassIconButton

@@ -53,12 +53,14 @@ export function AbbreviationSettings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="overflow-hidden rounded-nb-sm border border-[var(--nb-divider)]">
+      <div className="nb-settings-card overflow-hidden">
         {rows.length === 0 ? (
-          <p className="p-3 text-[12px] text-nb-text-3">{t('abbreviations.empty')}</p>
+          <p className="px-3.5 py-3 text-[12.5px] text-nb-text-3">
+            {t('abbreviations.empty')}
+          </p>
         ) : (
           <>
-            <div className="grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1.6fr)_28px] items-center gap-2 border-b border-[var(--nb-divider)] bg-[var(--nb-inset-surface)] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-nb-text-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1.6fr)_28px] items-center gap-2 border-b border-[var(--nb-divider)] px-3.5 py-2 text-[11.5px] font-medium text-nb-text-3">
               <span>{t('abbreviations.trigger')}</span>
               <span aria-hidden />
               <span>{t('abbreviations.expansion')}</span>
@@ -66,7 +68,7 @@ export function AbbreviationSettings() {
             </div>
             <ul className="divide-y divide-[var(--nb-divider)]">
               {rows.map((row) => (
-                <li key={row.id} className="px-3 py-2">
+                <li key={row.id} className="px-3.5 py-2">
                   <div className="grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1.6fr)_28px] items-center gap-2">
                     <input
                       value={row.trigger}
@@ -102,7 +104,7 @@ export function AbbreviationSettings() {
                       aria-label={t('abbreviations.remove')}
                       title={t('abbreviations.remove')}
                       onClick={() => save(rows.filter((entry) => entry.id !== row.id))}
-                      className="flex size-7 items-center justify-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-[var(--nb-danger)]"
+                      className="flex size-7 items-center justify-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-[var(--nb-danger)]"
                     >
                       <Trash2 size={13} aria-hidden />
                     </button>

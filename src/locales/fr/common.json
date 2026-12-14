@@ -18,7 +18,9 @@
     "savedSearches": "Dossiers intelligents",
     "newCourse": "Nouveau cours",
     "noCourses": "Aucun cours pour l'instant",
-    "tasks": "Tâches"
+    "tasks": "Tâches",
+    "library": "Bibliothèque",
+    "add": "Ajouter"
   },
   "noteList": {
     "empty": "Aucune note ici",
@@ -44,6 +46,11 @@
     "selectedCount_other": "{{count}} notes sélectionnées"
   },
   "noteActions": {
+    "move": "Déplacer vers",
+    "tag": "Ajouter une étiquette",
+    "untag": "Retirer une étiquette",
+    "newTag": "Nouvelle étiquette…",
+    "tagFailed": "Création impossible. Utilisez entre 1 et 100 caractères.",
     "open": "Ouvrir",
     "pin": "Épingler",
     "unpin": "Désépingler",
@@ -619,6 +626,9 @@
       "notifyHint": "Désactivé par défaut : en amphi, une notification dérange. Seulement quand NotaBene est ouvert."
     }
   },
+  "statusCapsule": {
+    "label": "État"
+  },
   "save": {
     "idle": "",
     "dirty": "Modifications non enregistrées",
@@ -734,8 +744,11 @@
     "estimatedLength": "environ {{minutes}} min",
     "excluded": "Exclue",
     "exportToAnki": "Exporter vers Anki",
-    "featureModels": "Modèle par fonction",
-    "featureModelsHint": "Toute ligne restée sur « Par défaut » suit la ligne Par défaut.",
+    "featureModels": "Modèles",
+    "featureModelsHint": "Chaque fonction utilise le modèle par défaut, sauf réglage contraire.",
+    "featureModelsPerFeature": "Un autre modèle pour certaines fonctions",
+    "featureModelsCustomised_one": "{{count}} réglée",
+    "featureModelsCustomised_other": "{{count}} réglées",
     "feature_agent": "Agent",
     "feature_ask": "Interroger",
     "feature_default": "Par défaut",
@@ -1279,7 +1292,7 @@
     "focusTypewriterScroll": "Défilement machine à écrire",
     "focusTypewriterScrollHint": "Maintient la ligne en cours à une hauteur fixe au lieu de la laisser descendre dans la fenêtre.",
     "focusHideChrome": "Masquer les barres",
-    "focusHideChromeHint": "La barre de titre et la barre d'état s'effacent jusqu'à ce que le pointeur atteigne le bord de la fenêtre.",
+    "focusHideChromeHint": "Placez le pointeur en haut ou en bas de la fenêtre pour afficher les commandes masquées.",
     "focusFullscreen": "Occuper tout l'écran",
     "focusFullscreenHint": "Passe en plein écran avec le mode, seul moyen pour que macOS range ses propres boutons de fenêtre.",
     "checkForUpdates": "Rechercher les mises à jour",
@@ -1875,6 +1888,13 @@
       "startNamed": "Lancer : {{name}}"
     }
   },
+  "focusDock": {
+    "label": "Outils de concentration",
+    "lineFocus": "Estomper les autres paragraphes",
+    "outline": "Plan",
+    "done": "Terminé",
+    "doneHint": "Quitter le mode concentration (⇧⌘F)"
+  },
   "reading": {
     "controls": "Réglages de lecture",
     "textSize": "Taille du texte",
@@ -1953,9 +1973,7 @@
   },
   "welcome": {
     "label": "Bienvenue dans NotaBene",
-    "eyebrow": "Bienvenue dans NotaBene",
-    "headline": "Des notes de cours qui restent sur votre Mac.",
-    "lead": "Écrivez, rangez et révisez. Tout reste sur ce Mac, sans compte.",
+    "lead": "Prenez vos notes et révisez sur ce Mac, sans créer de compte.",
     "tourLabel": "Ce que fait NotaBene",
     "pause": "Mettre la présentation en pause",
     "play": "Reprendre la présentation",
@@ -1966,7 +1984,7 @@
       },
       "record": {
         "title": "Enregistrer",
-        "description": "Enregistrez le cours, puis transcrivez-le sur ce Mac."
+        "description": "Enregistrez et transcrivez sur ce Mac."
       },
       "organize": {
         "title": "Ranger",
@@ -2039,7 +2057,7 @@
     },
     "import": {
       "title": "Apporter mes notes",
-      "description": "Déjà des notes ? Importez-les depuis Obsidian, Markdown ou Notion."
+      "description": "Depuis Obsidian, Markdown ou Notion."
     },
     "sample": "Découvrir un cours d’exemple",
     "empty": "Partir de zéro",
@@ -2662,6 +2680,8 @@
     "remove": "Supprimer l’enregistrement",
     "removeTitle": "Supprimer cet enregistrement ?",
     "removeConfirm": "« {{name}} » sera retiré de cette note. Vos notes et leur texte restent inchangés.",
+    "transport": "Enregistrement",
+    "finish": "Terminer",
     "anchorsHint": "Enregistrement en cours. Chaque paragraphe commencé maintenant retient le moment où il a été écrit.",
     "stopIn": "Arrêter l’enregistrement dans « {{title}} »",
     "status": "Enregistrement {{time}}",
@@ -3113,5 +3133,9 @@
     "open": "Ouvrir",
     "ask": "Interroger l’IA sur la note ouverte",
     "agent": "Demander à l’agent"
+  },
+  "toolbar": {
+    "navigation": "Barre latérale et nouveau",
+    "view": "Affichage"
   }
 }

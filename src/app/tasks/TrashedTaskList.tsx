@@ -108,7 +108,7 @@ export function TrashedTaskList() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col border-r border-[var(--nb-divider)] bg-[var(--nb-list-surface)]">
+    <div className="nb-under-titlebar nb-column-edge flex h-full min-h-0 flex-col bg-[var(--nb-list-surface)]">
       <div className="shrink-0 px-2 py-1.5">
         <TrashTabs />
       </div>

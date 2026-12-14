@@ -7,7 +7,7 @@
  * control drives the whole status without a menu. The half-filled middle state
  * is deliberately not a "mixed" checkbox: nothing here is partially selected.
  */
-import { Check, Minus } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { TaskStatus } from '@/lib/schema';
 import { cn } from '@/lib/utils/cn';
 
@@ -40,8 +40,8 @@ export function GlassCheckbox({
   disabled?: boolean;
   size?: 'sm' | 'md';
 }) {
-  const box = size === 'sm' ? 'size-[15px]' : 'size-[17px]';
-  const glyph = size === 'sm' ? 10 : 12;
+  const box = size === 'sm' ? 'size-4' : 'size-[18px]';
+  const glyph = size === 'sm' ? 10 : 11;
 
   return (
     <button
@@ -63,18 +63,11 @@ export function GlassCheckbox({
       }}
       className={cn(
         box,
-        'flex shrink-0 items-center justify-center rounded-[5px] border transition-colors duration-[var(--nb-t-fast)]',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nb-accent-ring)]',
-        'disabled:pointer-events-none disabled:opacity-40',
-        status === 'done'
-          ? 'border-[var(--nb-success)] bg-[var(--nb-success)] text-white'
-          : status === 'inProgress'
-            ? 'border-[var(--nb-accent)] bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-            : 'border-[var(--nb-control-border)] hover:border-[var(--nb-accent)]',
+        // Round, as Reminders draws a to-do (2.0): `.nb-check` in globals.css.
+        'nb-check disabled:pointer-events-none disabled:opacity-40',
       )}
     >
       {status === 'done' && <Check size={glyph} strokeWidth={3} aria-hidden />}
-      {status === 'inProgress' && <Minus size={glyph} strokeWidth={3} aria-hidden />}
     </button>
   );
 }

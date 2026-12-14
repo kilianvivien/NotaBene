@@ -17,8 +17,6 @@
 }
 
 .nb-graph .nb-map-viewer-controls button {
-  height: 30px;
-  padding: 0 10px;
   font-size: 12.5px;
 }
 
@@ -29,11 +27,6 @@
 
 .nb-graph .nb-map-viewer-scale {
   font-size: 12.5px;
-}
-
-.nb-graph .nb-map-viewer-close {
-  width: 32px;
-  height: 32px;
 }
 
 .nb-graph .nb-map-viewer-close svg {
@@ -63,11 +56,11 @@
   height: 32px;
   margin-right: auto;
   margin-left: 8px;
-  padding: 0 8px;
-  border: 1px solid var(--nb-control-border);
-  border-radius: 9px;
+  padding: 0 10px;
+  border-radius: 999px;
   color: var(--nb-text-3);
-  background: var(--nb-control-surface);
+  background: linear-gradient(var(--nb-capsule), var(--nb-capsule)), var(--nb-paper);
+  box-shadow: var(--nb-control-rim);
   align-items: center;
   gap: 6px;
   flex: 1 1 200px;
@@ -77,8 +70,9 @@
 }
 
 .nb-graph-find:focus-within {
-  border-color: var(--nb-accent);
-  box-shadow: 0 0 0 3px var(--nb-accent-ring);
+  box-shadow:
+    var(--nb-control-rim),
+    0 0 0 3px var(--nb-accent-ring);
 }
 
 .nb-graph-find input {
@@ -125,11 +119,10 @@
   top: calc(100% + 6px);
   left: 0;
   width: max(100%, 320px);
-  padding: 4px;
-  border: 1px solid var(--nb-control-border);
-  border-radius: 10px;
-  background: var(--nb-surface);
-  box-shadow: var(--nb-shadow-lg);
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--nb-menu-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
 }
 
 .nb-graph-results button {
@@ -240,16 +233,16 @@
 .nb-graph-empty button {
   height: 28px;
   margin-top: 4px;
-  padding: 0 12px;
-  border: 1px solid var(--nb-control-border);
-  border-radius: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
   color: var(--nb-text);
-  background: var(--nb-control-surface);
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
   font-size: 12px;
 }
 
 .nb-graph-empty button:hover {
-  background: var(--nb-hover);
+  background: var(--nb-button-hover);
 }
 
 /* -- detail card ---------------------------------------------------------- */
@@ -261,11 +254,10 @@
   display: flex;
   width: 324px;
   max-height: calc(100% - 24px);
-  border: 1px solid var(--nb-control-border);
-  border-radius: 12px;
+  border-radius: 16px;
   color: var(--nb-text);
-  background: var(--nb-surface);
-  box-shadow: var(--nb-shadow-lg);
+  background: var(--nb-menu-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
   flex-direction: column;
   cursor: default;
   user-select: text;
@@ -383,7 +375,7 @@
 }
 
 .nb-graph-detail-open:hover {
-  background: var(--nb-accent-strong);
+  filter: brightness(1.06);
 }
 
 .nb-graph-detail-open kbd {
@@ -452,10 +444,8 @@
   color: var(--nb-text-3);
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .nb-graph-detail h4 span {
@@ -540,12 +530,18 @@
 
 /* -- no links yet --------------------------------------------------------- */
 
+/* A card under the toolbar rather than a band across the window (2.0). */
 .nb-graph-banner {
+  position: relative;
+  z-index: 1;
   display: flex;
-  padding: 10px 12px 10px var(--nb-titlebar-leading);
-  border-bottom: 1px solid var(--nb-divider);
+  width: min(720px, calc(100% - 32px));
+  margin: 4px auto 8px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 16px;
   color: var(--nb-text);
-  background: var(--nb-accent-soft);
+  background: var(--nb-menu-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-card);
   align-items: center;
   gap: 16px;
   flex: none;
@@ -580,11 +576,11 @@
 .nb-graph-suggest footer button {
   display: flex;
   height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--nb-control-border);
-  border-radius: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
   color: var(--nb-text);
-  background: var(--nb-control-surface);
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -595,15 +591,22 @@
 
 .nb-graph-banner-actions button:hover:not(:disabled),
 .nb-graph-suggest-actions button:hover:not(:disabled) {
-  background: var(--nb-hover);
+  background: var(--nb-button-hover);
 }
 
 .nb-graph-banner-actions button.is-primary,
 .nb-graph-suggest-actions button.is-primary,
 .nb-graph-suggest footer button {
-  border-color: transparent;
   color: var(--nb-text-on-accent);
-  background: var(--nb-accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--nb-accent) 80%, #fff),
+    var(--nb-accent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 28%),
+    0 0 0 0.5px rgb(0 0 0 / 20%),
+    0 1px 3px rgb(0 0 0 / 18%);
 }
 
 .nb-graph-banner-actions button.is-primary:hover:not(:disabled),
@@ -626,11 +629,10 @@
   display: flex;
   width: 340px;
   max-height: calc(100% - 24px);
-  border: 1px solid var(--nb-control-border);
-  border-radius: 12px;
+  border-radius: 16px;
   color: var(--nb-text);
-  background: var(--nb-surface);
-  box-shadow: var(--nb-shadow-lg);
+  background: var(--nb-menu-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
   flex-direction: column;
   cursor: default;
 }
@@ -754,10 +756,8 @@
 
 .nb-graph-footer {
   display: flex;
-  height: 38px;
-  padding: 0 8px 0 16px;
-  border-top: 1px solid var(--nb-divider);
-  background: var(--nb-toolbar-surface);
+  height: 40px;
+  padding: 0 10px 0 18px;
   align-items: center;
   gap: 12px;
 }
@@ -788,8 +788,8 @@
 .nb-graph-agent {
   display: flex;
   height: 26px;
-  padding: 0 10px;
-  border-radius: 7px;
+  padding: 0 11px;
+  border-radius: 999px;
   color: var(--nb-accent);
   background: var(--nb-accent-soft);
   align-items: center;
@@ -841,8 +841,8 @@
   display: flex;
   max-width: 200px;
   height: 26px;
-  padding: 0 9px;
-  border-radius: 7px;
+  padding: 0 10px;
+  border-radius: 999px;
   color: var(--nb-text-2);
   align-items: center;
   gap: 7px;

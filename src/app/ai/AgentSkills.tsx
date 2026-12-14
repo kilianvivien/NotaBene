@@ -152,7 +152,7 @@ export function SkillSetup({
       <button
         type="button"
         onClick={onBack}
-        className="-ml-1 inline-flex items-center gap-1 rounded-nb-xs px-1 py-0.5 text-[11px] text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+        className="-ml-1 inline-flex items-center gap-1 rounded-full px-1 py-0.5 text-[11px] text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
       >
         <ArrowLeft size={11} aria-hidden />
         {t('agent.skills.back')}

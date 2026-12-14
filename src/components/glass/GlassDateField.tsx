@@ -134,7 +134,7 @@ export function GlassDateField({
         aria-label={label}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-2 rounded-nb-xs border px-2 text-left',
+          'nb-date-trigger flex min-w-0 flex-1 items-center gap-2 rounded-nb-xs border px-2 text-left',
           size === 'sm' ? 'h-7 text-[12px]' : 'h-8 text-[13px]',
           'border-[var(--nb-control-border)] bg-[var(--nb-control-surface)]',
           'transition-colors duration-[var(--nb-t-fast)] hover:border-[var(--nb-accent)]',
@@ -153,7 +153,7 @@ export function GlassDateField({
           type="button"
           aria-label={t('tasks.clearDate')}
           onClick={() => onChange(null)}
-          className="flex size-6 shrink-0 items-center justify-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+          className="flex size-6 shrink-0 items-center justify-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
         >
           <X size={13} aria-hidden />
         </button>
@@ -174,14 +174,14 @@ export function GlassDateField({
               role="dialog"
               aria-label={label}
               style={{ top: anchor.top, left: anchor.left, width: POPOVER_WIDTH }}
-              className="glass glass-strong fixed z-[61] rounded-nb-md p-2 shadow-[var(--nb-shadow-lg)]"
+              className="nb-popover fixed z-[61] p-2"
             >
               <div className="mb-1 flex items-center justify-between gap-1">
                 <button
                   type="button"
                   aria-label={t('tasks.previousMonth')}
                   onClick={() => setMonth((current) => addMonths(current, -1))}
-                  className="flex size-6 items-center justify-center rounded-nb-xs text-nb-text-2 hover:bg-[var(--nb-hover)]"
+                  className="flex size-6 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)]"
                 >
                   <ChevronLeft size={14} aria-hidden />
                 </button>
@@ -192,7 +192,7 @@ export function GlassDateField({
                   type="button"
                   aria-label={t('tasks.nextMonth')}
                   onClick={() => setMonth((current) => addMonths(current, 1))}
-                  className="flex size-6 items-center justify-center rounded-nb-xs text-nb-text-2 hover:bg-[var(--nb-hover)]"
+                  className="flex size-6 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)]"
                 >
                   <ChevronRight size={14} aria-hidden />
                 </button>
@@ -261,7 +261,7 @@ export function GlassDateField({
                     onChange(null);
                     setOpen(false);
                   }}
-                  className="ml-auto rounded-nb-xs px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+                  className="ml-auto rounded-full px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
                 >
                   {t('tasks.clearDate')}
                 </button>
@@ -278,7 +278,7 @@ export function GlassDateField({
                         day.setDate(day.getDate() + chip.days);
                         choose(startOfDay(day));
                       }}
-                      className="rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-0.5 text-[11.5px] text-nb-text-2 hover:bg-[var(--nb-hover)]"
+                      className="rounded-full bg-[var(--nb-inset-surface)] px-2 py-0.5 text-[11.5px] text-nb-text-2 hover:bg-[var(--nb-hover)]"
                     >
                       {t(chip.labelKey)}
                     </button>

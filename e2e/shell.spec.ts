@@ -63,3 +63,26 @@ test('builds a real PDF in the browser export path', async ({ page }) => {
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
   expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe('%PDF-');
 });
+
+test('the welcome tour fits the minimum window and supports reduced motion and keyboard navigation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const welcome = page.getByRole('dialog', { name: 'Welcome to NotaBene' });
+  await expect(welcome.getByRole('button', { name: 'Play the tour' })).toBeVisible();
+  const tabs = welcome.getByRole('tab');
+  await expect(tabs).toHaveCount(8);
+  await tabs.first().focus();
+  for (const tab of await tabs.all()) {
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(welcome.getByRole('tabpanel')).toHaveAccessibleName(
+      (await tab.getAttribute('aria-label')) ?? '',
+    );
+    await expect(welcome).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('ArrowRight');
+  }
+  await expect(tabs.first()).toBeFocused();
+});

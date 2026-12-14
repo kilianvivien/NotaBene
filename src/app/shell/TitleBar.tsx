@@ -6,12 +6,11 @@ import {
   Plus,
   Save,
   Search,
-  Waypoints,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GlassIconButton, GlassSelect } from '@/components/glass';
+import { GlassIconButton, GlassSelect, ToolbarGroup } from '@/components/glass';
 import { useUiStore } from '@/lib/state/uiStore';
 import { runAppCommand } from '@/lib/commands';
 import { saveSearchCommand } from '@/lib/commands';
@@ -34,7 +33,6 @@ export function TitleBar() {
   const sidebarVisible = useUiStore((state) => state.sidebarVisible);
   const inspectorVisible = useUiStore((state) => state.inspectorVisible);
   const focusMode = useUiStore((state) => state.focusMode);
-  const graphOpen = useUiStore((state) => state.graphOpen);
   const showingTasks = useUiStore((state) => state.view.kind === 'tasks');
   const searchQuery = useUiStore((state) => state.searchQuery);
   const setSearchQuery = useUiStore((state) => state.setSearchQuery);
@@ -111,26 +109,30 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region="true"
-      className="nb-chrome-top flex h-[var(--nb-titlebar-height)] shrink-0 items-center gap-2 border-b border-[var(--nb-divider)] bg-[var(--nb-chrome-surface)] pr-3"
-      style={{ paddingLeft: 'var(--nb-titlebar-leading)' }}
+      className="nb-chrome-top nb-titlebar flex h-[var(--nb-titlebar-height)] shrink-0 items-center gap-2 pr-3"
+      // With the sidebar open the traffic lights live in it, so the toolbar
+      // starts at the column's edge; collapsed, it clears them again.
+      data-sidebar={sidebarVisible ? 'open' : 'closed'}
     >
-      <GlassIconButton
-        label={t('menu.toggleSidebar')}
-        active={sidebarVisible}
-        onClick={() => void runAppCommand('view.toggleSidebar')}
-      >
-        <PanelLeft size={16} />
-      </GlassIconButton>
+      <ToolbarGroup label={t('toolbar.navigation')}>
+        <GlassIconButton
+          label={t('menu.toggleSidebar')}
+          active={sidebarVisible}
+          onClick={() => void runAppCommand('view.toggleSidebar')}
+        >
+          <PanelLeft size={16} />
+        </GlassIconButton>
 
-      {/* One New button, for whatever the window is currently showing. The
+        {/* One New button, for whatever the window is currently showing. The
           Tasks view had a second plus of its own in the list header, which put
           two identical glyphs a centimetre apart meaning different things. */}
-      <GlassIconButton
-        label={showingTasks ? t('tasks.new') : t('noteList.newNote')}
-        onClick={() => void runAppCommand(showingTasks ? 'task.new' : 'note.new')}
-      >
-        <Plus size={16} />
-      </GlassIconButton>
+        <GlassIconButton
+          label={showingTasks ? t('tasks.new') : t('noteList.newNote')}
+          onClick={() => void runAppCommand(showingTasks ? 'task.new' : 'note.new')}
+        >
+          <Plus size={16} />
+        </GlassIconButton>
+      </ToolbarGroup>
 
       {/* The scope picker sits *beside* the field rather than floating inside
           it. Overlaid on the input it had to be capped at 72px, which cut
@@ -177,7 +179,7 @@ export function TitleBar() {
             placeholder={t('search.placeholder')}
             aria-label={t('search.placeholder')}
             autoComplete="off"
-            className="nb-search-input glass-thin h-7 w-full rounded-nb-sm border-[0.5px] border-[var(--nb-glass-border)] pl-8 pr-12 text-[13px] placeholder:text-nb-text-3 focus:outline-none"
+            className="nb-search-input nb-capsule h-8 w-full border-0 pl-8 pr-12 text-[13px] placeholder:text-nb-text-3 focus:outline-none"
             aria-expanded={historyOpen && rows.length > 0}
             aria-controls="notabene-title-search-results"
             role="combobox"
@@ -195,13 +197,13 @@ export function TitleBar() {
                 setActive(0);
                 setHistoryOpen(false);
               }}
-              className="absolute right-[26px] top-1/2 grid size-[18px] -translate-y-1/2 place-items-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+              className="absolute right-[26px] top-1/2 grid size-[18px] -translate-y-1/2 place-items-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
             >
               <X size={12} />
             </button>
           )}
           {historyOpen && rows.length > 0 && (
-            <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[80] overflow-hidden rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-menu-surface)] text-nb-text shadow-[var(--nb-shadow-lg)]">
+            <div className="nb-popover absolute left-0 right-0 top-[calc(100%+6px)] z-[80] overflow-hidden text-nb-text">
               <ul
                 id="notabene-title-search-results"
                 ref={resultsList}
@@ -238,7 +240,7 @@ export function TitleBar() {
           {searchQuery.trim() && (
             <button
               type="button"
-              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-nb-xs p-1 text-nb-text-3 hover:bg-[var(--nb-hover)]"
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full p-1 text-nb-text-3 hover:bg-[var(--nb-hover)]"
               aria-label={t('search.saveSearch')}
               onClick={() => setSaveSearchOpen(true)}
             >
@@ -261,34 +263,28 @@ export function TitleBar() {
         )}
       </div>
 
-      <RecordButton />
+      <ToolbarGroup label={t('toolbar.view')}>
+        <RecordButton />
 
-      <GlassIconButton
-        label={t('menu.graph')}
-        active={graphOpen}
-        onClick={() => void runAppCommand('view.graph')}
-      >
-        <Waypoints size={16} />
-      </GlassIconButton>
-
-      {/* Concentration mode had no button anywhere — only ⇧⌘F and a View menu
+        {/* Concentration mode had no button anywhere — only ⇧⌘F and a View menu
           item, which is a lot of app to hide behind a shortcut nobody was told
           about. */}
-      <GlassIconButton
-        label={t('menu.focusMode')}
-        active={focusMode}
-        onClick={() => void runAppCommand('view.focusMode')}
-      >
-        <Focus size={16} />
-      </GlassIconButton>
+        <GlassIconButton
+          label={t('menu.focusMode')}
+          active={focusMode}
+          onClick={() => void runAppCommand('view.focusMode')}
+        >
+          <Focus size={16} />
+        </GlassIconButton>
 
-      <GlassIconButton
-        label={t('menu.toggleInspector')}
-        active={inspectorVisible}
-        onClick={() => void runAppCommand('view.toggleInspector')}
-      >
-        <PanelRight size={16} />
-      </GlassIconButton>
+        <GlassIconButton
+          label={t('menu.toggleInspector')}
+          active={inspectorVisible}
+          onClick={() => void runAppCommand('view.toggleInspector')}
+        >
+          <PanelRight size={16} />
+        </GlassIconButton>
+      </ToolbarGroup>
 
       {/* Settings lives in the status bar now — see `StatusBar`. It is the one
           button here you press once a term, and it was sitting at the same

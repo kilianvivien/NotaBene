@@ -77,9 +77,326 @@ body {
   background: var(--nb-accent-soft);
 }
 
-:focus-visible {
-  outline: 2px solid var(--nb-accent-ring);
-  outline-offset: 2px;
+/* Layered, so a control that draws its own focus (a ring, a fill) can turn
+ * this off with a utility: unlayered, it beat every `focus-visible:outline-none`. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--nb-accent-ring);
+    outline-offset: 2px;
+  }
+
+  /* A container that only holds focus so the keyboard has somewhere to start
+     (a sheet with nothing focusable, a scroll region) is not a control, and a
+     ring round a whole sheet reads as a selection. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
+}
+
+/* Window material (2.0, plan §9.1).
+ *
+ * The sidebar runs the window's full height as a floating, inset panel with
+ * the traffic lights at its head (`tauri.conf.json` puts them at 18, 25: the
+ * 8px dock inset plus a 36px head centres them). Everything to its right is
+ * the opaque content column.
+ *
+ * Without a material (the browser build) the panel is an opaque surface on
+ * the chrome colour. With one, every layer from `html` down to the dock is
+ * transparent so macOS's material shows through, and the panel only tints
+ * it. The gutter around the panel stays opaque: a spread shadow in the
+ * content colour fills it and follows the panel's rounded corners, which a
+ * background on the dock cannot do without covering the panel too. Reduce
+ * transparency needs nothing here: macOS makes the material itself opaque. */
+.nb-sidebar-dock {
+  box-sizing: border-box;
+  padding: 8px;
+  background: var(--nb-surface);
+}
+
+/* Both docks inset their panel on every side and paint the margin in the
+ * content colour. A panel flush against its column's edge had its shadow cut
+ * in a hard line by the column's `overflow: hidden`, and showed a differently
+ * coloured notch outside each rounded corner. */
+.nb-sidebar-panel {
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--nb-sidebar-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-panel-shadow);
+}
+
+.nb-sidebar-head {
+  height: 36px;
+}
+
+.nb-content {
+  background: var(--nb-surface);
+}
+
+/* The title bar floats over the columns rather than sitting above them, as a
+ * Tahoe toolbar does over Notes' and Mail's: the list, the page and the
+ * inspector each run to the top of the window, so there is no band of its own
+ * and no edge where it meets them — only its capsules, over their colours.
+ * Each column reserves the bar's height inside its own surface
+ * (`.nb-under-titlebar`), so nothing scrolls beneath it. */
+.nb-titlebar {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding-left: var(--nb-titlebar-leading);
+}
+
+.nb-under-titlebar {
+  box-sizing: border-box;
+  padding-top: var(--nb-titlebar-height);
+}
+
+/* The list's trailing edge fades out as it rises under the title bar instead
+ * of running hard into it, as a Tahoe split view's divider meets its toolbar. */
+.nb-column-edge {
+  position: relative;
+}
+
+.nb-column-edge::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    transparent 8px,
+    var(--nb-divider) calc(var(--nb-titlebar-height) + 12px)
+  );
+  content: '';
+  pointer-events: none;
+}
+
+.nb-titlebar[data-sidebar='open'] {
+  padding-left: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nb-titlebar {
+    transition: padding-left var(--nb-t-base) var(--nb-ease-out);
+  }
+}
+
+/* The status capsule (2.0, `StatusBar.tsx`): no band along the foot of the
+ * window, as the B mock-ups had none — a glass capsule in the page's corner,
+ * drawn only while it holds something. */
+.nb-popover.nb-status-capsule {
+  position: absolute;
+  z-index: 30;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  max-width: calc(100% - 28px);
+  height: 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--nb-text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.nb-status-capsule:empty {
+  display: none;
+}
+
+/* Clear of the lecture player and the recording transport, which float at
+ * the foot of the same page. */
+main:has(.nb-lecture-player-dock, .nb-transport-dock) .nb-status-capsule {
+  bottom: 64px;
+}
+
+main:has(.nb-wrap-up) .nb-status-capsule {
+  bottom: 100px;
+}
+
+/* The inspector (and the slides that share its place) float the same way on
+ * the right, inset under the toolbar and above the status bar. It stays
+ * opaque on every runtime: versions, links and answers are read closely. */
+.nb-inspector-dock {
+  box-sizing: border-box;
+  padding: calc(var(--nb-titlebar-height) + 4px) 8px 8px;
+  background: var(--nb-surface);
+}
+
+.nb-inspector-panel {
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--nb-sidebar-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-panel-shadow);
+}
+
+.nb-inspector-tools {
+  display: flex;
+  align-self: center;
+  flex: none;
+  gap: 4px;
+  margin: 12px 0 16px;
+  padding: 3px;
+}
+
+.nb-inspector-tools button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--nb-text-2);
+  transition:
+    background-color var(--nb-t-fast),
+    color var(--nb-t-fast);
+}
+
+.nb-inspector-tools button:hover {
+  background: var(--nb-hover);
+}
+
+.nb-inspector-tools button[aria-checked='true'] {
+  color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+}
+
+.nb-inspector-heading {
+  margin: 0 4px 6px;
+  color: var(--nb-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nb-details-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nb-inspector-group,
+.nb-details-panel dl {
+  border-radius: 12px;
+  background: var(--nb-control-surface);
+  box-shadow: var(--nb-control-rim);
+}
+
+.nb-inspector-group > li + li,
+.nb-detail-link + .nb-detail-link,
+.nb-location label + label,
+.nb-details-panel dl > div + div {
+  border-top: 1px solid var(--nb-divider);
+}
+
+.nb-location label,
+.nb-details-panel dl > div,
+.nb-detail-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.nb-location label,
+.nb-details-panel dt {
+  color: var(--nb-text-2);
+}
+
+.nb-location label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.nb-location select {
+  color: var(--nb-text);
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.nb-details-panel dt {
+  flex: none;
+}
+
+.nb-details-panel dd {
+  min-width: 0;
+  margin-left: auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-detail-link {
+  width: 100%;
+  border-radius: 0;
+}
+
+.nb-detail-link:first-child {
+  border-radius: 12px 12px 0 0;
+}
+
+.nb-detail-link:last-child {
+  border-radius: 0 0 12px 12px;
+}
+
+.nb-detail-link:hover {
+  background: var(--nb-hover);
+}
+
+/* A note the inspector points at: backlinks, related notes. */
+.nb-inspector-row {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--nb-radius-sm);
+  text-align: left;
+  transition: background-color var(--nb-t-fast) ease;
+}
+
+.nb-inspector-row:hover {
+  background: var(--nb-hover);
+}
+
+.nb-inspector-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--nb-accent-ring);
+}
+
+/* A pane peeked in concentration mode floats over the page's stock, not over
+ * a band of ordinary app surface: without this the sidebar came back framed in
+ * grey against the warm typewriter page. */
+html[data-focus='true'] .nb-inspector-dock,
+html[data-focus='true'] .nb-sidebar-dock {
+  background: var(--nb-stock);
+}
+
+html[data-window-material='true'],
+html[data-window-material='true'] body,
+html[data-window-material='true'] #root,
+html[data-window-material='true'] .nb-shell,
+html[data-window-material='true'] .nb-sidebar-dock {
+  overflow: hidden;
+  background: transparent;
+}
+
+html[data-window-material='true'] .nb-sidebar-panel {
+  --nb-text-2: var(--nb-sidebar-text-2);
+  --nb-text-3: var(--nb-sidebar-text-3);
+  --nb-hover: var(--nb-sidebar-hover);
+  --nb-active: var(--nb-sidebar-active);
+  --nb-accent-soft: color-mix(in srgb, var(--nb-accent) 18%, transparent);
+  background: var(--nb-sidebar-glass);
+  box-shadow:
+    var(--nb-panel-rim),
+    0 0 0 24px var(--nb-surface);
+}
+
+html[data-window-material='true'][data-focus='true'] .nb-sidebar-panel {
+  box-shadow:
+    var(--nb-panel-rim),
+    0 0 0 24px var(--nb-stock);
 }
 
 /* Concentration mode: the title bar and status bar retreat off their edges and
@@ -91,12 +408,13 @@ body {
  * pointer crossed an edge would make the page itself jump. They are not marked
  * `inert`: a bar that reveals itself on Tab is reachable by keyboard, and one
  * that is inert is not. */
-html[data-focus='true'] .nb-shell {
+html[data-focus='true'] .nb-shell,
+html[data-focus='true'] .nb-content {
   background: var(--nb-stock);
 }
 
 html[data-focus='true'] .nb-chrome-top,
-html[data-focus='true'] .nb-chrome-bottom {
+html[data-focus='true'] .nb-status-capsule {
   pointer-events: none;
   opacity: 0;
 }
@@ -105,14 +423,10 @@ html[data-focus='true'] .nb-chrome-top {
   transform: translateY(-100%);
 }
 
-html[data-focus='true'] .nb-chrome-bottom {
-  transform: translateY(100%);
-}
-
 html[data-focus='true'][data-chrome='revealed'] .nb-chrome-top,
-html[data-focus='true'][data-chrome='revealed'] .nb-chrome-bottom,
+html[data-focus='true'][data-chrome='revealed'] .nb-status-capsule,
 html[data-focus='true'] .nb-chrome-top:focus-within,
-html[data-focus='true'] .nb-chrome-bottom:focus-within {
+html[data-focus='true'] .nb-status-capsule:focus-within {
   transform: none;
   pointer-events: auto;
   opacity: 1;
@@ -120,114 +434,213 @@ html[data-focus='true'] .nb-chrome-bottom:focus-within {
 
 @media (prefers-reduced-motion: no-preference) {
   .nb-chrome-top,
-  .nb-chrome-bottom {
+  .nb-status-capsule {
     transition:
       transform var(--nb-t-base) var(--nb-ease-out),
       opacity var(--nb-t-base) var(--nb-ease-out);
   }
 }
 
-/* Fullscreen concentration mode: the bars leave the layout as well as the
- * screen, so the page starts at the top of the display instead of below 44px of
- * reserved nothing.
+/* Fullscreen concentration mode: the columns stop reserving the title bar's
+ * height, so the page starts at the top of the display instead of below 44px
+ * of reserved nothing.
  *
  * Only fullscreen. Windowed, macOS draws the traffic lights over the top of the
  * webview whether or not our bar is there, and text sliding under them is worse
- * than the band — which is why the bars hold their space everywhere else.
- * Out of flow, revealing one is an overlay rather than a reflow, so the page
- * still does not jump when the pointer reaches an edge. */
+ * than the gap — which is why the columns keep the room everywhere else.
+ * The bar is always out of flow, so revealing it is an overlay rather than a
+ * reflow, and the page does not jump when the pointer reaches the edge. */
 html[data-focus='true'][data-fullscreen='true'] .nb-shell {
   position: relative;
 }
 
-html[data-focus='true'][data-fullscreen='true'] .nb-chrome-top,
-html[data-focus='true'][data-fullscreen='true'] .nb-chrome-bottom {
-  position: absolute;
+html[data-focus='true'][data-fullscreen='true'] .nb-chrome-top {
   z-index: 40;
-  right: 0;
-  left: 0;
+}
+
+html[data-focus='true'][data-fullscreen='true'] .nb-under-titlebar {
+  padding-top: 0;
+}
+
+html[data-focus='true'][data-fullscreen='true'] .nb-inspector-dock {
+  padding-top: 8px;
 }
 
 html[data-focus='true'][data-fullscreen='true'] .nb-chrome-top {
   top: 0;
 }
 
-html[data-focus='true'][data-fullscreen='true'] .nb-chrome-bottom {
-  bottom: 0;
+/* Concentration mode's bars come back over the page's own stock. Fullscreen
+ * the title bar overlays the text, and capsules floating over half-covered
+ * words read as clutter; the page fades out beneath them instead of a band
+ * being drawn across it. */
+html[data-focus='true'] .nb-chrome-top {
+  background: linear-gradient(var(--nb-stock) 62%, transparent);
 }
 
-/* The reading controls come back on the same gesture as the title bar, so at
-   their usual 10px they would come back *underneath* it. */
-html[data-focus='true'][data-fullscreen='true'] .nb-reading-controls {
-  top: calc(var(--nb-titlebar-height) + 8px);
-}
-
-/* Reading controls: text size and column width, on the same reveal as the
-   bars. Pinned to the editor column's top-right, opposite the toolbar, so the
-   two never reach for the same corner.
- *
- * No border and no shadow — the toolbar earns its outline by sitting over the
- * text it formats, while these sit on empty stock at the head of the page. It
- * still needs an opaque surface, because a scrolled document passes underneath
- * and glyphs floating over a half-covered word is not restraint, it is a
- * legibility bug. */
-.nb-reading-controls {
+/* The focus dock (`ReadingControls.tsx`): concentration mode's tools in one
+ * glass capsule at the foot of the page, on the same reveal as the bars. The
+ * wrapper spans the column and lets the pointer through; only the capsule
+ * answers it. */
+.nb-focus-dock-wrap {
   position: absolute;
   z-index: 25;
-  top: 10px;
-  right: 14px;
+  right: 0;
+  bottom: 14px;
+  left: 0;
   display: flex;
-  padding: 2px;
-  align-items: center;
-  border-radius: 8px;
-  background: var(--nb-toolbar-surface);
+  justify-content: center;
+  padding-inline: 14px;
   pointer-events: none;
+}
+
+.nb-focus-dock {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 4px;
+  align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--nb-text-2);
   opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
 }
 
-html[data-chrome='revealed'] .nb-reading-controls,
-.nb-reading-controls:hover,
-.nb-reading-controls:focus-within {
-  pointer-events: auto;
+html[data-chrome='revealed'] .nb-focus-dock,
+.nb-focus-dock:hover,
+.nb-focus-dock:focus-within {
   opacity: 1;
+  pointer-events: auto;
+  transform: none;
 }
 
-/* Quiet until reached for: these are a preference, not a tool you are using,
-   and they should read as the least urgent thing on screen. */
-.nb-reading-controls button {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 6px;
+.nb-focus-dock-figures {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 0 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-focus-dock-dot {
   color: var(--nb-text-3);
+}
+
+.nb-focus-dock-target {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.nb-focus-dock-meter {
+  display: block;
+  width: 48px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--nb-active);
+}
+
+.nb-focus-dock-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--nb-accent);
+}
+
+/* Groups are told apart by a hairline, as the editor toolbar's are. */
+.nb-focus-dock-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.nb-focus-dock > * + * {
+  position: relative;
+  margin-left: 7px;
+}
+
+.nb-focus-dock > * + *::before {
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 1px;
+  height: 16px;
+  background: var(--nb-divider-strong);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.nb-focus-dock-group button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--nb-text-2);
   background: transparent;
   place-items: center;
 }
 
-.nb-reading-controls button:hover:not(:disabled) {
+.nb-focus-dock-group button:hover:not(:disabled) {
   color: var(--nb-text);
   background: var(--nb-hover);
 }
 
-.nb-reading-controls button:disabled {
-  opacity: 0.25;
+.nb-focus-dock-group button[aria-pressed='true'] {
+  color: var(--nb-accent);
+  background: var(--nb-accent-soft);
 }
 
-.nb-reading-gap {
-  width: 10px;
+.nb-focus-dock-group button:disabled {
+  opacity: 0.3;
+}
+
+.nb-focus-dock-done {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 550;
+  color: var(--nb-text-on-accent);
+  background: var(--nb-accent);
+}
+
+.nb-focus-dock-done:hover {
+  background: var(--nb-accent-strong);
+}
+
+.nb-focus-dock :is(button):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--nb-accent-ring);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .nb-reading-controls {
-    transition: opacity var(--nb-t-base) var(--nb-ease-out);
+  .nb-focus-dock {
+    transition:
+      opacity var(--nb-t-base) var(--nb-ease-out),
+      transform var(--nb-t-base) var(--nb-ease-out);
   }
 
-  .nb-reading-controls button {
+  .nb-focus-dock button {
     transition:
       color var(--nb-t-fast) ease,
       background var(--nb-t-fast) ease;
   }
+}
+
+/* The status capsule shares the foot of the page in concentration mode; it
+ * moves to the left corner so the two never meet over a narrow column. */
+html[data-focus='true'] .nb-popover.nb-status-capsule {
+  right: auto;
+  left: 14px;
 }
 
 /* Edge fades for a scrolling pane — Settings uses them, and anything else with
@@ -344,14 +757,16 @@ html[data-chrome='revealed'] .nb-reading-controls,
 }
 
 .nb-palette {
+  position: relative;
+  z-index: 0;
   display: flex;
-  width: min(560px, 92vw);
+  width: min(600px, 92vw);
   overflow: hidden;
-  border: 1px solid var(--nb-control-border);
-  border-radius: var(--nb-radius-md);
-  background: var(--nb-menu-surface);
-  box-shadow: var(--nb-shadow-lg);
   flex-direction: column;
+}
+
+.nb-popover.nb-palette {
+  border-radius: 18px;
 }
 
 .nb-palette-field {
@@ -365,11 +780,11 @@ html[data-chrome='revealed'] .nb-reading-controls,
 }
 
 .nb-palette-field input {
-  height: 46px;
+  height: 52px;
   border: 0;
   color: var(--nb-text);
   background: transparent;
-  font-size: 15px;
+  font-size: 17px;
   flex: 1;
   outline: none;
 }
@@ -399,20 +814,29 @@ html[data-chrome='revealed'] .nb-reading-controls,
   align-items: center;
   gap: 9px;
   border: 0;
-  border-radius: 7px;
-  color: var(--nb-text-2);
+  border-radius: 8px;
+  color: var(--nb-text);
   background: transparent;
   text-align: left;
 }
 
 .nb-palette-list button[data-active] {
-  color: var(--nb-text);
-  background: var(--nb-accent-soft);
+  color: var(--nb-paper);
+  background: var(--nb-accent);
 }
 
 .nb-palette-list svg {
   color: var(--nb-text-3);
   flex: none;
+}
+
+/* The highlighted row is drawn as the menus draw theirs — accent with paper
+   text — so its hint, glyph and keycaps follow it rather than stay grey. */
+.nb-palette-list button[data-active] svg,
+.nb-palette-list button[data-active] .nb-palette-hint,
+.nb-palette-list button[data-active] kbd {
+  color: inherit;
+  opacity: 0.8;
 }
 
 .nb-palette-label {
@@ -447,4 +871,315 @@ html[data-chrome='revealed'] .nb-reading-controls,
   color: var(--nb-text-3);
   font-size: 12px;
   text-align: center;
+}
+
+/* Note list rows (2.0), drawn as Mail and Notes draw theirs: a hairline
+ * between rows, inset from the leading edge and hidden beside a highlighted
+ * row; a selection that is the accent with white text while the list has
+ * focus and turns grey once the caret moves to the note, as every macOS
+ * source list does. */
+.nb-note-row {
+  position: relative;
+  color: var(--nb-text);
+  transition: background-color var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-note-row::after {
+  position: absolute;
+  right: 10px;
+  bottom: -0.5px;
+  left: 10px;
+  height: 1px;
+  background: var(--nb-divider);
+  content: '';
+  transform: scaleY(0.5);
+}
+
+.nb-note-rows > li:last-of-type .nb-note-row::after,
+.nb-note-row:hover::after,
+.nb-note-row[aria-selected='true']::after,
+.nb-note-rows > li:has(+ li > .nb-note-row:hover) .nb-note-row::after,
+.nb-note-rows > li:has(+ li > .nb-note-row[aria-selected='true']) .nb-note-row::after {
+  opacity: 0;
+}
+
+.nb-note-row-date {
+  color: var(--nb-text-2);
+}
+
+.nb-note-row-snippet {
+  color: var(--nb-text-3);
+}
+
+.nb-note-row-pin {
+  color: var(--nb-accent);
+}
+
+.nb-note-row:hover {
+  background: var(--nb-hover);
+}
+
+.nb-note-row[aria-selected='true'] {
+  background: var(--nb-active);
+}
+
+.nb-note-rows:focus-within .nb-note-row[aria-selected='true'] {
+  --nb-row-fill: var(--nb-accent);
+  color: var(--nb-text-on-accent);
+  background: var(--nb-row-fill);
+}
+
+html[data-theme='dark'] .nb-note-rows:focus-within .nb-note-row[aria-selected='true'] {
+  --nb-row-fill: color-mix(in srgb, var(--nb-accent-strong) 82%, #000);
+}
+
+.nb-note-rows:focus-within
+  .nb-note-row[aria-selected='true']
+  :is(.nb-note-row-date, .nb-note-row-snippet, .nb-note-row-pin) {
+  color: rgb(255 255 255 / 82%);
+}
+
+.nb-note-rows:focus-within .nb-note-row[aria-selected='true'] mark {
+  background: rgb(255 255 255 / 28%);
+  color: inherit;
+}
+
+/* The fill is the focus indicator on a selected row; a ring around it is not
+ * something macOS draws. A focused row outside the selection keeps its ring. */
+.nb-note-row[aria-selected='true']:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Task rows (2.0), drawn as the note list draws its rows and as Reminders
+ * draws a list: a round check, an inset hairline between rows that hides
+ * beside a highlighted one, and a selection that is the accent while the list
+ * has focus and grey once focus moves to the task itself. */
+.nb-task-row {
+  position: relative;
+  color: var(--nb-text);
+  transition: background-color var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-task-row::after {
+  position: absolute;
+  right: 10px;
+  bottom: -0.5px;
+  left: 36px;
+  height: 1px;
+  background: var(--nb-divider);
+  content: '';
+  transform: scaleY(0.5);
+}
+
+.nb-task-row[data-depth='1']::after {
+  left: 34px;
+}
+
+.nb-task-group > div:last-child > .nb-task-row:last-child::after,
+.nb-task-row:hover::after,
+.nb-task-row[data-selected='true']::after,
+.nb-task-row:has(+ .nb-task-row:hover)::after,
+.nb-task-row:has(+ .nb-task-row[data-selected='true'])::after,
+.nb-task-group
+  > div:has(+ div > .nb-task-row:first-child:hover)
+  > .nb-task-row:last-child::after,
+.nb-task-group
+  > div:has(+ div > .nb-task-row[data-selected='true']:first-child)
+  > .nb-task-row:last-child::after {
+  opacity: 0;
+}
+
+.nb-task-row:hover {
+  background: var(--nb-hover);
+}
+
+.nb-task-row[data-selected='true'] {
+  background: var(--nb-active);
+}
+
+.nb-task-meta {
+  color: var(--nb-text-3);
+}
+
+.nb-task-rows:focus-within .nb-task-row[data-selected='true'] {
+  color: var(--nb-text-on-accent);
+  background: var(--nb-accent);
+}
+
+html[data-theme='dark'] .nb-task-rows:focus-within .nb-task-row[data-selected='true'] {
+  background: color-mix(in srgb, var(--nb-accent-strong) 82%, #000);
+}
+
+.nb-task-rows:focus-within
+  .nb-task-row[data-selected='true']
+  :is(.nb-task-meta, .nb-task-meta *) {
+  color: rgb(255 255 255 / 82%);
+}
+
+/* The check keeps its own colours on the accent fill: white rim, white tick. */
+.nb-task-rows:focus-within .nb-task-row[data-selected='true'] .nb-check {
+  --nb-check-rim: rgb(255 255 255 / 75%);
+  --nb-check-fill: rgb(255 255 255 / 25%);
+}
+
+.nb-task-row button:focus-visible {
+  outline: none;
+}
+
+.nb-task-row:has(> button:focus-visible:not([role='checkbox'])) {
+  box-shadow: inset 0 0 0 2px var(--nb-accent-ring);
+}
+
+.nb-task-row[data-selected='true']:has(> button:focus-visible) {
+  box-shadow: none;
+}
+
+/* A round check, as Reminders draws one: a hairline ring that fills with the
+ * accent and a white tick when the task is done. */
+.nb-check {
+  --nb-check-rim: var(--nb-text-3);
+  --nb-check-fill: var(--nb-accent);
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.25px var(--nb-check-rim);
+  color: var(--nb-text-on-accent);
+  transition:
+    background-color var(--nb-t-fast) var(--nb-ease-out),
+    box-shadow var(--nb-t-fast) var(--nb-ease-out),
+    transform 120ms var(--nb-ease-out);
+}
+
+.nb-check:hover {
+  --nb-check-rim: var(--nb-accent);
+}
+
+.nb-check:active {
+  transform: scale(0.9);
+}
+
+.nb-check[aria-checked='true'] {
+  background: var(--nb-check-fill);
+  box-shadow: none;
+}
+
+.nb-check[aria-checked='mixed'] {
+  --nb-check-rim: var(--nb-accent);
+  background: conic-gradient(var(--nb-accent) 0 50%, transparent 50% 100%);
+  background-clip: content-box;
+  padding: 3px;
+}
+
+.nb-check/* Layered, so a control that draws its own focus (a ring, a fill) can turn
+ * this off with a utility: unlayered, it beat every `focus-visible:outline-none`. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--nb-accent-ring);
+    outline-offset: 2px;
+  }
+
+  /* A container that only holds focus so the keyboard has somewhere to start
+     (a sheet with nothing focusable, a scroll region) is not a control, and a
+     ring round a whole sheet reads as a selection. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
+}
+
+/* Grouped inset rows, as the inspector's Info pane and System Settings draw
+ * them: one rounded surface, a hairline between rows. The task page's
+ * subtasks and details use it. */
+.nb-inset-group {
+  border-radius: 12px;
+  background: var(--nb-control-surface);
+  box-shadow: var(--nb-control-rim);
+}
+
+html[data-theme='light'] .nb-inset-group {
+  background: var(--nb-paper);
+}
+
+/* A fact chip on the task page: a small capsule that opens the field it
+ * summarises. Unset facts are quieter, never dashed. */
+.nb-meta-chip {
+  display: flex;
+  max-width: 14rem;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
+  color: var(--nb-text-2);
+  font-size: 12px;
+  transition: background-color var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-meta-chip:hover {
+  background: var(--nb-button-hover);
+}
+
+.nb-meta-chip[data-tone='unset'] {
+  color: var(--nb-text-3);
+  background: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--nb-divider-strong);
+}
+
+.nb-meta-chip[data-tone='unset']:hover {
+  background: var(--nb-hover);
+}
+
+.nb-meta-chip[data-tone='warn'] {
+  color: var(--nb-warn);
+  background: color-mix(in srgb, var(--nb-warn) 12%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--nb-warn) 40%, transparent);
+}
+
+/* Ask (2.0): the student's question is a filled bubble with its tail corner
+ * on the right, as Messages draws an outgoing one; the answer is a document
+ * on a card lifted by a rim and a contact shadow rather than boxed in by a
+ * border, because it is what is read. */
+.nb-ask-question {
+  border-radius: 18px 18px 6px 18px;
+  color: var(--nb-text-on-accent);
+  background: var(--nb-accent);
+}
+
+/* The dark accents are pale enough to be text; under white text the fill
+   needs to be deeper still than the strong shade. */
+html[data-theme='dark'] .nb-ask-question {
+  background: color-mix(in srgb, var(--nb-accent-strong) 70%, #000);
+}
+
+.nb-ask-answer {
+  border-radius: 16px;
+  background: var(--nb-paper);
+  box-shadow:
+    0 0 0 0.5px var(--nb-divider),
+    0 1px 2px rgb(0 0 0 / 4%);
+}
+
+html[data-theme='dark'] .nb-ask-answer {
+  background: var(--nb-control-surface);
+  box-shadow: inset 0 0 0 0.5px var(--nb-divider-strong);
+}
+
+/* KaTeX at the answer's own size: its default 1.21em sets an inline
+ * equation visibly larger than the words around it in a 13px pane. */
+.nb-ai-math .katex {
+  font-size: 1.06em;
+}
+
+/* An agent card that is waiting on the student — a question, changes to
+ * apply — carries an accent rim rather than an accent fill: it should be the
+ * first thing found, not the loudest thing on screen. */
+.nb-ask-answer.nb-agent-attention,
+html[data-theme='dark'] .nb-ask-answer.nb-agent-attention {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--nb-accent) 55%, transparent),
+    0 1px 2px rgb(0 0 0 / 4%);
 }

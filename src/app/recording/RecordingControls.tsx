@@ -14,7 +14,7 @@ import { Mic, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import './recording.css';
-import { GlassIconButton } from '@/components/glass';
+import { GlassButton, GlassIconButton } from '@/components/glass';
 import { recorder } from '@/lib/adapters';
 import { runAppCommand } from '@/lib/commands';
 import { formatOffset } from '@/lib/recording/anchors';
@@ -183,7 +183,8 @@ export function RecordButton() {
           }
         }}
       >
-        <Mic size={active ? 14 : 16} aria-hidden />
+        {/* Recording, the dot says it; the microphone is the idle glyph. */}
+        {!active && <Mic size={16} aria-hidden />}
         {dictating ? (
           <>
             <span className="nb-recording-dot" aria-hidden />
@@ -244,6 +245,9 @@ export function RecordingStatus() {
   if (status !== 'recording' && status !== 'stopping') return null;
 
   const elsewhere = openNoteId !== noteId;
+  // In the recording's own note the transport at the foot of the page says
+  // all of this already; the capsule only speaks up from somewhere else.
+  if (!elsewhere && status === 'recording') return null;
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-[var(--nb-danger)]">
       <span className="nb-recording-dot" aria-hidden />
@@ -260,5 +264,46 @@ export function RecordingStatus() {
         </span>
       )}
     </span>
+  );
+}
+
+/**
+ * The transport (2.0, B2 in the mock-ups): a glass capsule at the foot of the
+ * note being recorded — the red dot, the clock, the level, and Finish. It
+ * replaces the line of explanation that used to sit there; what it said is
+ * the capsule's description for VoiceOver and its tooltip.
+ */
+export function RecordingTransport() {
+  const { t } = useTranslation();
+  const status = useRecordingStore((state) => state.status);
+  const startedAt = useRecordingStore((state) => state.startedAt);
+  const elapsed = useElapsed(startedAt);
+  const stopping = status === 'stopping';
+  return (
+    <div className="nb-transport-dock">
+      <div
+        className="nb-popover nb-transport"
+        role="region"
+        aria-label={t('recording.transport')}
+        aria-description={t('recording.anchorsHint')}
+        title={t('recording.anchorsHint')}
+      >
+        <span className="nb-recording-dot nb-recording-dot-live" aria-hidden />
+        <span className="nb-transport-clock" role="timer" aria-live="off">
+          {stopping ? t('recording.saving') : elapsed || '0:00'}
+        </span>
+        <LevelMeter />
+        <span className="nb-transport-rule" aria-hidden />
+        <GlassButton
+          size="sm"
+          className="nb-transport-finish"
+          disabled={status !== 'recording'}
+          onClick={() => void runAppCommand('recording.toggle')}
+        >
+          <Square size={9} aria-hidden className="fill-current" />
+          {t('recording.finish')}
+        </GlassButton>
+      </div>
+    </div>
   );
 }

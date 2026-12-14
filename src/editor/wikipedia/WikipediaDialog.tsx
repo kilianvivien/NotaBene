@@ -196,7 +196,7 @@ export function WikipediaDialog({
           hits.map((hit) => (
             <li
               key={hit.url}
-              className="group rounded-nb-xs px-2 py-2 hover:bg-[var(--nb-hover)]"
+              className="group rounded-[8px] px-2 py-2 hover:bg-[var(--nb-hover)]"
             >
               <p className="text-[13px] font-medium text-nb-text">{hit.title}</p>
               {hit.description && (

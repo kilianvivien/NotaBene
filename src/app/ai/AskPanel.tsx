@@ -44,7 +44,6 @@ import { aiErrorMessage } from './aiErrorMessage';
 import {
   AiComposer,
   AiModeTabs,
-  Eyebrow,
   PanelIntro,
   StarterCard,
   WaitingLine,
@@ -200,14 +199,14 @@ export function AskPanel({ noteId }: { noteId: string }) {
             aria-label={t('ai.clearThread')}
             title={t('ai.clearThread')}
             onClick={() => clearThread(noteId, key)}
-            className="ml-auto grid size-7 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+            className="ml-auto grid size-7 shrink-0 place-items-center rounded-full text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
           >
             <Eraser size={13} aria-hidden />
           </button>
         )}
       </div>
 
-      <div className="-mx-0.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5">
+      <div className="-mx-0.5 min-h-0 flex-1 space-y-3 overflow-y-auto px-0.5">
         {empty ? (
           <EmptyState
             disabled={!availability.available || running}
@@ -281,7 +280,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
               disabled={running}
               onClick={() => setAskMode(knowledge ? 'note' : 'knowledge')}
               className={cn(
-                'grid size-6 shrink-0 place-items-center rounded-nb-xs',
+                'grid size-6 shrink-0 place-items-center rounded-full',
                 'transition-colors duration-[var(--nb-t-fast)]',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
                 'disabled:cursor-not-allowed disabled:opacity-50',
@@ -319,11 +318,11 @@ function EmptyState({
     <div className="flex flex-col gap-3.5 px-0.5 pt-1">
       <PanelIntro title={t('ai.askEmptyTitle')} />
       <section>
-        <Eyebrow>{t('ai.askStartersHeading')}</Eyebrow>
-        <ul className="mt-1.5 flex flex-col gap-1.5">
+        <ul aria-label={t('ai.askStartersHeading')} className="flex flex-wrap gap-2">
           {STARTERS.map(({ key, icon }) => (
             <li key={key}>
               <StarterCard
+                compact
                 icon={icon}
                 title={t(`ai.askStarter.${key}.title`)}
                 description={t(`ai.askStarter.${key}.description`)}
@@ -341,10 +340,7 @@ function EmptyState({
 function Thinking({ scope }: { scope: AskScope }) {
   const { t } = useTranslation();
   return (
-    <div
-      role="status"
-      className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 py-2.5"
-    >
+    <div role="status" className="nb-ask-answer px-3.5 py-3">
       <WaitingLine>
         {t(scope === 'note' ? 'ai.askThinking' : 'ai.askSearching')}
       </WaitingLine>
@@ -384,7 +380,7 @@ function Bubble({
   if (role === 'user') {
     return (
       <div className="flex justify-end">
-        <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-nb-sm rounded-br-[4px] bg-[var(--nb-accent-soft)] px-2.5 py-2 text-[12.5px] leading-relaxed text-[var(--nb-accent)]">
+        <p className="nb-ask-question max-w-[86%] whitespace-pre-wrap break-words px-3 py-[7px] text-[13px] leading-snug">
           {content}
         </p>
       </div>
@@ -394,7 +390,7 @@ function Bubble({
   const citations = sources && sources.length > 1 ? sources : undefined;
 
   return (
-    <div className="nb-answer-in rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-paper)] px-3 pb-1.5 pt-2.5">
+    <div className="nb-answer-in nb-ask-answer px-3.5 pb-2 pt-3">
       <AiRichText markdown={content} />
 
       {/* One quiet footer: where the answer came from, what it may rest on,
@@ -402,7 +398,7 @@ function Bubble({
           eyebrow and a "Notes + AI knowledge" chip — a label on the obvious
           and a sentence repeating the composer's switch. The switch's globe
           now marks an answer that may use the model's own knowledge. */}
-      <div className="mt-2 flex min-h-6 items-start gap-1 border-t border-[var(--nb-divider)] pt-1.5">
+      <div className="mt-2.5 flex min-h-6 items-start gap-0.5">
         {streaming ? (
           <span className="flex h-6 min-w-0 flex-1 items-center">
             <WaitingLine>{t('ai.writing')}</WaitingLine>
@@ -480,8 +476,8 @@ function Sources({
         className={cn(
           // Same height as the action buttons beside it, so the two sit on one
           // baseline whether the list below is open or shut.
-          'inline-flex h-6 max-w-full items-center gap-1 rounded-nb-xs pr-1.5',
-          'text-[11px] text-nb-text-3',
+          'inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-[var(--nb-hover)] px-2.5',
+          'text-[11.5px] font-medium text-nb-text-2',
           'transition-colors duration-[var(--nb-t-fast)]',
           'hover:text-nb-text-2 focus-visible:text-nb-text-2',
         )}
@@ -508,8 +504,8 @@ function Sources({
                 onClick={() => onOpen?.(source.noteId)}
                 title={source.truncated ? t('ai.askSourceTruncatedHint') : source.title}
                 className={cn(
-                  'flex w-full items-center gap-1.5 rounded-nb-xs px-1 py-1',
-                  'text-left text-[11px] text-nb-text-2',
+                  'flex w-full items-center gap-1.5 rounded-[7px] px-1.5 py-1',
+                  'text-left text-[12px] text-nb-text-2',
                   'transition-colors duration-[var(--nb-t-fast)]',
                   'hover:bg-[var(--nb-hover)] hover:text-nb-text',
                 )}
@@ -562,12 +558,12 @@ function BubbleAction({
       title={label}
       onClick={onClick}
       className={cn(
-        'grid size-6 shrink-0 place-items-center rounded-nb-xs text-nb-text-3',
+        'grid size-6 shrink-0 place-items-center rounded-full text-nb-text-3',
         'transition-colors duration-[var(--nb-t-fast)]',
         'hover:bg-[var(--nb-hover)] hover:text-nb-text focus-visible:text-nb-text',
       )}
     >
-      <Icon size={12} aria-hidden />
+      <Icon size={13} aria-hidden />
     </button>
   );
 }

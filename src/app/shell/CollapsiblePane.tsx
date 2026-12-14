@@ -26,10 +26,19 @@ interface CollapsiblePaneProps {
   /** The pane's own width, in pixels. Its child keeps this width throughout,
    * so the content never reflows on the way out. */
   width: number;
+  /** Which window edge the pane sits against. Its content is pinned to that
+   * edge, so a closing pane slides off it rather than being wiped from the
+   * other side — the inspector used to lose its right half first. */
+  edge?: 'start' | 'end';
   children: ReactNode;
 }
 
-export function CollapsiblePane({ open, width, children }: CollapsiblePaneProps) {
+export function CollapsiblePane({
+  open,
+  width,
+  edge = 'start',
+  children,
+}: CollapsiblePaneProps) {
   return (
     <div
       inert={!open}
@@ -40,7 +49,14 @@ export function CollapsiblePane({ open, width, children }: CollapsiblePaneProps)
       )}
       style={{ width: open ? width : 0 }}
     >
-      <div style={{ width }} className="h-full">
+      <div
+        style={{ width }}
+        data-edge={edge}
+        className={cn(
+          'nb-pane-content absolute inset-y-0',
+          edge === 'end' ? 'right-0' : 'left-0',
+        )}
+      >
         {children}
       </div>
     </div>

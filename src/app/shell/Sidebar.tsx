@@ -3,13 +3,19 @@ import {
   Archive,
   Files,
   FileStack,
+  FolderPlus,
+  FolderSearch,
+  GraduationCap,
   Inbox,
   ListTodo,
   Pin,
   Plus,
   Search,
+  Settings,
   Settings2,
+  Tags,
   Trash2,
+  Waypoints,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ContextMenu, GlassIconButton, type ContextPoint } from '@/components/glass';
@@ -20,6 +26,7 @@ import {
   createSectionCommand,
   deleteSavedSearchCommand,
   emptyTrashCommand,
+  runAppCommand,
   saveNoteAsTemplateCommand,
   updateSectionCommand,
 } from '@/lib/commands';
@@ -36,7 +43,13 @@ import {
   TagManagerDialog,
 } from '@/app/organization/OrganizationModals';
 import { NowLine } from './NowLine';
-import { rowClass, sameView, type SmartView } from './sidebarDrop';
+import {
+  rowClass,
+  rowIdleClass,
+  rowStateClass,
+  sameView,
+  type SmartView,
+} from './sidebarDrop';
 import { CourseRow, SmartViewRow, TagMenu, TagRow, TemplateMenu } from './SidebarRows';
 import { SidebarSection } from './SidebarSection';
 import { useCollapsedSections } from './sidebarState';
@@ -61,11 +74,37 @@ const TASKS_VIEW: SmartView = {
   labelKey: 'sidebar.tasks',
 };
 
-/** Put away rather than in play. Kept below a rule, for the same reason. */
+/** Put away rather than in play, so they sit in the Library group at the
+ * foot rather than in the run of views the student works in. */
 const ARCHIVE_VIEWS: SmartView[] = [
   { view: { kind: 'archived' }, icon: Archive, labelKey: 'sidebar.archived' },
   { view: { kind: 'trash' }, icon: Trash2, labelKey: 'sidebar.trash' },
 ];
+
+/** A section heading's own action: small, round, and only drawn while the
+ * heading is hovered or holds focus (`SidebarSection`). */
+function HeadingAction({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick(): void;
+  children: React.ReactNode;
+}) {
+  return (
+    <GlassIconButton
+      label={label}
+      disabled={disabled}
+      className="size-5 text-nb-text-3 hover:text-nb-text"
+      onClick={onClick}
+    >
+      {children}
+    </GlassIconButton>
+  );
+}
 
 type MenuState = { point: ContextPoint; render: () => React.ReactNode } | null;
 
@@ -81,6 +120,8 @@ export function Sidebar() {
   const refreshSections = useLibraryStore((state) => state.refreshSections);
   const view = useUiStore((state) => state.view);
   const setView = useUiStore((state) => state.setView);
+  const graphOpen = useUiStore((state) => state.graphOpen);
+  const currentCourseId = view.kind === 'course' ? view.courseId : null;
   const selectNote = useUiStore((state) => state.selectNote);
   const noteTitle = useEditorStore((state) => state.note?.title);
   const openNote = useEditorStore((state) => state.openNote);
@@ -147,14 +188,65 @@ export function Sidebar() {
     setMenu({ point: { x: event.clientX, y: event.clientY }, render });
   }
 
+  const libraryActive = graphOpen;
+
+  function openAddMenu(event: React.MouseEvent<HTMLButtonElement>) {
+    const box = event.currentTarget.getBoundingClientRect();
+    const point = { x: box.left, y: box.top - 4 };
+    setMenu({
+      point,
+      render: () => (
+        <ContextMenu
+          point={point}
+          onClose={closeMenu}
+          items={[
+            {
+              id: 'course',
+              label: t('sidebar.newCourse'),
+              icon: GraduationCap,
+              onSelect: () => setCourseDialog('new'),
+            },
+            {
+              id: 'section',
+              label: t('organization.newSection'),
+              icon: FolderPlus,
+              disabled: currentCourseId === null,
+              onSelect: () => currentCourseId && setSectionCourseId(currentCourseId),
+            },
+            null,
+            {
+              id: 'smartFolder',
+              label: t('organization.newSavedSearch'),
+              icon: Search,
+              onSelect: () => setEditingSearch('new'),
+            },
+            {
+              id: 'template',
+              label: t('organization.saveAsTemplate'),
+              icon: FileStack,
+              disabled: noteTitle === undefined,
+              onSelect: () => setTemplateNameOpen(true),
+            },
+            {
+              id: 'tags',
+              label: t('organization.tagManager'),
+              icon: Tags,
+              onSelect: () => setTagManagerOpen(true),
+            },
+          ]}
+        />
+      ),
+    });
+  }
+
   return (
     <>
       <nav
         aria-label={t('sidebar.courses')}
-        className="flex h-full w-full flex-col gap-4 overflow-y-auto border-r border-[var(--nb-divider)] bg-[var(--nb-sidebar-surface)] px-2 py-3"
+        className="flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3"
       >
         <NowLine />
-        <ul className="flex flex-col gap-0.5">
+        <ul className="flex flex-col gap-px">
           {WORKING_VIEWS.map((smart) => (
             <SmartViewRow
               key={smart.labelKey}
@@ -171,12 +263,12 @@ export function Sidebar() {
               taskCounts.open > 0 ? (
                 <span
                   className={cn(
-                    'ml-auto shrink-0 rounded-full px-1.5 text-[11px] tabular-nums',
+                    'ml-auto shrink-0 text-[11.5px] font-normal tabular-nums',
                     // Overdue is the only number worth colouring: a count of
                     // open tasks is a workload, a count of late ones is a
                     // problem.
                     taskCounts.overdue > 0
-                      ? 'bg-[var(--nb-warn)] text-white'
+                      ? 'rounded-full bg-[var(--nb-warn)] px-1.5 font-medium text-white'
                       : 'text-nb-text-3',
                   )}
                 >
@@ -187,39 +279,6 @@ export function Sidebar() {
             onSelect={() => setView({ kind: 'tasks' })}
             onContextMenu={(event) => event.preventDefault()}
           />
-
-          {/* Archived and Trash are where notes go to stop being in the way,
-              so they sit under a rule rather than in the same run as the
-              views the student actually works in. */}
-          <li aria-hidden className="my-1 h-px bg-[var(--nb-divider)]" />
-
-          {ARCHIVE_VIEWS.map((smart) => (
-            <SmartViewRow
-              key={smart.labelKey}
-              smart={smart}
-              current={view}
-              onSelect={() => setView(smart.view)}
-              onContextMenu={(event) => {
-                if (smart.view.kind !== 'trash') return;
-                openMenu(event, () => (
-                  <ContextMenu
-                    point={{ x: event.clientX, y: event.clientY }}
-                    onClose={closeMenu}
-                    header={t('sidebar.trash')}
-                    items={[
-                      {
-                        id: 'empty',
-                        label: t('backups.emptyTrash'),
-                        icon: Trash2,
-                        danger: true,
-                        onSelect: () => void confirmEmptyTrash(),
-                      },
-                    ]}
-                  />
-                ));
-              }}
-            />
-          ))}
         </ul>
 
         <SidebarSection
@@ -229,19 +288,25 @@ export function Sidebar() {
           onToggle={toggleSection}
           title={t('sidebar.courses')}
           action={
-            <GlassIconButton
+            <HeadingAction
               label={t('sidebar.newCourse')}
-              className="size-6"
               onClick={() => setCourseDialog('new')}
             >
               <Plus size={13} />
-            </GlassIconButton>
+            </HeadingAction>
           }
         >
           {courses.length === 0 ? (
-            <p className="px-2 text-[12px] text-nb-text-3">{t('sidebar.noCourses')}</p>
+            <button
+              type="button"
+              className={cn(rowClass, rowIdleClass, 'text-nb-text-3')}
+              onClick={() => setCourseDialog('new')}
+            >
+              <Plus size={16} strokeWidth={1.75} className="shrink-0" />
+              <span className="truncate">{t('sidebar.noCourses')}</span>
+            </button>
           ) : (
-            <ul className="flex flex-col gap-0.5">
+            <ul className="flex flex-col gap-px">
               {courses.map((course) => (
                 <CourseRow
                   key={course.id}
@@ -265,178 +330,246 @@ export function Sidebar() {
           )}
         </SidebarSection>
 
-        <SidebarSection
-          id="tags"
-          count={tags.length}
-          collapsed={collapsed.has('tags')}
-          onToggle={toggleSection}
-          title={t('sidebar.tags')}
-          action={
-            <GlassIconButton
-              label={t('organization.tagManager')}
-              className="size-6"
-              onClick={() => setTagManagerOpen(true)}
-            >
-              <Settings2 size={12} />
-            </GlassIconButton>
-          }
-        >
-          <ul className="flex flex-col gap-0.5">
-            {tags.map((tag) => (
-              <TagRow
-                key={tag.id}
-                tag={tag}
-                current={view}
-                onSelect={() => setView({ kind: 'tag', tagId: tag.id })}
-                onContextMenu={(event) =>
-                  openMenu(event, () => (
-                    <TagMenu
-                      tag={tag}
-                      point={{ x: event.clientX, y: event.clientY }}
-                      onClose={closeMenu}
-                      onManage={() => setTagManagerOpen(true)}
-                    />
-                  ))
-                }
-              />
-            ))}
-            {tags.length === 0 && (
-              <li className="px-2 text-[12px] text-nb-text-3">{t('sidebar.noTags')}</li>
-            )}
-          </ul>
-        </SidebarSection>
+        {/* Tags, smart folders and templates appear once they hold something:
+            three headings over three "nothing yet" lines was most of a new
+            student's sidebar. Each is still created from the + at the foot. */}
+        {tags.length > 0 && (
+          <SidebarSection
+            id="tags"
+            count={tags.length}
+            collapsed={collapsed.has('tags')}
+            onToggle={toggleSection}
+            title={t('sidebar.tags')}
+            action={
+              <HeadingAction
+                label={t('organization.tagManager')}
+                onClick={() => setTagManagerOpen(true)}
+              >
+                <Settings2 size={12} />
+              </HeadingAction>
+            }
+          >
+            <ul className="flex flex-col gap-px">
+              {tags.map((tag) => (
+                <TagRow
+                  key={tag.id}
+                  tag={tag}
+                  current={view}
+                  onSelect={() => setView({ kind: 'tag', tagId: tag.id })}
+                  onContextMenu={(event) =>
+                    openMenu(event, () => (
+                      <TagMenu
+                        tag={tag}
+                        point={{ x: event.clientX, y: event.clientY }}
+                        onClose={closeMenu}
+                        onManage={() => setTagManagerOpen(true)}
+                      />
+                    ))
+                  }
+                />
+              ))}
+            </ul>
+          </SidebarSection>
+        )}
 
-        <SidebarSection
-          id="savedSearches"
-          count={savedSearches.length}
-          collapsed={collapsed.has('savedSearches')}
-          onToggle={toggleSection}
-          title={t('sidebar.savedSearches')}
-          action={
-            <GlassIconButton
-              label={t('organization.newSavedSearch')}
-              className="size-6"
-              onClick={() => setEditingSearch('new')}
-            >
-              <Plus size={13} />
-            </GlassIconButton>
-          }
-        >
-          <ul className="flex flex-col gap-0.5">
-            {savedSearches.map((search) => {
-              const target: ViewKind = { kind: 'savedSearch', savedSearchId: search.id };
-              return (
-                <li key={search.id} className="group/search flex items-center">
+        {savedSearches.length > 0 && (
+          <SidebarSection
+            id="savedSearches"
+            count={savedSearches.length}
+            collapsed={collapsed.has('savedSearches')}
+            onToggle={toggleSection}
+            title={t('sidebar.savedSearches')}
+            action={
+              <HeadingAction
+                label={t('organization.newSavedSearch')}
+                onClick={() => setEditingSearch('new')}
+              >
+                <Plus size={13} />
+              </HeadingAction>
+            }
+          >
+            <ul className="flex flex-col gap-px">
+              {savedSearches.map((search) => {
+                const target: ViewKind = {
+                  kind: 'savedSearch',
+                  savedSearchId: search.id,
+                };
+                return (
+                  <li key={search.id}>
+                    <button
+                      type="button"
+                      aria-current={sameView(view, target) ? 'page' : undefined}
+                      className={cn(rowClass, rowStateClass(sameView(view, target)))}
+                      onClick={() => setView(target)}
+                      onDoubleClick={() => setEditingSearch(search)}
+                      onContextMenu={(event) =>
+                        openMenu(event, () => (
+                          <ContextMenu
+                            point={{ x: event.clientX, y: event.clientY }}
+                            onClose={closeMenu}
+                            header={search.name}
+                            items={[
+                              {
+                                id: 'edit',
+                                label: t('organization.editSavedSearch'),
+                                icon: Settings2,
+                                onSelect: () => setEditingSearch(search),
+                              },
+                              null,
+                              {
+                                id: 'delete',
+                                label: t('common.delete'),
+                                icon: Trash2,
+                                danger: true,
+                                onSelect: () => void deleteSavedSearchCommand(search.id),
+                              },
+                            ]}
+                          />
+                        ))
+                      }
+                    >
+                      <FolderSearch
+                        size={16}
+                        strokeWidth={1.75}
+                        className="shrink-0 text-[var(--nb-accent)]"
+                      />
+                      <span className="truncate" title={search.name}>
+                        {search.name}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </SidebarSection>
+        )}
+
+        {templates.length > 0 && (
+          <SidebarSection
+            id="templates"
+            count={templates.length}
+            collapsed={collapsed.has('templates')}
+            onToggle={toggleSection}
+            title={t('organization.templates')}
+            action={
+              <HeadingAction
+                label={t('organization.saveAsTemplate')}
+                disabled={noteTitle === undefined}
+                onClick={() => setTemplateNameOpen(true)}
+              >
+                <Plus size={13} />
+              </HeadingAction>
+            }
+          >
+            <ul className="flex flex-col gap-px">
+              {templates.map((template) => (
+                <li key={template.id}>
                   <button
                     type="button"
-                    className={cn(
-                      rowClass,
-                      'min-w-0 flex-1',
-                      sameView(view, target)
-                        ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-                        : 'text-nb-text-2 hover:bg-[var(--nb-hover)]',
-                    )}
-                    onClick={() => setView(target)}
+                    className={cn(rowClass, rowIdleClass)}
+                    onClick={() => void openTemplate(template.id)}
                     onContextMenu={(event) =>
                       openMenu(event, () => (
-                        <ContextMenu
+                        <TemplateMenu
+                          template={template}
                           point={{ x: event.clientX, y: event.clientY }}
                           onClose={closeMenu}
-                          header={search.name}
-                          items={[
-                            {
-                              id: 'edit',
-                              label: t('organization.editSavedSearch'),
-                              icon: Settings2,
-                              onSelect: () => setEditingSearch(search),
-                            },
-                            null,
-                            {
-                              id: 'delete',
-                              label: t('common.delete'),
-                              icon: Trash2,
-                              danger: true,
-                              onSelect: () => void deleteSavedSearchCommand(search.id),
-                            },
-                          ]}
+                          onUse={() => void openTemplate(template.id)}
                         />
                       ))
                     }
                   >
-                    <Search size={12} className="shrink-0" />
-                    <span className="truncate" title={search.name}>
-                      {search.name}
+                    <FileStack
+                      size={16}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-[var(--nb-accent)]"
+                    />
+                    <span className="truncate" title={template.name}>
+                      {template.name}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    aria-label={t('organization.editSavedSearch')}
-                    className="hidden size-6 shrink-0 place-items-center text-nb-text-3 group-hover/search:grid"
-                    onClick={() => setEditingSearch(search)}
-                  >
-                    <Settings2 size={11} />
-                  </button>
                 </li>
-              );
-            })}
-            {savedSearches.length === 0 && (
-              <li className="px-2 text-[12px] text-nb-text-3">
-                {t('sidebar.noSavedSearches')}
-              </li>
-            )}
-          </ul>
-        </SidebarSection>
+              ))}
+            </ul>
+          </SidebarSection>
+        )}
 
+        {/* Where things go to stop being in the way, and the one view of the
+            whole library: the mock-ups' *Bibliothèque*. */}
         <SidebarSection
-          id="templates"
-          count={templates.length}
-          collapsed={collapsed.has('templates')}
+          id="library"
+          count={0}
+          collapsed={collapsed.has('library')}
           onToggle={toggleSection}
-          title={t('organization.templates')}
-          action={
-            <GlassIconButton
-              label={t('organization.saveAsTemplate')}
-              className="size-6"
-              disabled={noteTitle === undefined}
-              onClick={() => setTemplateNameOpen(true)}
-            >
-              <Plus size={13} />
-            </GlassIconButton>
-          }
+          title={t('sidebar.library')}
         >
-          <ul className="flex flex-col gap-0.5">
-            {templates.map((template) => (
-              <li key={template.id}>
-                <button
-                  type="button"
-                  className={`${rowClass} min-w-0 text-nb-text-2 hover:bg-[var(--nb-hover)]`}
-                  onClick={() => void openTemplate(template.id)}
-                  onContextMenu={(event) =>
-                    openMenu(event, () => (
-                      <TemplateMenu
-                        template={template}
-                        point={{ x: event.clientX, y: event.clientY }}
-                        onClose={closeMenu}
-                        onUse={() => void openTemplate(template.id)}
-                      />
-                    ))
-                  }
-                >
-                  <FileStack size={12} className="shrink-0" />
-                  <span className="truncate" title={template.name}>
-                    {template.name}
-                  </span>
-                </button>
-              </li>
+          <ul className="flex flex-col gap-px">
+            <li>
+              <button
+                type="button"
+                aria-pressed={libraryActive}
+                className={cn(rowClass, rowStateClass(libraryActive))}
+                onClick={() => void runAppCommand('view.graph')}
+              >
+                <Waypoints
+                  size={16}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-[var(--nb-accent)]"
+                />
+                <span className="truncate">{t('menu.graph')}</span>
+              </button>
+            </li>
+            {ARCHIVE_VIEWS.map((smart) => (
+              <SmartViewRow
+                key={smart.labelKey}
+                smart={smart}
+                current={view}
+                onSelect={() => setView(smart.view)}
+                onContextMenu={(event) => {
+                  if (smart.view.kind !== 'trash') return;
+                  openMenu(event, () => (
+                    <ContextMenu
+                      point={{ x: event.clientX, y: event.clientY }}
+                      onClose={closeMenu}
+                      header={t('sidebar.trash')}
+                      items={[
+                        {
+                          id: 'empty',
+                          label: t('backups.emptyTrash'),
+                          icon: Trash2,
+                          danger: true,
+                          onSelect: () => void confirmEmptyTrash(),
+                        },
+                      ]}
+                    />
+                  ));
+                }}
+              />
             ))}
-            {templates.length === 0 && (
-              <li className="px-2 text-[12px] text-nb-text-3">
-                {t('organization.noTemplates')}
-              </li>
-            )}
           </ul>
         </SidebarSection>
       </nav>
+
+      {/* The foot of the sidebar, as the B mock-ups have it: add on the
+          leading side, Settings on the trailing one. Settings goes through
+          the command router like every other chrome control. */}
+      <div className="flex shrink-0 items-center justify-between px-2 pb-2 pt-1">
+        <GlassIconButton
+          label={t('sidebar.add')}
+          aria-haspopup="menu"
+          className="size-7 text-nb-text-2 hover:text-nb-text"
+          onClick={openAddMenu}
+        >
+          <Plus size={16} aria-hidden />
+        </GlassIconButton>
+        <GlassIconButton
+          label={t('settings.title')}
+          className="size-7 text-nb-text-2 hover:text-nb-text"
+          onClick={() => void runAppCommand('app.settings')}
+        >
+          <Settings size={15} aria-hidden />
+        </GlassIconButton>
+      </div>
 
       {menu?.render()}
 

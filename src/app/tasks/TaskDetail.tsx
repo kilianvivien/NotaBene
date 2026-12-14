@@ -272,7 +272,7 @@ export function TaskDetail() {
           {/* The tick replaced a full-width accent button that was the loudest
               thing on the page. Ticking a task off is the gesture the list
               already uses, so the pane uses it too. */}
-          <span className="mt-[7px]">
+          <span className="mt-[6px]">
             <GlassCheckbox
               status={task.status}
               onChange={(next) => statusChange(task, next)}
@@ -407,7 +407,7 @@ export function TaskDetail() {
             <button
               type="button"
               onClick={() => cancelRun('taskCheck')}
-              className="rounded-nb-xs px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+              className="rounded-full px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
             >
               {t('ai.cancel')}
             </button>
@@ -440,7 +440,7 @@ export function TaskDetail() {
               rows={4}
               placeholder={t('tasks.detailsPlaceholder')}
               aria-label={t('tasks.details')}
-              className="w-full resize-y rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2.5 py-2 text-[13px] leading-relaxed text-nb-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--nb-accent-ring)]"
+              className="nb-inset-group block w-full resize-y px-3 py-2.5 text-[13px] leading-relaxed text-nb-text placeholder:text-nb-text-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--nb-accent-ring)]"
             />
           </FieldSection>
         </div>
@@ -467,19 +467,20 @@ export function TaskDetail() {
                   </span>
                 </div>
               )}
-              {children.map((child) => (
-                <TaskRow
-                  key={child.id}
-                  task={child}
-                  selected={false}
-                  overdue={groupFor(child) === 'overdue'}
-                  linkedNoteCount={0}
-                  onOpen={() => selectTask(child.id)}
-                  onStatusChange={(next) => statusChange(child, next)}
-                  onContextMenu={(event) => event.preventDefault()}
-                />
-              ))}
-              {/* Typed in place rather than in the dialog: a subtask is a line,
+              <div className="nb-inset-group nb-task-rows nb-task-group p-1">
+                {children.map((child) => (
+                  <TaskRow
+                    key={child.id}
+                    task={child}
+                    selected={false}
+                    overdue={groupFor(child) === 'overdue'}
+                    linkedNoteCount={0}
+                    onOpen={() => selectTask(child.id)}
+                    onStatusChange={(next) => statusChange(child, next)}
+                    onContextMenu={(event) => event.preventDefault()}
+                  />
+                ))}
+                {/* Typed in place rather than in the dialog: a subtask is a line,
                   and a modal for one line is what stops people writing them
                   down. The dialog is still where a subtask with a deadline of
                   its own comes from.
@@ -487,40 +488,46 @@ export function TaskDetail() {
                   Not offered in Trash, and neither is the model's breakdown: a
                   live subtask under a binned parent shows up in no list at all.
                   Restore the task and the composer comes back with it. */}
-              {!trashed && (
-                <div className="mt-1 flex items-center gap-2 rounded-nb-xs px-2 py-1">
-                  <Plus size={13} aria-hidden className="shrink-0 text-nb-text-3" />
-                  <input
-                    value={subtaskTitle}
-                    onChange={(event) => setSubtaskTitle(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                        event.preventDefault();
+                {!trashed && (
+                  <div className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-[7px]">
+                    <span
+                      aria-hidden
+                      className="grid size-[18px] shrink-0 place-items-center rounded-full text-nb-text-3 shadow-[inset_0_0_0_1.25px_var(--nb-divider-strong)]"
+                    >
+                      <Plus size={11} strokeWidth={2.25} />
+                    </span>
+                    <input
+                      value={subtaskTitle}
+                      onChange={(event) => setSubtaskTitle(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                          event.preventDefault();
+                          void addSubtask();
+                        }
+                        if (event.key === 'Escape') setSubtaskTitle('');
+                      }}
+                      onBlur={() => {
+                        if (discardSubtask.current) {
+                          discardSubtask.current = false;
+                          setSubtaskTitle('');
+                          return;
+                        }
                         void addSubtask();
-                      }
-                      if (event.key === 'Escape') setSubtaskTitle('');
-                    }}
-                    onBlur={() => {
-                      if (discardSubtask.current) {
-                        discardSubtask.current = false;
-                        setSubtaskTitle('');
-                        return;
-                      }
-                      void addSubtask();
-                    }}
-                    placeholder={t('tasks.newSubtask')}
-                    aria-label={t('tasks.newSubtask')}
-                    className="min-w-0 flex-1 bg-transparent text-[13px] text-nb-text placeholder:text-nb-text-3 focus-visible:outline-none"
-                  />
-                </div>
-              )}
+                      }}
+                      placeholder={t('tasks.newSubtask')}
+                      aria-label={t('tasks.newSubtask')}
+                      className="min-w-0 flex-1 bg-transparent text-[13px] text-nb-text placeholder:text-nb-text-3 focus-visible:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
               {/* Under the list, not above it: the student's own steps come
                   first, and the model is an offer rather than the way in. */}
               {!trashed && (
                 <GlassButton
                   size="sm"
                   variant="ghost"
-                  className="mt-1"
+                  className="mt-2"
                   disabled={!planAvailable}
                   title={planAvailable ? undefined : t('ai.notConfiguredHint')}
                   onClick={() => openTaskBreakdown(task.id)}
@@ -567,7 +574,7 @@ function TaskCheckCard({
         : 'var(--nb-text-3)';
 
   return (
-    <section className="mt-3 rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-inset-surface)] p-3">
+    <section className="nb-inset-group mt-3 p-3">
       <div className="flex items-start gap-2">
         {verdict ? (
           <span className="mt-[3px] shrink-0" style={{ color: tone }} aria-hidden>
@@ -628,7 +635,7 @@ function TaskCheckCard({
           type="button"
           aria-label={t('common.close')}
           onClick={onDismiss}
-          className="shrink-0 rounded-nb-xs p-1 text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+          className="shrink-0 rounded-full p-1 text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
         >
           <X size={12} />
         </button>
@@ -662,15 +669,8 @@ function MetaChip({
       type="button"
       onClick={onClick}
       title={t('tasks.showFields')}
-      className={cn(
-        'flex max-w-[14rem] items-center gap-1.5 rounded-full border px-2 py-[3px] text-[11.5px]',
-        'transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)]',
-        tone === 'warn'
-          ? 'border-[color-mix(in_srgb,var(--nb-warn)_35%,transparent)] text-[var(--nb-warn)]'
-          : tone === 'set'
-            ? 'border-[var(--nb-divider)] text-nb-text-2'
-            : 'border-dashed border-[var(--nb-divider)] text-nb-text-3',
-      )}
+      data-tone={tone}
+      className="nb-meta-chip"
     >
       {Icon && <Icon size={11} aria-hidden className="shrink-0" />}
       {dot && (

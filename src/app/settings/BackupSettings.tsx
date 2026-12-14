@@ -66,7 +66,6 @@ export function BackupSettings() {
     setProgress(null);
   }
 
-
   const when = (value: string) => new Date(value).toLocaleString(i18n.language);
 
   const refreshArchives = useCallback(async () => {
@@ -334,7 +333,7 @@ export function BackupSettings() {
       {error && <FieldNote tone="danger">{error}</FieldNote>}
 
       {backup && (
-        <section className="rounded-nb-sm border border-[var(--nb-divider)] p-3">
+        <section className="nb-settings-card p-3.5">
           <h3 className="text-[13px] font-semibold">{t('backups.restoreTitle')}</h3>
           <p className="mt-1 text-[12px] text-nb-text-3">
             {t('backups.preview', {
@@ -392,7 +391,7 @@ export function BackupSettings() {
             {archives.map((file) => (
               <li
                 key={file.path}
-                className="flex items-center gap-3 rounded-nb-xs px-2 py-1.5 hover:bg-[var(--nb-hover)]"
+                className="flex items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--nb-hover)]"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12px]">
@@ -452,7 +451,7 @@ function BackupHealth() {
 
   if (settings.lastBackupError) {
     return (
-      <div className="flex gap-2.5 rounded-nb-sm border border-[var(--nb-danger)] p-3">
+      <div className="nb-settings-alert flex gap-2.5 p-3.5">
         <AlertTriangle
           size={15}
           className="mt-px shrink-0 text-[var(--nb-danger)]"

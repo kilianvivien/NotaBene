@@ -18,6 +18,7 @@ export function AiStatusPill({
   feature,
   compact = false,
   modelOnly = false,
+  header = false,
   onLeave,
   className,
 }: {
@@ -51,6 +52,13 @@ export function AiStatusPill({
    * panel says everywhere else. The provider still rides in the tooltip.
    */
   modelOnly?: boolean;
+  /**
+   * On a sheet's title line, beside its round close button: drawn as the same
+   * glass control (2.0) rather than a tinted tag, so the header reads as one
+   * row of buttons. Unconfigured it is a capsule that says what to do;
+   * configured, a round button whose glyph names the destination.
+   */
+  header?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -99,36 +107,49 @@ export function AiStatusPill({
       aria-label={
         glyphOnly || named || local ? `${detail} — ${t('ai.pillHint')}` : undefined
       }
-      title={availability.available ? `${detail} — ${t('ai.pillHint')}` : t('ai.pillHint')}
+      title={
+        availability.available ? `${detail} — ${t('ai.pillHint')}` : t('ai.pillHint')
+      }
       className={cn(
         'inline-flex max-w-full items-center gap-1 rounded-full',
+        header && 'nb-button h-7 gap-1.5 text-[12px] font-medium',
+        header && (glyphOnly ? 'w-7 justify-center' : 'px-3'),
         'transition-colors duration-[var(--nb-t-fast)]',
         // A caption under the composer rather than a control: a quiet chip a
         // size below the question above it, so the send button beside it is
         // plainly the thing you press. Unconfigured it keeps the accent and a
         // readable 10px — there it is not a status but the way in. The dialogs'
         // header pill keeps its own size.
-        named
-          ? 'px-1.5 py-px text-[9.5px]'
-          : modelOnly
-            ? 'px-1 py-0 text-[10px]'
-            : 'text-[11px]',
-        glyphOnly ? 'size-6 justify-center' : modelOnly ? undefined : 'px-2 py-0.5',
-        !availability.available
-          ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-          : local
-            ? // Tinted even in the glyph-only case: there the colour *is* the
-              // whole message, and a bare green sparkle is too easy to miss.
-              'bg-[color-mix(in_srgb,var(--nb-success)_14%,transparent)] text-[var(--nb-success)] hover:bg-[color-mix(in_srgb,var(--nb-success)_22%,transparent)]'
-            : glyphOnly
-              ? 'text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2'
-              : 'bg-[var(--nb-hover)] text-nb-text-3 hover:text-nb-text-2',
+        header
+          ? !availability.available
+            ? 'text-nb-text [&>svg]:text-[var(--nb-accent)]'
+            : local
+              ? 'text-[var(--nb-success)]'
+              : 'text-nb-text-2 hover:text-nb-text'
+          : named
+            ? 'px-1.5 py-px text-[9.5px]'
+            : modelOnly
+              ? 'px-1 py-0 text-[10px]'
+              : 'text-[11px]',
+        !header &&
+          (glyphOnly ? 'size-6 justify-center' : modelOnly ? undefined : 'px-2 py-0.5'),
+        header
+          ? undefined
+          : !availability.available
+            ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
+            : local
+              ? // Tinted even in the glyph-only case: there the colour *is* the
+                // whole message, and a bare green sparkle is too easy to miss.
+                'bg-[color-mix(in_srgb,var(--nb-success)_14%,transparent)] text-[var(--nb-success)] hover:bg-[color-mix(in_srgb,var(--nb-success)_22%,transparent)]'
+              : glyphOnly
+                ? 'text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2'
+                : 'bg-[var(--nb-hover)] text-nb-text-3 hover:text-nb-text-2',
         className,
       )}
     >
       {(!named || local) && (
         <Glyph
-          size={glyphOnly ? 12 : modelOnly ? 9 : 10}
+          size={header ? 13 : glyphOnly ? 12 : modelOnly ? 9 : 10}
           className="shrink-0"
           aria-hidden
         />

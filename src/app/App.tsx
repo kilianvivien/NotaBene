@@ -65,9 +65,9 @@ import { useAppleFmStore } from '@/lib/state/appleFmStore';
 /** Pane widths live here rather than in each pane's class list, because the
  * collapse animation has to know them. Each pane still owns everything else
  * about its own layout. */
-const SIDEBAR_WIDTH = 228;
+const SIDEBAR_WIDTH = 248;
 const NOTE_LIST_WIDTH = 290;
-const INSPECTOR_WIDTH = 280;
+const INSPECTOR_WIDTH = 296;
 /** A slide is a landscape page: at the inspector's width it is a thumbnail. */
 const SLIDES_WIDTH = { min: 280, max: 420 };
 /** What the note keeps of a small window before the slide stops growing. */
@@ -107,13 +107,23 @@ export function App() {
     !taskPane && state.slides && state.slides.noteId === openNoteId ? state.slides : null,
   );
   const windowWidth = useWindowWidth();
+  // At the 900px window minimum all four columns leave only 66px for
+  // writing. Borrow the list's space while the inspector needs it. Hiding
+  // the sidebar brings the list back without changing the saved layout.
+  const rightOpen = inspectorVisible || slides !== null;
+  const roomForList =
+    windowWidth -
+    (sidebarVisible ? SIDEBAR_WIDTH : 0) -
+    (slides ? SLIDES_WIDTH.min : INSPECTOR_WIDTH);
+  const showList =
+    noteListVisible && (!rightOpen || roomForList >= NOTE_LIST_WIDTH + 300);
   const slidesWidth = Math.min(
     SLIDES_WIDTH.max,
     Math.max(
       SLIDES_WIDTH.min,
       windowWidth -
         (sidebarVisible ? SIDEBAR_WIDTH : 0) -
-        (noteListVisible ? NOTE_LIST_WIDTH : 0) -
+        (showList ? NOTE_LIST_WIDTH : 0) -
         NOTE_ROOM,
     ),
   );
@@ -228,58 +238,76 @@ export function App() {
     };
   }, [chromeRevealed]);
 
-  // The shell fills the window edge to edge. The OS draws the actual window
-  // frame under Tauri, so nothing here simulates one — a rounded, inset panel
-  // would be a second window drawn inside the real one.
+  // The shell fills the window edge to edge; the OS draws the frame. As on
+  // macOS Tahoe, the sidebar runs the window's full height and floats as an
+  // inset glass panel over the window material, with the traffic lights at
+  // its head; the toolbar, columns and status bar sit beside it in an opaque
+  // content column (`globals.css`, *Window material*).
   return (
-    <div className="nb-shell flex h-full w-full flex-col overflow-hidden bg-[var(--nb-surface)]">
-      <TitleBar />
-      {/* The panes are not locked shut in concentration mode — toggling one
+    <div className="nb-shell flex h-full w-full overflow-hidden">
+      <CollapsiblePane open={sidebarVisible} width={SIDEBAR_WIDTH}>
+        <div className="nb-sidebar-dock h-full">
+          <div className="nb-sidebar-panel flex h-full flex-col">
+            {/* The traffic lights sit here; the strip is the drag region a
+                full-height sidebar takes over from the title bar. */}
+            <div data-tauri-drag-region="true" className="nb-sidebar-head shrink-0" />
+            <Sidebar />
+          </div>
+        </div>
+      </CollapsiblePane>
+      <div className="nb-content relative flex min-w-0 flex-1 flex-col">
+        <TitleBar />
+        {/* The panes are not locked shut in concentration mode — toggling one
           peeks it and toggles it away again, which is what keeps the rest of
           the app reachable without leaving the mode. `setFocusMode` closes
           them on entry and puts them back on exit. */}
-      <div className="flex min-h-0 flex-1">
-        <CollapsiblePane open={sidebarVisible} width={SIDEBAR_WIDTH}>
-          <Sidebar />
-        </CollapsiblePane>
-        <CollapsiblePane open={noteListVisible} width={NOTE_LIST_WIDTH}>
-          {showingTrashedTasks ? (
-            <TrashedTaskList />
-          ) : showingTasks ? (
-            <TaskList />
-          ) : (
-            <NoteList />
-          )}
-        </CollapsiblePane>
-        {/* The typewriter look is scoped to this column, not to `html`: warm
+        <div className="flex min-h-0 flex-1">
+          <CollapsiblePane open={showList} width={NOTE_LIST_WIDTH}>
+            {showingTrashedTasks ? (
+              <TrashedTaskList />
+            ) : showingTasks ? (
+              <TaskList />
+            ) : (
+              <NoteList />
+            )}
+          </CollapsiblePane>
+          {/* The typewriter look is scoped to this column, not to `html`: warm
             stock and softened ink belong to the page being written, and must
             not follow a peeked inspector or an open dialog around. */}
-        <main
-          className={
-            taskPane
-              ? 'relative flex min-w-0 flex-1 flex-col bg-[var(--nb-surface)]'
-              : 'nb-editor-surface relative flex min-w-0 flex-1 flex-col bg-[var(--nb-paper)]'
-          }
-        >
-          {taskPane ? (
-            // No `ReadingControls`: nothing here is being read, and the warm
-            // paper surface belongs to prose rather than to a form.
-            <TaskDetail />
-          ) : (
-            <>
-              <ReadingControls />
-              <EditorPane />
-            </>
-          )}
-        </main>
-        <CollapsiblePane
-          open={inspectorVisible || slides !== null}
-          width={slides ? slidesWidth : INSPECTOR_WIDTH}
-        >
-          {slides ? <SlidePane slides={slides} /> : <Inspector />}
-        </CollapsiblePane>
+          <main
+            className={
+              taskPane
+                ? 'nb-under-titlebar relative flex min-w-0 flex-1 flex-col bg-[var(--nb-surface)]'
+                : 'nb-under-titlebar nb-editor-surface relative flex min-w-0 flex-1 flex-col bg-[var(--nb-paper)]'
+            }
+          >
+            {taskPane ? (
+              // No `ReadingControls`: nothing here is being read, and the warm
+              // paper surface belongs to prose rather than to a form.
+              <TaskDetail />
+            ) : (
+              <>
+                <ReadingControls />
+                <EditorPane />
+              </>
+            )}
+            <StatusBar />
+          </main>
+          <CollapsiblePane
+            open={rightOpen}
+            edge="end"
+            width={slides ? slidesWidth : INSPECTOR_WIDTH}
+          >
+            {/* Floats as an inset panel, mirroring the sidebar; opaque, because
+                what it holds is read closely. */}
+            <div className="nb-inspector-dock h-full">
+              <div className="nb-inspector-panel h-full">
+                {slides ? <SlidePane slides={slides} /> : <Inspector />}
+              </div>
+            </div>
+          </CollapsiblePane>
+        </div>
       </div>
-      <StatusBar />
       <CommandPalette />
       <SettingsWindow />
       {/* Asked before anything else can be typed over: this is the one moment

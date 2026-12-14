@@ -90,7 +90,7 @@ export function TaskDialog() {
         </>
       }
     >
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-3">
         <input
           data-autofocus
           value={title}
@@ -109,41 +109,46 @@ export function TaskDialog() {
           className="w-full rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2.5 py-2 text-[14px] text-nb-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--nb-accent-ring)]"
         />
 
-        <FieldRow label={t('tasks.dueDate')}>
-          <GlassDateField label={t('tasks.dueDate')} value={dueAt} onChange={setDueAt} />
-        </FieldRow>
+        <div className="nb-field-group">
+          <FieldRow label={t('tasks.dueDate')}>
+            <GlassDateField
+              label={t('tasks.dueDate')}
+              value={dueAt}
+              onChange={setDueAt}
+            />
+          </FieldRow>
 
-        {!draft?.parentId && (
-          <FieldRow label={t('tasks.course')}>
+          {!draft?.parentId && (
+            <FieldRow label={t('tasks.course')}>
+              <GlassSelect
+                label={t('tasks.course')}
+                value={courseId}
+                onChange={(event) => setCourseId(event.target.value)}
+              >
+                <option value="">{t('tasks.noCourse')}</option>
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.name}
+                  </option>
+                ))}
+              </GlassSelect>
+            </FieldRow>
+          )}
+
+          <FieldRow label={t('tasks.priority')}>
             <GlassSelect
-              label={t('tasks.course')}
-              value={courseId}
-              onChange={(event) => setCourseId(event.target.value)}
+              label={t('tasks.priority')}
+              value={priority}
+              onChange={(event) => setPriority(event.target.value as Task['priority'])}
             >
-              <option value="">{t('tasks.noCourse')}</option>
-              {courses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.name}
+              {TASK_PRIORITIES.map((value) => (
+                <option key={value} value={value}>
+                  {t(`tasks.priority${value.charAt(0).toUpperCase()}${value.slice(1)}`)}
                 </option>
               ))}
             </GlassSelect>
           </FieldRow>
-        )}
-
-        <FieldRow label={t('tasks.priority')}>
-          <GlassSelect
-            label={t('tasks.priority')}
-            value={priority}
-            onChange={(event) => setPriority(event.target.value as Task['priority'])}
-          >
-            {TASK_PRIORITIES.map((value) => (
-              <option key={value} value={value}>
-                {t(`tasks.priority${value.charAt(0).toUpperCase()}${value.slice(1)}`)}
-              </option>
-            ))}
-          </GlassSelect>
-        </FieldRow>
-
+        </div>
         {error && <FieldNote tone="danger">{error}</FieldNote>}
       </div>
     </Dialog>

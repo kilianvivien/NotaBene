@@ -224,7 +224,7 @@ export function ReviewControl({
       {open && (
         <div
           ref={popover}
-          className="nb-transcribe-popover nb-review-popover"
+          className="nb-popover nb-transcribe-popover nb-review-popover"
           role="dialog"
           aria-labelledby="nb-review-title"
         >

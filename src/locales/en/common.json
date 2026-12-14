@@ -18,7 +18,9 @@
     "savedSearches": "Smart folders",
     "newCourse": "New course",
     "noCourses": "No courses yet",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "library": "Library",
+    "add": "Add"
   },
   "noteList": {
     "empty": "No notes here yet",
@@ -44,6 +46,11 @@
     "selectedCount_other": "{{count}} notes selected"
   },
   "noteActions": {
+    "move": "Move to",
+    "tag": "Add tag",
+    "untag": "Remove tag",
+    "newTag": "New tag…",
+    "tagFailed": "Could not create the tag. Use 1 to 100 characters.",
     "open": "Open",
     "pin": "Pin",
     "unpin": "Unpin",
@@ -619,6 +626,9 @@
       "notifyHint": "Off by default: in a lecture hall a notification is noise. Only while NotaBene is open."
     }
   },
+  "statusCapsule": {
+    "label": "Status"
+  },
   "save": {
     "idle": "",
     "dirty": "Unsaved changes",
@@ -734,8 +744,11 @@
     "estimatedLength": "about {{minutes}} min",
     "excluded": "Excluded",
     "exportToAnki": "Export for Anki",
-    "featureModels": "Model per feature",
-    "featureModelsHint": "Anything left on Default follows the Default row.",
+    "featureModels": "Models",
+    "featureModelsHint": "Every feature uses the default unless you choose otherwise.",
+    "featureModelsPerFeature": "Different models for some features",
+    "featureModelsCustomised_one": "{{count}} set",
+    "featureModelsCustomised_other": "{{count}} set",
     "feature_agent": "Agent",
     "feature_ask": "Ask",
     "feature_default": "Default",
@@ -1279,7 +1292,7 @@
     "focusTypewriterScroll": "Typewriter scrolling",
     "focusTypewriterScrollHint": "Hold the line you are writing at one height instead of letting it walk down the window.",
     "focusHideChrome": "Hide the bars",
-    "focusHideChromeHint": "The title bar and status bar leave until you move the pointer to the edge of the window.",
+    "focusHideChromeHint": "Move the pointer to the top or bottom of the window to reveal hidden controls.",
     "focusFullscreen": "Take the whole screen",
     "focusFullscreenHint": "Enters full screen with the mode, which is the only way macOS will put its own window buttons away.",
     "checkForUpdates": "Check for updates",
@@ -1875,6 +1888,13 @@
       "startNamed": "Start: {{name}}"
     }
   },
+  "focusDock": {
+    "label": "Concentration tools",
+    "lineFocus": "Dim the other paragraphs",
+    "outline": "Outline",
+    "done": "Done",
+    "doneHint": "Leave concentration mode (⇧⌘F)"
+  },
   "reading": {
     "controls": "Reading controls",
     "textSize": "Text size",
@@ -1953,9 +1973,7 @@
   },
   "welcome": {
     "label": "Welcome to NotaBene",
-    "eyebrow": "Welcome to NotaBene",
-    "headline": "Class notes that stay on your Mac.",
-    "lead": "Write, organise and revise. Everything stays on this Mac, with no account.",
+    "lead": "Write and revise your class notes on this Mac. No account needed.",
     "tourLabel": "What NotaBene does",
     "pause": "Pause the tour",
     "play": "Play the tour",
@@ -1966,7 +1984,7 @@
       },
       "record": {
         "title": "Record",
-        "description": "Record the lecture, then transcribe it on this Mac."
+        "description": "Record and transcribe lectures on this Mac."
       },
       "organize": {
         "title": "Organise",
@@ -2039,7 +2057,7 @@
     },
     "import": {
       "title": "Bring my notes",
-      "description": "Already have notes? Import them from Obsidian, Markdown or Notion."
+      "description": "Import from Obsidian, Markdown or Notion."
     },
     "sample": "Explore a sample course",
     "empty": "Start with an empty library",
@@ -2662,6 +2680,8 @@
     "remove": "Remove recording",
     "removeTitle": "Remove this recording?",
     "removeConfirm": "“{{name}}” will be removed from this note. Your notes and their text stay as they are.",
+    "transport": "Recording",
+    "finish": "Finish",
     "anchorsHint": "Recording. Each paragraph you start now remembers when it was written.",
     "stopIn": "Stop recording in “{{title}}”",
     "status": "Recording {{time}}",
@@ -3113,5 +3133,9 @@
     "open": "Open",
     "ask": "Ask AI about the open note",
     "agent": "Ask the agent"
+  },
+  "toolbar": {
+    "navigation": "Sidebar and new",
+    "view": "View"
   }
 }

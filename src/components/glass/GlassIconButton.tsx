@@ -25,7 +25,7 @@ export function GlassIconButton({
       title={label}
       aria-pressed={active}
       className={cn(
-        'inline-flex size-8 items-center justify-center rounded-nb-sm',
+        'inline-flex size-8 items-center justify-center rounded-full',
         'text-nb-text-2 transition-colors duration-[var(--nb-t-fast)]',
         'hover:bg-[var(--nb-hover)] hover:text-nb-text',
         'active:bg-[var(--nb-active)] disabled:pointer-events-none disabled:opacity-40',

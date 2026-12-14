@@ -16,8 +16,9 @@
  *    are one click further away and reachable from the context menu besides.
  * 2. **The bar is not accent-tinted.** The selected rows already are, and a
  *    band of the same wash directly above them turns the whole pane into one
- *    flat block. It takes the neutral raised tone instead, and spends the
- *    accent on the count, which is the part that means "selection".
+ *    flat block. It is a neutral rounded well inset like the rows below it
+ *    (not a full-width band), and spends the accent on the count, which is
+ *    the part that means "selection".
  *
  * Move and Tag open the shared `ContextMenu` under their button rather than a
  * bespoke popover, so a bulk move offers the same course list, in the same
@@ -40,11 +41,11 @@ import { useTranslation } from 'react-i18next';
 import { ContextMenu, GlassIconButton, type ContextPoint } from '@/components/glass';
 import {
   archiveNotesCommand,
-  fileNotesCommand,
   restoreNotesCommand,
   tagNotesCommand,
   trashNotesCommand,
 } from '@/lib/commands';
+import { moveItems } from './noteMenuItems';
 import { tagLabel } from '@/lib/notes/tagLabel';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -77,7 +78,7 @@ export function SelectionBar() {
   }
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-[var(--nb-divider)] bg-[var(--nb-hover)] px-2">
+    <div className="mx-1.5 mt-1.5 mb-0.5 flex h-9 shrink-0 items-center gap-1 rounded-[10px] bg-[var(--nb-hover)] pr-1 pl-2.5">
       {/* `shrink-0`: the count is the one thing here that cannot be clipped,
           so the button group is what gives way on a narrow pane. */}
       <span className="shrink-0 text-[12px] font-medium text-[var(--nb-accent)]">
@@ -141,27 +142,7 @@ export function SelectionBar() {
           point={menu.point}
           onClose={() => setMenu(null)}
           header={t('bulk.moveHeader', { count })}
-          items={[
-            {
-              id: 'inbox',
-              label: t('sidebar.inbox'),
-              icon: FolderOpen,
-              onSelect: () =>
-                void fileNotesCommand(selection, { courseId: null, sectionId: null }),
-            },
-            ...(courses.length ? [null] : []),
-            ...courses.map((course) => ({
-              id: course.id,
-              label: course.name,
-              icon: FolderOpen,
-              swatch: course.color,
-              onSelect: () =>
-                void fileNotesCommand(selection, {
-                  courseId: course.id,
-                  sectionId: null,
-                }),
-            })),
-          ]}
+          items={moveItems(selection, courses, t('sidebar.inbox'))}
         />
       )}
 

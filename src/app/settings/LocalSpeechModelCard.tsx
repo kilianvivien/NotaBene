@@ -160,7 +160,7 @@ export function LocalSpeechModelCard({ id, onChanged }: LocalSpeechModelCardProp
   }
 
   return (
-    <div className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-inset-surface)] p-3">
+    <div className="nb-settings-card p-3.5">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 rounded-nb-xs bg-[var(--nb-active)] p-2 text-nb-text-2">
           <HardDrive size={16} aria-hidden />
@@ -175,7 +175,7 @@ export function LocalSpeechModelCard({ id, onChanged }: LocalSpeechModelCardProp
                 })}
               </p>
             </div>
-            <span className="rounded-full bg-[var(--nb-active)] px-2 py-0.5 text-[10px] text-nb-text-2">
+            <span className="shrink-0 rounded-full bg-[var(--nb-hover)] px-2 py-0.5 text-[11px] font-medium text-nb-text-2 shadow-[inset_0_0_0_0.5px_var(--nb-divider)]">
               {t(`speech.state_${status?.kind ?? 'not_installed'}`)}
             </span>
           </div>

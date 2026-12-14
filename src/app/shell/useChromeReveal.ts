@@ -18,9 +18,10 @@ import { isOverlayOpen, useUiStore } from '@/lib/state/uiStore';
 
 /** How close to an edge the pointer must be. The top figure is the title bar's
  * own height (`--nb-titlebar-height`) plus a little slack, so the bar stays out
- * while the pointer rests on it; the bottom matches the 24px status bar. */
+ * while the pointer rests on it; the bottom reaches past the status capsule,
+ * which floats 12px above the edge and is 28px tall. */
 const TOP_REACH = 52;
-const BOTTOM_REACH = 32;
+const BOTTOM_REACH = 48;
 
 export function useChromeRevealed(): boolean {
   const focusMode = useUiStore((state) => state.focusMode);

@@ -2,7 +2,7 @@
  *
  * The note is the product, so the palette uses quiet opaque surfaces instead
  * of simulating transparency with colourful gradients. Light mode is warm
- * paper; dark mode is genuinely near-black. A muted copper accent keeps state
+ * paper; dark mode is macOS's neutral graphite. A muted copper accent keeps state
  * legible without bathing the whole application in system blue. */
 
 :root {
@@ -52,6 +52,7 @@
   --nb-t-slow: 420ms;
   --nb-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --nb-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --nb-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* Blur strength scales with surface importance */
   --nb-blur-window: 40px;
@@ -91,6 +92,7 @@ html[data-theme='light'] {
   --nb-glass-border: #d8d5cf;
   --nb-glass-sheen: transparent;
   --nb-surface-modal: #f7f6f3;
+  --nb-sheet-row: #fff;
   --nb-scrim: rgba(20, 18, 15, 0.22);
 
   --nb-divider: #e2dfda;
@@ -132,15 +134,49 @@ html[data-theme='light'] {
 
   --nb-shadow-sm: 0 2px 8px rgba(35, 30, 24, 0.08);
   --nb-shadow-lg: 0 18px 60px rgba(35, 30, 24, 0.2);
+  --nb-shadow-pop: 0 8px 28px rgb(35 30 24 / 16%);
+  /* A card that rests over a canvas rather than popping out of a control:
+     a tight contact shadow and a short soft one, neutral rather than warm,
+     so it reads as lifted a millimetre, not hovering. */
+  --nb-shadow-card: 0 0.5px 1.5px rgb(0 0 0 / 8%), 0 3px 12px rgb(0 0 0 / 7%);
+
+  /* The floating sidebar (2.0). `--nb-sidebar-glass` tints the window
+     material where macOS draws one; elsewhere the panel uses the opaque
+     `--nb-sidebar-surface`. Text on the material needs more contrast than
+     text on paper, because the material takes its tone from the desktop.
+     Light is a dense, bright frost (owner, 2026-12-14): at 52% the desktop
+     read through too clearly. The blur is macOS's; only the tint is ours. */
+  --nb-sidebar-glass: rgb(255 255 255 / 74%);
+  --nb-sidebar-text-2: #3f3d39;
+  --nb-sidebar-text-3: #5f5b55;
+  --nb-sidebar-hover: rgb(0 0 0 / 6%);
+  --nb-sidebar-active: rgb(0 0 0 / 10%);
+  --nb-panel-rim:
+    inset 0 1px 0 rgb(255 255 255 / 70%), inset 0 0 0 0.5px rgb(255 255 255 / 45%),
+    0 0 0 0.5px rgb(0 0 0 / 12%);
+  --nb-panel-shadow: 0 1px 3px rgb(35 30 24 / 7%);
+  /* Controls (2.0): toolbar capsules and bordered buttons, drawn as Tahoe
+     draws them — a light fill, a hairline edge and a top highlight rather
+     than a box with a border. */
+  --nb-capsule: rgb(255 255 255 / 72%);
+  --nb-button: rgb(255 255 255 / 86%);
+  --nb-button-hover: #ffffff;
+  --nb-control-rim:
+    inset 0 1px 0 rgb(255 255 255 / 90%), 0 0 0 0.5px rgb(0 0 0 / 13%),
+    0 1px 2px rgb(0 0 0 / 7%);
 }
 
 /* Dark theme */
+/* Dark theme (2.0): neutral graphite, as macOS draws dark mode, rather than
+   the warm near-black of 1.x. Surfaces step up in lightness as they come
+   forward — page, content, list, sidebar, controls, menus — so depth reads
+   without borders; the accents stay warm. */
 html[data-theme='dark'] {
-  --nb-text: #f1f0ed;
-  --nb-text-2: #bbb8b2;
-  --nb-text-3: #77736d;
+  --nb-text: #f1f1ef;
+  --nb-text-2: #c4c3c0;
+  --nb-text-3: #93918d;
   --nb-text-on-accent: #ffffff;
-  --nb-text-recede: #504d49;
+  --nb-text-recede: #595855;
 
   --nb-accent: #d19a70;
   --nb-accent-strong: #b77d54;
@@ -148,34 +184,35 @@ html[data-theme='dark'] {
   --nb-accent-ring: rgba(209, 154, 112, 0.35);
   --nb-link: #dda274;
 
-  --nb-glass: #10100f;
-  --nb-glass-strong: #171716;
-  --nb-glass-thin: #181816;
-  --nb-glass-border: #2b2a28;
+  --nb-glass: #252525;
+  --nb-glass-strong: #2c2c2c;
+  --nb-glass-thin: #272727;
+  --nb-glass-border: #3a3a3a;
   --nb-glass-sheen: transparent;
-  --nb-surface-modal: #121211;
-  --nb-scrim: rgba(0, 0, 0, 0.72);
+  --nb-surface-modal: #262626;
+  --nb-sheet-row: #333;
+  --nb-scrim: rgba(0, 0, 0, 0.5);
 
-  --nb-divider: #242321;
-  --nb-divider-strong: #383633;
-  --nb-hover: #191918;
-  --nb-active: #242321;
+  --nb-divider: #303030;
+  --nb-divider-strong: #404040;
+  --nb-hover: #2b2b2b;
+  --nb-active: #353535;
 
-  --nb-wallpaper: #080808;
-  --nb-surface: #0e0e0d;
-  --nb-chrome-surface: #0b0b0a;
-  --nb-sidebar-surface: #0b0b0a;
-  --nb-list-surface: #0d0d0c;
-  --nb-paper: #10100f;
-  --nb-inset-surface: #171716;
-  --nb-toolbar-surface: #161615;
-  --nb-toolbar-float: rgb(22 22 21 / 50%);
-  --nb-menu-surface: #171716;
-  --nb-menu-float: rgb(23 23 22 / 76%);
-  --nb-control-surface: #171716;
-  --nb-control-border: #32302d;
-  --nb-code-surface: #151514;
-  --nb-code-bg: #1d1c1a;
+  --nb-wallpaper: #161616;
+  --nb-surface: #1f1f1f;
+  --nb-chrome-surface: #1c1c1c;
+  --nb-sidebar-surface: #242424;
+  --nb-list-surface: #212121;
+  --nb-paper: #1b1b1b;
+  --nb-inset-surface: #262626;
+  --nb-toolbar-surface: #232323;
+  --nb-toolbar-float: rgb(35 35 35 / 55%);
+  --nb-menu-surface: #2a2a2a;
+  --nb-menu-float: rgb(42 42 42 / 80%);
+  --nb-control-surface: #262626;
+  --nb-control-border: #3c3c3c;
+  --nb-code-surface: #232323;
+  --nb-code-bg: #2a2a2a;
   --nb-mark: #665426;
   --nb-mark-stressed: #6b3a2c;
 
@@ -187,6 +224,24 @@ html[data-theme='dark'] {
 
   --nb-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
   --nb-shadow-lg: 0 22px 70px rgba(0, 0, 0, 0.62);
+  --nb-shadow-pop: 0 10px 32px rgb(0 0 0 / 45%);
+  --nb-shadow-card: 0 0.5px 1.5px rgb(0 0 0 / 40%), 0 4px 14px rgb(0 0 0 / 28%);
+
+  --nb-sidebar-glass: rgb(20 20 21 / 30%);
+  --nb-sidebar-text-2: #d6d3cd;
+  --nb-sidebar-text-3: #a6a29b;
+  --nb-sidebar-hover: rgb(255 255 255 / 7%);
+  --nb-sidebar-active: rgb(255 255 255 / 12%);
+  --nb-panel-rim:
+    inset 0 1px 0 rgb(255 255 255 / 12%), inset 0 0 0 0.5px rgb(255 255 255 / 8%),
+    0 0 0 0.5px rgb(0 0 0 / 60%);
+  --nb-panel-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  --nb-capsule: rgb(255 255 255 / 7%);
+  --nb-button: rgb(255 255 255 / 10%);
+  --nb-button-hover: rgb(255 255 255 / 15%);
+  --nb-control-rim:
+    inset 0 1px 0 rgb(255 255 255 / 10%), 0 0 0 0.5px rgb(0 0 0 / 60%),
+    0 1px 2px rgb(0 0 0 / 30%);
 }
 
 /* User-selectable macOS-style accents. Only interactive emphasis changes;

@@ -164,7 +164,9 @@ export function SynthesisDialog() {
         </>
       }
     >
-      <Sources count={noteIds.length} titles={titles} />
+      <div className="mb-4">
+        <Sources count={noteIds.length} titles={titles} />
+      </div>
 
       <ChoiceGroup<SynthesisStyle>
         label={t('ai.synthesisStyle')}

@@ -17,6 +17,103 @@
   background: var(--nb-glass-thin);
 }
 
+/* Toolbar capsule (2.0): related toolbar buttons share one rounded glass
+ * surface, as in Tahoe's toolbars. `ToolbarGroup` renders it. */
+/* The tint is laid over the paper rather than over whatever is behind: the
+ * title bar floats over the columns, and a see-through capsule showed the
+ * list's divider running through the search field. */
+.nb-capsule {
+  border-radius: 9999px;
+  background: linear-gradient(var(--nb-capsule), var(--nb-capsule)), var(--nb-paper);
+  box-shadow: var(--nb-control-rim);
+}
+
+/* Bordered and default buttons (`GlassButton`). The default action is the
+ * filled one; its gradient and top highlight are what macOS gives a default
+ * button, and its text stays white because the fill is the strong accent. */
+.nb-button {
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
+}
+
+.nb-button:hover {
+  background: var(--nb-button-hover);
+}
+
+.nb-button-accent,
+.nb-button-danger {
+  --nb-fill: var(--nb-accent);
+  color: var(--nb-text-on-accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--nb-fill) 80%, #fff),
+    var(--nb-fill)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 28%),
+    0 0 0 0.5px rgb(0 0 0 / 20%),
+    0 1px 3px rgb(0 0 0 / 18%);
+}
+
+.nb-button-danger {
+  --nb-fill: var(--nb-danger);
+}
+
+/* Dark accents are light enough to read as text; a fill under white text
+ * needs the deeper shade. */
+html[data-theme='dark'] .nb-button-accent {
+  --nb-fill: var(--nb-accent-strong);
+}
+
+.nb-button-accent:hover,
+.nb-button-danger:hover {
+  filter: brightness(1.06);
+}
+
+/* A default button that cannot be pressed yet loses its colour, as AppKit's
+ * does, rather than fading to a pale tint under white text that nobody can
+ * read. Unlayered, so it outranks the kit's `disabled:opacity-40`. */
+.nb-button-accent:disabled,
+.nb-button-danger:disabled {
+  color: var(--nb-text-3);
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
+  filter: none;
+  opacity: 1;
+}
+
+/* A Settings pane's icon tile (2.0), drawn like System Settings': a white
+ * glyph on a rounded square of the pane's colour, lit from the top. */
+.nb-settings-tile {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: #fff;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--nb-tile) 78%, #fff),
+    var(--nb-tile)
+  );
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 30%),
+    0 0 0 0.5px rgb(0 0 0 / 14%),
+    0 1px 1.5px rgb(0 0 0 / 12%);
+}
+
+/* Sheets (2.0): every dialog floats as Tahoe draws a sheet — a large
+ * radius, a hairline edge with a top highlight instead of a border, and a
+ * soft deep shadow. The surface stays opaque: a form is read, not glanced at. */
+.nb-sheet {
+  background: var(--nb-surface-modal);
+  border: 0;
+  border-radius: 26px;
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-lg);
+}
+
 .mono {
   font-family: var(--nb-font-mono);
   font-variant-numeric: tabular-nums;
@@ -75,6 +172,63 @@
     }
     to {
       opacity: 0;
+    }
+  }
+
+  /* A sheet comes forward from slightly behind the glass, on the curve
+   * macOS uses for sheets: fast out of the gate and long to settle, with
+   * no overshoot. `backwards`, so no transform is left on the panel once it
+   * has arrived — a transform there would become the containing block of
+   * every `position: fixed` menu the sheet holds. */
+  @keyframes nb-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.965);
+    }
+  }
+
+  @keyframes nb-sheet-out {
+    to {
+      opacity: 0;
+      transform: translateY(4px) scale(0.975);
+    }
+  }
+
+  .nb-sheet.panel-anim {
+    animation: nb-sheet-in 320ms var(--nb-ease-sheet) backwards;
+  }
+
+  .nb-sheet.panel-anim-out {
+    animation: nb-sheet-out 150ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+
+  /* Menus and popovers open from where they were asked for: a short scale
+   * and fade, as AppKit's do, and no exit — a menu that has been answered
+   * should already be gone. `:where` keeps it below any popover that
+   * animates itself (the transcription popover grows from its tail). */
+  :where(.nb-popover) {
+    transform-origin: top center;
+    animation: nb-pop-in 150ms var(--nb-ease-out) backwards;
+  }
+
+  @keyframes nb-pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  /* Bars that rise from the foot of the window. */
+  :where(.nb-transport, .nb-lecture-player, .nb-status-capsule) {
+    transform-origin: bottom center;
+    animation-name: nb-dock-in;
+    animation-duration: 260ms;
+  }
+
+  @keyframes nb-dock-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
     }
   }
 
@@ -141,11 +295,47 @@
       width var(--nb-t-base) var(--nb-ease-out),
       opacity var(--nb-t-fast) var(--nb-ease-out);
   }
+
+  /* The content drifts towards its edge as the pane closes and back as it
+   * opens, so a floating panel reads as moving away, not as being cropped. */
+  .pane-collapse > .nb-pane-content {
+    transition: transform var(--nb-t-base) var(--nb-ease-out);
+  }
+
+  .pane-collapse.opacity-0 > .nb-pane-content[data-edge='start'] {
+    transform: translateX(-14px) scale(0.985);
+  }
+
+  .pane-collapse.opacity-0 > .nb-pane-content[data-edge='end'] {
+    transform: translateX(14px) scale(0.985);
+  }
 }
 
-/* Right-click menus: the floating toolbar's frost, over a denser tint. */
-.nb-menu-frost {
+/* Popovers and menus (2.0): every surface that floats above the window
+ * without a scrim — right-click menus, the search results, the update,
+ * transcription and review popovers, the date picker and the command palette —
+ * is the same Tahoe glass: a dense frost, a hairline rim instead of a border,
+ * a 12px radius and a shadow lighter than a sheet's, because nothing behind
+ * it is dimmed.
+ *
+ * The frost is on a layer behind the content, never on the popover itself:
+ * `backdrop-filter` makes an element the containing block of its `fixed`
+ * descendants, and the transcription popover holds a popup button whose menu
+ * is positioned against the window. Every popover is already positioned with
+ * a z-index, which keeps the layer inside it. */
+.nb-popover {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
+}
+
+.nb-popover::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
   background: var(--nb-menu-float);
+  content: '';
   backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
   -webkit-backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
 }
@@ -155,15 +345,30 @@
  * Keyed to the attribute, not `prefers-reduced-transparency`: WebKit does not
  * implement that query, so the app learns the setting from macOS
  * (`useReduceTransparencyAttribute`). */
+/* A popover that scrolls itself (the right-click menu) would carry the layer
+ * away with its rows, so it frosts itself. It must then hold nothing that is
+ * positioned against the window. */
+.nb-popover-scrolls {
+  background: var(--nb-menu-float);
+  backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
+}
+
+.nb-popover-scrolls::before {
+  content: none;
+}
+
 html[data-reduce-transparency='true'] .glass,
 html[data-reduce-transparency='true'] .glass-strong,
 html[data-reduce-transparency='true'] .glass-thin,
-html[data-reduce-transparency='true'] .nb-menu-frost {
+html[data-reduce-transparency='true'] .nb-popover::before,
+html[data-reduce-transparency='true'] .nb-popover-scrolls {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-html[data-reduce-transparency='true'] .nb-menu-frost {
+html[data-reduce-transparency='true'] .nb-popover::before,
+html[data-reduce-transparency='true'] .nb-popover-scrolls {
   background: var(--nb-menu-surface);
 }
 
@@ -192,4 +397,102 @@ html[data-reduce-transparency='true'] .nb-menu-frost {
 html[data-theme='dark'] .nb-segment-thumb {
   background: var(--nb-active);
   box-shadow: inset 0 0 0 0.5px var(--nb-divider-strong);
+}
+
+/* Only join adjacent form rows. A hint, preview or disclosure in the middle
+ * of a Settings section starts a new group without a clipping wrapper. */
+.nb-sheet .nb-field-row {
+  grid-template-columns: minmax(0, 1fr) min(60%, 280px);
+  gap: 14px;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--nb-sheet-row);
+  box-shadow: 0 0 0 0.5px var(--nb-divider);
+}
+
+.nb-sheet .nb-field-row[data-align='end'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.nb-sheet .nb-field-group > .nb-field-row:has(+ .nb-field-row) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.nb-sheet .nb-field-group > .nb-field-row + .nb-field-row {
+  position: relative;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.nb-sheet .nb-field-group > .nb-field-row + .nb-field-row::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 1px;
+  background: var(--nb-divider);
+  border-inline: 14px solid var(--nb-sheet-row);
+}
+
+.nb-sheet
+  :is(.nb-segments, .nb-segment-thumb, .nb-segments > button, .nb-date-trigger, select) {
+  border-radius: 999px;
+}
+
+.nb-sheet .nb-segments {
+  background: var(--nb-inset-surface);
+}
+
+.nb-sheet :is(select, .nb-date-trigger) {
+  text-overflow: ellipsis;
+  padding-left: 12px;
+}
+
+.nb-sheet
+  :is(
+    input:not([type]),
+    input[type='text'],
+    input[type='password'],
+    input[type='url'],
+    input[type='number'],
+    textarea
+  ) {
+  border-radius: 11px;
+}
+
+.nb-sheet-footer > :is(.nb-button, .nb-button-accent, .nb-button-danger) {
+  min-height: 32px;
+  height: auto;
+  padding: 6px 16px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+/* A Settings list (2.0): rows grouped on one white card with hairlines
+ * between them, as System Settings groups a list of accounts or devices —
+ * the same card a sheet's field rows sit on. */
+.nb-settings-list {
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--nb-sheet-row);
+  box-shadow: 0 0 0 0.5px var(--nb-divider);
+}
+
+.nb-settings-list > * + * {
+  box-shadow: inset 0 0.5px 0 var(--nb-divider);
+}
+
+.nb-settings-card {
+  border-radius: 14px;
+  background: var(--nb-sheet-row);
+  box-shadow: 0 0 0 0.5px var(--nb-divider);
+}
+
+/* Something in Settings that went wrong: the card, washed with the danger
+ * colour and rimmed by it, rather than a red box drawn round plain stock. */
+.nb-settings-alert {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--nb-danger) 7%, var(--nb-sheet-row));
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--nb-danger) 45%, transparent);
 }

@@ -48,10 +48,7 @@ export function AiModeTabs({
     <div
       role="group"
       aria-label={t('ai.modeLabel')}
-      className={cn(
-        'glass-thin inline-flex gap-0.5 rounded-nb-sm border-[0.5px] border-[var(--nb-glass-border)] p-0.5',
-        className,
-      )}
+      className={cn('nb-capsule inline-flex gap-0.5 p-0.5', className)}
     >
       {modes.map((mode) => {
         const Icon = mode.icon;
@@ -65,12 +62,12 @@ export function AiModeTabs({
             disabled={disabled && !on}
             onClick={() => !on && onChange(mode.agent)}
             className={cn(
-              'inline-flex h-6 items-center gap-1.5 rounded-[7px] px-2.5 text-[11.5px] font-medium',
+              'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium',
               'transition-colors duration-[var(--nb-t-fast)]',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
               'disabled:cursor-not-allowed disabled:opacity-50',
               on
-                ? 'bg-[var(--nb-glass-strong)] text-nb-text shadow-sm'
+                ? 'bg-[var(--nb-accent-soft)] text-nb-text'
                 : 'text-nb-text-3 hover:text-nb-text',
             )}
           >
@@ -99,11 +96,7 @@ export function PanelIntro({ title }: { title: string }) {
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
-  return (
-    <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-nb-text-3">
-      {children}
-    </p>
-  );
+  return <p className="text-[12px] font-semibold text-nb-text-2">{children}</p>;
 }
 
 /**
@@ -115,12 +108,14 @@ export function StarterCard({
   icon: Icon,
   title,
   description,
+  compact,
   disabled,
   onClick,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
+  compact?: boolean;
   disabled?: boolean;
   onClick(): void;
 }) {
@@ -128,10 +123,14 @@ export function StarterCard({
     <button
       type="button"
       disabled={disabled}
+      title={compact ? description : undefined}
       onClick={onClick}
       className={cn(
-        'group flex w-full items-start gap-2.5 rounded-nb-sm border px-2.5 py-2 text-left',
-        'border-[var(--nb-divider)] bg-[var(--nb-paper)]',
+        'flex gap-2 border px-3 py-2 text-left',
+        compact
+          ? 'max-w-full items-center rounded-full'
+          : 'w-full items-start rounded-xl',
+        'border-[var(--nb-divider)] bg-[var(--nb-control-surface)]',
         'transition-[background-color,border-color,transform] duration-[var(--nb-t-fast)]',
         'hover:border-[color-mix(in_srgb,var(--nb-accent)_45%,var(--nb-divider))] hover:bg-[var(--nb-hover)] active:scale-[0.99]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
@@ -140,7 +139,10 @@ export function StarterCard({
     >
       <span
         aria-hidden
-        className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-nb-xs bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]"
+        className={cn(
+          'grid shrink-0 place-items-center text-[var(--nb-accent)]',
+          !compact && 'size-7 rounded-full bg-[var(--nb-accent-soft)]',
+        )}
       >
         <Icon size={14} />
       </span>
@@ -148,7 +150,11 @@ export function StarterCard({
         <span className="block text-[12px] font-semibold leading-snug text-nb-text">
           {title}
         </span>
-        <span className="mt-0.5 block text-[11px] leading-snug text-nb-text-3">
+        <span
+          className={
+            compact ? 'sr-only' : 'mt-0.5 block text-[11px] leading-snug text-nb-text-2'
+          }
+        >
           {description}
         </span>
       </span>
@@ -231,7 +237,7 @@ export function AiComposer({
   return (
     <div
       className={cn(
-        'rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-1.5 pb-1.5 pt-1',
+        'rounded-[18px] border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2 pb-2 pt-1.5 shadow-[var(--nb-control-rim)]',
         'transition-[border-color,box-shadow] duration-[var(--nb-t-fast)]',
         'focus-within:border-[var(--nb-accent)] focus-within:shadow-[0_0_0_3px_var(--nb-accent-ring)]',
       )}

@@ -671,7 +671,7 @@ function TermList({
           {term.source === 'ai' && (
             <span
               title={aiLabel}
-              className="rounded-full bg-[var(--nb-accent-soft)] px-1.5 text-[10px] font-semibold uppercase tracking-wide text-nb-text-2"
+              className="rounded-full bg-[var(--nb-accent-soft)] px-1.5 text-[11px] font-semibold text-nb-text-2"
             >
               {aiLabel}
             </span>
@@ -706,7 +706,7 @@ function RowButton({
       title={label}
       onClick={onClick}
       className={cn(
-        'flex size-6 shrink-0 items-center justify-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)]',
+        'flex size-6 shrink-0 items-center justify-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)]',
         danger ? 'hover:text-[var(--nb-danger)]' : 'hover:text-nb-text',
       )}
     >
@@ -727,9 +727,7 @@ function ProposalGroup({
   if (!children.length) return null;
   return (
     <section className="mb-3">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-nb-text-3">
-        {title}
-      </h3>
+      <h3 className="text-[11px] font-semibold text-nb-text-3">{title}</h3>
       <p className="mb-1 text-[11.5px] text-nb-text-3">{hint}</p>
       <ul className="flex flex-col gap-0.5">{children}</ul>
     </section>

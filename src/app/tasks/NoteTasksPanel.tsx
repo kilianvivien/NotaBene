@@ -44,24 +44,26 @@ export function NoteTasksPanel({ noteId }: { noteId: string }) {
         // this panel is the note's side of the same link.
         <p className="px-2 py-1 text-[12px] text-nb-text-3">{t('tasks.noNoteTasks')}</p>
       ) : (
-        linked.map((task) => (
-          <TaskRow
-            key={task.id}
-            task={task}
-            selected={false}
-            overdue={groupFor(task) === 'overdue'}
-            linkedNoteCount={0}
-            wrapTitle
-            onOpen={() => openTasksView({ taskId: task.id })}
-            onStatusChange={(next) => statusChange(task, next)}
-            onContextMenu={(event) => event.preventDefault()}
-          />
-        ))
+        <ul className="nb-inspector-group">
+          {linked.map((task) => (
+            <li key={task.id}>
+              <TaskRow
+                task={task}
+                selected={false}
+                overdue={groupFor(task) === 'overdue'}
+                linkedNoteCount={0}
+                wrapTitle
+                onOpen={() => openTasksView({ taskId: task.id })}
+                onStatusChange={(next) => statusChange(task, next)}
+                onContextMenu={(event) => event.preventDefault()}
+              />
+            </li>
+          ))}
+        </ul>
       )}
       <GlassButton
-        variant="ghost"
         size="sm"
-        className="mt-1 self-start"
+        className="mt-3 self-start"
         onClick={() => openTaskDialog({ noteIds: [noteId] })}
       >
         <Plus size={13} aria-hidden />

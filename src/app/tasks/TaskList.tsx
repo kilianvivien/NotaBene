@@ -25,6 +25,7 @@ import {
 import type { Task, TaskStatus } from '@/lib/schema';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
+import { cn } from '@/lib/utils/cn';
 import { TaskCalendarButton } from './TaskCalendarDialog';
 import { TaskRow } from './TaskRow';
 import { groupFor, groupTasks, subtaskProgress, TASK_GROUP_LABELS } from './taskGrouping';
@@ -115,7 +116,7 @@ export function TaskList() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col border-r border-[var(--nb-divider)] bg-[var(--nb-list-surface)]">
+    <div className="nb-under-titlebar nb-column-edge flex h-full min-h-0 flex-col bg-[var(--nb-list-surface)]">
       <header className="flex items-center gap-1 px-2 py-1.5">
         <GlassSegmentedControl<StatusFilter>
           label={t('tasks.status')}
@@ -151,7 +152,7 @@ export function TaskList() {
         </GlassSelect>
       </div>
 
-      <GlassScrollArea className="flex-1 px-2 pb-3">
+      <GlassScrollArea className="nb-task-rows flex-1 px-2 pb-3">
         {total === 0 ? (
           <StateMessage
             state="empty"
@@ -161,10 +162,18 @@ export function TaskList() {
           />
         ) : (
           visible.map((group) => (
-            <section key={group.id} className="mb-2">
+            <section key={group.id} className="nb-task-group mb-3">
               {sort === 'due' && (
-                <h2 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-nb-text-3">
+                <h2
+                  className={cn(
+                    'flex items-baseline justify-between px-2.5 pb-1 pt-2 text-[13px] font-semibold',
+                    group.id === 'overdue' ? 'text-[var(--nb-warn)]' : 'text-nb-text',
+                  )}
+                >
                   {t(TASK_GROUP_LABELS[group.id])}
+                  <span className="text-[11.5px] font-normal tabular-nums text-nb-text-3">
+                    {group.tasks.length}
+                  </span>
                 </h2>
               )}
               {group.tasks.map((task) => (

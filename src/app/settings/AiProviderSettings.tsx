@@ -28,7 +28,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { FieldSection, GlassButton, GlassSelect } from '@/components/glass';
@@ -97,7 +97,7 @@ export function AiProviderSettings() {
             : t('ai.noneConnected')
         }
       >
-        <ul className="divide-y divide-[var(--nb-divider)] overflow-hidden rounded-nb-sm border border-[var(--nb-divider)]">
+        <ul className="nb-settings-list">
           {AI_PROVIDERS.map((definition) => (
             <ProviderRow
               key={definition.id}
@@ -119,12 +119,61 @@ export function AiProviderSettings() {
         title={t('ai.featureModels')}
         description={t('ai.featureModelsHint')}
       >
-        <div className="flex flex-col gap-1.5">
-          {AI_FEATURES.map((feature) => (
+        <div className="nb-settings-list">
+          <FeatureRow feature="default" settings={settings} />
+        </div>
+        <PerFeatureModels settings={settings} />
+      </FieldSection>
+    </div>
+  );
+}
+
+/**
+ * The fifteen features that can each have a model of their own, folded under
+ * one line. Most students pick one model and never think about it again, and
+ * a column of fifteen identical "Default" rows was the bulk of the pane; the
+ * line says how many are set, and opens by itself when any is.
+ */
+function PerFeatureModels({ settings }: { settings: AppSettings }) {
+  const { t } = useTranslation();
+  const features = AI_FEATURES.filter((feature) => feature !== 'default');
+  const customised = features.filter(
+    (feature) => settings.aiFeatureModels[feature]?.providerId,
+  ).length;
+  const [open, setOpen] = useState(customised > 0);
+  const listId = useId();
+
+  return (
+    <div className="mt-2.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((current) => !current)}
+        className="flex items-center gap-1.5 rounded-full py-1 pr-2 text-[12.5px] text-nb-text-2 transition-colors duration-[var(--nb-t-fast)] hover:text-nb-text"
+      >
+        <ChevronRight
+          size={13}
+          aria-hidden
+          className={cn(
+            'shrink-0 text-nb-text-3 transition-transform duration-[var(--nb-t-fast)]',
+            open && 'rotate-90',
+          )}
+        />
+        {t('ai.featureModelsPerFeature')}
+        {customised > 0 && (
+          <span className="rounded-full bg-[var(--nb-hover)] px-1.5 text-[11px] text-nb-text-3">
+            {t('ai.featureModelsCustomised', { count: customised })}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div id={listId} className="nb-settings-list mt-1.5">
+          {features.map((feature) => (
             <FeatureRow key={feature} feature={feature} settings={settings} />
           ))}
         </div>
-      </FieldSection>
+      )}
     </div>
   );
 }
@@ -304,12 +353,12 @@ function ProviderRow({
   const local = usable && isLoopbackUrl(baseUrlFor(definition, settings));
 
   return (
-    <li className={cn(open && 'bg-[var(--nb-inset-surface)]')}>
+    <li>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--nb-hover)]"
+        className="flex min-h-11 w-full items-center gap-2.5 px-3.5 py-2 text-left transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)]"
       >
         <ChevronRight
           size={13}
@@ -324,13 +373,17 @@ function ProviderRow({
           <span
             title={local ? t('ai.localHint') : undefined}
             className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px]',
+              'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
               local
                 ? 'bg-[color-mix(in_srgb,var(--nb-success)_14%,transparent)] text-[var(--nb-success)]'
                 : 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]',
             )}
           >
-            {local ? <HardDrive size={9} aria-hidden /> : <Check size={9} aria-hidden />}
+            {local ? (
+              <HardDrive size={10} aria-hidden />
+            ) : (
+              <Check size={10} aria-hidden />
+            )}
             {local ? t('ai.local') : t('ai.connected')}
           </span>
         ) : enabled && isApple ? (
@@ -345,7 +398,7 @@ function ProviderRow({
       </button>
 
       {open && (
-        <div className="space-y-2 border-t border-[var(--nb-divider)] px-3 py-2.5">
+        <div className="space-y-2.5 px-3.5 pt-0.5 pb-3.5 pl-[37px]">
           {definition.requiresKey ? (
             <div className="flex gap-1.5">
               <input
@@ -439,7 +492,7 @@ function ProviderRow({
                 type="button"
                 aria-label={t('ai.redetect')}
                 title={t('ai.redetect')}
-                className="grid size-5 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+                className="grid size-5 shrink-0 place-items-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
                 onClick={() => void refreshLocalModels(settings, true)}
               >
                 <RefreshCw size={10} aria-hidden />
@@ -470,7 +523,7 @@ function ProviderRow({
                   />
                   <button
                     type="button"
-                    className="grid size-5 shrink-0 place-items-center rounded-nb-xs hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+                    className="grid size-5 shrink-0 place-items-center rounded-full hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
                     aria-label={t('ai.apple.copyLicense')}
                     title={t('ai.apple.copyLicense')}
                     onClick={() => {
@@ -601,8 +654,8 @@ function FeatureRow({
     : definition;
 
   return (
-    <div className="grid grid-cols-[104px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2">
-      <span className="truncate text-[12px]" title={t(`ai.feature_${feature}`)}>
+    <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_minmax(0,150px)_minmax(0,150px)] items-center gap-2 px-3.5 py-1.5">
+      <span className="truncate text-[13px]" title={t(`ai.feature_${feature}`)}>
         {t(`ai.feature_${feature}`)}
       </span>
       <GlassSelect
@@ -630,7 +683,7 @@ function FeatureRow({
         }
         disabled={!choice?.providerId && !definition}
         className={cn(
-          'h-7 min-w-0 rounded-nb-xs border border-[var(--nb-control-border)]',
+          'h-7 min-w-0 rounded-full border border-[var(--nb-control-border)]',
           'bg-[var(--nb-control-surface)] px-2 text-[12px] disabled:opacity-40',
           // A detected id is a real answer, not the grey nothing a placeholder
           // usually is, so the row stops looking unfilled.

@@ -20,14 +20,15 @@
   min-height: 0;
   flex-direction: column;
   gap: 12px;
-  padding: 22px 12px 16px;
-  border-right: 1px solid var(--nb-divider);
+  padding: 14px 10px 12px;
+  margin: 8px;
+  border-radius: 18px;
+  overflow-y: auto;
   background: var(--nb-sidebar-surface);
 }
 
 .hl-title {
   padding: 0 8px;
-  font-family: var(--nb-font-claude);
   font-size: 20px;
   font-weight: 600;
   color: var(--nb-text);
@@ -39,7 +40,7 @@
   gap: 7px;
   padding: 0 9px;
   border: 1px solid var(--nb-control-border);
-  border-radius: var(--nb-radius-sm);
+  border-radius: 999px;
   background: var(--nb-control-surface);
   color: var(--nb-text-3);
   transition:
@@ -114,7 +115,7 @@
 .hl-panel {
   min-height: 0;
   overflow-y: auto;
-  padding: 24px 28px 22px;
+  padding: 24px 24px 22px 14px;
 }
 
 .hl-header {
@@ -122,7 +123,7 @@
   align-items: flex-start;
   gap: 13px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--nb-divider);
+  padding-right: 32px;
 }
 
 .hl-header-icon {
@@ -137,7 +138,6 @@
 }
 
 .hl-heading {
-  font-family: var(--nb-font-claude);
   font-size: 19px;
   font-weight: 600;
   line-height: 1.25;
@@ -154,6 +154,10 @@
 }
 
 .hl-entries {
+  padding: 2px 14px;
+  background: var(--nb-sheet-row);
+  border-radius: 15px;
+  box-shadow: 0 0 0 0.5px var(--nb-divider);
   display: flex;
   flex-direction: column;
   margin-top: 6px;
@@ -197,10 +201,8 @@
 }
 
 .hl-entry-context {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--nb-text-3);
 }
 
@@ -300,10 +302,8 @@
   margin-bottom: 4px;
   padding-bottom: 5px;
   border-bottom: 1px solid var(--nb-divider);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--nb-text-3);
 }
 

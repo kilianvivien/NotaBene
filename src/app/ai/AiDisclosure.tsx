@@ -18,8 +18,11 @@ import type { AiFeature } from '@/lib/ai';
 
 export function AiDisclosureButton({
   onLeave,
+  header = false,
   className,
 }: {
+  /** Sized to sit in a sheet's row of header buttons. */
+  header?: boolean;
   /** A modal caller's own close — see `AiStatusPill`'s `onLeave`. Settings
    * opening behind a dialog is a window nobody can reach. */
   onLeave?: () => void;
@@ -40,13 +43,14 @@ export function AiDisclosureButton({
         setSettingsOpen(true);
       }}
       className={cn(
-        'grid size-[18px] shrink-0 place-items-center rounded-full text-nb-text-3',
+        'grid shrink-0 place-items-center rounded-full text-nb-text-3',
+        header ? 'size-7' : 'size-[18px]',
         'transition-colors duration-[var(--nb-t-fast)]',
         'hover:bg-[var(--nb-hover)] hover:text-nb-text-2',
         className,
       )}
     >
-      <Info size={12} aria-hidden />
+      <Info size={header ? 15 : 12} aria-hidden />
     </button>
   );
 }
@@ -62,8 +66,8 @@ export function AiDialogStatus({
 }) {
   return (
     <div className="flex items-center gap-1">
-      <AiStatusPill feature={feature} compact onLeave={onLeave} />
-      <AiDisclosureButton onLeave={onLeave} />
+      <AiStatusPill feature={feature} compact header onLeave={onLeave} />
+      <AiDisclosureButton header onLeave={onLeave} />
     </div>
   );
 }

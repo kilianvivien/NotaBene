@@ -7,6 +7,8 @@ import type { WindowAdapter } from './WindowAdapter';
  * mode itself still works, it just does not take the screen.
  */
 export const browserWindowAdapter: WindowAdapter = {
+  windowMaterial: false,
+
   async setFullscreen(on) {
     try {
       if (on) await document.documentElement.requestFullscreen?.();

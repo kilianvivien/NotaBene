@@ -14,6 +14,8 @@
  */
 import {
   Bell,
+  BookOpen,
+  FilePlus2,
   CalendarDays,
   Check,
   ChevronRight,
@@ -96,16 +98,19 @@ export function WelcomeScreen() {
   // Hovering or focusing the tour holds the scene; the button holds it for
   // good. Nobody who asked for less motion gets an autoplay at all.
   const [held, setHeld] = useState(false);
+  const [tabFocused, setTabFocused] = useState(false);
   const [paused, setPaused] = useState(reducedMotion);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState('');
   const tabs = useRef<HTMLDivElement>(null);
   const open = mode !== null;
-  const playing = open && !held && !paused;
+  const playing = open && !held && !tabFocused && !paused;
 
   useEffect(() => {
     if (!open) return;
     setFeature('write');
+    setHeld(false);
+    setTabFocused(false);
     setError('');
   }, [open]);
 
@@ -169,75 +174,55 @@ export function WelcomeScreen() {
       closeDisabled={busy !== null}
     >
       <div className="wl-body">
-        <section className="wl-intro">
-          <p className="wl-eyebrow wl-rise" style={{ '--wl-i': 0 } as CSSProperties}>
-            <img src="/icon-192.png" alt="" className="wl-icon" width={30} height={30} />
-            {t('welcome.eyebrow')}
-          </p>
-          <h2 className="wl-headline wl-rise" style={{ '--wl-i': 2 } as CSSProperties}>
-            {t('welcome.headline')}
-          </h2>
-          <p className="wl-lead wl-rise" style={{ '--wl-i': 3 } as CSSProperties}>
-            {t('welcome.lead')}
-          </p>
+        <section className="wl-intro wl-rise">
+          <img src="/icon-192.png" alt="" className="wl-icon" width={64} height={64} />
+          <h2 className="wl-headline">{t('welcome.label')}</h2>
+          <p className="wl-lead">{t('welcome.lead')}</p>
 
-          <div
-            ref={tabs}
-            role="tablist"
-            aria-label={t('welcome.tourLabel')}
-            aria-orientation="vertical"
-            className="wl-tabs wl-rise"
-            style={{ '--wl-i': 4 } as CSSProperties}
-            onKeyDown={onTabKey}
-            onMouseEnter={() => setHeld(true)}
-            onMouseLeave={() => setHeld(false)}
-          >
-            {FEATURES.map((id) => {
-              const Icon = FEATURE_ICONS[id];
-              const selected = id === feature;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  id={`wl-tab-${id}`}
-                  aria-labelledby={`wl-tab-${id}-title`}
-                  aria-selected={selected}
-                  aria-controls="wl-stage"
-                  tabIndex={selected ? 0 : -1}
-                  data-feature={id}
-                  className={cn('wl-tab', selected && 'is-selected')}
-                  onClick={() => setFeature(id)}
+          <div className="wl-actions">
+            <GlassButton
+              variant="accent"
+              data-autofocus
+              aria-describedby="wl-import-hint"
+              disabled={busy !== null}
+              onClick={() => void begin('import')}
+            >
+              <FolderInput size={16} aria-hidden />
+              {t('welcome.import.title')}
+            </GlassButton>
+            <p className="wl-hint" id="wl-import-hint">
+              {t('welcome.import.description')}
+            </p>
+            {mode === 'firstRun' && (
+              <>
+                <GlassButton
+                  disabled={busy !== null}
+                  onClick={() => void begin('sample')}
                 >
-                  <span className="wl-tab-icon">
-                    <Icon size={15} aria-hidden />
-                  </span>
-                  <span className="wl-tab-text">
-                    <span id={`wl-tab-${id}-title`} className="wl-tab-title">
-                      {t(`welcome.features.${id}.title`)}
-                    </span>
-                    <span className="wl-tab-description">
-                      {t(`welcome.features.${id}.description`)}
-                    </span>
-                  </span>
-                  {selected && (
-                    <span
-                      key={`${id}-${playing}`}
-                      aria-hidden
-                      className={cn('wl-progress', playing && 'is-running')}
-                    />
-                  )}
-                </button>
-              );
-            })}
+                  <BookOpen size={16} aria-hidden />
+                  {t('welcome.sample')}
+                </GlassButton>
+                <GlassButton
+                  variant="ghost"
+                  disabled={busy !== null}
+                  onClick={() => void begin('empty')}
+                >
+                  <FilePlus2 size={16} aria-hidden />
+                  {t('welcome.empty')}
+                </GlassButton>
+              </>
+            )}
           </div>
+          {error && (
+            <p role="alert" className="wl-error">
+              {error}
+            </p>
+          )}
         </section>
 
         <section
           className="wl-stage-wrap wl-rise"
-          style={{ '--wl-i': 3 } as CSSProperties}
-          onMouseEnter={() => setHeld(true)}
-          onMouseLeave={() => setHeld(false)}
+          style={{ '--wl-i': 1 } as CSSProperties}
         >
           <div
             id="wl-stage"
@@ -245,61 +230,72 @@ export function WelcomeScreen() {
             aria-labelledby={`wl-tab-${feature}`}
             className="wl-stage"
           >
-            {/* Keyed, so every visit replays the scene from its first frame. */}
-            <Scene key={feature} feature={feature} />
+            <div className="wl-caption">
+              <h3>{t(`welcome.features.${feature}.title`)}</h3>
+              <p>{t(`welcome.features.${feature}.description`)}</p>
+            </div>
+            <div className="wl-preview">
+              <Scene key={feature} feature={feature} />
+            </div>
           </div>
-          <button
-            type="button"
-            className="wl-playback"
-            aria-label={paused ? t('welcome.play') : t('welcome.pause')}
-            title={paused ? t('welcome.play') : t('welcome.pause')}
-            onClick={() => setPaused((value) => !value)}
-          >
-            {paused ? <Play size={12} aria-hidden /> : <Pause size={12} aria-hidden />}
-          </button>
+          <div className="wl-controls nb-capsule">
+            <div
+              ref={tabs}
+              role="tablist"
+              aria-label={t('welcome.tourLabel')}
+              className="wl-tabs"
+              onKeyDown={onTabKey}
+              onMouseEnter={() => setHeld(true)}
+              onMouseLeave={() => setHeld(false)}
+              onFocus={() => setTabFocused(true)}
+              onBlur={() => setTabFocused(false)}
+            >
+              {FEATURES.map((id) => {
+                const Icon = FEATURE_ICONS[id];
+                const selected = id === feature;
+                const title = t(`welcome.features.${id}.title`);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={`wl-tab-${id}`}
+                    aria-label={title}
+                    title={title}
+                    aria-selected={selected}
+                    aria-controls="wl-stage"
+                    tabIndex={selected ? 0 : -1}
+                    data-feature={id}
+                    className="wl-tab"
+                    onClick={() => setFeature(id)}
+                  >
+                    <Icon size={16} aria-hidden />
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="wl-playback"
+              aria-label={paused ? t('welcome.play') : t('welcome.pause')}
+              title={paused ? t('welcome.play') : t('welcome.pause')}
+              onClick={() => setPaused((value) => !value)}
+            >
+              {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
+              {playing && (
+                <svg
+                  key={feature}
+                  aria-hidden
+                  className="wl-progress"
+                  viewBox="0 0 32 32"
+                >
+                  <circle cx="16" cy="16" r="14.5" pathLength="100" />
+                </svg>
+              )}
+            </button>
+          </div>
         </section>
       </div>
-
-      <footer className="wl-footer">
-        <p className="wl-footer-note">
-          {error ? (
-            <span role="alert" className="wl-error">
-              {error}
-            </span>
-          ) : (
-            t('welcome.import.description')
-          )}
-        </p>
-        {mode === 'firstRun' ? (
-          <>
-            <GlassButton
-              size="sm"
-              variant="ghost"
-              disabled={busy !== null}
-              onClick={() => void begin('empty')}
-            >
-              {t('welcome.empty')}
-            </GlassButton>
-            <GlassButton
-              size="sm"
-              disabled={busy !== null}
-              onClick={() => void begin('sample')}
-            >
-              {t('welcome.sample')}
-            </GlassButton>
-          </>
-        ) : null}
-        <GlassButton
-          size="sm"
-          variant="accent"
-          data-autofocus
-          disabled={busy !== null}
-          onClick={() => void begin('import')}
-        >
-          <FolderInput size={14} aria-hidden />
-          {t('welcome.import.title')}
-        </GlassButton>
-      </footer>
     </ModalOverlay>
   );
 }
@@ -495,8 +491,22 @@ function Scene({ feature }: { feature: Feature }) {
         <div className="wl-scene wl-graph">
           <svg viewBox="0 0 420 230" aria-hidden className="wl-graph-lines">
             <line className="wl-step" style={at(0.9)} x1="150" y1="118" x2="78" y2="58" />
-            <line className="wl-step" style={at(1.05)} x1="150" y1="118" x2="92" y2="186" />
-            <line className="wl-step" style={at(1.2)} x1="150" y1="118" x2="262" y2="44" />
+            <line
+              className="wl-step"
+              style={at(1.05)}
+              x1="150"
+              y1="118"
+              x2="92"
+              y2="186"
+            />
+            <line
+              className="wl-step"
+              style={at(1.2)}
+              x1="150"
+              y1="118"
+              x2="262"
+              y2="44"
+            />
             <line className="wl-step" style={at(1.3)} x1="262" y1="44" x2="330" y2="72" />
             <line
               className="wl-step is-mention"
@@ -506,31 +516,99 @@ function Scene({ feature }: { feature: Feature }) {
               x2="300"
               y2="188"
             />
-            <circle className="wl-pop" style={at(0.2)} cx="150" cy="118" r="9" fill={PHYSICS} />
-            <circle className="wl-pop" style={at(0.35)} cx="78" cy="58" r="6" fill={PHYSICS} />
-            <circle className="wl-pop" style={at(0.45)} cx="92" cy="186" r="5" fill={PHYSICS} />
-            <circle className="wl-pop" style={at(0.55)} cx="300" cy="188" r="5" fill={PHYSICS} />
-            <circle className="wl-pop" style={at(0.6)} cx="262" cy="44" r="6" fill="#4b7c58" />
-            <circle className="wl-pop" style={at(0.7)} cx="330" cy="72" r="4" fill="#4b7c58" />
-            <circle className="wl-pop" style={at(0.75)} cx="372" cy="128" r="4" fill="#7d5aa8" />
-            <circle className="wl-pop" style={at(0.8)} cx="36" cy="124" r="4" fill="#7d5aa8" />
+            <circle
+              className="wl-pop"
+              style={at(0.2)}
+              cx="150"
+              cy="118"
+              r="9"
+              fill={PHYSICS}
+            />
+            <circle
+              className="wl-pop"
+              style={at(0.35)}
+              cx="78"
+              cy="58"
+              r="6"
+              fill={PHYSICS}
+            />
+            <circle
+              className="wl-pop"
+              style={at(0.45)}
+              cx="92"
+              cy="186"
+              r="5"
+              fill={PHYSICS}
+            />
+            <circle
+              className="wl-pop"
+              style={at(0.55)}
+              cx="300"
+              cy="188"
+              r="5"
+              fill={PHYSICS}
+            />
+            <circle
+              className="wl-pop"
+              style={at(0.6)}
+              cx="262"
+              cy="44"
+              r="6"
+              fill="#4b7c58"
+            />
+            <circle
+              className="wl-pop"
+              style={at(0.7)}
+              cx="330"
+              cy="72"
+              r="4"
+              fill="#4b7c58"
+            />
+            <circle
+              className="wl-pop"
+              style={at(0.75)}
+              cx="372"
+              cy="128"
+              r="4"
+              fill="#7d5aa8"
+            />
+            <circle
+              className="wl-pop"
+              style={at(0.8)}
+              cx="36"
+              cy="124"
+              r="4"
+              fill="#7d5aa8"
+            />
           </svg>
           <p className="wl-graph-label wl-step" style={{ ...place(90, 58), ...at(0.6) }}>
             {s('link')}
           </p>
-          <p className="wl-graph-label wl-step" style={{ ...place(103, 186), ...at(0.7) }}>
+          <p
+            className="wl-graph-label wl-step"
+            style={{ ...place(103, 186), ...at(0.7) }}
+          >
             {s('mapRoot')}
           </p>
-          <p className="wl-graph-label wl-step" style={{ ...place(311, 188), ...at(0.8) }}>
+          <p
+            className="wl-graph-label wl-step"
+            style={{ ...place(311, 188), ...at(0.8) }}
+          >
             {s('week')}
           </p>
-          <div className="wl-graph-plate wl-step" style={{ ...place(166, 100), ...at(1.8) }}>
+          <div
+            className="wl-graph-plate wl-step"
+            style={{ ...place(166, 100), ...at(1.8) }}
+          >
             <strong>{s('noteTitle')}</strong>
             <span>
               {s('course')} · {t('graph.links', { count: 3 })}
             </span>
           </div>
-          <span className="wl-graph-chip wl-pop" style={{ ...place(212, 160), ...at(3.5) }}>
+          <span
+            className="wl-graph-chip wl-pop"
+            style={{ ...place(212, 160), ...at(3.5) }}
+          >
             {t('inspector.mentionLink')}
           </span>
         </div>

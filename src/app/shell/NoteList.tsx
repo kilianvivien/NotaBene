@@ -3,12 +3,12 @@ import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
 import { useLibraryStore } from '@/lib/state/libraryStore';
-import { useUiStore } from '@/lib/state/uiStore';
+import { selectionFor, useUiStore } from '@/lib/state/uiStore';
 import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { useSettingsStore } from '@/lib/state/settingsStore';
-import { reorderNotesCommand } from '@/lib/commands';
+import { NameDialog } from '@/app/organization/OrganizationModals';
+import { ensureTagCommand, tagNotesCommand, reorderNotesCommand } from '@/lib/commands';
 import { viewToQuery } from './viewQuery';
-import { cn } from '@/lib/utils/cn';
 import { HighlightedSnippet } from './HighlightedSnippet';
 import { NoteContextMenu } from './NoteContextMenu';
 import { SelectionBar } from './SelectionBar';
@@ -51,7 +51,17 @@ export function NoteList() {
   const [contextMenu, setContextMenu] = useState<{
     note: NoteSummary;
     point: ContextPoint;
+    ids: string[];
+    openedByKeyboard: boolean;
   } | null>(null);
+  const [tagTargets, setTagTargets] = useState<string[] | null>(null);
+
+  function showMenu(note: NoteSummary, point: ContextPoint, openedByKeyboard = false) {
+    const ids = selectionFor(note.id);
+    if (ids.length === 1) selectNote(note.id);
+    setContextMenu({ note, ids, point, openedByKeyboard });
+  }
+
   /** Where a shift-click measures its range from — the last row clicked
    * without shift. Held as an id rather than an index so it survives the list
    * being re-queried, re-sorted, or paged. */
@@ -175,7 +185,7 @@ export function NoteList() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col border-r border-[var(--nb-divider)] bg-[var(--nb-list-surface)]">
+    <div className="nb-under-titlebar nb-column-edge flex h-full w-full flex-col bg-[var(--nb-list-surface)]">
       {view.kind === 'trash' && (
         <div className="shrink-0 px-2 py-1.5">
           <TrashTabs />
@@ -291,7 +301,7 @@ export function NoteList() {
             role="listbox"
             aria-multiselectable
             aria-label={t('noteList.label')}
-            className="relative mx-1.5"
+            className="nb-note-rows relative mx-1.5"
             style={{ height: notes.length * ROW_HEIGHT }}
           >
             {visibleNotes.map(({ note, index }) => (
@@ -339,14 +349,7 @@ export function NoteList() {
                 }}
                 onContextMenu={(event) => {
                   event.preventDefault();
-                  // Right-clicking inside a selection keeps it: the menu is
-                  // about to offer actions on all of it, and collapsing to the
-                  // clicked row first would throw away what was asked for.
-                  if (!multiSelection.includes(note.id)) selectNote(note.id);
-                  setContextMenu({
-                    note,
-                    point: { x: event.clientX, y: event.clientY },
-                  });
+                  showMenu(note, { x: event.clientX, y: event.clientY });
                 }}
               >
                 <button
@@ -354,32 +357,42 @@ export function NoteList() {
                   role="option"
                   data-note-index={index}
                   data-note-id={note.id}
-                  onClick={(event) => onSelect(note.id, event)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== 'ContextMenu' &&
+                      !(event.shiftKey && event.key === 'F10')
+                    )
+                      return;
+                    event.preventDefault();
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    showMenu(note, { x: rect.left + 18, y: rect.bottom }, true);
+                  }}
+                  onClick={(event) => {
+                    // WebKit does not focus a button on click. The list must
+                    // hold focus for the arrow keys to work, and for the
+                    // selection to show as the active one (accent, not grey).
+                    event.currentTarget.focus({ preventScroll: true });
+                    onSelect(note.id, event);
+                  }}
                   aria-current={selectedNoteId === note.id ? 'true' : undefined}
                   aria-selected={isSelected(note.id)}
-                  className={cn(
-                    'flex w-full flex-col gap-0.5 rounded-nb-sm px-2.5 py-2 text-left',
-                    'transition-colors duration-[var(--nb-t-fast)]',
-                    isSelected(note.id)
-                      ? 'bg-[var(--nb-accent-soft)]'
-                      : 'hover:bg-[var(--nb-hover)]',
-                  )}
+                  className="nb-note-row flex w-full flex-col gap-0.5 rounded-[10px] px-2.5 py-2 text-left"
                 >
                   <span className="flex items-center gap-1.5">
                     {note.pinned && (
-                      <Pin size={11} className="shrink-0 text-[var(--nb-accent)]" />
+                      <Pin size={11} className="nb-note-row-pin shrink-0" />
                     )}
-                    <span className="truncate text-[13px] font-medium">
+                    <span className="truncate text-[13px] font-semibold">
                       {note.title || t('noteList.untitled')}
                     </span>
                   </span>
                   <span className="flex items-baseline gap-2">
-                    <span className="shrink-0 text-[12px] text-nb-text-3">
+                    <span className="nb-note-row-date shrink-0 text-[12px]">
                       {note.pdfHit
                         ? t('pdf.pageShort', { page: note.pdfHit.page })
                         : formatDate(note.updatedAt, i18n.language)}
                     </span>
-                    <span className="truncate text-[12px] text-nb-text-3">
+                    <span className="nb-note-row-snippet truncate text-[12px]">
                       <HighlightedSnippet value={note.snippet} />
                     </span>
                   </span>
@@ -399,9 +412,27 @@ export function NoteList() {
       )}
       {contextMenu && (
         <NoteContextMenu
-          note={contextMenu.note}
-          point={contextMenu.point}
+          key={contextMenu.note.id}
+          {...contextMenu}
+          onNewTag={() => setTagTargets(contextMenu.ids)}
           onClose={() => setContextMenu(null)}
+        />
+      )}
+      {tagTargets && (
+        <NameDialog
+          open
+          label={t('noteActions.tag')}
+          maxLength={100}
+          onClose={() => setTagTargets(null)}
+          onSubmit={async (name) => {
+            const result = await ensureTagCommand({ name });
+            if (!result.ok) {
+              useUiStore.getState().showStatusNotice(t('noteActions.tagFailed'));
+              return;
+            }
+            await tagNotesCommand(tagTargets, result.value.id, 'add');
+            setTagTargets(null);
+          }}
         />
       )}
     </div>

@@ -83,7 +83,7 @@ export function GlassSegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        'glass-thin relative gap-0.5 rounded-nb-sm p-0.5',
+        'nb-segments glass-thin relative gap-0.5 rounded-nb-sm p-0.5',
         'border-[0.5px] border-[var(--nb-glass-border)]',
         fill ? 'flex w-full' : 'inline-flex',
         className,

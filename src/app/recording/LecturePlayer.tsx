@@ -43,6 +43,7 @@ import { TranscribeControl } from './TranscribeControl';
 import { ReviewControl } from './ReviewControl';
 import { WrapUp } from './WrapUp';
 import { LiveTranscriptStrip } from './LiveTranscriptStrip';
+import { RecordingTransport } from './RecordingControls';
 import { isTranscriptNote } from '@/lib/review/lecture';
 
 export function LecturePlayer({
@@ -111,13 +112,11 @@ export function LecturePlayer({
   useEffect(() => () => useLecturePlaybackStore.getState().reset(), [noteId]);
 
   if (playback.noteId !== noteId || !playback.recordings.length) {
-    return recordingHere ? (
+    return (
       <>
         <LiveTranscriptStrip noteId={noteId} />
-        <RecordingHint />
+        {recordingHere && <RecordingTransport />}
       </>
-    ) : (
-      <LiveTranscriptStrip noteId={noteId} />
     );
   }
 
@@ -154,117 +153,122 @@ export function LecturePlayer({
     await deleteAttachmentCommand(current.id);
   }
 
+  // A second recording in a note that already has one: the transport takes
+  // the player's place until it is kept, as the player cannot play it yet.
+  if (recordingHere) {
+    return (
+      <>
+        <LiveTranscriptStrip noteId={noteId} />
+        <RecordingTransport />
+      </>
+    );
+  }
+
   return (
     <>
       <LiveTranscriptStrip noteId={noteId} />
-      <div className="nb-lecture-player" role="region" aria-label={t('recording.player')}>
-        {!readOnly && reviewable && <WrapUp noteId={noteId} />}
-        <GlassIconButton
-          label={playback.playing ? t('recording.pause') : t('recording.play')}
-          onClick={() => void playback.toggle()}
-          disabled={playback.loading}
+      <div className="nb-lecture-player-dock">
+        <div
+          className="nb-lecture-player nb-popover"
+          role="region"
+          aria-label={t('recording.player')}
         >
-          {playback.playing ? <Pause size={15} /> : <Play size={15} />}
-        </GlassIconButton>
-        <GlassIconButton
-          label={t('recording.back', { seconds: SKIP_MS / 1000 })}
-          onClick={() => void playback.skip(-SKIP_MS)}
-        >
-          <RotateCcw size={14} />
-        </GlassIconButton>
-        <GlassIconButton
-          label={t('recording.forward', { seconds: SKIP_MS / 1000 })}
-          onClick={() => void playback.skip(SKIP_MS)}
-        >
-          <RotateCw size={14} />
-        </GlassIconButton>
-
-        <span className="nb-lecture-time" aria-live="off">
-          {playback.loading
-            ? t('recording.loading')
-            : duration
-              ? `${position} / ${duration}`
-              : position}
-        </span>
-
-        <input
-          type="range"
-          className="nb-lecture-scrubber"
-          min={0}
-          max={playback.durationMs ?? Math.max(playback.positionMs, 1)}
-          step={1000}
-          value={playback.positionMs}
-          disabled={playback.durationMs === null}
-          aria-label={t('recording.position')}
-          aria-valuetext={duration ? `${position} / ${duration}` : position}
-          // With one recording its name is only worth a hover: in the row it
-          // was an ellipsis taking the scrubber's room.
-          title={current?.name}
-          onChange={(event) => void playback.seek(Number(event.target.value))}
-        />
-
-        {playback.recordings.length > 1 ? (
-          <GlassSelect
-            label={t('recording.choose')}
-            variant="plain"
-            size="sm"
-            className="max-w-[14rem] shrink"
-            value={playback.currentId ?? ''}
-            onChange={(event) => playback.select(event.target.value)}
-          >
-            {playback.recordings.map((recording) => (
-              <option key={recording.id} value={recording.id}>
-                {recording.name}
-              </option>
-            ))}
-          </GlassSelect>
-        ) : null}
-
-        {playback.error && (
-          <span role="status" className="text-[11px] text-[var(--nb-danger)]">
-            {t(`recording.playError.${playback.error}`)}
-          </span>
-        )}
-
-        {transcript && (
+          {!readOnly && reviewable && <WrapUp noteId={noteId} />}
           <GlassIconButton
-            label={t('recording.openTranscript')}
-            onClick={() => void openTranscriptAt(transcript, playback.positionMs)}
+            label={playback.playing ? t('recording.pause') : t('recording.play')}
+            onClick={() => void playback.toggle()}
+            disabled={playback.loading}
           >
-            <FileSearch size={14} />
+            {playback.playing ? <Pause size={15} /> : <Play size={15} />}
           </GlassIconButton>
-        )}
-        {!readOnly && current && (
-          <TranscribeControl
-            noteId={noteId}
-            noteTitle={noteTitle}
-            attachmentId={current.id}
+          <GlassIconButton
+            label={t('recording.back', { seconds: SKIP_MS / 1000 })}
+            onClick={() => void playback.skip(-SKIP_MS)}
+          >
+            <RotateCcw size={14} />
+          </GlassIconButton>
+          <GlassIconButton
+            label={t('recording.forward', { seconds: SKIP_MS / 1000 })}
+            onClick={() => void playback.skip(SKIP_MS)}
+          >
+            <RotateCw size={14} />
+          </GlassIconButton>
+
+          <span className="nb-lecture-time" aria-live="off">
+            {playback.loading
+              ? t('recording.loading')
+              : duration
+                ? `${position} / ${duration}`
+                : position}
+          </span>
+
+          <input
+            type="range"
+            className="nb-lecture-scrubber"
+            min={0}
+            max={playback.durationMs ?? Math.max(playback.positionMs, 1)}
+            step={1000}
+            value={playback.positionMs}
+            disabled={playback.durationMs === null}
+            aria-label={t('recording.position')}
+            aria-valuetext={duration ? `${position} / ${duration}` : position}
+            // With one recording its name is only worth a hover: in the row it
+            // was an ellipsis taking the scrubber's room.
+            title={current?.name}
+            onChange={(event) => void playback.seek(Number(event.target.value))}
           />
-        )}
-        {!readOnly && current && reviewable && (
-          <ReviewControl noteId={noteId} noteTitle={noteTitle} recording={current} />
-        )}
-        <GlassIconButton label={t('recording.save')} onClick={() => void save()}>
-          <Download size={14} />
-        </GlassIconButton>
-        {!readOnly && (
-          <GlassIconButton label={t('recording.remove')} onClick={() => void remove()}>
-            <Trash2 size={14} />
+
+          {playback.recordings.length > 1 ? (
+            <GlassSelect
+              label={t('recording.choose')}
+              variant="plain"
+              size="sm"
+              className="max-w-[14rem] shrink"
+              value={playback.currentId ?? ''}
+              onChange={(event) => playback.select(event.target.value)}
+            >
+              {playback.recordings.map((recording) => (
+                <option key={recording.id} value={recording.id}>
+                  {recording.name}
+                </option>
+              ))}
+            </GlassSelect>
+          ) : null}
+
+          {playback.error && (
+            <span role="status" className="text-[11px] text-[var(--nb-danger)]">
+              {t(`recording.playError.${playback.error}`)}
+            </span>
+          )}
+
+          {transcript && (
+            <GlassIconButton
+              label={t('recording.openTranscript')}
+              onClick={() => void openTranscriptAt(transcript, playback.positionMs)}
+            >
+              <FileSearch size={14} />
+            </GlassIconButton>
+          )}
+          {!readOnly && current && (
+            <TranscribeControl
+              noteId={noteId}
+              noteTitle={noteTitle}
+              attachmentId={current.id}
+            />
+          )}
+          {!readOnly && current && reviewable && (
+            <ReviewControl noteId={noteId} noteTitle={noteTitle} recording={current} />
+          )}
+          <GlassIconButton label={t('recording.save')} onClick={() => void save()}>
+            <Download size={14} />
           </GlassIconButton>
-        )}
+          {!readOnly && (
+            <GlassIconButton label={t('recording.remove')} onClick={() => void remove()}>
+              <Trash2 size={14} />
+            </GlassIconButton>
+          )}
+        </div>
       </div>
     </>
-  );
-}
-
-/** Before the first recording is kept there is nothing to play, but a student
- * who just pressed Record deserves to see where their anchors will go. */
-function RecordingHint() {
-  const { t } = useTranslation();
-  return (
-    <div className="nb-lecture-player nb-lecture-player-hint" role="status">
-      <span className="nb-recording-dot" aria-hidden />
-      <span>{t('recording.anchorsHint')}</span>
-    </div>
   );
 }
