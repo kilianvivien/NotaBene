@@ -167,10 +167,6 @@
   display: flex;
   width: 15.5rem;
   flex-direction: column;
-  border: 0.5px solid var(--nb-control-border);
-  border-radius: 12px;
-  background: var(--nb-menu-surface);
-  box-shadow: var(--nb-shadow-lg);
   font-size: 12px;
   transform-origin: calc(100% - 20px) 100%;
 }

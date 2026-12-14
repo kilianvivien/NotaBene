@@ -242,7 +242,7 @@ export function TranscribeControl({
       {open && (
         <div
           ref={popover}
-          className="nb-transcribe-popover"
+          className="nb-popover nb-transcribe-popover"
           role="dialog"
           aria-labelledby="nb-transcribe-title"
         >

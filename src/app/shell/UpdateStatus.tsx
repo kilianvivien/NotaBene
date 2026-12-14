@@ -43,7 +43,8 @@ export function UpdateStatus() {
 
   if (!updateOffered(state) || !version) return null;
 
-  const percent = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : null;
+  const percent =
+    total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : null;
   const label =
     phase === 'downloading'
       ? percent === null
@@ -97,8 +98,7 @@ export function UpdateStatus() {
           aria-labelledby="nb-update-title"
           className={cn(
             'absolute bottom-[calc(100%+8px)] right-[-6px] z-30 flex w-[17.5rem] flex-col',
-            'rounded-[12px] border-[0.5px] border-[var(--nb-control-border)]',
-            'bg-[var(--nb-menu-surface)] text-[12px] text-nb-text-2 shadow-[var(--nb-shadow-lg)]',
+            'nb-popover text-[12px] text-nb-text-2',
           )}
         >
           <header className="flex items-center justify-between gap-2 py-2 pl-3 pr-1.5">
@@ -170,7 +170,11 @@ export function UpdateStatus() {
                   {t('updates.later')}
                 </GlassButton>
                 {phase !== 'ready' && (
-                  <GlassButton size="sm" variant="ghost" onClick={() => void state.skip()}>
+                  <GlassButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void state.skip()}
+                  >
                     {t('updates.skip')}
                   </GlassButton>
                 )}

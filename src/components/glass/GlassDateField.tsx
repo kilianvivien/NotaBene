@@ -174,7 +174,7 @@ export function GlassDateField({
               role="dialog"
               aria-label={label}
               style={{ top: anchor.top, left: anchor.left, width: POPOVER_WIDTH }}
-              className="glass glass-strong fixed z-[61] rounded-nb-md p-2 shadow-[var(--nb-shadow-lg)]"
+              className="nb-popover fixed z-[61] p-2"
             >
               <div className="mb-1 flex items-center justify-between gap-1">
                 <button

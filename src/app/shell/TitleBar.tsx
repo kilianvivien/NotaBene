@@ -205,7 +205,7 @@ export function TitleBar() {
             </button>
           )}
           {historyOpen && rows.length > 0 && (
-            <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[80] overflow-hidden rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-menu-surface)] text-nb-text shadow-[var(--nb-shadow-lg)]">
+            <div className="nb-popover absolute left-0 right-0 top-[calc(100%+6px)] z-[80] overflow-hidden text-nb-text">
               <ul
                 id="notabene-title-search-results"
                 ref={resultsList}

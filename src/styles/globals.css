@@ -439,13 +439,11 @@ html[data-chrome='revealed'] .nb-reading-controls,
 }
 
 .nb-palette {
+  position: relative;
+  z-index: 0;
   display: flex;
   width: min(560px, 92vw);
   overflow: hidden;
-  border: 1px solid var(--nb-control-border);
-  border-radius: var(--nb-radius-md);
-  background: var(--nb-menu-surface);
-  box-shadow: var(--nb-shadow-lg);
   flex-direction: column;
 }
 

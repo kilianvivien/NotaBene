@@ -316,9 +316,7 @@ export function ContextMenu({
       tabIndex={-1}
       aria-activedescendant={active ? menuItemId(active) : undefined}
       className={cn(
-        'fixed z-[70] max-h-[min(70vh,520px)] min-w-[200px] max-w-[300px] select-none overflow-y-auto rounded-nb-sm p-1.5 outline-none',
-        'nb-menu-frost border border-[var(--nb-control-border)]',
-        'shadow-[var(--nb-shadow-lg)]',
+        'nb-popover nb-popover-scrolls fixed z-[70] max-h-[min(70vh,520px)] min-w-[200px] max-w-[300px] select-none overflow-y-auto p-1.5 outline-none',
         blinking && 'pointer-events-none',
       )}
       style={{ left: position.x, top: position.y }}

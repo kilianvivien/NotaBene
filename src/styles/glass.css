@@ -224,9 +224,31 @@ html[data-theme='dark'] .nb-button-accent {
   }
 }
 
-/* Right-click menus: the floating toolbar's frost, over a denser tint. */
-.nb-menu-frost {
+/* Popovers and menus (2.0): every surface that floats above the window
+ * without a scrim — right-click menus, the search results, the update,
+ * transcription and review popovers, the date picker and the command palette —
+ * is the same Tahoe glass: a dense frost, a hairline rim instead of a border,
+ * a 12px radius and a shadow lighter than a sheet's, because nothing behind
+ * it is dimmed.
+ *
+ * The frost is on a layer behind the content, never on the popover itself:
+ * `backdrop-filter` makes an element the containing block of its `fixed`
+ * descendants, and the transcription popover holds a popup button whose menu
+ * is positioned against the window. Every popover is already positioned with
+ * a z-index, which keeps the layer inside it. */
+.nb-popover {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
+}
+
+.nb-popover::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
   background: var(--nb-menu-float);
+  content: '';
   backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
   -webkit-backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
 }
@@ -236,15 +258,30 @@ html[data-theme='dark'] .nb-button-accent {
  * Keyed to the attribute, not `prefers-reduced-transparency`: WebKit does not
  * implement that query, so the app learns the setting from macOS
  * (`useReduceTransparencyAttribute`). */
+/* A popover that scrolls itself (the right-click menu) would carry the layer
+ * away with its rows, so it frosts itself. It must then hold nothing that is
+ * positioned against the window. */
+.nb-popover-scrolls {
+  background: var(--nb-menu-float);
+  backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
+}
+
+.nb-popover-scrolls::before {
+  content: none;
+}
+
 html[data-reduce-transparency='true'] .glass,
 html[data-reduce-transparency='true'] .glass-strong,
 html[data-reduce-transparency='true'] .glass-thin,
-html[data-reduce-transparency='true'] .nb-menu-frost {
+html[data-reduce-transparency='true'] .nb-popover::before,
+html[data-reduce-transparency='true'] .nb-popover-scrolls {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-html[data-reduce-transparency='true'] .nb-menu-frost {
+html[data-reduce-transparency='true'] .nb-popover::before,
+html[data-reduce-transparency='true'] .nb-popover-scrolls {
   background: var(--nb-menu-surface);
 }
 
