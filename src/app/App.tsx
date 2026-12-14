@@ -65,9 +65,9 @@ import { useAppleFmStore } from '@/lib/state/appleFmStore';
 /** Pane widths live here rather than in each pane's class list, because the
  * collapse animation has to know them. Each pane still owns everything else
  * about its own layout. */
-const SIDEBAR_WIDTH = 240;
+const SIDEBAR_WIDTH = 248;
 const NOTE_LIST_WIDTH = 290;
-const INSPECTOR_WIDTH = 280;
+const INSPECTOR_WIDTH = 296;
 /** A slide is a landscape page: at the inspector's width it is a thumbnail. */
 const SLIDES_WIDTH = { min: 280, max: 420 };
 /** What the note keeps of a small window before the slide stops growing. */
@@ -286,7 +286,13 @@ export function App() {
             open={inspectorVisible || slides !== null}
             width={slides ? slidesWidth : INSPECTOR_WIDTH}
           >
-            {slides ? <SlidePane slides={slides} /> : <Inspector />}
+            {/* Floats as an inset panel, mirroring the sidebar; opaque, because
+                what it holds is read closely. */}
+            <div className="nb-inspector-dock h-full">
+              <div className="nb-inspector-panel h-full">
+                {slides ? <SlidePane slides={slides} /> : <Inspector />}
+              </div>
+            </div>
           </CollapsiblePane>
         </div>
         <StatusBar />

@@ -145,7 +145,7 @@ html[data-theme='light'] {
   --nb-panel-rim:
     inset 0 1px 0 rgb(255 255 255 / 70%), inset 0 0 0 0.5px rgb(255 255 255 / 45%),
     0 0 0 0.5px rgb(0 0 0 / 12%);
-  --nb-panel-shadow: 0 6px 22px rgb(35 30 24 / 10%);
+  --nb-panel-shadow: 0 1px 3px rgb(35 30 24 / 7%);
   /* Controls (2.0): toolbar capsules and bordered buttons, drawn as Tahoe
      draws them — a light fill, a hairline edge and a top highlight rather
      than a box with a border. */
@@ -223,7 +223,7 @@ html[data-theme='dark'] {
   --nb-panel-rim:
     inset 0 1px 0 rgb(255 255 255 / 12%), inset 0 0 0 0.5px rgb(255 255 255 / 8%),
     0 0 0 0.5px rgb(0 0 0 / 60%);
-  --nb-panel-shadow: 0 8px 28px rgb(0 0 0 / 40%);
+  --nb-panel-shadow: 0 1px 3px rgb(0 0 0 / 35%);
   --nb-capsule: rgb(255 255 255 / 7%);
   --nb-button: rgb(255 255 255 / 10%);
   --nb-button-hover: rgb(255 255 255 / 15%);

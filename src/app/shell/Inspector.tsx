@@ -100,7 +100,7 @@ export function Inspector() {
   return (
     <aside
       aria-label={t('inspector.details')}
-      className="flex h-full w-full flex-col gap-4 overflow-y-auto [scrollbar-gutter:stable] border-l border-[var(--nb-divider)] bg-[var(--nb-sidebar-surface)] p-3"
+      className="flex h-full w-full flex-col gap-4 overflow-y-auto [scrollbar-gutter:stable] p-3"
     >
       <GlassSegmentedControl<VisibleTab>
         label={t('inspector.details')}

@@ -98,10 +98,14 @@ body {
  * transparency needs nothing here: macOS makes the material itself opaque. */
 .nb-sidebar-dock {
   box-sizing: border-box;
-  padding: 8px 0 8px 8px;
-  background: var(--nb-chrome-surface);
+  padding: 8px;
+  background: var(--nb-surface);
 }
 
+/* Both docks inset their panel on every side and paint the margin in the
+ * content colour. A panel flush against its column's edge had its shadow cut
+ * in a hard line by the column's `overflow: hidden`, and showed a differently
+ * coloured notch outside each rounded corner. */
 .nb-sidebar-panel {
   overflow: hidden;
   border-radius: 18px;
@@ -129,6 +133,26 @@ body {
   .nb-titlebar {
     transition: padding-left var(--nb-t-base) var(--nb-ease-out);
   }
+}
+
+/* The inspector (and the slides that share its place) float the same way on
+ * the right, inset under the toolbar and above the status bar. It stays
+ * opaque on every runtime: versions, links and answers are read closely. */
+.nb-inspector-dock {
+  box-sizing: border-box;
+  padding: 4px 8px 8px;
+  background: var(--nb-surface);
+}
+
+.nb-inspector-panel {
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--nb-sidebar-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-panel-shadow);
+}
+
+html[data-focus='true'] .nb-inspector-dock {
+  background: var(--nb-stock);
 }
 
 html[data-window-material='true'],

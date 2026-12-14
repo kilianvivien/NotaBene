@@ -1,4 +1,5 @@
-/* Slides beside the note (plan §4 item 6): the inspector's surface, a page. */
+/* Slides beside the note (plan §4 item 6), on the inspector's floating panel
+   (`.nb-inspector-panel`). */
 
 .nb-slides {
   display: flex;
@@ -6,8 +7,6 @@
   height: 100%;
   flex-direction: column;
   gap: 8px;
-  border-left: 1px solid var(--nb-divider);
-  background: var(--nb-sidebar-surface);
   padding: 10px 12px;
 }
 
