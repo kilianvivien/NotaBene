@@ -1117,18 +1117,19 @@
    lightness and turning the hue back round keeps each colour's identity —
    the same trick Excalidraw's own dark mode uses. Display only: the stored
    SVG, and so every export, is untouched. */
-/* #fbfaf8 paper under `invert(0.92)` comes out at #181817; the card matches
-   it so the map does not sit on a visibly different rectangle. */
+/* #fbfaf8 paper under `invert(0.905)` comes out at #1b1b1a, the dark page
+   (`--nb-paper`); the card matches it so the map does not sit on a visibly
+   different rectangle. Change one and recompute the other. */
 html[data-theme='dark'] .nb-mind-map-preview,
 html[data-theme='dark'] .nb-diagram-preview,
 html[data-theme='dark'] .nb-drawing-preview[data-themed] {
-  background: #181817;
+  background: #1b1b1a;
 }
 
 html[data-theme='dark'] .nb-mind-map-preview img,
 html[data-theme='dark'] .nb-diagram-preview img,
 html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
-  filter: invert(0.92) hue-rotate(180deg);
+  filter: invert(0.905) hue-rotate(180deg);
 }
 
 /* ---------------------------------------------------------------------------
