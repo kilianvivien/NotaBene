@@ -110,7 +110,8 @@ html[data-theme='light'] {
      would leave the covered words readable *through* the controls, which is a
      legibility bug rather than a lighter surface; the blur that goes with it
      (`editor.css`) is what turns them into a wash. Dropped back to the opaque
-     colour under `prefers-reduced-transparency`. */
+     colour when macOS's Reduce transparency is on
+     (`html[data-reduce-transparency]`). */
   --nb-toolbar-float: rgb(248 247 244 / 50%);
   --nb-menu-surface: #fbfaf7;
   /* Menus frost like the floating toolbar, but stay denser: they are read

@@ -1486,14 +1486,13 @@ html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
  *
  * Where the reader has asked for less of that, the blur is dropped and the
  * surface goes back to the opaque token — a milky panel with no blur behind it
- * is the one result worse than either. */
-@media (prefers-reduced-transparency: reduce) {
-  .nb-editor-toolbar,
-  .nb-find-replace {
-    background: var(--nb-toolbar-surface);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
+ * is the one result worse than either. The attribute comes from macOS
+ * (`useReduceTransparencyAttribute`); WebKit has no media query for it. */
+html[data-reduce-transparency='true'] .nb-editor-toolbar,
+html[data-reduce-transparency='true'] .nb-find-replace {
+  background: var(--nb-toolbar-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .nb-find-replace input {

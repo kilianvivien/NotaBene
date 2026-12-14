@@ -5,6 +5,7 @@
 //! and QuickLook. The shared core handles format work such as exports. The
 //! editor and AI orchestration stay in TypeScript.
 
+mod accessibility;
 mod ai;
 mod apple_fm;
 mod asset_protocol;
@@ -169,9 +170,11 @@ pub fn run() {
             app.manage(tts::VoxtralManager::new(handle).map_err(std::io::Error::other)?);
             app.manage(tts::KokoroManager::new(handle).map_err(std::io::Error::other)?);
             mcp::init(handle);
+            accessibility::watch(handle.clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            accessibility::reduce_transparency,
             storage::storage_summary,
             storage::library_access_status,
             storage::library_relocate,

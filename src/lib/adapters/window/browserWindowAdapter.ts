@@ -28,4 +28,18 @@ export const browserWindowAdapter: WindowAdapter = {
 
   // The browser draws its own chrome; there is no window appearance to set.
   async setTheme() {},
+
+  // Chromium answers the media query; a browser that does not know it answers
+  // "no preference", which is the honest default.
+  async onReduceTransparency(listener) {
+    const query = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
+    if (!query) {
+      listener(false);
+      return () => {};
+    }
+    const onChange = () => listener(query.matches);
+    onChange();
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  },
 };

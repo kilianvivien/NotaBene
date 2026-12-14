@@ -151,19 +151,20 @@
 }
 
 /* NotaBene's surfaces are already opaque; this explicit override protects
- * that contract if a future visual treatment adds blur or translucency. */
-@media (prefers-reduced-transparency: reduce) {
-  .glass,
-  .glass-strong,
-  .glass-thin,
-  .nb-menu-frost {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
+ * that contract if a future visual treatment adds blur or translucency.
+ * Keyed to the attribute, not `prefers-reduced-transparency`: WebKit does not
+ * implement that query, so the app learns the setting from macOS
+ * (`useReduceTransparencyAttribute`). */
+html[data-reduce-transparency='true'] .glass,
+html[data-reduce-transparency='true'] .glass-strong,
+html[data-reduce-transparency='true'] .glass-thin,
+html[data-reduce-transparency='true'] .nb-menu-frost {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 
-  .nb-menu-frost {
-    background: var(--nb-menu-surface);
-  }
+html[data-reduce-transparency='true'] .nb-menu-frost {
+  background: var(--nb-menu-surface);
 }
 
 /* The vocabulary cloud settles in word by word, heaviest first from the

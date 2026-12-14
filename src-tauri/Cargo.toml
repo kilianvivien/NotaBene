@@ -103,8 +103,19 @@ objc2-foundation = { version = "0.3", features = [
     "NSArray",
     "NSData",
     "NSDictionary",
+    "NSNotification",
+    "NSOperation",
     "NSString",
+    "block2",
 ] }
+# Reduce transparency (accessibility.rs): WebKit has no media query for it, so
+# the setting and its change notification come from AppKit.
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSAccessibility",
+    "NSWorkspace",
+] }
+block2 = "0.6"
 objc2-vision = { version = "0.3", default-features = false, features = [
     "std",
     "VNRequest",

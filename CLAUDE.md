@@ -74,10 +74,20 @@ Four rules carry most of the weight:
 
 - Build UI from `src/components/glass/` and the tokens in
   `src/styles/tokens.css`. Support light and dark themes plus the selectable
-  accent palette. NotaBene uses opaque, readable surfaces; do not imitate
-  transparency with coloured gradients. Token prefix is `--nb-`.
-- The shell fills the window edge to edge — the OS draws the frame. Do not
-  reintroduce an inset, rounded "window" panel.
+  accent palette. Token prefix is `--nb-`.
+- **2.0 aims for the most native macOS look (owner, 2026-12-14)**, targeting
+  Tahoe 26 and Sequoia 15 (`docs/plan.md` §9.1). Follow Tahoe's conventions
+  over house habit: a floating inset glass sidebar over the window's real
+  material, glass toolbar capsules, floating sheets, native menus where they
+  can keep behaviour. Transparency must be real (window vibrancy or
+  `backdrop-filter`), never imitated with coloured gradients, and text on it
+  must stay readable. The note itself stays on an opaque paper surface.
+- Every translucent surface turns opaque under `html[data-reduce-transparency='true']`,
+  which comes from macOS (`accessibility.rs`); WebKit has no
+  `prefers-reduced-transparency`, so never rely on the media query alone.
+- The window itself fills the screen edge to edge — the OS draws the frame.
+  Panels inside it may float and round their corners as Tahoe's do; the
+  whole shell must not become an inset "window" panel.
 - Split state in `src/lib/state/`: `uiStore` (chrome), `libraryStore` (read
   cache), `editorStore` (open note + autosave), `settingsStore`.
   `libraryStore` is a cache of reads, never a source of truth; after any write,

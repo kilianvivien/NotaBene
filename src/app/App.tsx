@@ -21,6 +21,7 @@ import { CollapsiblePane } from './shell/CollapsiblePane';
 import { useChromeRevealed } from './shell/useChromeReveal';
 import { useWindowWidth } from './shell/useWindowWidth';
 import { useFullscreenAttribute } from './shell/useFullscreen';
+import { useReduceTransparencyAttribute } from './shell/useReduceTransparency';
 import { ReadingControls } from './shell/ReadingControls';
 import { TemplatePicker } from './organization/TemplatePicker';
 import { ExportDialog } from './export/ExportDialog';
@@ -118,6 +119,7 @@ export function App() {
   );
   const chromeRevealed = useChromeRevealed();
   useFullscreenAttribute();
+  useReduceTransparencyAttribute();
 
   useAppCommands();
 

@@ -2824,6 +2824,7 @@ version = "1.9.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "block2",
  "chrono",
  "crispasr",
  "crispasr-sys",
@@ -2833,6 +2834,7 @@ dependencies = [
  "notabene-core",
  "notabene-docparse-client",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "objc2-vision",
  "rand 0.9.5",

@@ -24,4 +24,10 @@ export interface WindowAdapter {
    * leave them looking squashed.
    */
   setTheme(theme: 'light' | 'dark' | null): Promise<void>;
+  /**
+   * Report whether the reader has asked for less transparency — once now, and
+   * again whenever it changes. WebKit has no `prefers-reduced-transparency`,
+   * so in the app the answer comes from macOS itself. Returns the unsubscribe.
+   */
+  onReduceTransparency(listener: (reduce: boolean) => void): Promise<() => void>;
 }
