@@ -1,230 +1,210 @@
 import {
   Archive,
+  ArchiveRestore,
   Combine,
+  FolderInput,
   FolderOpen,
+  Headphones,
+  Layers,
   Pin,
   PinOff,
+  Plus,
   RotateCcw,
   Share,
+  Sparkles,
   Tag,
+  Tags,
   Trash2,
+  type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ContextMenu, type ContextPoint } from '@/components/glass';
 import {
+  ContextMenu,
+  type ContextMenuEntry,
+  type ContextPoint,
+} from '@/components/glass';
+import {
+  APP_COMMANDS,
   archiveNotesCommand,
-  restoreNoteCommand,
   restoreNotesCommand,
+  runAppCommand,
   tagNotesCommand,
-  trashNoteCommand,
   trashNotesCommand,
   updateNoteCommand,
 } from '@/lib/commands';
 import { tagLabel } from '@/lib/notes/tagLabel';
-import type { NoteSummary } from '@/lib/schema';
+import type { NoteSummary, Tag as NoteTag } from '@/lib/schema';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
+import { moveItems } from './noteMenuItems';
+import { commandShortcut } from './useCommandSearch';
 
-export type { ContextPoint };
+type SheetCommand =
+  'ai.synthesize' | 'ai.flashcards' | 'ai.podcast' | 'note.export' | 'note.merge';
 
 export function NoteContextMenu({
   note,
+  ids,
   point,
+  openedByKeyboard,
+  onNewTag,
   onClose,
 }: {
   note: NoteSummary;
+  ids: string[];
   point: ContextPoint;
+  openedByKeyboard: boolean;
+  onNewTag(): void;
   onClose(): void;
 }) {
   const { t } = useTranslation();
-  const selectNote = useUiStore((state) => state.selectNote);
-  const setExportOpen = useUiStore((state) => state.setExportOpen);
-  const setMergeOpen = useUiStore((state) => state.setMergeOpen);
-  const multiSelection = useUiStore((state) => state.multiSelection);
-  const openNote = useEditorStore((state) => state.openNote);
+  const courses = useLibraryStore((state) => state.courses);
   const tags = useLibraryStore((state) => state.tags);
   const notes = useLibraryStore((state) => state.notes);
+  const bulk = ids.length > 1;
+  const targets = new Set(ids);
+  const rows = bulk ? notes.filter((row) => targets.has(row.id)) : [note];
 
-  // The row was already checked against the selection before this menu opened
-  // (`NoteList` leaves a selection intact when you right-click inside it), so
-  // a non-empty selection here is one this note belongs to.
-  const selection = multiSelection.length ? multiSelection : null;
-
-  // For a selection, a tag is "on" when any selected note carries it, and it
-  // is offered for adding when any note lacks it — so a mixed selection can be
-  // brought to either state in one gesture, and a uniform one shows one side.
-  const applied = new Set(
-    selection
-      ? notes.filter((row) => selection.includes(row.id)).flatMap((row) => row.tagIds)
-      : note.tagIds,
-  );
-  const missing = new Set(
-    selection
-      ? notes
-          .filter((row) => selection.includes(row.id))
-          .flatMap((row) =>
-            tags.filter((tag) => !row.tagIds.includes(tag.id)).map((tag) => tag.id),
-          )
-      : tags.filter((tag) => !note.tagIds.includes(tag.id)).map((tag) => tag.id),
-  );
-  const availableTags = tags.filter((tag) => missing.has(tag.id));
-  const appliedTags = tags.filter((tag) => applied.has(tag.id));
-
-  async function update(patch: {
-    pinned?: boolean;
-    archived?: boolean;
-    tagIds?: string[];
-  }) {
-    await useEditorStore.getState().flush();
-    const result = await updateNoteCommand({ noteId: note.id, ...patch });
-    if (!result.ok) return;
-    if (patch.archived) {
-      if (useEditorStore.getState().note?.id === note.id) {
-        await useEditorStore.getState().closeNote();
+  async function runSheet(id: SheetCommand) {
+    // Study sheets read the selection but save their result into the open
+    // editor. A secondary click can target a row the editor hasn't loaded.
+    if (id.startsWith('ai.')) {
+      const editor = useEditorStore.getState();
+      if (!editor.note || !targets.has(editor.note.id)) {
+        const ui = useUiStore.getState();
+        ui.selectNote(note.id);
+        if (bulk) ui.setMultiSelection(ids);
+        await editor.openNote(note.id, { keepCurrent: true });
+        if (useEditorStore.getState().note?.id !== note.id) return;
       }
-      useUiStore.getState().selectNote(null);
-    } else if (useEditorStore.getState().note?.id === note.id) {
-      await useEditorStore.getState().openNote(note.id);
     }
+    await runAppCommand(id);
   }
 
-  if (selection) {
-    return (
-      <ContextMenu
-        point={point}
-        onClose={onClose}
-        header={t('noteList.selectedCount', { count: selection.length })}
-        items={
-          note.trashedAt
-            ? [
-                {
-                  id: 'restore',
-                  label: t('noteActions.restore'),
-                  icon: RotateCcw,
-                  onSelect: () => void restoreNotesCommand(selection),
-                },
-              ]
-            : [
-                {
-                  id: 'merge',
-                  label: t('bulk.merge'),
-                  icon: Combine,
-                  onSelect: () => setMergeOpen(true),
-                },
-                {
-                  id: 'export',
-                  label: t('export.action'),
-                  icon: Share,
-                  onSelect: () => setExportOpen(true),
-                },
-                {
-                  id: 'archive',
-                  label: t('noteActions.archive'),
-                  icon: Archive,
-                  onSelect: () => void archiveNotesCommand(selection, true),
-                },
-                // Tags only, no course list: moving a selection is what
-                // dragging it onto the sidebar does, and the selection bar's
-                // Move button is where that lives as a click.
-                ...(availableTags.length || appliedTags.length ? [null] : []),
-                ...availableTags.map((tag) => ({
-                  id: `tag-${tag.id}`,
-                  label: `+ ${tagLabel(tag, t).full}`,
-                  ariaLabel: t('noteActions.addTag', { tag: tagLabel(tag, t).full }),
-                  icon: Tag,
-                  swatch: tag.color,
-                  onSelect: () => void tagNotesCommand(selection, tag.id, 'add'),
-                })),
-                ...appliedTags.map((tag) => ({
-                  id: `untag-${tag.id}`,
-                  label: `− ${tagLabel(tag, t).full}`,
-                  ariaLabel: t('noteActions.removeTag', { tag: tagLabel(tag, t).full }),
-                  icon: Tag,
-                  swatch: tag.color,
-                  onSelect: () => void tagNotesCommand(selection, tag.id, 'remove'),
-                })),
-                null,
-                {
-                  id: 'trash',
-                  label: t('noteActions.moveToTrash'),
-                  icon: Trash2,
-                  danger: true,
-                  onSelect: () => void trashNotesCommand(selection),
-                },
-              ]
-        }
-      />
+  function sheet(id: SheetCommand, icon: LucideIcon): ContextMenuEntry {
+    const command = APP_COMMANDS[id];
+    return {
+      id,
+      label: t(command.labelKey),
+      icon,
+      shortcut: commandShortcut(command.accelerator) ?? undefined,
+      onSelect: () => void runSheet(id),
+    };
+  }
+
+  const items: ContextMenuEntry[] = [];
+  if (!bulk) {
+    items.push({
+      id: 'open',
+      label: t('noteActions.open'),
+      icon: FolderOpen,
+      onSelect: () => {
+        useUiStore.getState().selectNote(note.id);
+        void useEditorStore.getState().openNote(note.id, { keepCurrent: true });
+      },
+    });
+  }
+  if (note.trashedAt) {
+    items.push({
+      id: 'restore',
+      label: t('noteActions.restore'),
+      icon: RotateCcw,
+      onSelect: () => void restoreNotesCommand(ids),
+    });
+  } else {
+    if (!bulk) {
+      items.push({
+        id: 'pin',
+        label: note.pinned ? t('noteActions.unpin') : t('noteActions.pin'),
+        icon: note.pinned ? PinOff : Pin,
+        onSelect: () => void updateNoteCommand({ noteId: note.id, pinned: !note.pinned }),
+      });
+    }
+    // A mixed selection offers both operations. The bulk command skips
+    // notes which already have the requested state.
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      for (const id of row.tagIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    const tagItem = (tag: NoteTag, mode: 'add' | 'remove') => ({
+      id: `${mode}-${tag.id}`,
+      label: tagLabel(tag, t).full,
+      swatch: tag.color,
+      onSelect: () => void tagNotesCommand(ids, tag.id, mode),
+    });
+    const applied = tags.filter((tag) => counts.has(tag.id));
+    items.push(
+      null,
+      {
+        id: 'move',
+        label: t('noteActions.move'),
+        icon: FolderInput,
+        submenu: moveItems(ids, courses, t('sidebar.inbox')),
+      },
+      {
+        id: 'tag',
+        label: t('noteActions.tag'),
+        icon: Tag,
+        submenu: [
+          {
+            id: 'new-tag',
+            label: t('noteActions.newTag'),
+            icon: Plus,
+            onSelect: onNewTag,
+          },
+          null,
+          ...tags
+            .filter((tag) => counts.get(tag.id) !== ids.length)
+            .map((tag) => tagItem(tag, 'add')),
+        ],
+      },
+    );
+    if (applied.length)
+      items.push({
+        id: 'untag',
+        label: t('noteActions.untag'),
+        icon: Tags,
+        submenu: applied.map((tag) => tagItem(tag, 'remove')),
+      });
+    items.push(
+      null,
+      sheet('ai.synthesize', Sparkles),
+      sheet('ai.flashcards', Layers),
+      sheet('ai.podcast', Headphones),
+      null,
+      sheet('note.export', Share),
+    );
+    if (bulk) items.push(sheet('note.merge', Combine));
+    const archived = rows.every((row) => row.archived);
+    items.push(
+      null,
+      {
+        id: 'archive',
+        label: archived ? t('noteActions.unarchive') : t('noteActions.archive'),
+        icon: archived ? ArchiveRestore : Archive,
+        onSelect: () => void archiveNotesCommand(ids, !archived),
+      },
+      {
+        id: 'trash',
+        label: t('noteActions.moveToTrash'),
+        icon: Trash2,
+        danger: true,
+        onSelect: () => void trashNotesCommand(ids),
+      },
     );
   }
-
   return (
     <ContextMenu
       point={point}
       onClose={onClose}
-      header={note.title || t('noteList.untitled')}
-      items={[
-        {
-          id: 'open',
-          label: t('noteActions.open'),
-          icon: FolderOpen,
-          onSelect: () => {
-            selectNote(note.id);
-            void openNote(note.id);
-          },
-        },
-        ...(note.trashedAt
-          ? [
-              {
-                id: 'restore',
-                label: t('noteActions.restore'),
-                icon: RotateCcw,
-                onSelect: () => void restoreNoteCommand(note.id),
-              },
-            ]
-          : [
-              {
-                id: 'pin',
-                label: note.pinned ? t('noteActions.unpin') : t('noteActions.pin'),
-                icon: note.pinned ? PinOff : Pin,
-                onSelect: () => void update({ pinned: !note.pinned }),
-              },
-              {
-                id: 'archive',
-                label: note.archived
-                  ? t('noteActions.unarchive')
-                  : t('noteActions.archive'),
-                icon: Archive,
-                onSelect: () => void update({ archived: !note.archived }),
-              },
-              ...(availableTags.length || appliedTags.length ? [null] : []),
-              ...availableTags.map((tag) => ({
-                id: `tag-${tag.id}`,
-                label: `+ ${tagLabel(tag, t).full}`,
-                ariaLabel: t('noteActions.addTag', { tag: tagLabel(tag, t).full }),
-                icon: Tag,
-                swatch: tag.color,
-                onSelect: () => void update({ tagIds: [...note.tagIds, tag.id] }),
-              })),
-              ...appliedTags.map((tag) => ({
-                id: `untag-${tag.id}`,
-                label: `− ${tagLabel(tag, t).full}`,
-                ariaLabel: t('noteActions.removeTag', { tag: tagLabel(tag, t).full }),
-                icon: Tag,
-                swatch: tag.color,
-                onSelect: () =>
-                  void update({ tagIds: note.tagIds.filter((id) => id !== tag.id) }),
-              })),
-              null,
-              {
-                id: 'trash',
-                label: t('noteActions.moveToTrash'),
-                icon: Trash2,
-                danger: true,
-                onSelect: () => void trashNoteCommand(note.id),
-              },
-            ]),
-      ]}
+      openedByKeyboard={openedByKeyboard}
+      header={
+        bulk
+          ? t('noteList.selectedCount', { count: ids.length })
+          : note.title || t('noteList.untitled')
+      }
+      items={items}
     />
   );
 }

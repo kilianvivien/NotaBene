@@ -17,208 +17,168 @@
 
 .wl-body {
   display: grid;
-  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
-  gap: 28px;
-  padding: 26px 26px 22px 30px;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  padding: 10px;
+  gap: 14px;
 }
-
-/* ---------- Introduction and the feature list ---------- */
 
 .wl-intro {
   display: flex;
-  min-width: 0;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 26px 18px;
+  text-align: center;
 }
 
 .wl-icon {
-  display: block;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  border-radius: 15px;
   box-shadow: var(--nb-shadow-sm);
 }
 
-.wl-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--nb-text-2);
-}
-
 .wl-headline {
-  margin-top: 14px;
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.14;
-  letter-spacing: -0.01em;
-  color: var(--nb-text);
+  margin-top: 16px;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
   text-wrap: balance;
 }
 
 .wl-lead {
-  margin-top: 10px;
+  margin-top: 12px;
+  max-width: 32ch;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.5;
   color: var(--nb-text-2);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
-.wl-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 18px;
-  border-radius: 16px;
-  padding: 4px;
-  background: var(--nb-sheet-row);
-  box-shadow: 0 0 0 0.5px var(--nb-divider);
-}
-
-.wl-tab {
-  position: relative;
+.wl-actions {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  padding: 5px 10px;
-  border-radius: 12px;
-  text-align: left;
+  margin-top: 28px;
+  width: 100%;
+  gap: 8px;
+}
+
+.wl-actions button {
+  height: auto;
+  min-height: 38px;
+  padding-block: 7px;
+}
+
+.wl-hint {
+  font-size: 11.5px;
   color: var(--nb-text-2);
-  transition:
-    background-color var(--nb-t-fast) var(--nb-ease-out),
-    color var(--nb-t-fast) var(--nb-ease-out);
+  margin-bottom: 10px;
 }
 
-.wl-tab:hover {
-  background: var(--nb-hover);
-}
-
-.wl-tab:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--nb-accent-ring);
-}
-
-.wl-tab.is-selected {
-  background: var(--nb-accent-soft);
-  color: var(--nb-text);
-}
-
-.wl-tab-icon {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--nb-text-2);
-  transition:
-    background-color var(--nb-t-base) var(--nb-ease-out),
-    color var(--nb-t-base) var(--nb-ease-out);
-}
-
-.wl-tab.is-selected .wl-tab-icon {
-  background: var(--nb-accent);
-  color: var(--nb-text-on-accent);
-}
-
-.wl-tab-text {
-  display: grid;
-  grid-template-rows: auto 0fr;
-  padding-top: 4px;
-  transition: grid-template-rows var(--nb-t-slow) var(--nb-ease-out);
-}
-
-.wl-tab.is-selected .wl-tab-text {
-  grid-template-rows: auto 1fr;
-}
-
-.wl-tab-title {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-/* Only the chosen feature says what it does: six sentences at once is a
- * paragraph, and the scene beside it is already the explanation. */
-.wl-tab-description {
-  overflow: hidden;
+.wl-error {
   font-size: 12px;
-  line-height: 1.45;
-  color: var(--nb-text-2);
-  opacity: 0;
-  transition: opacity var(--nb-t-base) var(--nb-ease-out);
+  color: var(--nb-danger);
 }
 
-.wl-tab.is-selected .wl-tab-description {
-  /* One line each, so the column (and the panel with it) keeps one height
-   * from feature to feature. */
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  padding-top: 2px;
-  opacity: 1;
-}
-
-/* How long until the next feature — a reading-progress rule, not a timer. */
-.wl-progress {
-  position: absolute;
-  top: 9px;
-  bottom: 9px;
-  left: 4px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--nb-accent);
-  transform-origin: top;
-}
-
-/* ---------- The stage ---------- */
-
+/* The illustration and caption share a fixed stage so the sheet and its
+ * controls stay still while the tour advances. */
 .wl-stage-wrap {
   position: relative;
   min-width: 0;
-  /* Clears the sheet's ✕, which sits in the top-right corner above it. */
-  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22px 18px 18px;
+  border-radius: 19px;
+  overflow: hidden;
+  background: var(--nb-sidebar-surface);
+  box-shadow: inset 0 0 0 0.5px var(--nb-divider);
 }
 
 .wl-stage {
-  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+}
+
+.wl-caption {
+  text-align: center;
+  padding-inline: 32px;
+  min-height: 54px;
+}
+
+.wl-caption h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.wl-caption p {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--nb-text-2);
+}
+
+.wl-preview {
   display: grid;
-  height: 100%;
-  min-height: 360px;
   place-items: center;
-  overflow: hidden;
-  padding: 28px;
-  border: 1px solid var(--nb-divider);
-  border-radius: var(--nb-radius-lg);
-  background-color: var(--nb-inset-surface);
-  /* A dot grid, like the page of a squared notebook seen from a distance. */
-  background-image: radial-gradient(var(--nb-divider-strong) 1px, transparent 1.2px);
-  background-size: 18px 18px;
-  background-position: 9px 9px;
+  flex: 1;
+  min-height: 360px;
+  padding-block: 12px 20px;
+}
+
+.wl-controls,
+.wl-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.wl-controls {
+  padding: 4px;
+}
+
+.wl-controls button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--nb-text-2);
+  transition:
+    background-color var(--nb-t-fast),
+    color var(--nb-t-fast);
+}
+
+.wl-controls button:hover {
+  background: var(--nb-hover);
+}
+
+.wl-controls .wl-tab[aria-selected='true'] {
+  background: var(--nb-accent);
+  color: var(--nb-paper);
 }
 
 .wl-playback {
+  position: relative;
+  margin-left: 9px;
+}
+
+.wl-playback::before {
+  content: '';
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border-radius: 999px;
-  border: 1px solid var(--nb-divider);
-  background: var(--nb-glass-strong);
-  color: var(--nb-text-2);
-  box-shadow: var(--nb-shadow-sm);
+  left: -6px;
+  height: 16px;
+  width: 1px;
+  background: var(--nb-divider-strong);
 }
 
-.wl-playback:hover {
-  color: var(--nb-text);
-}
-
-.wl-playback:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--nb-accent-ring);
+.wl-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--nb-accent);
+  transform-origin: left;
 }
 
 .wl-scene {
@@ -969,99 +929,33 @@
   color: var(--nb-text-3);
 }
 
-/* ---------- The way in ---------- */
+/* Compact windows */
 
-.wl-footer {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 26px 20px 30px;
-  border-top: 1px solid var(--nb-divider);
+@media (max-height: 680px) {
+  .wl-preview {
+    min-height: 330px;
+  }
+
+  .wl-intro {
+    padding-block: 16px;
+  }
+
+  .wl-actions {
+    margin-top: 20px;
+  }
 }
 
-.wl-footer-note {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--nb-text-3);
-}
-
-.wl-error {
-  max-width: 220px;
-  font-size: 12px;
-  color: var(--nb-danger);
-}
-
-/* ---------- Narrow windows ---------- */
-
-@media (max-width: 760px) {
+@media (max-width: 810px) {
   .wl-body {
     grid-template-columns: minmax(0, 1fr);
-    padding: 22px 20px 18px;
   }
 
-  .wl-stage {
-    height: 320px;
-    min-height: 0;
-    padding: 20px;
+  .wl-intro {
+    padding-block: 12px;
   }
 
-  .wl-footer {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 14px 20px 18px;
-  }
-
-  .wl-organize,
-  .wl-plan {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wl-mini-sidebar,
-  .wl-calendar {
-    display: none;
-  }
-}
-
-/* The app's smallest window is 600px tall. Trim what can be trimmed rather
- * than scroll a welcome. */
-@media (max-height: 720px) {
-  .wl-body {
-    padding-top: 18px;
-    padding-bottom: 14px;
-  }
-
-  .wl-headline {
-    font-size: 25px;
-  }
-
-  .wl-tabs {
-    margin-top: 12px;
-  }
-
-  .wl-tab {
-    padding-top: 3px;
-    padding-bottom: 3px;
-  }
-
-  .wl-tab-icon {
-    width: 22px;
-    height: 22px;
-    border-radius: 7px;
-  }
-
-  .wl-tab-text {
-    padding-top: 2px;
-  }
-
-  .wl-stage {
-    min-height: 320px;
-  }
-
-  .wl-footer {
-    padding-top: 12px;
-    padding-bottom: 16px;
+  .wl-actions {
+    max-width: 320px;
   }
 }
 
@@ -1173,7 +1067,7 @@
 
   @keyframes wl-fill {
     from {
-      transform: scaleY(0);
+      transform: scaleX(0);
     }
   }
 

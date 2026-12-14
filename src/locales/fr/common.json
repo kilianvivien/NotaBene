@@ -44,6 +44,11 @@
     "selectedCount_other": "{{count}} notes sélectionnées"
   },
   "noteActions": {
+    "move": "Déplacer vers",
+    "tag": "Ajouter une étiquette",
+    "untag": "Retirer une étiquette",
+    "newTag": "Nouvelle étiquette…",
+    "tagFailed": "Création impossible. Utilisez entre 1 et 100 caractères.",
     "open": "Ouvrir",
     "pin": "Épingler",
     "unpin": "Désépingler",
@@ -1956,9 +1961,7 @@
   },
   "welcome": {
     "label": "Bienvenue dans NotaBene",
-    "eyebrow": "Bienvenue dans NotaBene",
-    "headline": "Des notes de cours qui restent sur votre Mac.",
-    "lead": "Écrivez, rangez et révisez. Tout reste sur ce Mac, sans compte.",
+    "lead": "Prenez vos notes et révisez sur ce Mac, sans créer de compte.",
     "tourLabel": "Ce que fait NotaBene",
     "pause": "Mettre la présentation en pause",
     "play": "Reprendre la présentation",
@@ -2042,7 +2045,7 @@
     },
     "import": {
       "title": "Apporter mes notes",
-      "description": "Déjà des notes ? Importez-les depuis Obsidian, Markdown ou Notion."
+      "description": "Depuis Obsidian, Markdown ou Notion."
     },
     "sample": "Découvrir un cours d’exemple",
     "empty": "Partir de zéro",

@@ -44,6 +44,11 @@
     "selectedCount_other": "{{count}} notes selected"
   },
   "noteActions": {
+    "move": "Move to",
+    "tag": "Add tag",
+    "untag": "Remove tag",
+    "newTag": "New tag…",
+    "tagFailed": "Could not create the tag. Use 1 to 100 characters.",
     "open": "Open",
     "pin": "Pin",
     "unpin": "Unpin",
@@ -1956,9 +1961,7 @@
   },
   "welcome": {
     "label": "Welcome to NotaBene",
-    "eyebrow": "Welcome to NotaBene",
-    "headline": "Class notes that stay on your Mac.",
-    "lead": "Write, organise and revise. Everything stays on this Mac, with no account.",
+    "lead": "Write and revise your class notes on this Mac. No account needed.",
     "tourLabel": "What NotaBene does",
     "pause": "Pause the tour",
     "play": "Play the tour",
@@ -2042,7 +2045,7 @@
     },
     "import": {
       "title": "Bring my notes",
-      "description": "Already have notes? Import them from Obsidian, Markdown or Notion."
+      "description": "Import from Obsidian, Markdown or Notion."
     },
     "sample": "Explore a sample course",
     "empty": "Start with an empty library",

@@ -40,11 +40,11 @@ import { useTranslation } from 'react-i18next';
 import { ContextMenu, GlassIconButton, type ContextPoint } from '@/components/glass';
 import {
   archiveNotesCommand,
-  fileNotesCommand,
   restoreNotesCommand,
   tagNotesCommand,
   trashNotesCommand,
 } from '@/lib/commands';
+import { moveItems } from './noteMenuItems';
 import { tagLabel } from '@/lib/notes/tagLabel';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -141,27 +141,7 @@ export function SelectionBar() {
           point={menu.point}
           onClose={() => setMenu(null)}
           header={t('bulk.moveHeader', { count })}
-          items={[
-            {
-              id: 'inbox',
-              label: t('sidebar.inbox'),
-              icon: FolderOpen,
-              onSelect: () =>
-                void fileNotesCommand(selection, { courseId: null, sectionId: null }),
-            },
-            ...(courses.length ? [null] : []),
-            ...courses.map((course) => ({
-              id: course.id,
-              label: course.name,
-              icon: FolderOpen,
-              swatch: course.color,
-              onSelect: () =>
-                void fileNotesCommand(selection, {
-                  courseId: course.id,
-                  sectionId: null,
-                }),
-            })),
-          ]}
+          items={moveItems(selection, courses, t('sidebar.inbox'))}
         />
       )}
 

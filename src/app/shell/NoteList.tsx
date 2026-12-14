@@ -3,10 +3,11 @@ import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
 import { useLibraryStore } from '@/lib/state/libraryStore';
-import { useUiStore } from '@/lib/state/uiStore';
+import { selectionFor, useUiStore } from '@/lib/state/uiStore';
 import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { useSettingsStore } from '@/lib/state/settingsStore';
-import { reorderNotesCommand } from '@/lib/commands';
+import { NameDialog } from '@/app/organization/OrganizationModals';
+import { ensureTagCommand, tagNotesCommand, reorderNotesCommand } from '@/lib/commands';
 import { viewToQuery } from './viewQuery';
 import { HighlightedSnippet } from './HighlightedSnippet';
 import { NoteContextMenu } from './NoteContextMenu';
@@ -50,7 +51,17 @@ export function NoteList() {
   const [contextMenu, setContextMenu] = useState<{
     note: NoteSummary;
     point: ContextPoint;
+    ids: string[];
+    openedByKeyboard: boolean;
   } | null>(null);
+  const [tagTargets, setTagTargets] = useState<string[] | null>(null);
+
+  function showMenu(note: NoteSummary, point: ContextPoint, openedByKeyboard = false) {
+    const ids = selectionFor(note.id);
+    if (ids.length === 1) selectNote(note.id);
+    setContextMenu({ note, ids, point, openedByKeyboard });
+  }
+
   /** Where a shift-click measures its range from — the last row clicked
    * without shift. Held as an id rather than an index so it survives the list
    * being re-queried, re-sorted, or paged. */
@@ -338,14 +349,7 @@ export function NoteList() {
                 }}
                 onContextMenu={(event) => {
                   event.preventDefault();
-                  // Right-clicking inside a selection keeps it: the menu is
-                  // about to offer actions on all of it, and collapsing to the
-                  // clicked row first would throw away what was asked for.
-                  if (!multiSelection.includes(note.id)) selectNote(note.id);
-                  setContextMenu({
-                    note,
-                    point: { x: event.clientX, y: event.clientY },
-                  });
+                  showMenu(note, { x: event.clientX, y: event.clientY });
                 }}
               >
                 <button
@@ -353,6 +357,16 @@ export function NoteList() {
                   role="option"
                   data-note-index={index}
                   data-note-id={note.id}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== 'ContextMenu' &&
+                      !(event.shiftKey && event.key === 'F10')
+                    )
+                      return;
+                    event.preventDefault();
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    showMenu(note, { x: rect.left + 18, y: rect.bottom }, true);
+                  }}
                   onClick={(event) => {
                     // WebKit does not focus a button on click. The list must
                     // hold focus for the arrow keys to work, and for the
@@ -398,9 +412,27 @@ export function NoteList() {
       )}
       {contextMenu && (
         <NoteContextMenu
-          note={contextMenu.note}
-          point={contextMenu.point}
+          key={contextMenu.note.id}
+          {...contextMenu}
+          onNewTag={() => setTagTargets(contextMenu.ids)}
           onClose={() => setContextMenu(null)}
+        />
+      )}
+      {tagTargets && (
+        <NameDialog
+          open
+          label={t('noteActions.tag')}
+          maxLength={100}
+          onClose={() => setTagTargets(null)}
+          onSubmit={async (name) => {
+            const result = await ensureTagCommand({ name });
+            if (!result.ok) {
+              useUiStore.getState().showStatusNotice(t('noteActions.tagFailed'));
+              return;
+            }
+            await tagNotesCommand(tagTargets, result.value.id, 'add');
+            setTagTargets(null);
+          }}
         />
       )}
     </div>

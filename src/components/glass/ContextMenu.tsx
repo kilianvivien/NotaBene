@@ -33,7 +33,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
-import { Check, type LucideIcon } from 'lucide-react';
+import { Check, ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
 export interface ContextPoint {
@@ -41,7 +41,7 @@ export interface ContextPoint {
   y: number;
 }
 
-export interface ContextMenuItem {
+interface ItemPresentation {
   id: string;
   label: string;
   ariaLabel?: string;
@@ -59,8 +59,13 @@ export interface ContextMenuItem {
   swatch?: string;
   /** Display form of the keyboard equivalent, right-aligned as in a menu bar. */
   shortcut?: string;
-  onSelect(): void;
 }
+
+export type ContextMenuItem = ItemPresentation &
+  (
+    | { onSelect(): void; submenu?: never }
+    | { submenu: ContextMenuEntry[]; onSelect?: never }
+  );
 
 /** An icon button in the row above the items — the editor's formatting. */
 export interface ContextToolbarItem {
@@ -78,6 +83,16 @@ export type ContextMenuEntry = ContextMenuItem | null;
 const MARGIN = 8;
 /** How long a chosen row stays lit — about AppKit's single blink. */
 const BLINK_MS = 90;
+// Give the pointer time to travel diagonally across adjacent rows.
+const HOVER_MS = 160;
+
+interface ParentMenu {
+  label: string;
+  left: number;
+  back(): void;
+  cancelHover(): void;
+  closeAfterBlink(): void;
+}
 const TYPE_SELECT_RESET_MS = 700;
 
 type Row =
@@ -92,6 +107,7 @@ export function ContextMenu({
   footer,
   retainFocus = false,
   openedByKeyboard = false,
+  parent,
 }: {
   point: ContextPoint;
   items: ContextMenuEntry[];
@@ -108,8 +124,19 @@ export function ContextMenu({
   /** Opened with the Menu key or ⇧F10: highlight the first row and take focus
    * so VoiceOver reads it. A pointer-opened menu highlights nothing. */
   openedByKeyboard?: boolean;
+  parent?: ParentMenu;
 }) {
+  const tree = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelHover = useCallback(() => clearTimeout(hover.current), []);
+  useEffect(() => cancelHover, [cancelHover]);
+  const [branch, setBranch] = useState<{
+    id: string;
+    point: ContextPoint;
+    left: number;
+    keyboard: boolean;
+  } | null>(null);
   const [position, setPosition] = useState<ContextPoint>(point);
   const [blinking, setBlinking] = useState<string | null>(null);
   const typed = useRef({ text: '', at: 0 });
@@ -138,19 +165,54 @@ export function ContextMenu({
     openedByKeyboard ? (rows[0]?.item.id ?? null) : null,
   );
 
-  // Everything the window listeners read, current without re-subscribing.
-  const latest = useRef({ rows, active, onClose, blinking });
-  latest.current = { rows, active, onClose, blinking };
-
-  const choose = useCallback((row: Row) => {
-    if (latest.current.blinking) return;
-    // Run first: clipboard access needs the user's gesture, which a timer
-    // would outlive. The blink is only the acknowledgement.
-    row.item.onSelect();
-    setActive(row.item.id);
-    setBlinking(row.item.id);
-    setTimeout(() => latest.current.onClose(), BLINK_MS);
+  const child = visible.find((item) => item?.id === branch?.id);
+  const expanded = !!child?.submenu;
+  const openBranch = useCallback((id: string, keyboard: boolean) => {
+    const element = panel.current;
+    const row = document.getElementById(menuItemId(id));
+    if (!element || !row) return;
+    const bounds = element.getBoundingClientRect();
+    const top = row.getBoundingClientRect().top;
+    setActive(id);
+    setBranch({
+      id,
+      keyboard,
+      left: bounds.left,
+      point: { x: bounds.right, y: top - 6 },
+    });
   }, []);
+
+  // Everything the window listeners read, current without re-subscribing.
+  const latest = useRef({ rows, active, onClose, blinking, expanded, parent });
+  latest.current = { rows, active, onClose, blinking, expanded, parent };
+
+  // The root owns the delay. A child can disappear as its action updates
+  // the items, but a dismissed tree must never close a newly opened menu.
+  const dismissal = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(dismissal.current), []);
+  const closeAfterBlink = useCallback(() => {
+    if (latest.current.parent) return latest.current.parent.closeAfterBlink();
+    dismissal.current = setTimeout(() => latest.current.onClose(), BLINK_MS);
+  }, []);
+
+  const choose = useCallback(
+    (row: Row, keyboard = false) => {
+      cancelHover();
+      if (latest.current.blinking) return;
+      if (!row.item.onSelect) {
+        openBranch(row.item.id, keyboard);
+        return;
+      }
+      setBranch(null);
+      // Run first: clipboard access needs the user's gesture, which a timer
+      // would outlive. The blink is only the acknowledgement.
+      row.item.onSelect();
+      setActive(row.item.id);
+      setBlinking(row.item.id);
+      closeAfterBlink();
+    },
+    [cancelHover, openBranch, closeAfterBlink],
+  );
 
   useEffect(() => {
     const element = panel.current;
@@ -171,12 +233,15 @@ export function ContextMenu({
 
   useEffect(() => {
     const close = () => latest.current.onClose();
+    const dismissRoot = () => {
+      if (!latest.current.parent) close();
+    };
     const swallow = (event: Event) => {
       event.preventDefault();
       event.stopPropagation();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (panel.current?.contains(event.target as Node)) return;
+      if (latest.current.parent || tree.current?.contains(event.target as Node)) return;
       close();
       // A right-click elsewhere opens the next menu there, as it does natively;
       // only the primary click is absorbed.
@@ -212,7 +277,8 @@ export function ContextMenu({
       setActive(pool[next]!.item.id);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (latest.current.blinking) return;
+      if (latest.current.blinking || latest.current.expanded) return;
+      cancelHover();
       const { rows, active } = latest.current;
       // A menu shortcut while the menu is up — ⌘C — closes it and still runs.
       if (event.metaKey || event.ctrlKey) {
@@ -228,7 +294,7 @@ export function ContextMenu({
       const current = rows.find((row) => row.item.id === active);
       switch (event.key) {
         case 'Escape':
-          close();
+          (latest.current.parent?.back ?? close)();
           return;
         case 'ArrowDown':
           move(1);
@@ -238,7 +304,16 @@ export function ContextMenu({
           return;
         case 'ArrowRight':
         case 'ArrowLeft':
-          if (current?.kind === 'tool') move(event.key === 'ArrowRight' ? 1 : -1, 'tool');
+          if (event.key === 'ArrowLeft' && latest.current.parent)
+            latest.current.parent.back();
+          else if (current?.kind === 'tool')
+            move(event.key === 'ArrowRight' ? 1 : -1, 'tool');
+          else if (
+            event.key === 'ArrowRight' &&
+            current?.kind === 'item' &&
+            current.item.submenu
+          )
+            choose(current, true);
           return;
         case 'Home':
           setActive(rows[0]?.item.id ?? null);
@@ -248,7 +323,7 @@ export function ContextMenu({
           return;
         case 'Enter':
         case ' ':
-          if (current) choose(current);
+          if (current) choose(current, true);
           // Return with nothing highlighted dismisses, as in AppKit.
           else if (event.key === 'Enter') close();
           return;
@@ -267,22 +342,33 @@ export function ContextMenu({
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('blur', close);
-    window.addEventListener('resize', close);
+    window.addEventListener('blur', dismissRoot);
+    window.addEventListener('resize', dismissRoot);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('blur', close);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', dismissRoot);
+      window.removeEventListener('resize', dismissRoot);
     };
-  }, [retainFocus, choose]);
+  }, [retainFocus, choose, cancelHover]);
 
+  const parentLeft = parent?.left;
   // Flip rather than clamp: a menu opened near the bottom edge should grow
   // upwards from the pointer, not slide up the screen away from it.
   useLayoutEffect(() => {
     const element = panel.current;
     if (!element) return;
     const { width, height } = element.getBoundingClientRect();
+    if (parentLeft !== undefined) {
+      // Sibling panels escape the scrolling parent's backdrop-filter.
+      const x =
+        point.x + width + MARGIN <= window.innerWidth ? point.x : parentLeft - width;
+      setPosition({
+        x: Math.max(MARGIN, x),
+        y: Math.max(MARGIN, Math.min(point.y, window.innerHeight - height - MARGIN)),
+      });
+      return;
+    }
     const x =
       point.x + width + MARGIN > window.innerWidth
         ? Math.max(MARGIN, point.x - width)
@@ -292,7 +378,12 @@ export function ContextMenu({
         ? Math.max(MARGIN, point.y - height)
         : point.y;
     setPosition({ x, y });
-  }, [point.x, point.y]);
+  }, [point.x, point.y, parentLeft]);
+
+  useLayoutEffect(() => {
+    if (active)
+      document.getElementById(menuItemId(active))?.scrollIntoView?.({ block: 'nearest' });
+  }, [active]);
 
   // One row claiming to be a value makes the whole menu a value list.
   const checkable = visible.some((entry) => entry?.selected !== undefined);
@@ -300,148 +391,201 @@ export function ContextMenu({
 
   const rowEvents = (row: Row) => ({
     onPointerMove: () => {
-      if (!blinking && active !== row.item.id) setActive(row.item.id);
+      if (blinking) return;
+      cancelHover();
+      if (branch?.id === row.item.id) return;
+      const highlight = () => {
+        if (row.kind === 'item' && row.item.submenu) openBranch(row.item.id, false);
+        else {
+          setBranch(null);
+          setActive(row.item.id);
+        }
+      };
+      if (!expanded) setActive(row.item.id);
+      if (expanded || (row.kind === 'item' && row.item.submenu)) {
+        hover.current = setTimeout(highlight, HOVER_MS);
+      }
     },
     onClick: () => choose(row),
     onPointerUp: (event: ReactPointerEvent) => {
-      // The release of the right button that opened the menu, over a row.
-      if (event.button === 2) choose(row);
+      // A tall menu may be clamped under the opening press. Only a
+      // deliberate drag should pick a row on right-button release.
+      if (event.button !== 2) return;
+      if (!parent && Math.hypot(event.clientX - point.x, event.clientY - point.y) < 4)
+        return;
+      choose(row);
     },
   });
 
   return (
-    <div
-      ref={panel}
-      role="menu"
-      tabIndex={-1}
-      aria-activedescendant={active ? menuItemId(active) : undefined}
-      className={cn(
-        'nb-popover nb-popover-scrolls fixed z-[70] max-h-[min(70vh,520px)] min-w-[200px] max-w-[300px] select-none overflow-y-auto p-1.5 outline-none',
-        blinking && 'pointer-events-none',
-      )}
-      style={{ left: position.x, top: position.y }}
-      // Nothing inside may take focus from the pointer: the highlight is the
-      // menu's own state, and the editor keeps its selection meanwhile.
-      onPointerDown={(event) => {
-        event.stopPropagation();
-        event.preventDefault();
-      }}
-      onMouseDown={(event) => event.preventDefault()}
-      onPointerLeave={() => {
-        if (!blinking) setActive(null);
-      }}
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      {header && (
-        <p className="truncate px-2 pb-1 pt-0.5 text-[11px] text-nb-text-3">{header}</p>
-      )}
-      {toolbar && toolbar.length > 0 && (
-        <div
-          role="group"
-          className="mb-1 flex gap-0.5 border-b border-[var(--nb-divider)] pb-1.5"
-        >
-          {toolbar.map((tool) => (
+    <div ref={tree} className="contents" onPointerEnter={parent?.cancelHover}>
+      <div
+        ref={panel}
+        aria-label={parent?.label}
+        onScroll={() => {
+          cancelHover();
+          setBranch(null);
+        }}
+        role="menu"
+        tabIndex={-1}
+        aria-activedescendant={active ? menuItemId(active) : undefined}
+        className={cn(
+          'nb-popover nb-popover-scrolls fixed z-[70] max-h-[min(70vh,520px)] min-w-[212px] max-w-[320px] select-none overflow-y-auto p-1.5 outline-none',
+          blinking && 'pointer-events-none',
+        )}
+        style={{ left: position.x, top: position.y }}
+        // Nothing inside may take focus from the pointer: the highlight is the
+        // menu's own state, and the editor keeps its selection meanwhile.
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          event.preventDefault();
+        }}
+        onMouseDown={(event) => event.preventDefault()}
+        onPointerLeave={() => {
+          cancelHover();
+          if (!blinking && !expanded) setActive(null);
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        {header && (
+          <p className="truncate px-2.5 pb-1.5 pt-1 text-[11.5px] font-medium text-nb-text-2">
+            {header}
+          </p>
+        )}
+        {toolbar && toolbar.length > 0 && (
+          <div
+            role="group"
+            className="mb-1 flex gap-0.5 border-b border-[var(--nb-divider)] pb-1.5"
+          >
+            {toolbar.map((tool) => (
+              <button
+                key={tool.id}
+                id={menuItemId(tool.id)}
+                type="button"
+                tabIndex={-1}
+                role="menuitemcheckbox"
+                aria-checked={tool.pressed ?? false}
+                aria-label={tool.label}
+                title={tool.label}
+                className={cn(
+                  'grid h-7 flex-1 place-items-center rounded-nb-xs',
+                  lit(tool.id)
+                    ? 'bg-[var(--nb-accent)] text-[var(--nb-paper)]'
+                    : tool.pressed
+                      ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
+                      : 'text-nb-text-2',
+                )}
+                {...rowEvents({ kind: 'tool', item: tool })}
+              >
+                <tool.icon size={14} aria-hidden />
+              </button>
+            ))}
+          </div>
+        )}
+        {visible.map((entry, index) =>
+          entry === null ? (
+            <div
+              key={`separator-${index}`}
+              role="separator"
+              className="mx-2.5 my-1.5 border-t border-[var(--nb-divider)]"
+            />
+          ) : (
             <button
-              key={tool.id}
-              id={menuItemId(tool.id)}
+              key={entry.id}
+              id={menuItemId(entry.id)}
               type="button"
               tabIndex={-1}
-              role="menuitemcheckbox"
-              aria-checked={tool.pressed ?? false}
-              aria-label={tool.label}
-              title={tool.label}
+              role={checkable ? 'menuitemradio' : 'menuitem'}
+              aria-checked={checkable ? entry.selected === true : undefined}
+              aria-disabled={entry.disabled || undefined}
+              aria-haspopup={entry.submenu ? 'menu' : undefined}
+              aria-expanded={entry.submenu ? branch?.id === entry.id : undefined}
+              aria-label={entry.ariaLabel}
+              title={entry.title}
               className={cn(
-                'grid h-7 flex-1 place-items-center rounded-nb-xs',
-                lit(tool.id)
-                  ? 'bg-[var(--nb-accent)] text-[var(--nb-text-on-accent)]'
-                  : tool.pressed
-                    ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-                    : 'text-nb-text-2',
+                'flex h-[29px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px]',
+                // A disabled row keeps its pointer events, so a `title` saying why
+                // it is disabled can still be read, but it never lights up: a row
+                // that lights up under the pointer is a row claiming to be
+                // available.
+                entry.disabled
+                  ? 'text-nb-text-2 opacity-40'
+                  : lit(entry.id)
+                    ? 'bg-[var(--nb-accent)] text-[var(--nb-paper)]'
+                    : entry.danger
+                      ? 'text-[var(--nb-danger)]'
+                      : 'text-nb-text',
               )}
-              {...rowEvents({ kind: 'tool', item: tool })}
+              {...(entry.disabled ? {} : rowEvents({ kind: 'item', item: entry }))}
             >
-              <tool.icon size={14} aria-hidden />
-            </button>
-          ))}
-        </div>
-      )}
-      {visible.map((entry, index) =>
-        entry === null ? (
-          <div
-            key={`separator-${index}`}
-            role="separator"
-            className="mx-2 my-1 border-t border-[var(--nb-divider)]"
-          />
-        ) : (
-          <button
-            key={entry.id}
-            id={menuItemId(entry.id)}
-            type="button"
-            tabIndex={-1}
-            role={checkable ? 'menuitemradio' : 'menuitem'}
-            aria-checked={checkable ? entry.selected === true : undefined}
-            aria-disabled={entry.disabled || undefined}
-            aria-label={entry.ariaLabel}
-            title={entry.title}
-            className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-nb-xs px-2 text-left text-[13px]',
-              // A disabled row keeps its pointer events, so a `title` saying why
-              // it is disabled can still be read, but it never lights up: a row
-              // that lights up under the pointer is a row claiming to be
-              // available.
-              entry.disabled
-                ? 'text-nb-text-2 opacity-40'
-                : lit(entry.id)
-                  ? 'bg-[var(--nb-accent)] text-[var(--nb-text-on-accent)]'
-                  : entry.danger
-                    ? 'text-[var(--nb-danger)]'
-                    : 'text-nb-text',
-            )}
-            {...(entry.disabled ? {} : rowEvents({ kind: 'item', item: entry }))}
-          >
-            {checkable ? (
-              <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
-                {entry.selected && (
-                  <Check
-                    size={13}
-                    className={lit(entry.id) ? undefined : 'text-[var(--nb-accent)]'}
-                  />
-                )}
-              </span>
-            ) : entry.swatch ? (
-              <span
-                aria-hidden
-                className="size-2.5 shrink-0 rounded-full border border-black/10"
-                style={{ backgroundColor: entry.swatch }}
-              />
-            ) : (
-              entry.icon && (
-                <entry.icon
-                  size={14}
-                  className={cn('shrink-0', !lit(entry.id) && 'text-nb-text-2')}
+              {checkable ? (
+                <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
+                  {entry.selected && (
+                    <Check
+                      size={13}
+                      className={lit(entry.id) ? undefined : 'text-[var(--nb-accent)]'}
+                    />
+                  )}
+                </span>
+              ) : entry.swatch ? (
+                <span
                   aria-hidden
+                  className="size-2.5 shrink-0 rounded-full border border-black/10"
+                  style={{ backgroundColor: entry.swatch }}
                 />
-              )
-            )}
-            <span className="truncate">{entry.label}</span>
-            {entry.shortcut && (
-              <span
-                aria-hidden
-                className={cn(
-                  'ml-auto pl-5 text-[12px] tracking-wide',
-                  lit(entry.id) ? 'opacity-80' : 'text-nb-text-3',
-                )}
-              >
-                {entry.shortcut}
-              </span>
-            )}
-          </button>
-        ),
-      )}
-      {footer && (
-        <p className="mt-1 border-t border-[var(--nb-divider)] px-2 pt-1.5 text-[11px] leading-snug text-nb-text-3">
-          {footer}
-        </p>
+              ) : (
+                entry.icon && (
+                  <entry.icon
+                    size={14}
+                    className={cn('shrink-0', !lit(entry.id) && 'text-nb-text-2')}
+                    aria-hidden
+                  />
+                )
+              )}
+              <span className="truncate">{entry.label}</span>
+              {entry.submenu && (
+                <ChevronRight size={13} className="ml-auto shrink-0" aria-hidden />
+              )}
+              {entry.shortcut && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    'ml-auto pl-5 text-[12px] tracking-wide',
+                    lit(entry.id) ? 'opacity-80' : 'text-nb-text-3',
+                  )}
+                >
+                  {entry.shortcut}
+                </span>
+              )}
+            </button>
+          ),
+        )}
+        {footer && (
+          <p className="mt-1 border-t border-[var(--nb-divider)] px-2 pt-1.5 text-[11px] leading-snug text-nb-text-3">
+            {footer}
+          </p>
+        )}
+      </div>
+      {branch && child?.submenu && (
+        <ContextMenu
+          key={branch.id}
+          point={branch.point}
+          items={child.submenu}
+          openedByKeyboard={branch.keyboard}
+          onClose={onClose}
+          parent={{
+            label: child.label,
+            left: branch.left,
+            cancelHover,
+            closeAfterBlink,
+            back: () => {
+              cancelHover();
+              setBranch(null);
+              typed.current.text = '';
+              if (openedByKeyboard) panel.current?.focus({ preventScroll: true });
+            },
+          }}
+        />
       )}
     </div>
   );

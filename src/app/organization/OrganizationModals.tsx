@@ -544,12 +544,14 @@ export function NameDialog({
   open,
   label,
   initialValue = '',
+  maxLength,
   onClose,
   onSubmit,
 }: {
   open: boolean;
   label: string;
   initialValue?: string;
+  maxLength?: number;
   onClose(): void;
   onSubmit(value: string): void | Promise<void>;
 }) {
@@ -585,6 +587,8 @@ export function NameDialog({
           className={field}
           autoFocus
           required
+          pattern=".*\S.*"
+          maxLength={maxLength}
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />

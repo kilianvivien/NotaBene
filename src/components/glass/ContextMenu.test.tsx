@@ -67,6 +67,16 @@ describe('ContextMenu', () => {
     expect(menu.getAttribute('aria-activedescendant')).toBe('nb-menu-item-copy');
   });
 
+  it('ignores a stationary release when the menu overlaps its opening point', () => {
+    const { copy } = setup();
+    fireEvent.pointerUp(screen.getByRole('menuitem', { name: 'Copy' }), {
+      button: 2,
+      clientX: 10,
+      clientY: 10,
+    });
+    expect(copy).not.toHaveBeenCalled();
+  });
+
   it('chooses the row the right button is released over', () => {
     const { copy } = setup();
     fireEvent.pointerUp(screen.getByRole('menuitem', { name: 'Copy' }), { button: 2 });
@@ -97,5 +107,85 @@ describe('ContextMenu', () => {
     act(() => vi.advanceTimersByTime(1));
     fireEvent.click(target);
     expect(outside).toHaveBeenCalledOnce();
+  });
+});
+
+describe('submenus', () => {
+  function submenu() {
+    const move = vi.fn();
+    const close = vi.fn();
+    const { unmount } = render(
+      <ContextMenu
+        openedByKeyboard
+        point={{ x: 30, y: 20 }}
+        onClose={close}
+        items={[
+          {
+            id: 'move',
+            label: 'Move to',
+            submenu: [
+              {
+                id: 'unavailable',
+                label: 'Unavailable',
+                disabled: true,
+                onSelect: vi.fn(),
+              },
+              { id: 'inbox', label: 'Inbox', onSelect: move },
+            ],
+          },
+          { id: 'pin', label: 'Pin', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+    return {
+      move,
+      unmount,
+      close,
+      parent: screen.getByRole('menu'),
+      trigger: screen.getByRole('menuitem', { name: 'Move to' }),
+    };
+  }
+
+  it('enters the submenu, skips disabled rows and backs out one level at a time', () => {
+    const { close, parent, trigger } = submenu();
+    key('ArrowRight');
+    const child = screen.getByRole('menu', { name: 'Move to' });
+    expect(document.activeElement).toBe(child);
+    expect(child.getAttribute('aria-activedescendant')).toBe('nb-menu-item-inbox');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    key('ArrowLeft');
+    expect(document.activeElement).toBe(parent);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    key('Enter');
+    key('Escape');
+    expect(close).not.toHaveBeenCalled();
+    key('Escape');
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('cancels the delayed close when the menu has already gone away', () => {
+    const { close, trigger, unmount } = submenu();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Inbox' }));
+    unmount();
+    act(() => vi.advanceTimersByTime(120));
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('keeps the branch open across a diagonal move and runs only the child action', () => {
+    const { move, close, trigger } = submenu();
+    fireEvent.pointerMove(trigger);
+    act(() => vi.advanceTimersByTime(200));
+    const inbox = screen.getByRole('menuitem', { name: 'Inbox' });
+    fireEvent.pointerMove(screen.getByRole('menuitem', { name: 'Pin' }));
+    fireEvent.pointerOver(inbox);
+    act(() => vi.advanceTimersByTime(200));
+    expect(inbox.isConnected).toBe(true);
+    fireEvent.pointerDown(inbox, { button: 0 });
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(inbox);
+    expect(move).toHaveBeenCalledOnce();
+    act(() => vi.advanceTimersByTime(120));
+    expect(close).toHaveBeenCalledOnce();
   });
 });
