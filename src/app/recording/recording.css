@@ -28,10 +28,9 @@
   height: 28px;
   align-items: center;
   gap: 7px;
-  border: 0.5px solid var(--nb-control-border);
-  border-radius: var(--nb-radius-sm);
-  background: var(--nb-control-surface);
-  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nb-danger) 12%, transparent);
+  padding: 0 11px;
   color: var(--nb-danger);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -39,7 +38,7 @@
 }
 
 .nb-recording-pill:hover {
-  background: var(--nb-hover);
+  background: color-mix(in srgb, var(--nb-danger) 18%, transparent);
 }
 
 .nb-recording-pill:disabled {
@@ -55,11 +54,10 @@
   flex-direction: column;
   gap: 6px;
   width: 280px;
-  border: 0.5px solid var(--nb-control-border);
-  border-radius: var(--nb-radius-sm);
+  border-radius: 12px;
   padding: 10px 12px;
   background: var(--nb-menu-surface);
-  box-shadow: var(--nb-shadow-lg);
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
   color: var(--nb-text-2);
   font-size: 11px;
   line-height: 1.4;
@@ -111,50 +109,167 @@
   background: var(--nb-danger);
 }
 
-/* Pinned to the foot of the note while it scrolls, inside the page's measure
-   so it reads as part of the note rather than as window chrome. */
-.nb-lecture-player {
+/* Pinned to the foot of the note while it scrolls (2.0): the player and the
+   recording transport are glass capsules centred on the page, as the B
+   mock-ups draw them, rather than a bar across the measure. The dock is the
+   sticky element; the capsule inside it sizes to its controls. */
+.nb-lecture-player-dock,
+.nb-transport-dock {
   position: sticky;
-  bottom: 12px;
+  bottom: 16px;
   z-index: 5;
-  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+  pointer-events: none;
+}
+
+.nb-lecture-player {
+  position: relative;
+  z-index: 0;
   display: flex;
   flex-wrap: wrap;
+  max-width: 100%;
   min-width: 0;
   align-items: center;
-  gap: 4px;
-  border: 0.5px solid var(--nb-control-border);
-  border-radius: 12px;
-  background: var(--nb-menu-surface);
-  box-shadow: var(--nb-shadow-sm);
+  gap: 2px;
   padding: 4px 8px 4px 4px;
-  font-size: 12px;
+  border-radius: 22px;
   color: var(--nb-text-2);
+  font-size: 12px;
+  pointer-events: auto;
 }
 
 /* Buttons keep their size; the scrubber and the name give way instead, so a
    narrow page never squeezes a control below its hit area. */
-.nb-lecture-player > button {
+.nb-lecture-player > button,
+.nb-lecture-player > span > button {
   flex-shrink: 0;
-}
-
-.nb-lecture-player-hint {
-  gap: 8px;
-  padding: 8px 12px;
 }
 
 .nb-lecture-time {
   flex-shrink: 0;
   padding: 0 6px 0 4px;
-  font-family: var(--nb-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
+/* A thin track and a round thumb, as AppKit's sliders draw them. */
 .nb-lecture-scrubber {
   min-width: 6rem;
-  flex: 1 1 6rem;
+  flex: 1 1 11rem;
+  height: 18px;
   margin: 0 8px 0 2px;
-  accent-color: var(--nb-accent);
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.nb-lecture-scrubber::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--nb-divider-strong);
+}
+
+.nb-lecture-scrubber::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 22%),
+    0 1px 3px rgb(0 0 0 / 22%);
+  -webkit-appearance: none;
+}
+
+.nb-lecture-scrubber::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--nb-divider-strong);
+}
+
+.nb-lecture-scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 22%);
+}
+
+.nb-lecture-scrubber:disabled {
+  opacity: 0.5;
+}
+
+/* The recording transport (B2): dot, clock, level, Finish. */
+.nb-transport {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 0 16px;
+  border-radius: 20px;
+  color: var(--nb-text);
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+.nb-transport-clock {
+  min-width: 3.2em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-transport-rule {
+  width: 1px;
+  height: 18px;
+  background: var(--nb-divider);
+}
+
+.nb-transport .nb-level-meter {
+  height: 16px;
+  gap: 2px;
+}
+
+.nb-transport .nb-level-meter > span {
+  width: 3px;
+  border-radius: 2px;
+}
+
+.nb-transport .nb-level-meter > span:nth-child(1) {
+  height: 5px;
+}
+.nb-transport .nb-level-meter > span:nth-child(2) {
+  height: 8px;
+}
+.nb-transport .nb-level-meter > span:nth-child(3) {
+  height: 11px;
+}
+.nb-transport .nb-level-meter > span:nth-child(4) {
+  height: 14px;
+}
+.nb-transport .nb-level-meter > span:nth-child(5) {
+  height: 16px;
+}
+
+.nb-transport .nb-level-meter > span[data-lit] {
+  background: var(--nb-accent);
+}
+
+.nb-transport-finish {
+  height: 28px;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+/* The live dot carries a soft halo, as the mock-ups and macOS's own
+   recording indicator do. */
+.nb-recording-dot-live {
+  width: 8px;
+  height: 8px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nb-danger) 22%, transparent);
 }
 
 /* Transcription, inside the player (plan §10.3): one button, a small glass
@@ -379,6 +494,7 @@
 /* Offered on a line of its own, above the transport. */
 .nb-lecture-player:has(> .nb-wrap-up) {
   padding-top: 6px;
+  border-radius: 18px;
 }
 
 .nb-wrap-up {
@@ -395,14 +511,13 @@
    opaque like it; final lines in the text colour, undecided words muted. */
 .nb-live-strip {
   position: sticky;
-  bottom: 56px;
+  bottom: 66px;
   z-index: 5;
   margin-top: 16px;
-  border: 0.5px solid var(--nb-control-border);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--nb-menu-surface);
-  box-shadow: var(--nb-shadow-sm);
-  padding: 6px 8px;
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
+  padding: 8px 12px;
   font-size: 12.5px;
   color: var(--nb-text);
 }

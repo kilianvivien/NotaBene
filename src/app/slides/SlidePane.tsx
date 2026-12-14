@@ -225,7 +225,113 @@ export function SlidePane({ slides }: { slides: SlideView }) {
           <ChevronRight size={15} />
         </GlassIconButton>
       </footer>
+
+      {pdf && pdf.numPages > 1 && (
+        <SlideThumbnails pdf={pdf} page={page} onTurn={turnSlide} />
+      )}
     </aside>
+  );
+}
+
+/** How wide a thumbnail is drawn, in CSS pixels; three to a row in the pane. */
+const THUMB_WIDTH = 84;
+
+/**
+ * Every page in small, under the slide (2.0, B2): the deck at a glance, and a
+ * click away. Each thumbnail is drawn only once it scrolls into view, one at
+ * a time, so a 120-page handout costs what is on screen and no more.
+ */
+function SlideThumbnails({
+  pdf,
+  page,
+  onTurn,
+}: {
+  pdf: PDFDocumentProxy;
+  page: number;
+  onTurn(page: number): void;
+}) {
+  const { t } = useTranslation();
+  const listRef = useRef<HTMLOListElement>(null);
+  const count = pdf.numPages;
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    let disposed = false;
+    let queue = Promise.resolve();
+    const drawn = new Set<number>();
+    const draw = (canvas: HTMLCanvasElement, number: number) => {
+      queue = queue.then(async () => {
+        if (disposed) return;
+        try {
+          const source = await pdf.getPage(number);
+          if (disposed) return;
+          const natural = source.getViewport({ scale: 1 });
+          const viewport = source.getViewport({ scale: THUMB_WIDTH / natural.width });
+          const density = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.max(1, Math.floor(viewport.width * density));
+          canvas.height = Math.max(1, Math.floor(viewport.height * density));
+          await source.render({
+            canvas,
+            viewport,
+            transform: density === 1 ? undefined : [density, 0, 0, density, 0, 0],
+          }).promise;
+          canvas.dataset.drawn = 'true';
+        } catch {
+          // A thumbnail that will not draw stays a blank card; the page
+          // itself is still one click away.
+        }
+      });
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const canvas = entry.target as HTMLCanvasElement;
+          const number = Number(canvas.dataset.page);
+          if (drawn.has(number)) continue;
+          drawn.add(number);
+          observer.unobserve(canvas);
+          draw(canvas, number);
+        }
+      },
+      { root: list, rootMargin: '120px 0px' },
+    );
+    list.querySelectorAll('canvas').forEach((canvas) => observer.observe(canvas));
+    return () => {
+      disposed = true;
+      observer.disconnect();
+    };
+  }, [pdf, count]);
+
+  // Keep the current page's thumbnail in view as the slides turn.
+  useEffect(() => {
+    listRef.current
+      ?.querySelector(`[data-thumb='${page}']`)
+      ?.scrollIntoView?.({ block: 'nearest' });
+  }, [page]);
+
+  return (
+    <ol ref={listRef} className="nb-slides-thumbs" aria-label={t('slides.title')}>
+      {Array.from({ length: count }, (_, index) => {
+        const number = index + 1;
+        return (
+          <li key={number}>
+            <button
+              type="button"
+              data-thumb={number}
+              aria-current={number === page ? 'page' : undefined}
+              aria-label={t('slides.page', { page: number, count })}
+              onMouseDown={keepCaret}
+              onClick={() => onTurn(number)}
+            >
+              <canvas data-page={number} aria-hidden />
+              <span aria-hidden>{number}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

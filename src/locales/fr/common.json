@@ -2670,6 +2670,8 @@
     "remove": "Supprimer l’enregistrement",
     "removeTitle": "Supprimer cet enregistrement ?",
     "removeConfirm": "« {{name}} » sera retiré de cette note. Vos notes et leur texte restent inchangés.",
+    "transport": "Enregistrement",
+    "finish": "Terminer",
     "anchorsHint": "Enregistrement en cours. Chaque paragraphe commencé maintenant retient le moment où il a été écrit.",
     "stopIn": "Arrêter l’enregistrement dans « {{title}} »",
     "status": "Enregistrement {{time}}",

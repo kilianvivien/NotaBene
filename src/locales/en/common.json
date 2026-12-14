@@ -2670,6 +2670,8 @@
     "remove": "Remove recording",
     "removeTitle": "Remove this recording?",
     "removeConfirm": "“{{name}}” will be removed from this note. Your notes and their text stay as they are.",
+    "transport": "Recording",
+    "finish": "Finish",
     "anchorsHint": "Recording. Each paragraph you start now remembers when it was written.",
     "stopIn": "Stop recording in “{{title}}”",
     "status": "Recording {{time}}",

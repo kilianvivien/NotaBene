@@ -200,6 +200,16 @@ body {
   display: none;
 }
 
+/* Clear of the lecture player and the recording transport, which float at
+ * the foot of the same page. */
+main:has(.nb-lecture-player-dock, .nb-transport-dock) .nb-status-capsule {
+  bottom: 64px;
+}
+
+main:has(.nb-wrap-up) .nb-status-capsule {
+  bottom: 100px;
+}
+
 /* The inspector (and the slides that share its place) float the same way on
  * the right, inset under the toolbar and above the status bar. It stays
  * opaque on every runtime: versions, links and answers are read closely. */
