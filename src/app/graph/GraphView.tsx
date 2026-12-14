@@ -917,7 +917,10 @@ export function GraphView() {
             : libraryEmpty
               ? ''
               : graph && graph.edges.length === 0
-                ? t('graph.noLinks')
+                ? // The banner above says it already, in more words.
+                  unlinked && !bannerDismissed && !suggestions
+                  ? ''
+                  : t('graph.noLinks')
                 : t('graph.hint');
 
   return createPortal(
@@ -1140,8 +1143,8 @@ export function GraphView() {
         </button>
       </header>
 
-      {/* A strip of its own rather than a card over the stage: over the stage
-          it would sit on the very courses it is talking about. The stage
+      {/* A card in the flow rather than over the stage: over the stage it
+          would sit on the very courses it is talking about. The stage
           shrinks to make room and the graph refits. */}
       {unlinked && !bannerDismissed && !suggestions && (
         <div className="nb-graph-banner" role="status">

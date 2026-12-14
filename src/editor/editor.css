@@ -1160,21 +1160,22 @@ html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
   flex-direction: column;
 }
 
+/* A window's toolbar as Tahoe draws it (2.0): no band and no rule, only
+   capsules over the window's own surface, clear of the traffic lights. */
 .nb-map-viewer-bar {
   display: flex;
-  height: 46px;
-  padding: 0 10px 0 var(--nb-titlebar-leading);
+  height: 52px;
+  padding: 0 12px 0 var(--nb-titlebar-leading);
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid var(--nb-divider);
-  background: var(--nb-toolbar-surface);
+  flex: none;
 }
 
 .nb-map-viewer-title {
   min-width: 0;
   overflow: hidden;
   color: var(--nb-text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1183,10 +1184,11 @@ html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
 
 .nb-map-viewer-controls {
   display: flex;
-  padding: 2px;
-  border: 1px solid var(--nb-control-border);
-  border-radius: 9px;
-  background: var(--nb-control-surface);
+  height: 36px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: linear-gradient(var(--nb-capsule), var(--nb-capsule)), var(--nb-paper);
+  box-shadow: var(--nb-control-rim);
   align-items: center;
   gap: 2px;
   flex: none;
@@ -1194,9 +1196,14 @@ html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
 
 .nb-map-viewer-controls button {
   display: flex;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: 7px;
+  height: 30px;
+  min-width: 30px;
+  justify-content: center;
+  padding: 0 9px;
+  border-radius: 999px;
+  transition:
+    background-color var(--nb-t-fast),
+    color var(--nb-t-fast);
   color: var(--nb-text-2);
   align-items: center;
   gap: 5px;
@@ -1222,17 +1229,24 @@ html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
 
 .nb-map-viewer-close {
   display: grid;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   color: var(--nb-text-2);
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
   flex: none;
   place-items: center;
+  transition: background-color var(--nb-t-fast);
 }
 
 .nb-map-viewer-close:hover {
   color: var(--nb-text);
-  background: var(--nb-hover);
+  background: var(--nb-button-hover);
+}
+
+.nb-map-viewer select {
+  border-radius: 999px;
 }
 
 /* `touch-action: none` so a trackpad pinch reaches the wheel handler instead of
@@ -1241,7 +1255,7 @@ html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
 .nb-map-viewer-stage {
   position: relative;
   overflow: hidden;
-  background: var(--nb-inset-surface);
+  background: var(--nb-surface);
   cursor: grab;
   touch-action: none;
   flex: 1;
@@ -1267,10 +1281,10 @@ html[data-theme='dark'] .nb-drawing-preview[data-themed] img {
 }
 
 .nb-map-viewer-hint {
-  padding: 7px 16px;
-  border-top: 1px solid var(--nb-divider);
+  padding: 8px 16px 10px;
   color: var(--nb-text-3);
-  font-size: 11px;
+  font-size: 11.5px;
+  text-align: center;
 }
 
 .nb-map-viewer-hint[data-tone='danger'] {
@@ -2017,8 +2031,11 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
 .nb-attachment-viewer-stage {
   display: grid;
   min-height: 0;
+  margin: 0 8px 8px;
   overflow: hidden;
+  border-radius: 16px;
   background: var(--nb-inset-surface);
+  box-shadow: inset 0 0 0 0.5px var(--nb-divider);
   flex: 1;
   place-items: center;
 }
@@ -2289,8 +2306,8 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
 }
 
 .nb-map-viewer-controls button[aria-pressed='true'] {
-  color: var(--nb-text);
-  background: var(--nb-active);
+  color: var(--nb-accent);
+  background: var(--nb-accent-soft);
 }
 
 .nb-pdf-reader-body {
@@ -2310,13 +2327,23 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
 
 /* The page scrolls here, so the reader keeps one scroll surface and the header
    stays put. */
+/* The reading desk is an inset well under the toolbar (2.0), rounded like
+   the shell's other panels, rather than a band running to the window's
+   edges. */
 .nb-pdf-stage {
   min-width: 0;
+  margin: 0 0 8px 8px;
   padding: 28px 0 44px;
   overflow: auto;
+  border-radius: 16px;
   background: var(--nb-inset-surface);
+  box-shadow: inset 0 0 0 0.5px var(--nb-divider);
   flex: 1;
   overscroll-behavior: contain;
+}
+
+.nb-pdf-stage-frame:last-child .nb-pdf-stage {
+  margin-right: 8px;
 }
 
 /* A reading desk a shade below the app's own inset, so the white page has an
@@ -2340,9 +2367,12 @@ html[data-theme='light'] .nb-pdf-stage {
   position: relative;
   margin: 0 auto;
   transform-origin: top center;
-  border-radius: 2px;
+  border-radius: 3px;
   background: #fff;
-  box-shadow: var(--nb-shadow-lg);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 10%),
+    0 2px 6px rgb(0 0 0 / 8%),
+    0 12px 32px rgb(0 0 0 / 12%);
 }
 
 .nb-pdf-page:not([data-ready]) {
@@ -2644,9 +2674,8 @@ html[data-nb-find] {
 
 .nb-pdf-highlights {
   width: 250px;
-  padding: 10px;
+  padding: 4px 10px 10px;
   overflow: auto;
-  border-left: 1px solid var(--nb-divider);
   background: var(--nb-surface);
   flex: none;
 }
