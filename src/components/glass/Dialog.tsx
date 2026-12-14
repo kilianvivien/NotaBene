@@ -76,11 +76,11 @@ export function Dialog({
   return (
     <ModalOverlay open={open} onClose={onClose} label={title} className={WIDTHS[size]}>
       <div className="flex max-h-[min(720px,84vh)] flex-col">
-        <header className="flex shrink-0 items-start gap-3 px-6 pb-2 pt-5">
+        <header className="flex shrink-0 items-start gap-3 px-6 pb-1 pt-6">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[17px] font-semibold leading-tight">{title}</h2>
+            <h2 className="text-[18px] font-semibold leading-tight">{title}</h2>
             {description && (
-              <p className="mt-1 max-w-[68ch] text-[12px] leading-snug text-nb-text-3">
+              <p className="mt-1.5 max-w-[68ch] text-[12.5px] leading-snug text-nb-text-2">
                 {description}
               </p>
             )}
@@ -106,10 +106,10 @@ export function Dialog({
           </div>
         </header>
 
-        <GlassScrollArea className="px-6 py-4">{children}</GlassScrollArea>
+        <GlassScrollArea className="px-6 pb-5 pt-4">{children}</GlassScrollArea>
 
         {footer && (
-          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--nb-divider)] px-6 py-3.5">
+          <footer className="nb-sheet-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--nb-divider)] px-6 py-4">
             {footer}
           </footer>
         )}

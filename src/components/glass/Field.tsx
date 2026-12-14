@@ -31,11 +31,14 @@ export function FieldRow({
 }) {
   const Label = htmlFor ? 'label' : 'div';
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,280px)] items-center gap-5 py-2">
+    <div
+      data-align={align}
+      className="nb-field-row grid grid-cols-[minmax(0,1fr)_minmax(0,280px)] items-center gap-5 py-2"
+    >
       <Label htmlFor={htmlFor} className="min-w-0">
         <span className="block text-[13px] leading-snug">{label}</span>
         {hint && (
-          <span className="mt-0.5 block text-[11px] leading-snug text-nb-text-3">
+          <span className="mt-0.5 block text-[11.5px] leading-snug text-nb-text-2">
             {hint}
           </span>
         )}
@@ -89,16 +92,13 @@ export function FieldSection({
           drops it from the accessibility tree — the section would lose the
           landmark a screen reader navigates by. */}
       {title && (
-        <h3 className="text-[11px] font-semibold uppercase tracking-[0.07em] text-nb-text-3">
+        <h3 className="text-[13px] font-semibold leading-snug">
           {collapsible ? (
             <button
               type="button"
               onClick={() => setOpen((value) => !value)}
               aria-expanded={open}
-              /* `uppercase` again, not only on the h3: the form-control reset
-                 gives buttons their own `text-transform`, so it does not
-                 inherit the way the rest of the heading's type does. */
-              className="-ml-[3px] flex items-center gap-1 text-left uppercase tracking-[0.07em] hover:text-nb-text-2"
+              className="-ml-[3px] flex items-center gap-1 text-left hover:text-[var(--nb-accent)]"
             >
               <ChevronRight
                 size={12}
@@ -116,12 +116,14 @@ export function FieldSection({
         </h3>
       )}
       {description && (
-        <p className="mt-1 max-w-[62ch] text-[11.5px] leading-snug text-nb-text-3">
+        <p className="mt-1 max-w-[62ch] text-[12px] leading-snug text-nb-text-2">
           {description}
         </p>
       )}
       {!folded && (
-        <div className={cn(title || description ? 'mt-2' : undefined)}>{children}</div>
+        <div className={cn('nb-field-group', (title || description) && 'mt-2')}>
+          {children}
+        </div>
       )}
     </section>
   );
@@ -145,7 +147,7 @@ export function FieldNote({
         'mt-2 text-[12px] leading-snug',
         tone === 'danger' && 'text-[var(--nb-danger)]',
         tone === 'notice' &&
-          'rounded-nb-xs bg-[var(--nb-inset-surface)] px-2.5 py-1.5 text-nb-text-2',
+          'rounded-xl bg-[var(--nb-inset-surface)] px-3 py-2 text-nb-text-2',
         tone === 'muted' && 'text-nb-text-3',
       )}
     >
@@ -176,7 +178,9 @@ export function FieldToggle({
       className={cn(
         'relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-[var(--nb-t-fast)]',
         'disabled:pointer-events-none disabled:opacity-40',
-        checked ? 'bg-[var(--nb-accent)]' : 'bg-[var(--nb-active)]',
+        checked
+          ? 'bg-[var(--nb-accent)]'
+          : 'bg-[color-mix(in_srgb,var(--nb-text)_24%,transparent)]',
       )}
     >
       <span

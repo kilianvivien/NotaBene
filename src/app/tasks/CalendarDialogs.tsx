@@ -140,29 +140,31 @@ export function CalendarExportDialog() {
           onChange={setScope}
           options={options}
         />
-        {scope === 'course' && (
-          <FieldRow label={t('calendar.course')}>
-            <GlassSelect
-              label={t('calendar.course')}
-              size="sm"
-              value={courseId}
-              onChange={(event) => setCourseId(event.target.value)}
-            >
-              {courses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.name}
-                </option>
-              ))}
-            </GlassSelect>
+        <div className="nb-field-group">
+          {scope === 'course' && (
+            <FieldRow label={t('calendar.course')}>
+              <GlassSelect
+                label={t('calendar.course')}
+                size="sm"
+                value={courseId}
+                onChange={(event) => setCourseId(event.target.value)}
+              >
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.name}
+                  </option>
+                ))}
+              </GlassSelect>
+            </FieldRow>
+          )}
+          <FieldRow label={t('calendar.includeDone')} align="end">
+            <FieldToggle
+              label={t('calendar.includeDone')}
+              checked={includeDone}
+              onChange={setIncludeDone}
+            />
           </FieldRow>
-        )}
-        <FieldRow label={t('calendar.includeDone')} align="end">
-          <FieldToggle
-            label={t('calendar.includeDone')}
-            checked={includeDone}
-            onChange={setIncludeDone}
-          />
-        </FieldRow>
+        </div>
         {chosen.withoutDueDate > 0 && (
           <FieldNote>
             {t('calendar.withoutDueDate', { count: chosen.withoutDueDate })}

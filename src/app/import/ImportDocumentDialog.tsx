@@ -532,49 +532,51 @@ export function ImportDocumentDialog() {
 
         {document && !empty && (
           <>
-            <FieldRow label={t('import.keepOriginal')} align="end">
-              <FieldToggle
-                label={t('import.keepOriginal')}
-                checked={keepOriginal}
-                onChange={setKeepOriginal}
-              />
-            </FieldRow>
-            <FieldRow
-              label={t('import.reformat')}
-              hint={
-                availability.available
-                  ? t('import.reformatHint')
-                  : t('ai.notConfiguredHint')
-              }
-              align="end"
-            >
-              <FieldToggle
+            <div className="nb-field-group">
+              <FieldRow label={t('import.keepOriginal')} align="end">
+                <FieldToggle
+                  label={t('import.keepOriginal')}
+                  checked={keepOriginal}
+                  onChange={setKeepOriginal}
+                />
+              </FieldRow>
+              <FieldRow
                 label={t('import.reformat')}
-                checked={reformat}
-                disabled={!availability.available || formatting || creating}
-                onChange={(next) => void toggleReformat(next)}
-              />
-            </FieldRow>
-            {/* Adjacent to the layout toggle and deliberately worded against
+                hint={
+                  availability.available
+                    ? t('import.reformatHint')
+                    : t('ai.notConfiguredHint')
+                }
+                align="end"
+              >
+                <FieldToggle
+                  label={t('import.reformat')}
+                  checked={reformat}
+                  disabled={!availability.available || formatting || creating}
+                  onChange={(next) => void toggleReformat(next)}
+                />
+              </FieldRow>
+              {/* Adjacent to the layout toggle and deliberately worded against
                 it: that one promises the wording is untouched, this one
                 changes it. The hint is the only thing standing between the
                 two, so it says so plainly rather than selling the feature. */}
-            <FieldRow
-              label={t('import.study')}
-              hint={
-                studyAvailability.available
-                  ? t('import.studyHint')
-                  : t('ai.notConfiguredHint')
-              }
-              align="end"
-            >
-              <FieldToggle
+              <FieldRow
                 label={t('import.study')}
-                checked={study}
-                disabled={!studyAvailability.available || creating}
-                onChange={setStudy}
-              />
-            </FieldRow>
+                hint={
+                  studyAvailability.available
+                    ? t('import.studyHint')
+                    : t('ai.notConfiguredHint')
+                }
+                align="end"
+              >
+                <FieldToggle
+                  label={t('import.study')}
+                  checked={study}
+                  disabled={!studyAvailability.available || creating}
+                  onChange={setStudy}
+                />
+              </FieldRow>
+            </div>
             {formatting && (
               <FieldNote>
                 {t('import.formatting')}{' '}

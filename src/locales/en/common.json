@@ -1282,7 +1282,7 @@
     "focusTypewriterScroll": "Typewriter scrolling",
     "focusTypewriterScrollHint": "Hold the line you are writing at one height instead of letting it walk down the window.",
     "focusHideChrome": "Hide the bars",
-    "focusHideChromeHint": "The title bar and status bar leave until you move the pointer to the edge of the window.",
+    "focusHideChromeHint": "Move the pointer to the top or bottom of the window to reveal hidden controls.",
     "focusFullscreen": "Take the whole screen",
     "focusFullscreenHint": "Enters full screen with the mode, which is the only way macOS will put its own window buttons away.",
     "checkForUpdates": "Check for updates",
@@ -1969,7 +1969,7 @@
       },
       "record": {
         "title": "Record",
-        "description": "Record the lecture, then transcribe it on this Mac."
+        "description": "Record and transcribe lectures on this Mac."
       },
       "organize": {
         "title": "Organise",

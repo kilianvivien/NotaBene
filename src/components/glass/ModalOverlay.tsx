@@ -11,7 +11,7 @@ import { GlassPanel } from './GlassPanel';
 const EXIT_MS = 160;
 
 const FOCUSABLE =
-  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+  ':is(button, input, select, textarea, a[href], [tabindex]):not(:disabled):not([tabindex="-1"]):not([type="hidden"])';
 
 interface ModalOverlayProps {
   open: boolean;

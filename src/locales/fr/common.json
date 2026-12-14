@@ -1282,7 +1282,7 @@
     "focusTypewriterScroll": "Défilement machine à écrire",
     "focusTypewriterScrollHint": "Maintient la ligne en cours à une hauteur fixe au lieu de la laisser descendre dans la fenêtre.",
     "focusHideChrome": "Masquer les barres",
-    "focusHideChromeHint": "La barre de titre et la barre d'état s'effacent jusqu'à ce que le pointeur atteigne le bord de la fenêtre.",
+    "focusHideChromeHint": "Placez le pointeur en haut ou en bas de la fenêtre pour afficher les commandes masquées.",
     "focusFullscreen": "Occuper tout l'écran",
     "focusFullscreenHint": "Passe en plein écran avec le mode, seul moyen pour que macOS range ses propres boutons de fenêtre.",
     "checkForUpdates": "Rechercher les mises à jour",
@@ -1969,7 +1969,7 @@
       },
       "record": {
         "title": "Enregistrer",
-        "description": "Enregistrez le cours, puis transcrivez-le sur ce Mac."
+        "description": "Enregistrez et transcrivez sur ce Mac."
       },
       "organize": {
         "title": "Ranger",

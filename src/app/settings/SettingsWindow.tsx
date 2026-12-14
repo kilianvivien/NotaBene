@@ -191,7 +191,7 @@ export function SettingsWindow() {
               placeholder={t('settings.searchPlaceholder')}
               aria-label={t('settings.search')}
               className={cn(
-                'h-7 w-full rounded-nb-xs border border-[var(--nb-divider)] bg-[var(--nb-inset-surface)]',
+                'h-8 w-full rounded-full border border-[var(--nb-divider)] bg-[var(--nb-inset-surface)]',
                 'pl-7 pr-7 text-[12.5px] text-nb-text placeholder:text-nb-text-3',
                 'focus:border-[var(--nb-accent)] focus:outline-none',
                 '[&::-webkit-search-cancel-button]:hidden',
@@ -270,11 +270,11 @@ export function SettingsWindow() {
 
         <div ref={body} className="flex min-w-0 flex-1 flex-col">
           {/* Right padding clears the sheet's ✕. */}
-          <header className="shrink-0 border-b border-[var(--nb-divider)] py-3.5 pl-6 pr-14">
-            <h2 className="text-[15px] font-semibold leading-tight">
+          <header className="shrink-0 pt-5 pl-6 pr-14">
+            <h2 className="text-[17px] font-semibold leading-tight">
               {t(`settings.${tab}`)}
             </h2>
-            <p className="mt-1 max-w-[68ch] text-[12px] leading-snug text-nb-text-3">
+            <p className="mt-1 max-w-[68ch] text-[12px] leading-snug text-nb-text-2">
               {t(`settings.desc_${tab}`)}
             </p>
           </header>

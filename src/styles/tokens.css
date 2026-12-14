@@ -91,6 +91,7 @@ html[data-theme='light'] {
   --nb-glass-border: #d8d5cf;
   --nb-glass-sheen: transparent;
   --nb-surface-modal: #f7f6f3;
+  --nb-sheet-row: #fff;
   --nb-scrim: rgba(20, 18, 15, 0.22);
 
   --nb-divider: #e2dfda;
@@ -184,6 +185,7 @@ html[data-theme='dark'] {
   --nb-glass-border: #3a3a3a;
   --nb-glass-sheen: transparent;
   --nb-surface-modal: #262626;
+  --nb-sheet-row: #333;
   --nb-scrim: rgba(0, 0, 0, 0.5);
 
   --nb-divider: #303030;

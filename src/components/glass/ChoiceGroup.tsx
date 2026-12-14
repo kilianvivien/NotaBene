@@ -14,7 +14,7 @@
  * contract of a native radio group, which is what a screen reader announces.
  */
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { Check, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
 export interface ChoiceOption<T extends string> {
@@ -99,9 +99,7 @@ export function ChoiceGroup<T extends string>({
       {all.map((section, sectionIndex) => (
         <section key={section.label ?? sectionIndex}>
           {section.label && (
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-nb-text-3">
-              {section.label}
-            </h3>
+            <h3 className="mb-2 text-[13px] font-semibold">{section.label}</h3>
           )}
           <div
             className={cn(
@@ -115,6 +113,9 @@ export function ChoiceGroup<T extends string>({
                 key={option.value}
                 id={`${prefix}-${option.value}`}
                 option={option}
+                stacked={
+                  (section.columns ?? columns) === 3 && !option.wide && !!option.icon
+                }
                 selected={option.value === value}
                 // Keep something focusable if the chosen card is disabled.
                 focusable={
@@ -135,6 +136,7 @@ export function ChoiceGroup<T extends string>({
 function ChoiceCard<T extends string>({
   id,
   option,
+  stacked,
   selected,
   focusable,
   disabled,
@@ -142,6 +144,7 @@ function ChoiceCard<T extends string>({
 }: {
   id: string;
   option: ChoiceOption<T>;
+  stacked: boolean;
   selected: boolean;
   focusable: boolean;
   disabled: boolean;
@@ -149,7 +152,7 @@ function ChoiceCard<T extends string>({
 }) {
   const Icon = option.icon;
   const title = (
-    <span className="flex items-center gap-2">
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
       {option.picture && Icon && (
         <Icon
           size={14}
@@ -157,7 +160,10 @@ function ChoiceCard<T extends string>({
           className={selected ? 'text-[var(--nb-accent)]' : 'text-nb-text-2'}
         />
       )}
-      <span id={`${id}-title`} className="text-[13px] font-semibold text-nb-text">
+      <span
+        id={`${id}-title`}
+        className="min-w-0 text-[13px] font-semibold leading-snug text-nb-text"
+      >
         {option.title}
       </span>
       {option.badge && (
@@ -173,12 +179,7 @@ function ChoiceCard<T extends string>({
       {option.description && (
         <span
           id={`${id}-description`}
-          className={cn(
-            'mt-0.5 block leading-snug',
-            option.picture
-              ? 'text-[12px] text-nb-text-2'
-              : 'text-[11.5px] text-nb-text-3',
-          )}
+          className="mt-1 block text-[12px] leading-snug text-nb-text-2"
         >
           {option.description}
         </span>
@@ -199,21 +200,16 @@ function ChoiceCard<T extends string>({
       disabled={disabled}
       onClick={onChoose}
       className={cn(
-        'w-full rounded-nb-md border text-left',
+        'relative min-w-0 w-full rounded-[15px] border text-left [overflow-wrap:anywhere]',
         option.wide && 'sm:col-span-full',
         'transition-[border-color,background-color,box-shadow] duration-[var(--nb-t-fast)]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        option.picture
-          ? 'flex flex-col overflow-hidden'
-          : 'flex items-start gap-3 px-3 py-2.5',
+        option.picture ? 'flex flex-col overflow-hidden' : 'flex items-start gap-2.5 p-3',
+        stacked && 'flex-col',
         selected
-          ? 'border-[var(--nb-accent)] shadow-[0_0_0_1px_var(--nb-accent)]'
-          : 'border-[var(--nb-divider)] enabled:hover:border-[var(--nb-divider-strong)]',
-        !option.picture &&
-          (selected
-            ? 'bg-[var(--nb-accent-soft)]'
-            : 'bg-[var(--nb-control-surface)] enabled:hover:bg-[var(--nb-hover)]'),
+          ? 'border-[var(--nb-accent)] bg-[var(--nb-accent-soft)]'
+          : 'border-[var(--nb-divider)] bg-[var(--nb-sheet-row)] enabled:hover:border-[var(--nb-divider-strong)]',
       )}
     >
       {option.picture ? (
@@ -221,7 +217,7 @@ function ChoiceCard<T extends string>({
           <span
             aria-hidden
             className={cn(
-              'grid h-[112px] place-items-center border-b',
+              'grid h-[112px] w-full place-items-center border-b',
               selected
                 ? 'border-[color-mix(in_srgb,var(--nb-accent)_35%,var(--nb-divider))] bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
                 : 'border-[var(--nb-divider)] bg-[var(--nb-inset-surface)] text-nb-text-3',
@@ -229,17 +225,17 @@ function ChoiceCard<T extends string>({
           >
             {option.picture}
           </span>
-          <span className="flex flex-col px-3.5 py-3">{text}</span>
+          <span className="flex w-full flex-col px-3.5 py-3">{text}</span>
         </>
       ) : (
         <>
           {Icon && (
             <span
               className={cn(
-                'mt-0.5 grid size-7 shrink-0 place-items-center rounded-nb-sm',
+                'grid size-7 shrink-0 place-items-center rounded-full',
                 selected
                   ? 'bg-[var(--nb-accent)] text-[var(--nb-text-on-accent)]'
-                  : 'border border-[var(--nb-divider)] bg-[var(--nb-hover)] text-nb-text-2',
+                  : 'bg-[var(--nb-inset-surface)] text-nb-text-2',
               )}
             >
               <Icon size={14} aria-hidden />
@@ -248,6 +244,18 @@ function ChoiceCard<T extends string>({
           <span className="min-w-0 flex-1">{text}</span>
         </>
       )}
+      <span
+        aria-hidden
+        className={cn(
+          'grid size-4 shrink-0 place-items-center rounded-full',
+          option.picture || stacked ? 'absolute right-3 top-3' : 'mt-px',
+          selected
+            ? 'bg-[var(--nb-accent)] text-[var(--nb-text-on-accent)]'
+            : 'border border-[var(--nb-control-border)] bg-[var(--nb-sheet-row)]',
+        )}
+      >
+        {selected && <Check size={11} strokeWidth={3} />}
+      </span>
     </button>
   );
 }

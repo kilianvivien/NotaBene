@@ -35,24 +35,70 @@ import { checkMeeting, sortDrafts, toDraft, type MeetingDraft } from './timetabl
 
 const field =
   'h-8 w-full rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2 text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]';
+// One subject family per row. Keep the text field for custom symbols.
+const ICON_COLUMNS = 10;
 const COURSE_ICONS = [
-  '📘',
-  '📐',
-  '🧮',
-  '🔬',
-  '⚗️',
-  '🧬',
-  '🌍',
-  '🏛️',
-  '⚖️',
-  '💻',
-  '🎨',
-  '🎵',
-  '🗣️',
-  '📚',
-  '💡',
-  '🧠',
-] as const;
+  '📘 📚 🎓 ✏️ 📝 📖 💡 🏫 📓 🔖',
+  '📐 🧮 📊 📈 💻 ⌨️ 🤖 ⚙️ 🔌 🛠️',
+  '🔬 ⚗️ 🧬 🧪 🔭 🪐 🚀 ⚛️ 🧲 💎',
+  '🌍 🗺️ 🧭 🌋 🌿 🌊 🌱 🐾 🦋 ☀️',
+  '🏛️ ⚖️ 🗣️ 📜 📰 💼 💰 🗳️ 🏺 🕰️',
+  '🎨 🎵 🎭 🎬 📷 🏗️ 🧠 🩺 🫀 ⚽',
+].flatMap((row) => row.split(' '));
+
+function CourseIconPicker({
+  icon,
+  onChange,
+}: {
+  icon: string;
+  onChange(value: string): void;
+}) {
+  const { t } = useTranslation();
+  const selected = COURSE_ICONS.indexOf(icon);
+  const grid = useRef<HTMLDivElement>(null);
+  return (
+    <fieldset className="mt-4">
+      <legend className="mb-1.5 text-[12px] text-nb-text-2">
+        {t('organization.iconPicker')}
+      </legend>
+      <div
+        ref={grid}
+        role="radiogroup"
+        aria-label={t('organization.iconPicker')}
+        className="grid justify-items-center gap-1 [@media(max-height:660px)]:gap-y-0 rounded-[14px] bg-[var(--nb-sheet-row)] p-1.5"
+        style={{ gridTemplateColumns: `repeat(${ICON_COLUMNS}, minmax(0, 1fr))` }}
+      >
+        {COURSE_ICONS.map((candidate, index) => (
+          <button
+            key={candidate}
+            type="button"
+            role="radio"
+            aria-label={candidate}
+            aria-checked={selected === index}
+            tabIndex={index === Math.max(0, selected) ? 0 : -1}
+            onClick={() => onChange(candidate)}
+            onKeyDown={(event) => {
+              const step = {
+                ArrowLeft: -1,
+                ArrowRight: 1,
+                ArrowUp: -ICON_COLUMNS,
+                ArrowDown: ICON_COLUMNS,
+              }[event.key];
+              if (!step) return;
+              event.preventDefault();
+              const next = (index + step + COURSE_ICONS.length) % COURSE_ICONS.length;
+              onChange(COURSE_ICONS[next]!);
+              grid.current?.querySelectorAll('button')[next]?.focus();
+            }}
+            className="grid size-8 [@media(max-height:660px)]:size-7 place-items-center rounded-full border border-transparent text-lg hover:bg-[var(--nb-hover)] aria-checked:border-[var(--nb-accent)] aria-checked:bg-[var(--nb-accent-soft)]"
+          >
+            {candidate}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 /** The footer sits outside the `<form>` element, so submit buttons reach it by
  * id. Native submission then still works, which is what makes Return in a text
@@ -211,7 +257,7 @@ export function CourseDialog({ open, course, onClose }: CourseDialogProps) {
             {t('organization.courseName')}
             <input
               className={`${field} mt-1`}
-              autoFocus
+              data-autofocus
               required
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -231,32 +277,14 @@ export function CourseDialog({ open, course, onClose }: CourseDialogProps) {
                 aria-label={candidate}
                 aria-pressed={color === candidate}
                 onClick={() => setColor(candidate)}
-                className="size-6 rounded-full border-2 border-transparent aria-pressed:border-[var(--nb-text)]"
+                className="size-6 rounded-full aria-pressed:ring-2 aria-pressed:ring-[var(--nb-text)] aria-pressed:ring-offset-2 aria-pressed:ring-offset-[var(--nb-surface-modal)]"
                 style={{ backgroundColor: candidate }}
               />
             ))}
           </div>
         </fieldset>
 
-        <fieldset className="mt-4">
-          <legend className="mb-1.5 text-[12px] text-nb-text-2">
-            {t('organization.iconPicker')}
-          </legend>
-          <div className="grid grid-cols-8 gap-1.5">
-            {COURSE_ICONS.map((candidate) => (
-              <button
-                key={candidate}
-                type="button"
-                aria-label={candidate}
-                aria-pressed={icon === candidate}
-                onClick={() => setIcon(candidate)}
-                className="grid aspect-square place-items-center rounded-nb-sm border border-transparent text-lg hover:bg-[var(--nb-hover)] aria-pressed:border-[var(--nb-accent)] aria-pressed:bg-[var(--nb-accent-soft)]"
-              >
-                {candidate}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <CourseIconPicker icon={icon} onChange={setIcon} />
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <FormField
@@ -287,7 +315,7 @@ export function CourseDialog({ open, course, onClose }: CourseDialogProps) {
           onChange={setMeetings}
           templates={templates}
         />
-        <div className="mt-2">
+        <div className="nb-field-group mt-3">
           <FieldRow
             label={t('organization.lecture.recording')}
             hint={t('organization.lecture.recordingHint')}

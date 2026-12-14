@@ -134,7 +134,7 @@ export function GlassDateField({
         aria-label={label}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-2 rounded-nb-xs border px-2 text-left',
+          'nb-date-trigger flex min-w-0 flex-1 items-center gap-2 rounded-nb-xs border px-2 text-left',
           size === 'sm' ? 'h-7 text-[12px]' : 'h-8 text-[13px]',
           'border-[var(--nb-control-border)] bg-[var(--nb-control-surface)]',
           'transition-colors duration-[var(--nb-t-fast)] hover:border-[var(--nb-accent)]',
