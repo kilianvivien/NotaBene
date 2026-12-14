@@ -475,10 +475,11 @@ html[data-focus='true'][data-fullscreen='true'] .nb-reading-controls {
   top: calc(var(--nb-titlebar-height) + 10px);
   right: 14px;
   display: flex;
-  padding: 2px;
+  padding: 3px;
   align-items: center;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--nb-toolbar-surface);
+  box-shadow: inset 0 0 0 0.5px var(--nb-control-rim);
   pointer-events: none;
   opacity: 0;
 }
@@ -497,7 +498,7 @@ html[data-chrome='revealed'] .nb-reading-controls,
   width: 26px;
   height: 26px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   color: var(--nb-text-3);
   background: transparent;
   place-items: center;
@@ -645,9 +646,13 @@ html[data-chrome='revealed'] .nb-reading-controls,
   position: relative;
   z-index: 0;
   display: flex;
-  width: min(560px, 92vw);
+  width: min(600px, 92vw);
   overflow: hidden;
   flex-direction: column;
+}
+
+.nb-popover.nb-palette {
+  border-radius: 18px;
 }
 
 .nb-palette-field {
@@ -661,11 +666,11 @@ html[data-chrome='revealed'] .nb-reading-controls,
 }
 
 .nb-palette-field input {
-  height: 46px;
+  height: 52px;
   border: 0;
   color: var(--nb-text);
   background: transparent;
-  font-size: 15px;
+  font-size: 17px;
   flex: 1;
   outline: none;
 }
@@ -695,20 +700,29 @@ html[data-chrome='revealed'] .nb-reading-controls,
   align-items: center;
   gap: 9px;
   border: 0;
-  border-radius: 7px;
-  color: var(--nb-text-2);
+  border-radius: 8px;
+  color: var(--nb-text);
   background: transparent;
   text-align: left;
 }
 
 .nb-palette-list button[data-active] {
-  color: var(--nb-text);
-  background: var(--nb-accent-soft);
+  color: var(--nb-paper);
+  background: var(--nb-accent);
 }
 
 .nb-palette-list svg {
   color: var(--nb-text-3);
   flex: none;
+}
+
+/* The highlighted row is drawn as the menus draw theirs — accent with paper
+   text — so its hint, glyph and keycaps follow it rather than stay grey. */
+.nb-palette-list button[data-active] svg,
+.nb-palette-list button[data-active] .nb-palette-hint,
+.nb-palette-list button[data-active] kbd {
+  color: inherit;
+  opacity: 0.8;
 }
 
 .nb-palette-label {
@@ -853,8 +867,12 @@ html[data-theme='dark'] .nb-note-rows:focus-within .nb-note-row[aria-selected='t
 .nb-task-row[data-selected='true']::after,
 .nb-task-row:has(+ .nb-task-row:hover)::after,
 .nb-task-row:has(+ .nb-task-row[data-selected='true'])::after,
-.nb-task-group > div:has(+ div > .nb-task-row:first-child:hover) > .nb-task-row:last-child::after,
-.nb-task-group > div:has(+ div > .nb-task-row[data-selected='true']:first-child) > .nb-task-row:last-child::after {
+.nb-task-group
+  > div:has(+ div > .nb-task-row:first-child:hover)
+  > .nb-task-row:last-child::after,
+.nb-task-group
+  > div:has(+ div > .nb-task-row[data-selected='true']:first-child)
+  > .nb-task-row:last-child::after {
   opacity: 0;
 }
 
@@ -879,7 +897,9 @@ html[data-theme='dark'] .nb-task-rows:focus-within .nb-task-row[data-selected='t
   background: color-mix(in srgb, var(--nb-accent-strong) 82%, #000);
 }
 
-.nb-task-rows:focus-within .nb-task-row[data-selected='true'] :is(.nb-task-meta, .nb-task-meta *) {
+.nb-task-rows:focus-within
+  .nb-task-row[data-selected='true']
+  :is(.nb-task-meta, .nb-task-meta *) {
   color: rgb(255 255 255 / 82%);
 }
 
