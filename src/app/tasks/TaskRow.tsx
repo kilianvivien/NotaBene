@@ -46,16 +46,14 @@ export function TaskRow({
   return (
     <div
       onContextMenu={onContextMenu}
+      data-selected={selected}
+      data-depth={depth}
       className={cn(
-        'group flex w-full items-start gap-2 rounded-nb-xs px-2 py-1.5',
-        'transition-colors duration-[var(--nb-t-fast)]',
-        depth === 1 && 'ml-5 w-[calc(100%-1.25rem)]',
-        selected
-          ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-          : 'hover:bg-[var(--nb-hover)]',
+        'nb-task-row group flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-[7px]',
+        depth === 1 && 'ml-6 w-[calc(100%-1.5rem)]',
       )}
     >
-      <span className="mt-[1px]">
+      <span className="mt-px">
         <GlassCheckbox
           status={task.status}
           onChange={onStatusChange}
@@ -66,7 +64,12 @@ export function TaskRow({
 
       <button
         type="button"
-        onClick={onOpen}
+        onClick={(event) => {
+          // WebKit does not focus a button on click, and the selection's
+          // accent fill follows focus within the list (`.nb-task-rows`).
+          event.currentTarget.focus();
+          onOpen();
+        }}
         aria-current={selected}
         className="min-w-0 flex-1 text-left"
       >
@@ -74,7 +77,7 @@ export function TaskRow({
           className={cn(
             'block text-[13px] leading-snug',
             wrapTitle ? 'line-clamp-2 break-words' : 'truncate',
-            done ? 'text-nb-text-3 line-through' : selected ? undefined : 'text-nb-text',
+            done && 'nb-task-meta line-through',
             task.priority === 'high' && !done && 'font-medium',
           )}
         >
@@ -82,7 +85,7 @@ export function TaskRow({
         </span>
 
         {(task.dueAt || task.recurrence || progress?.total || linkedNoteCount > 0) && (
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-nb-text-3">
+          <span className="nb-task-meta mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px]">
             {task.dueAt && (
               <span
                 className={cn(
@@ -128,7 +131,7 @@ export function TaskRow({
         <span
           aria-label={t(`tasks.priority${keySuffix(task.priority)}`)}
           className={cn(
-            'mt-[6px] size-[6px] shrink-0 rounded-full',
+            'mt-[6px] size-[7px] shrink-0 rounded-full shadow-[0_0_0_1.5px_var(--nb-list-surface)]',
             task.priority === 'high' && 'bg-[var(--nb-danger)]',
             task.priority === 'medium' && 'bg-[var(--nb-warn)]',
             task.priority === 'low' && 'bg-[var(--nb-text-3)]',

@@ -77,9 +77,13 @@ body {
   background: var(--nb-accent-soft);
 }
 
-:focus-visible {
-  outline: 2px solid var(--nb-accent-ring);
-  outline-offset: 2px;
+/* Layered, so a control that draws its own focus (a ring, a fill) can turn
+ * this off with a utility: unlayered, it beat every `focus-visible:outline-none`. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--nb-accent-ring);
+    outline-offset: 2px;
+  }
 }
 
 /* Window material (2.0, plan §9.1).
@@ -807,4 +811,179 @@ html[data-theme='dark'] .nb-note-rows:focus-within .nb-note-row[aria-selected='t
 .nb-note-row[aria-selected='true']:focus-visible {
   outline: none;
   box-shadow: none;
+}
+
+/* Task rows (2.0), drawn as the note list draws its rows and as Reminders
+ * draws a list: a round check, an inset hairline between rows that hides
+ * beside a highlighted one, and a selection that is the accent while the list
+ * has focus and grey once focus moves to the task itself. */
+.nb-task-row {
+  position: relative;
+  color: var(--nb-text);
+  transition: background-color var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-task-row::after {
+  position: absolute;
+  right: 10px;
+  bottom: -0.5px;
+  left: 36px;
+  height: 1px;
+  background: var(--nb-divider);
+  content: '';
+  transform: scaleY(0.5);
+}
+
+.nb-task-row[data-depth='1']::after {
+  left: 34px;
+}
+
+.nb-task-group > div:last-child > .nb-task-row:last-child::after,
+.nb-task-row:hover::after,
+.nb-task-row[data-selected='true']::after,
+.nb-task-row:has(+ .nb-task-row:hover)::after,
+.nb-task-row:has(+ .nb-task-row[data-selected='true'])::after,
+.nb-task-group > div:has(+ div > .nb-task-row:first-child:hover) > .nb-task-row:last-child::after,
+.nb-task-group > div:has(+ div > .nb-task-row[data-selected='true']:first-child) > .nb-task-row:last-child::after {
+  opacity: 0;
+}
+
+.nb-task-row:hover {
+  background: var(--nb-hover);
+}
+
+.nb-task-row[data-selected='true'] {
+  background: var(--nb-active);
+}
+
+.nb-task-meta {
+  color: var(--nb-text-3);
+}
+
+.nb-task-rows:focus-within .nb-task-row[data-selected='true'] {
+  color: var(--nb-text-on-accent);
+  background: var(--nb-accent);
+}
+
+html[data-theme='dark'] .nb-task-rows:focus-within .nb-task-row[data-selected='true'] {
+  background: color-mix(in srgb, var(--nb-accent-strong) 82%, #000);
+}
+
+.nb-task-rows:focus-within .nb-task-row[data-selected='true'] :is(.nb-task-meta, .nb-task-meta *) {
+  color: rgb(255 255 255 / 82%);
+}
+
+/* The check keeps its own colours on the accent fill: white rim, white tick. */
+.nb-task-rows:focus-within .nb-task-row[data-selected='true'] .nb-check {
+  --nb-check-rim: rgb(255 255 255 / 75%);
+  --nb-check-fill: rgb(255 255 255 / 25%);
+}
+
+.nb-task-row button:focus-visible {
+  outline: none;
+}
+
+.nb-task-row:has(> button:focus-visible:not([role='checkbox'])) {
+  box-shadow: inset 0 0 0 2px var(--nb-accent-ring);
+}
+
+.nb-task-row[data-selected='true']:has(> button:focus-visible) {
+  box-shadow: none;
+}
+
+/* A round check, as Reminders draws one: a hairline ring that fills with the
+ * accent and a white tick when the task is done. */
+.nb-check {
+  --nb-check-rim: var(--nb-text-3);
+  --nb-check-fill: var(--nb-accent);
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.25px var(--nb-check-rim);
+  color: var(--nb-text-on-accent);
+  transition:
+    background-color var(--nb-t-fast) var(--nb-ease-out),
+    box-shadow var(--nb-t-fast) var(--nb-ease-out),
+    transform 120ms var(--nb-ease-out);
+}
+
+.nb-check:hover {
+  --nb-check-rim: var(--nb-accent);
+}
+
+.nb-check:active {
+  transform: scale(0.9);
+}
+
+.nb-check[aria-checked='true'] {
+  background: var(--nb-check-fill);
+  box-shadow: none;
+}
+
+.nb-check[aria-checked='mixed'] {
+  --nb-check-rim: var(--nb-accent);
+  background: conic-gradient(var(--nb-accent) 0 50%, transparent 50% 100%);
+  background-clip: content-box;
+  padding: 3px;
+}
+
+.nb-check/* Layered, so a control that draws its own focus (a ring, a fill) can turn
+ * this off with a utility: unlayered, it beat every `focus-visible:outline-none`. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--nb-accent-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Grouped inset rows, as the inspector's Info pane and System Settings draw
+ * them: one rounded surface, a hairline between rows. The task page's
+ * subtasks and details use it. */
+.nb-inset-group {
+  border-radius: 12px;
+  background: var(--nb-control-surface);
+  box-shadow: var(--nb-control-rim);
+}
+
+html[data-theme='light'] .nb-inset-group {
+  background: var(--nb-paper);
+}
+
+/* A fact chip on the task page: a small capsule that opens the field it
+ * summarises. Unset facts are quieter, never dashed. */
+.nb-meta-chip {
+  display: flex;
+  max-width: 14rem;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
+  color: var(--nb-text-2);
+  font-size: 12px;
+  transition: background-color var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-meta-chip:hover {
+  background: var(--nb-button-hover);
+}
+
+.nb-meta-chip[data-tone='unset'] {
+  color: var(--nb-text-3);
+  background: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--nb-divider-strong);
+}
+
+.nb-meta-chip[data-tone='unset']:hover {
+  background: var(--nb-hover);
+}
+
+.nb-meta-chip[data-tone='warn'] {
+  color: var(--nb-warn);
+  background: color-mix(in srgb, var(--nb-warn) 12%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--nb-warn) 40%, transparent);
 }
