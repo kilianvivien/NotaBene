@@ -79,7 +79,7 @@ export function TaskCalendarDialog() {
             type="button"
             aria-label={t('tasks.previousMonth')}
             onClick={() => setMonth((current) => addMonths(current, -1))}
-            className="flex size-7 items-center justify-center rounded-nb-xs text-nb-text-2 hover:bg-[var(--nb-hover)]"
+            className="flex size-7 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)] hover:text-nb-text"
           >
             <ChevronLeft size={15} aria-hidden />
           </button>
@@ -90,13 +90,13 @@ export function TaskCalendarDialog() {
             type="button"
             aria-label={t('tasks.nextMonth')}
             onClick={() => setMonth((current) => addMonths(current, 1))}
-            className="flex size-7 items-center justify-center rounded-nb-xs text-nb-text-2 hover:bg-[var(--nb-hover)]"
+            className="flex size-7 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)] hover:text-nb-text"
           >
             <ChevronRight size={15} aria-hidden />
           </button>
           <GlassButton
             size="sm"
-            variant="ghost"
+            className="ml-1"
             onClick={() => setMonth(startOfDay(new Date()))}
           >
             {t('tasks.today')}
@@ -113,16 +113,20 @@ export function TaskCalendarDialog() {
         </>
       }
     >
-      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-nb-sm bg-[var(--nb-divider)]">
+      {/* Drawn as Calendar's month view: weekday names in plain sentence case
+          over the grid rather than a shaded band, hairlines between days, and
+          the days of the neighbouring months dimmed rather than shaded. */}
+      <div className="grid grid-cols-7 pb-1">
         {weekdayLabels(locale).map((day) => (
           <span
             key={day}
-            className="bg-[var(--nb-inset-surface)] py-1 text-center text-[10.5px] font-semibold uppercase tracking-wide text-nb-text-3"
+            className="px-1.5 text-right text-[11px] font-medium text-nb-text-3"
           >
             {day}
           </span>
         ))}
-
+      </div>
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-[12px] bg-[var(--nb-divider)] shadow-[inset_0_0_0_0.5px_var(--nb-divider)]">
         {grid.flat().map((day) => {
           const outside = day.getMonth() !== month.getMonth();
           const isToday = isSameDay(day, today);
@@ -133,16 +137,16 @@ export function TaskCalendarDialog() {
             <div
               key={day.toISOString()}
               className={cn(
-                'min-h-[84px] bg-[var(--nb-surface)] p-1',
-                outside && 'opacity-55',
+                'min-h-[84px] bg-[var(--nb-paper)] p-1',
+                outside && 'opacity-45',
               )}
             >
               <span
                 className={cn(
-                  'mb-0.5 flex size-5 items-center justify-center rounded-full text-[11px] tabular-nums',
+                  'mb-0.5 ml-auto flex size-[22px] items-center justify-center rounded-full text-[12px] tabular-nums',
                   isToday
-                    ? 'bg-[var(--nb-accent)] font-medium text-[var(--nb-text-on-accent)]'
-                    : 'text-nb-text-3',
+                    ? 'bg-[var(--nb-accent)] font-semibold text-[var(--nb-text-on-accent)]'
+                    : 'text-nb-text-2',
                 )}
               >
                 {day.getDate()}
@@ -161,7 +165,7 @@ export function TaskCalendarDialog() {
                       setOpen(false);
                     }}
                     className={cn(
-                      'mb-0.5 block w-full truncate rounded-[4px] px-1 py-[1px] text-left text-[11px]',
+                      'mb-0.5 block w-full truncate rounded-[6px] px-1.5 py-[1px] text-left text-[11px]',
                       'transition-colors duration-[var(--nb-t-fast)] hover:brightness-95',
                       done
                         ? 'bg-[var(--nb-inset-surface)] text-nb-text-3 line-through'
@@ -198,7 +202,7 @@ export function TaskCalendarButton() {
       aria-label={t('tasks.calendarTitle')}
       title={t('tasks.calendarTitle')}
       onClick={() => setOpen(true)}
-      className="flex size-7 shrink-0 items-center justify-center rounded-nb-xs text-nb-text-2 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)] hover:text-nb-text"
     >
       <CalendarDays size={14} aria-hidden />
     </button>

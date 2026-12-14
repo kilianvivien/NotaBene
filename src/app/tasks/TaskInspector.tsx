@@ -71,7 +71,7 @@ function TaskOverview({ tasks }: { tasks: Task[] }) {
   }
   return (
     <section>
-      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-nb-text-3">
+      <h3 className="mb-2 text-[11px] font-semibold text-nb-text-3">
         {t('tasks.overview')}
       </h3>
       <dl className="flex flex-col gap-1.5 text-[12.5px]">
@@ -280,7 +280,7 @@ function TaskFields({ task }: { task: Task }) {
                       setView({ kind: 'all' });
                       selectNote(link.noteId);
                     }}
-                    className="flex min-w-0 flex-1 items-start gap-1.5 rounded-nb-xs px-1.5 py-1 text-left text-[12px] leading-snug text-nb-text-2 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text"
+                    className="flex min-w-0 flex-1 items-start gap-1.5 rounded-[8px] px-1.5 py-1 text-left text-[12px] leading-snug text-nb-text-2 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text"
                   >
                     <FileText
                       size={12}
@@ -312,7 +312,7 @@ function TaskFields({ task }: { task: Task }) {
                           linked: false,
                         })
                       }
-                      className="shrink-0 rounded-nb-xs px-1.5 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+                      className="shrink-0 rounded-full px-1.5 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
                     >
                       {t('tasks.unlink')}
                     </button>

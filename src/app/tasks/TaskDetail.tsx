@@ -407,7 +407,7 @@ export function TaskDetail() {
             <button
               type="button"
               onClick={() => cancelRun('taskCheck')}
-              className="rounded-nb-xs px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+              className="rounded-full px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
             >
               {t('ai.cancel')}
             </button>
@@ -635,7 +635,7 @@ function TaskCheckCard({
           type="button"
           aria-label={t('common.close')}
           onClick={onDismiss}
-          className="shrink-0 rounded-nb-xs p-1 text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+          className="shrink-0 rounded-full p-1 text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
         >
           <X size={12} />
         </button>

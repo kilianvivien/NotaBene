@@ -744,7 +744,7 @@ function TagsPanel() {
                 style={{ backgroundColor: tag.color }}
               />
               {label.facet && (
-                <span className="shrink-0 pt-px text-[10px] font-medium uppercase leading-none tracking-wide text-nb-text-3">
+                <span className="shrink-0 pt-px text-[11.5px] font-medium leading-none text-nb-text-3">
                   {label.facet}
                 </span>
               )}
@@ -1018,7 +1018,7 @@ function UnlinkedMentionsPanel({
               {!readOnly && (
                 <button
                   type="button"
-                  className="mr-1 mt-1.5 shrink-0 rounded-nb-xs px-1.5 py-0.5 text-[11px] font-medium text-[var(--nb-accent)] hover:bg-[var(--nb-accent-soft)] disabled:opacity-50"
+                  className="mr-1 mt-1.5 shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-[var(--nb-accent)] hover:bg-[var(--nb-accent-soft)] disabled:opacity-50"
                   disabled={linking !== null}
                   title={t('inspector.mentionLinkHint')}
                   onClick={() => void link(mention.sourceId)}

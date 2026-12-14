@@ -226,7 +226,7 @@ export function RunView({
               {(run.questions ?? []).map((entry, index) => (
                 <li
                   key={index}
-                  className="rounded-nb-xs border border-dashed border-[var(--nb-divider)] px-2 py-1.5 text-[11px] leading-relaxed"
+                  className="rounded-[8px] bg-[var(--nb-inset-surface)] px-2.5 py-1.5 text-[11px] leading-relaxed"
                 >
                   <p className="text-nb-text-2">{entry.question}</p>
                   <p className="mt-0.5 text-nb-text-3">
@@ -762,13 +762,7 @@ function SkillHeading({ skill }: { skill: AgentSkillId }) {
  * under way. A finished run ticks everything it did not report as failed:
  * a step it found unnecessary is part of a run that succeeded.
  */
-function PlanProgress({
-  run,
-  running,
-}: {
-  run: AgentRunRecord;
-  running: boolean;
-}) {
+function PlanProgress({ run, running }: { run: AgentRunRecord; running: boolean }) {
   const { t } = useTranslation();
   const succeeded = new Set(
     run.calls.filter((call) => call.status === 'succeeded').map((call) => call.tool),
@@ -861,11 +855,7 @@ function StatusLabel({ status }: { status: AgentRunRecord['status'] }) {
   );
 }
 
-function CallIcon({
-  status,
-}: {
-  status: AgentRunRecord['calls'][number]['status'];
-}) {
+function CallIcon({ status }: { status: AgentRunRecord['calls'][number]['status'] }) {
   if (status === 'running')
     return <Loader2 size={11} className="animate-spin text-[var(--nb-accent)]" />;
   if (status === 'succeeded')

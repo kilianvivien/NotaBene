@@ -444,10 +444,8 @@
   color: var(--nb-text-3);
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .nb-graph-detail h4 span {
@@ -538,12 +536,12 @@
   z-index: 1;
   display: flex;
   width: min(720px, calc(100% - 32px));
-  margin: 0 auto 8px;
+  margin: 4px auto 8px;
   padding: 10px 10px 10px 16px;
   border-radius: 16px;
   color: var(--nb-text);
   background: var(--nb-menu-surface);
-  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
+  box-shadow: var(--nb-panel-rim), var(--nb-shadow-card);
   align-items: center;
   gap: 16px;
   flex: none;

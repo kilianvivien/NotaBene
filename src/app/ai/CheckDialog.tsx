@@ -579,7 +579,7 @@ function BlockDiff({
       )}
     >
       <div className="flex items-start gap-2">
-        <span className="rounded-full bg-[var(--nb-hover)] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-nb-text-3">
+        <span className="rounded-full bg-[var(--nb-hover)] px-1.5 py-0.5 text-[11px] text-nb-text-3">
           {t(`ai.action_${block.action}`)}
         </span>
         {block.rationale && (
@@ -626,9 +626,7 @@ function Side({
 }) {
   return (
     <section className="min-w-0">
-      <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.06em] text-nb-text-3">
-        {label}
-      </p>
+      <p className="mb-1.5 text-[11.5px] font-medium text-nb-text-3">{label}</p>
       <div
         className={cn(
           'min-h-full rounded-nb-xs border p-3',

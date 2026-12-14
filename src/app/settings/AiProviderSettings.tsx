@@ -439,7 +439,7 @@ function ProviderRow({
                 type="button"
                 aria-label={t('ai.redetect')}
                 title={t('ai.redetect')}
-                className="grid size-5 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+                className="grid size-5 shrink-0 place-items-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
                 onClick={() => void refreshLocalModels(settings, true)}
               >
                 <RefreshCw size={10} aria-hidden />
@@ -470,7 +470,7 @@ function ProviderRow({
                   />
                   <button
                     type="button"
-                    className="grid size-5 shrink-0 place-items-center rounded-nb-xs hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+                    className="grid size-5 shrink-0 place-items-center rounded-full hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
                     aria-label={t('ai.apple.copyLicense')}
                     title={t('ai.apple.copyLicense')}
                     onClick={() => {

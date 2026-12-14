@@ -140,9 +140,7 @@ export function TagRow({
         />
         <span className="truncate" title={label.full}>
           {label.facet && (
-            <span className="mr-1 text-[10.5px] uppercase tracking-wide text-nb-text-3">
-              {label.facet}
-            </span>
+            <span className="mr-1 text-[10.5px] text-nb-text-3">{label.facet}</span>
           )}
           {label.name}
         </span>

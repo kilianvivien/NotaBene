@@ -375,7 +375,7 @@ export function FlashcardsDialog() {
             aria-label={revealed ? t('ai.cardBack') : t('ai.cardFront')}
             onClick={() => setRevealed((current) => !current)}
           >
-            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-nb-text-3">
+            <span className="text-[11.5px] font-semibold text-nb-text-3">
               {revealed ? t('ai.answer') : t('ai.question')}
             </span>
             <span className="max-w-[55ch] text-[18px] leading-relaxed">

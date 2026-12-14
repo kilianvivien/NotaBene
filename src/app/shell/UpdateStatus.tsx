@@ -134,7 +134,7 @@ export function UpdateStatus() {
 
           {notes && phase !== 'ready' && (
             <div className="mx-3 mt-2.5">
-              <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-nb-text-3">
+              <p className="mb-1 text-[11.5px] font-semibold text-nb-text-3">
                 {t('updates.notes')}
               </p>
               <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-1.5 text-[11.5px] leading-snug">

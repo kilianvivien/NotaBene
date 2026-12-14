@@ -153,7 +153,7 @@ export function GlassDateField({
           type="button"
           aria-label={t('tasks.clearDate')}
           onClick={() => onChange(null)}
-          className="flex size-6 shrink-0 items-center justify-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+          className="flex size-6 shrink-0 items-center justify-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
         >
           <X size={13} aria-hidden />
         </button>
@@ -181,7 +181,7 @@ export function GlassDateField({
                   type="button"
                   aria-label={t('tasks.previousMonth')}
                   onClick={() => setMonth((current) => addMonths(current, -1))}
-                  className="flex size-6 items-center justify-center rounded-nb-xs text-nb-text-2 hover:bg-[var(--nb-hover)]"
+                  className="flex size-6 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)]"
                 >
                   <ChevronLeft size={14} aria-hidden />
                 </button>
@@ -192,7 +192,7 @@ export function GlassDateField({
                   type="button"
                   aria-label={t('tasks.nextMonth')}
                   onClick={() => setMonth((current) => addMonths(current, 1))}
-                  className="flex size-6 items-center justify-center rounded-nb-xs text-nb-text-2 hover:bg-[var(--nb-hover)]"
+                  className="flex size-6 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)]"
                 >
                   <ChevronRight size={14} aria-hidden />
                 </button>
@@ -261,7 +261,7 @@ export function GlassDateField({
                     onChange(null);
                     setOpen(false);
                   }}
-                  className="ml-auto rounded-nb-xs px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+                  className="ml-auto rounded-full px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
                 >
                   {t('tasks.clearDate')}
                 </button>
@@ -278,7 +278,7 @@ export function GlassDateField({
                         day.setDate(day.getDate() + chip.days);
                         choose(startOfDay(day));
                       }}
-                      className="rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-0.5 text-[11.5px] text-nb-text-2 hover:bg-[var(--nb-hover)]"
+                      className="rounded-full bg-[var(--nb-inset-surface)] px-2 py-0.5 text-[11.5px] text-nb-text-2 hover:bg-[var(--nb-hover)]"
                     >
                       {t(chip.labelKey)}
                     </button>

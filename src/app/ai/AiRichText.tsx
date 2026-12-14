@@ -148,10 +148,7 @@ function renderBlock(node: DocNode, key: string): ReactNode {
         );
       }
       return (
-        <h5
-          key={key}
-          className="mb-1 mt-3 text-[12px] font-semibold uppercase tracking-[0.04em] text-nb-text-2"
-        >
+        <h5 key={key} className="mb-1 mt-3 text-[12px] font-semibold text-nb-text-2">
           {content}
         </h5>
       );

@@ -199,7 +199,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
             aria-label={t('ai.clearThread')}
             title={t('ai.clearThread')}
             onClick={() => clearThread(noteId, key)}
-            className="ml-auto grid size-7 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+            className="ml-auto grid size-7 shrink-0 place-items-center rounded-full text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
           >
             <Eraser size={13} aria-hidden />
           </button>
@@ -280,7 +280,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
               disabled={running}
               onClick={() => setAskMode(knowledge ? 'note' : 'knowledge')}
               className={cn(
-                'grid size-6 shrink-0 place-items-center rounded-nb-xs',
+                'grid size-6 shrink-0 place-items-center rounded-full',
                 'transition-colors duration-[var(--nb-t-fast)]',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
                 'disabled:cursor-not-allowed disabled:opacity-50',
@@ -561,7 +561,7 @@ function BubbleAction({
       title={label}
       onClick={onClick}
       className={cn(
-        'grid size-6 shrink-0 place-items-center rounded-nb-xs text-nb-text-3',
+        'grid size-6 shrink-0 place-items-center rounded-full text-nb-text-3',
         'transition-colors duration-[var(--nb-t-fast)]',
         'hover:bg-[var(--nb-hover)] hover:text-nb-text focus-visible:text-nb-text',
       )}

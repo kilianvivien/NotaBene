@@ -84,6 +84,13 @@ body {
     outline: 2px solid var(--nb-accent-ring);
     outline-offset: 2px;
   }
+
+  /* A container that only holds focus so the keyboard has somewhere to start
+     (a sheet with nothing focusable, a scroll region) is not a control, and a
+     ring round a whole sheet reads as a selection. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
 }
 
 /* Window material (2.0, plan §9.1).
@@ -965,6 +972,13 @@ html[data-theme='dark'] .nb-task-rows:focus-within .nb-task-row[data-selected='t
   :focus-visible {
     outline: 2px solid var(--nb-accent-ring);
     outline-offset: 2px;
+  }
+
+  /* A container that only holds focus so the keyboard has somewhere to start
+     (a sheet with nothing focusable, a scroll region) is not a control, and a
+     ring round a whole sheet reads as a selection. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
   }
 }
 

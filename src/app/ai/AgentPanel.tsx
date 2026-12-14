@@ -306,7 +306,7 @@ export function AgentPanel({
               aria-label={t('agent.newTask')}
               title={t('agent.newTask')}
               onClick={() => reset(false)}
-              className="ml-auto grid size-7 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
+              className="ml-auto grid size-7 shrink-0 place-items-center rounded-full text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
             >
               <Plus size={13} aria-hidden />
             </button>
@@ -366,7 +366,7 @@ export function AgentPanel({
                   setError('');
                   window.setTimeout(() => composerRef.current?.focus(), 0);
                 }}
-                className="mt-1.5 rounded-nb-xs bg-[var(--nb-paper)] px-2 py-1 font-medium text-[var(--nb-accent)] transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)]"
+                className="mt-1.5 rounded-full bg-[var(--nb-paper)] px-2 py-1 font-medium text-[var(--nb-accent)] transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)]"
               >
                 {t('agent.useLibraryScope')}
               </button>

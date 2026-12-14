@@ -201,10 +201,8 @@
 }
 
 .hl-entry-context {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--nb-text-3);
 }
 
@@ -304,10 +302,8 @@
   margin-bottom: 4px;
   padding-bottom: 5px;
   border-bottom: 1px solid var(--nb-divider);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--nb-text-3);
 }
 

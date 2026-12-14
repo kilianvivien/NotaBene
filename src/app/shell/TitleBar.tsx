@@ -197,7 +197,7 @@ export function TitleBar() {
                 setActive(0);
                 setHistoryOpen(false);
               }}
-              className="absolute right-[26px] top-1/2 grid size-[18px] -translate-y-1/2 place-items-center rounded-nb-xs text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
+              className="absolute right-[26px] top-1/2 grid size-[18px] -translate-y-1/2 place-items-center rounded-full text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
             >
               <X size={12} />
             </button>
@@ -240,7 +240,7 @@ export function TitleBar() {
           {searchQuery.trim() && (
             <button
               type="button"
-              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-nb-xs p-1 text-nb-text-3 hover:bg-[var(--nb-hover)]"
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full p-1 text-nb-text-3 hover:bg-[var(--nb-hover)]"
               aria-label={t('search.saveSearch')}
               onClick={() => setSaveSearchOpen(true)}
             >
@@ -265,7 +265,6 @@ export function TitleBar() {
 
       <ToolbarGroup label={t('toolbar.view')}>
         <RecordButton />
-
 
         {/* Concentration mode had no button anywhere — only ⇧⌘F and a View menu
           item, which is a lot of app to hide behind a shortcut nobody was told

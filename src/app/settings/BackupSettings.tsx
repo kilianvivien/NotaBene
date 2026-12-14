@@ -66,7 +66,6 @@ export function BackupSettings() {
     setProgress(null);
   }
 
-
   const when = (value: string) => new Date(value).toLocaleString(i18n.language);
 
   const refreshArchives = useCallback(async () => {
@@ -392,7 +391,7 @@ export function BackupSettings() {
             {archives.map((file) => (
               <li
                 key={file.path}
-                className="flex items-center gap-3 rounded-nb-xs px-2 py-1.5 hover:bg-[var(--nb-hover)]"
+                className="flex items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--nb-hover)]"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12px]">

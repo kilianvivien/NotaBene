@@ -70,6 +70,18 @@ html[data-theme='dark'] .nb-button-accent {
   filter: brightness(1.06);
 }
 
+/* A default button that cannot be pressed yet loses its colour, as AppKit's
+ * does, rather than fading to a pale tint under white text that nobody can
+ * read. Unlayered, so it outranks the kit's `disabled:opacity-40`. */
+.nb-button-accent:disabled,
+.nb-button-danger:disabled {
+  color: var(--nb-text-3);
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
+  filter: none;
+  opacity: 1;
+}
+
 /* A Settings pane's icon tile (2.0), drawn like System Settings': a white
  * glyph on a rounded square of the pane's colour, lit from the top. */
 .nb-settings-tile {

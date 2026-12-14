@@ -197,8 +197,8 @@ export function TaskBreakdownDialog() {
           ))}
         </ul>
       ) : (
-        <div className="flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-nb-sm border border-dashed border-[var(--nb-divider)] px-6 text-center text-nb-text-3">
-          <ListTree size={24} aria-hidden />
+        <div className="flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-[12px] bg-[var(--nb-inset-surface)] px-6 text-center text-nb-text-3">
+          <ListTree size={28} strokeWidth={1.25} aria-hidden />
           <p className="max-w-[46ch] text-[12px] leading-snug">
             {generated
               ? t('tasks.breakDownNothingToAdd')
