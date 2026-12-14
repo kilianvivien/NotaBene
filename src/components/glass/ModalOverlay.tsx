@@ -190,7 +190,7 @@ export function ModalOverlay({
         aria-label={label}
         tabIndex={-1}
         className={cn(
-          'relative w-full max-w-[680px] shrink-0 overflow-hidden',
+          'nb-sheet relative w-full max-w-[680px] shrink-0 overflow-hidden',
           // Auto margins rather than `items-center`: they centre while there
           // is room and fall back to top-aligned scrolling when there is not,
           // where `items-center` would push the top out of reach.
@@ -204,10 +204,10 @@ export function ModalOverlay({
           // Last in the DOM so the opening focus reaches the sheet's own
           // content first; skipped by it outright so Return cannot close a
           // sheet the student has only just opened.
-          <div className="absolute right-3 top-3 z-10" data-modal-focus="skip">
+          <div className="absolute right-4 top-4 z-10" data-modal-focus="skip">
             <GlassIconButton
               label={t('common.close')}
-              className="size-7"
+              className="nb-button size-7"
               disabled={closeDisabled}
               onClick={onClose}
             >

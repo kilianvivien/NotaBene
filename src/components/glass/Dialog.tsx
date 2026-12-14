@@ -13,8 +13,10 @@
  *
  * Rows inside the body come from `FieldRow`, which Settings uses too.
  *
- * Dismissal is the ✕ at the end of the title line, as in a macOS sheet's
- * toolbar, plus Escape and the scrim. A footer therefore holds only what the
+ * Dismissal is the ✕ at the end of the title line — a round glass button, as
+ * Tahoe draws it — plus Escape and the scrim. The title runs straight into
+ * the body with no rule between them; the footer keeps its hairline because a
+ * long body scrolls under it. A footer therefore holds only what the
  * dialog is *for* — no Cancel or Close button repeating the ✕.
  */
 import type { ReactNode } from 'react';
@@ -74,7 +76,7 @@ export function Dialog({
   return (
     <ModalOverlay open={open} onClose={onClose} label={title} className={WIDTHS[size]}>
       <div className="flex max-h-[min(720px,84vh)] flex-col">
-        <header className="flex shrink-0 items-start gap-3 border-b border-[var(--nb-divider)] px-5 pb-3.5 pt-4">
+        <header className="flex shrink-0 items-start gap-3 px-6 pb-2 pt-5">
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold leading-tight">{title}</h2>
             {description && (
@@ -95,7 +97,7 @@ export function Dialog({
                 not close a dialog the student has only just opened. */}
             <GlassIconButton
               label={closeLabel ?? t('common.close')}
-              className="size-7"
+              className="nb-button size-7"
               disabled={closeDisabled}
               onClick={onClose}
             >
@@ -104,10 +106,10 @@ export function Dialog({
           </div>
         </header>
 
-        <GlassScrollArea className="px-5 py-4">{children}</GlassScrollArea>
+        <GlassScrollArea className="px-6 py-4">{children}</GlassScrollArea>
 
         {footer && (
-          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--nb-divider)] px-5 py-3">
+          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--nb-divider)] px-6 py-3.5">
             {footer}
           </footer>
         )}
