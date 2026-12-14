@@ -212,6 +212,137 @@ body {
   box-shadow: var(--nb-panel-rim), var(--nb-panel-shadow);
 }
 
+.nb-inspector-tools {
+  display: flex;
+  align-self: center;
+  flex: none;
+  gap: 4px;
+  margin: 12px 0 16px;
+  padding: 3px;
+}
+
+.nb-inspector-tools button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--nb-text-2);
+  transition:
+    background-color var(--nb-t-fast),
+    color var(--nb-t-fast);
+}
+
+.nb-inspector-tools button:hover {
+  background: var(--nb-hover);
+}
+
+.nb-inspector-tools button[aria-checked='true'] {
+  color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+}
+
+.nb-inspector-heading {
+  margin: 0 4px 6px;
+  color: var(--nb-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nb-details-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nb-inspector-group,
+.nb-details-panel dl {
+  border-radius: 12px;
+  background: var(--nb-control-surface);
+  box-shadow: var(--nb-control-rim);
+}
+
+.nb-inspector-group > li + li,
+.nb-detail-link + .nb-detail-link,
+.nb-location label + label,
+.nb-details-panel dl > div + div {
+  border-top: 1px solid var(--nb-divider);
+}
+
+.nb-location label,
+.nb-details-panel dl > div,
+.nb-detail-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.nb-location label,
+.nb-details-panel dt {
+  color: var(--nb-text-2);
+}
+
+.nb-location label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.nb-location select {
+  color: var(--nb-text);
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.nb-details-panel dt {
+  flex: none;
+}
+
+.nb-details-panel dd {
+  min-width: 0;
+  margin-left: auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-detail-link {
+  width: 100%;
+  border-radius: 0;
+}
+
+.nb-detail-link:first-child {
+  border-radius: 12px 12px 0 0;
+}
+
+.nb-detail-link:last-child {
+  border-radius: 0 0 12px 12px;
+}
+
+.nb-detail-link:hover {
+  background: var(--nb-hover);
+}
+
+/* A note the inspector points at: backlinks, related notes. */
+.nb-inspector-row {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--nb-radius-sm);
+  text-align: left;
+  transition: background-color var(--nb-t-fast) ease;
+}
+
+.nb-inspector-row:hover {
+  background: var(--nb-hover);
+}
+
+.nb-inspector-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--nb-accent-ring);
+}
+
 html[data-focus='true'] .nb-inspector-dock {
   background: var(--nb-stock);
 }

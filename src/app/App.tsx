@@ -108,13 +108,23 @@ export function App() {
     !taskPane && state.slides && state.slides.noteId === openNoteId ? state.slides : null,
   );
   const windowWidth = useWindowWidth();
+  // At the 900px window minimum all four columns leave only 66px for
+  // writing. Borrow the list's space while the inspector needs it. Hiding
+  // the sidebar brings the list back without changing the saved layout.
+  const rightOpen = inspectorVisible || slides !== null;
+  const roomForList =
+    windowWidth -
+    (sidebarVisible ? SIDEBAR_WIDTH : 0) -
+    (slides ? SLIDES_WIDTH.min : INSPECTOR_WIDTH);
+  const showList =
+    noteListVisible && (!rightOpen || roomForList >= NOTE_LIST_WIDTH + 300);
   const slidesWidth = Math.min(
     SLIDES_WIDTH.max,
     Math.max(
       SLIDES_WIDTH.min,
       windowWidth -
         (sidebarVisible ? SIDEBAR_WIDTH : 0) -
-        (noteListVisible ? NOTE_LIST_WIDTH : 0) -
+        (showList ? NOTE_LIST_WIDTH : 0) -
         NOTE_ROOM,
     ),
   );
@@ -254,7 +264,7 @@ export function App() {
           the app reachable without leaving the mode. `setFocusMode` closes
           them on entry and puts them back on exit. */}
         <div className="flex min-h-0 flex-1">
-          <CollapsiblePane open={noteListVisible} width={NOTE_LIST_WIDTH}>
+          <CollapsiblePane open={showList} width={NOTE_LIST_WIDTH}>
             {showingTrashedTasks ? (
               <TrashedTaskList />
             ) : showingTasks ? (
@@ -286,7 +296,7 @@ export function App() {
             <StatusBar />
           </main>
           <CollapsiblePane
-            open={inspectorVisible || slides !== null}
+            open={rightOpen}
             width={slides ? slidesWidth : INSPECTOR_WIDTH}
           >
             {/* Floats as an inset panel, mirroring the sidebar; opaque, because

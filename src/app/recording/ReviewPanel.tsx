@@ -93,7 +93,7 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
   ).length;
 
   return (
-    <div className="flex min-h-0 flex-col gap-4 text-[12px]">
+    <div className="flex flex-col gap-4 text-[12px]">
       {review.unreadable > 0 && (
         <p className="text-nb-text-2">
           {t('review.unreadable', { count: review.unreadable, total: review.windows })}
@@ -117,7 +117,7 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
         return (
           <section key={kind} className="flex flex-col gap-1.5">
             <header className="flex items-center justify-between gap-2">
-              <h3 className="text-[10px] font-medium uppercase tracking-[0.06em] text-nb-text-3">
+              <h3 className="text-[12px] font-semibold text-nb-text-2">
                 {t(`review.kind_${kind}`)} · {rows.length}
               </h3>
               {!readOnly && undecided && (

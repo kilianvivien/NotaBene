@@ -362,9 +362,9 @@
   flex-direction: column;
   gap: 5px;
   border: 0.5px solid var(--nb-divider);
-  border-radius: var(--nb-radius-sm);
-  background: var(--nb-paper);
-  padding: 8px 8px 5px 10px;
+  border-radius: 12px;
+  background: var(--nb-control-surface);
+  padding: 10px;
   line-height: 1.4;
 }
 

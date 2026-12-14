@@ -44,7 +44,6 @@ import { aiErrorMessage } from './aiErrorMessage';
 import {
   AiComposer,
   AiModeTabs,
-  Eyebrow,
   PanelIntro,
   StarterCard,
   WaitingLine,
@@ -319,11 +318,11 @@ function EmptyState({
     <div className="flex flex-col gap-3.5 px-0.5 pt-1">
       <PanelIntro title={t('ai.askEmptyTitle')} />
       <section>
-        <Eyebrow>{t('ai.askStartersHeading')}</Eyebrow>
-        <ul className="mt-1.5 flex flex-col gap-1.5">
+        <ul aria-label={t('ai.askStartersHeading')} className="flex flex-wrap gap-2">
           {STARTERS.map(({ key, icon }) => (
             <li key={key}>
               <StarterCard
+                compact
                 icon={icon}
                 title={t(`ai.askStarter.${key}.title`)}
                 description={t(`ai.askStarter.${key}.description`)}
@@ -480,8 +479,8 @@ function Sources({
         className={cn(
           // Same height as the action buttons beside it, so the two sit on one
           // baseline whether the list below is open or shut.
-          'inline-flex h-6 max-w-full items-center gap-1 rounded-nb-xs pr-1.5',
-          'text-[11px] text-nb-text-3',
+          'inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-[var(--nb-accent-soft)] px-2',
+          'text-[11px] text-nb-text-2',
           'transition-colors duration-[var(--nb-t-fast)]',
           'hover:text-nb-text-2 focus-visible:text-nb-text-2',
         )}

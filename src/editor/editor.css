@@ -1840,71 +1840,6 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
   }
 }
 
-.nb-details-panel {
-  display: flex;
-  gap: 18px;
-  flex-direction: column;
-}
-
-.nb-details-panel dl {
-  display: flex;
-  margin: 0;
-  gap: 8px;
-  flex-direction: column;
-}
-
-.nb-details-panel dl > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-}
-
-.nb-details-panel dt {
-  color: var(--nb-text-3);
-}
-
-.nb-details-panel dd {
-  margin: 0;
-  color: var(--nb-text-2);
-  text-align: right;
-}
-
-.nb-details-panel section {
-  padding-top: 12px;
-  border-top: 1px solid var(--nb-divider);
-}
-
-.nb-details-panel h3 {
-  margin: 0 0 8px;
-}
-
-.nb-details-panel section p {
-  margin: 0;
-  color: var(--nb-text-3);
-  font-size: 12px;
-}
-
-/* A note the inspector points at: backlinks, related notes. */
-.nb-inspector-row {
-  display: block;
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: var(--nb-radius-sm);
-  text-align: left;
-  transition: background-color var(--nb-t-fast) ease;
-}
-
-.nb-inspector-row:hover {
-  background: var(--nb-hover);
-}
-
-.nb-inspector-row:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--nb-accent-ring);
-}
-
 .nb-tag-list {
   display: flex;
   gap: 5px;
@@ -1923,8 +1858,8 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
 .nb-attachment-actions {
   display: flex;
   overflow: hidden;
-  border: 1px solid var(--nb-control-border);
-  border-radius: 8px;
+  box-shadow: var(--nb-control-rim);
+  border-radius: 12px;
   background: var(--nb-control-surface);
   flex-direction: column;
 }
@@ -2010,7 +1945,9 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
   display: flex;
   margin: 0;
   padding: 0;
-  gap: 4px;
+  border-radius: 12px;
+  background: var(--nb-control-surface);
+  box-shadow: var(--nb-control-rim);
   flex-direction: column;
   list-style: none;
 }
@@ -2018,15 +1955,17 @@ html[data-focus='true'][data-focus-look='typewriter'] .nb-editor-page::before {
 .nb-attachments li {
   display: flex;
   min-width: 0;
-  height: 36px;
+  min-height: 36px;
   padding: 0 5px 0 7px;
   align-items: center;
   gap: 7px;
-  border: 1px solid var(--nb-divider);
-  border-radius: 7px;
-  background: var(--nb-inset-surface);
+
   font-size: 12px;
   flex-wrap: wrap;
+}
+
+.nb-attachments li + li {
+  border-top: 1px solid var(--nb-divider);
 }
 
 .nb-attachments li > span:nth-child(2) {
