@@ -73,3 +73,20 @@ test('navigates a year of notes across page boundaries with a full sidebar', asy
     'Lecture 1499',
   );
 });
+
+test('search timing follows the painted list without recording the query', async ({
+  page,
+}) => {
+  await openApp(page, 'empty');
+  const search = page.getByRole('combobox', { name: 'Search notes or commands' });
+  await search.fill('a private query');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        performance
+          .getEntriesByName('notabene-search-paint', 'measure')
+          .map((entry) => (entry as PerformanceMeasure).detail),
+      ),
+    )
+    .toEqual([null]);
+});

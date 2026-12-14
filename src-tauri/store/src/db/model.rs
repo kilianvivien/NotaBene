@@ -527,3 +527,13 @@ where
 {
     Deserialize::deserialize(deserializer).map(Some)
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotRetentionPolicy {
+    pub(crate) keep_all_days: f64,
+    pub(crate) keep_hourly_days: f64,
+    pub(crate) keep_daily_days: f64,
+    #[serde(default)]
+    pub(crate) forever: bool,
+}

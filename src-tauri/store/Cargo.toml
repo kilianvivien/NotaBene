@@ -1,0 +1,17 @@
+[package]
+name = "notabene-store"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+notabene-core = { path = "../core" }
+notabene-docparse-client = { path = "../docparse/client" }
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+# Keep FTS5 and online backup available regardless of the system SQLite.
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }

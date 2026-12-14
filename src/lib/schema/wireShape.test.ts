@@ -4,7 +4,7 @@
  * `fixtures/wire-note.json` is one note written out exactly as it travels over
  * IPC. This file asserts the Zod schema accepts it *and returns it unchanged* —
  * no defaults filled in, no fields dropped. The Rust half
- * (`src-tauri/src/db/notes.rs`) reads the same file, pushes it through serde,
+ * (`src-tauri/store/src/db/notes.rs`) reads the same file, pushes it through serde,
  * SQLite, and back, and asserts the same thing.
  *
  * Between them they pin all three faces of the contract (plan §1.4) to one

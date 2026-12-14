@@ -2,7 +2,7 @@
  * SQLite-backed library store, via the Rust side.
  *
  * Every method is a thin `invoke` into a `library_*` Tauri command; the schema,
- * migrations, FTS5 index, and WAL crash-safety all live in `src-tauri/src/db/`.
+ * migrations, FTS5 index, and WAL crash-safety all live in `src-tauri/store/src/db/`.
  * Keeping this file dumb is the point — if a query needs to be clever, the
  * cleverness belongs in SQL where it can use the indexes.
  */

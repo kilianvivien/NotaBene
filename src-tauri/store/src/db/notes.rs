@@ -9,10 +9,9 @@ use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OptionalE
 
 use super::model::{
     Backlink, ImportedNote, Note, NoteMatch, NoteQuery, NoteSearchTerm, NoteSummary, NoteTitle,
-    Snapshot, SnapshotMeta,
+    Snapshot, SnapshotMeta, SnapshotRetentionPolicy,
 };
 use super::{DbError, DbResult, Store};
-use crate::commands::SnapshotRetentionPolicy;
 
 fn row_to_summary(row: &Row<'_>) -> rusqlite::Result<NoteSummary> {
     Ok(NoteSummary {
@@ -1231,7 +1230,7 @@ mod tests {
     /// The same file `src/lib/schema/wireShape.test.ts` parses. One fixture
     /// checked from both ends is the only thing that keeps the Zod schema, the
     /// serde structs, and the SQL columns describing the same note.
-    const WIRE_NOTE: &str = include_str!("../../../src/lib/schema/fixtures/wire-note.json");
+    const WIRE_NOTE: &str = include_str!("../../../../src/lib/schema/fixtures/wire-note.json");
 
     /// A real on-disk database rather than `:memory:` — WAL, the FTS5 triggers,
     /// and the foreign keys are part of what is under test.
@@ -1796,7 +1795,7 @@ mod tests {
         }
 
         let corpus: Corpus = serde_json::from_str(include_str!(
-            "../../../src/lib/search/fixtures/search-syntax.json"
+            "../../../../src/lib/search/fixtures/search-syntax.json"
         ))
         .unwrap();
         let temporary = temp_store();
@@ -2043,7 +2042,8 @@ mod tests {
     /// which notes answer a question.
     #[test]
     fn ranking_matches_the_shared_corpus() {
-        const CORPUS: &str = include_str!("../../../src/lib/search/fixtures/ranking-corpus.json");
+        const CORPUS: &str =
+            include_str!("../../../../src/lib/search/fixtures/ranking-corpus.json");
         let corpus: serde_json::Value =
             serde_json::from_str(CORPUS).expect("ranking corpus is not valid JSON");
 
@@ -2104,7 +2104,8 @@ mod tests {
     /// statistics?
     #[test]
     fn retrieval_quality_holds_at_three_thousand_notes() {
-        const CORPUS: &str = include_str!("../../../src/lib/ai/fixtures/retrieval-evaluation.json");
+        const CORPUS: &str =
+            include_str!("../../../../src/lib/ai/fixtures/retrieval-evaluation.json");
         const NOTE_COUNT: usize = 3_000;
         const CUTOFF: usize = 5;
         let corpus: serde_json::Value =
@@ -2305,7 +2306,7 @@ mod tests {
         prune_snapshots(
             store,
             &note.id,
-            &crate::commands::SnapshotRetentionPolicy {
+            &SnapshotRetentionPolicy {
                 keep_all_days: 1.0,
                 keep_hourly_days: 7.0,
                 keep_daily_days: 90.0,

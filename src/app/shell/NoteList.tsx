@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { watchSearchPaint } from '@/lib/perf';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
@@ -114,6 +115,11 @@ export function NoteList() {
     }));
   }, [notes, scrollTop, viewportHeight]);
 
+  const lastQuery = useLibraryStore((state) => state.lastQuery);
+  useLayoutEffect(() => {
+    if (view.kind === 'search') return watchSearchPaint(view, lastQuery);
+  }, [view, lastQuery]);
+
   // The view *is* the query — changing views re-runs it rather than filtering
   // an in-memory list, so behaviour stays identical once FTS5 is behind it.
   useEffect(() => {
@@ -126,6 +132,8 @@ export function NoteList() {
         searchScope,
         searchCourseId,
       }),
+      false,
+      view.kind === 'search' ? view : undefined,
     );
   }, [
     view,

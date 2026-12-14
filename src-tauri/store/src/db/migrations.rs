@@ -313,7 +313,7 @@ pub fn validate_readable(store: &Store) -> DbResult<()> {
     }
 }
 
-pub fn version_of(connection: &rusqlite::Connection) -> DbResult<i64> {
+pub(super) fn version_of(connection: &rusqlite::Connection) -> DbResult<i64> {
     Ok(connection.query_row("PRAGMA user_version", [], |row| row.get(0))?)
 }
 
@@ -331,7 +331,7 @@ mod tests {
     /// make a half-migration — Rust bumped, Zod not — fail in CI.
     #[test]
     fn schema_version_matches_the_typescript_contract() {
-        const CONTRACT: &str = include_str!("../../../src/lib/schema/schema.ts");
+        const CONTRACT: &str = include_str!("../../../../src/lib/schema/schema.ts");
         let declared = CONTRACT
             .lines()
             .find_map(|line| line.trim().strip_prefix("export const SCHEMA_VERSION = "))
@@ -453,7 +453,9 @@ mod tests {
         // Replaying V4/V5 here would fail on a duplicate column, which is the
         // very thing `run`'s probes exist to avoid.
         for step in [V1, V2, V3] {
-            connection.execute_batch(step).expect("failed to apply step");
+            connection
+                .execute_batch(step)
+                .expect("failed to apply step");
         }
         connection
             .pragma_update(None, "user_version", 5)
@@ -513,7 +515,9 @@ mod tests {
     fn v6_database_gains_the_link_columns_on_attachments() {
         let connection = Connection::open_in_memory().expect("failed to open database");
         for step in [V1, V2, V3] {
-            connection.execute_batch(step).expect("failed to apply step");
+            connection
+                .execute_batch(step)
+                .expect("failed to apply step");
         }
         connection
             .pragma_update(None, "user_version", 6)
@@ -594,7 +598,9 @@ mod tests {
     fn v7_database_gains_course_terms_that_die_with_their_course() {
         let connection = Connection::open_in_memory().expect("failed to open database");
         for step in [V1, V2, V3] {
-            connection.execute_batch(step).expect("failed to apply step");
+            connection
+                .execute_batch(step)
+                .expect("failed to apply step");
         }
         connection
             .pragma_update(None, "user_version", 5)
@@ -632,7 +638,9 @@ mod tests {
     fn v8_database_gains_import_provenance_on_notes_and_tasks() {
         let connection = Connection::open_in_memory().expect("failed to open database");
         for step in [V1, V2, V3] {
-            connection.execute_batch(step).expect("failed to apply step");
+            connection
+                .execute_batch(step)
+                .expect("failed to apply step");
         }
         connection
             .pragma_update(None, "user_version", 5)
@@ -680,7 +688,9 @@ mod tests {
     fn v9_database_gains_meetings_and_lecture_keys_as_null() {
         let connection = Connection::open_in_memory().expect("failed to open database");
         for step in [V1, V2, V3] {
-            connection.execute_batch(step).expect("failed to apply step");
+            connection
+                .execute_batch(step)
+                .expect("failed to apply step");
         }
         connection
             .pragma_update(None, "user_version", 5)
@@ -732,7 +742,9 @@ mod tests {
     fn v10_attachment_gains_no_imported_annotation_keys() {
         let connection = Connection::open_in_memory().expect("failed to open database");
         for step in [V1, V2, V3] {
-            connection.execute_batch(step).expect("failed to apply step");
+            connection
+                .execute_batch(step)
+                .expect("failed to apply step");
         }
         connection
             .pragma_update(None, "user_version", 5)

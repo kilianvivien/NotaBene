@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared ranking fixture. SQLite ranks with bm25() and the in-memory adapter ranks in JavaScript; the numbers differ by construction and are never compared. What must agree is the ORDER a student sees, or `pnpm dev` and the desktop build disagree about which notes answer a question. Read by src-tauri/src/db/notes.rs and src/lib/adapters/library/rankingParity.test.ts.",
+  "_comment": "Shared ranking fixture. SQLite ranks with bm25() and the in-memory adapter ranks in JavaScript; the numbers differ by construction and are never compared. What must agree is the ORDER a student sees, or `pnpm dev` and the desktop build disagree about which notes answer a question. Read by src-tauri/store/src/db/notes.rs and src/lib/adapters/library/rankingParity.test.ts.",
   "notes": [
     {
       "id": "eigen",

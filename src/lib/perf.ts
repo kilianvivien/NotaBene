@@ -12,6 +12,12 @@
 const MAX_ENTRIES_PER_NAME = 500;
 
 export type PerfName =
+  | 'notabene-restore-paint'
+  | 'notabene-search-paint'
+  | 'notabene-pdf-first-page'
+  | 'notabene-note-open'
+  | 'notabene-note-paint'
+  | 'notabene-editor-autosave'
   | 'notabene-note-images'
   | 'notabene-recording-first-sound'
   | 'notabene-recording-seek'
@@ -65,4 +71,30 @@ export async function measured<T>(
 export function afterPaint(callback: () => void): void {
   if (typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() => setTimeout(callback, 0));
+}
+
+// Keep timings out of IPC and persisted views. Identity distinguishes repeated
+// searches for the same text and the list's background refreshes.
+const searchStarts = new WeakMap<object, number>();
+const searchResults = new WeakMap<object, object>();
+
+export function startSearch(view: object): void {
+  searchStarts.set(view, performance.now());
+}
+
+export function linkSearchResult(view: object, query: object): void {
+  if (searchStarts.has(view)) searchResults.set(query, view);
+}
+
+export function watchSearchPaint(view: object, query: object): (() => void) | undefined {
+  const started = searchStarts.get(view);
+  if (started === undefined || searchResults.get(query) !== view) return;
+  let active = true;
+  afterPaint(() => {
+    if (!active || !searchStarts.delete(view)) return;
+    measureSince('notabene-search-paint', started);
+  });
+  return () => {
+    active = false;
+  };
 }

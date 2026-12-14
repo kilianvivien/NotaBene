@@ -18,15 +18,15 @@ use std::time::Duration;
 use rusqlite::backup::Backup;
 use sha2::{Digest, Sha256};
 
-use super::location::{ASSETS_DIR, DATABASE_FILE, LOCK_FILE};
 use super::migrations::SCHEMA_VERSION;
 use super::model::Library;
 use super::model::TaskQuery;
 use super::{
     assets, collections, notes, organization, tasks, vocabulary, DbError, DbResult, Store,
 };
+use super::{ASSETS_DIR, DATABASE_FILE, LOCK_FILE};
 
-pub fn export_library(store: &Store) -> DbResult<Library> {
+pub fn export_library(store: &Store, app_version: &str) -> DbResult<Library> {
     let courses = organization::list_courses(store)?;
     let sections = organization::list_all_sections(store)?;
 
@@ -45,7 +45,7 @@ pub fn export_library(store: &Store) -> DbResult<Library> {
     Ok(Library {
         schema_version: SCHEMA_VERSION,
         exported_at: chrono::Utc::now().to_rfc3339(),
-        app_version: env!("CARGO_PKG_VERSION").into(),
+        app_version: app_version.into(),
         courses,
         sections,
         notes: exported_notes,
@@ -224,7 +224,7 @@ fn verify_existing_library(destination: &Path) -> DbResult<()> {
             problems.join("; ")
         )));
     }
-    let library = export_library(&target)?;
+    let library = export_library(&target, "verification")?;
     verify_assets(&destination.join(ASSETS_DIR), &library)
 }
 
@@ -247,7 +247,7 @@ fn relocate_into_staging(
             problems.join("; ")
         )));
     }
-    let library = export_library(&target)?;
+    let library = export_library(&target, "verification")?;
     verify_assets(&staged_assets, &library)?;
     target.with(|connection| {
         connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
@@ -383,17 +383,16 @@ mod tests {
     /// A real library through SQLite, on demand: the Rust half of plan §8's
     /// "a 1.1.0 backup restores". Feed it the migrated library the webview
     /// probe writes (`NB_BACKUP_PROBE_OUT` in `realBackup.probe.test.ts`):
-    /// `NB_LIBRARY_PROBE=/tmp/library.json cargo test -- --ignored probe_imports`
+    /// `NB_LIBRARY_PROBE=/tmp/library.json cargo test -p notabene-store -- --ignored probe_imports`
     #[test]
     #[ignore = "needs NB_LIBRARY_PROBE pointing at a library JSON"]
     fn probe_imports_a_real_library() {
         let path = std::env::var("NB_LIBRARY_PROBE").expect("NB_LIBRARY_PROBE");
-        let library: Library =
-            serde_json::from_slice(&std::fs::read(&path).expect("library file"))
-                .expect("a library the webview wrote must deserialize");
+        let library: Library = serde_json::from_slice(&std::fs::read(&path).expect("library file"))
+            .expect("a library the webview wrote must deserialize");
         let temp = temp_store("library-probe");
         import_library(&temp.store, &library, "replace").expect("import into SQLite");
-        let back = export_library(&temp.store).expect("export from SQLite");
+        let back = export_library(&temp.store, "test").expect("export from SQLite");
 
         let counts = |library: &Library| {
             (
@@ -711,8 +710,7 @@ mod tests {
         let path = written_by_a_newer_build("newer-relocate");
         let source = temp_store("newer-relocate-source");
         let destination = path.parent().unwrap();
-        let error =
-            relocate_library(&source.store, &source.directory, destination).unwrap_err();
+        let error = relocate_library(&source.store, &source.directory, destination).unwrap_err();
         assert!(error.to_string().contains("LIBRARY_NEWER"));
         std::fs::remove_dir_all(destination).unwrap();
     }
@@ -770,7 +768,7 @@ mod tests {
     /// A real library through the real upgrade, on demand: nothing that was
     /// there may change, and what comes out must survive an export and import.
     /// Works on its own copy and prints counts only — a library is somebody's
-    /// notes. `NB_LIBRARY_PROBE=<folder> cargo test real_library -- --ignored
+    /// notes. `NB_LIBRARY_PROBE=<folder> cargo test -p notabene-store real_library -- --ignored
     /// --nocapture`; `NB_LIBRARY_PROBE_IMPORT` adds a library JSON to import.
     #[test]
     #[ignore = "needs NB_LIBRARY_PROBE pointing at a folder holding a library"]
@@ -815,7 +813,9 @@ mod tests {
                 .unwrap();
         };
         check(&store);
-        let after = store.with(|connection| Ok(rows_by_table(connection, &columns))).unwrap();
+        let after = store
+            .with(|connection| Ok(rows_by_table(connection, &columns)))
+            .unwrap();
         for (table, rows) in &before {
             assert!(rows == &after[table], "{table} changed in the upgrade");
         }
@@ -823,11 +823,15 @@ mod tests {
         // Opening it again migrates nothing.
         drop(store);
         let store = Store::open(&path, writable()).unwrap();
-        let exported = export_library(&store).unwrap();
+        let exported = export_library(&store, "test").unwrap();
         if let Ok(out) = std::env::var("NB_LIBRARY_PROBE_OUT") {
             fs::write(out, serde_json::to_vec(&exported).unwrap()).unwrap();
         }
-        let highlights: usize = exported.attachments.iter().map(|a| a.annotations.len()).sum();
+        let highlights: usize = exported
+            .attachments
+            .iter()
+            .map(|a| a.annotations.len())
+            .sum();
         println!(
             "v{from} -> v{SCHEMA_VERSION}: {} tables, {} rows unchanged; {} notes, {} highlights",
             before.len(),
@@ -858,18 +862,29 @@ mod tests {
                 }
                 value
             };
-            let (want, got) = (normal(library), normal(&export_library(&fresh).unwrap()));
+            let (want, got) = (
+                normal(library),
+                normal(&export_library(&fresh, "test").unwrap()),
+            );
             for (key, value) in want.as_object().unwrap() {
-                assert!(value == &got[key], "{key} changed across export and import ({index})");
+                assert!(
+                    value == &got[key],
+                    "{key} changed across export and import ({index})"
+                );
             }
             if index == 0 {
                 // Derived, so not in the export: it must come out the same.
                 let links = |store: &Store| {
                     let only = columns.iter().filter(|(table, _)| *table == "note_links");
                     let only = only.map(|(t, c)| (t.clone(), c.clone())).collect();
-                    store.with(|connection| Ok(rows_by_table(connection, &only))).unwrap()
+                    store
+                        .with(|connection| Ok(rows_by_table(connection, &only)))
+                        .unwrap()
                 };
-                assert!(links(&store) == links(&fresh), "links changed in the restore");
+                assert!(
+                    links(&store) == links(&fresh),
+                    "links changed in the restore"
+                );
             }
             println!("restored {index}: identical");
         }

@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { watchSearchPaint } from '@/lib/perf';
+import { useUiStore } from './uiStore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createNote } from '@/lib/schema';
 import { useLibraryStore } from './libraryStore';
@@ -14,6 +16,31 @@ beforeEach(() => {
 });
 
 describe('note list paging', () => {
+  it('only times the matching results once, even when a query repeats', async () => {
+    const list = useLibraryStore.getState();
+    const search = useUiStore.getState().setSearchQuery;
+    const query = { text: 'private search' };
+    search(query.text);
+    const first = useUiStore.getState().view;
+    await list.refreshNotes(query, false, first);
+    const old = useLibraryStore.getState().lastQuery;
+    search(query.text);
+    const second = useUiStore.getState().view;
+    expect(watchSearchPaint(second, old)).toBeUndefined();
+    await list.refreshNotes(query, false, second);
+    const current = useLibraryStore.getState().lastQuery;
+    performance.clearMeasures('notabene-search-paint');
+    const cancel = watchSearchPaint(second, current);
+    cancel?.();
+    watchSearchPaint(second, current);
+    await vi.waitFor(() => {
+      expect(performance.getEntriesByName('notabene-search-paint')).toHaveLength(1);
+    });
+    expect(watchSearchPaint(second, current)).toBeUndefined();
+    expect(JSON.stringify(current)).toBe(JSON.stringify({ ...query, offset: 0 }));
+    search('');
+  });
+
   it('does not revert a pending search when an autosave refreshes the list', async () => {
     const list = useLibraryStore.getState();
     await Promise.all([

@@ -16,7 +16,7 @@ import type { NoteSearchTerm, NoteTextExpression } from './LibraryAdapter';
 
 export type RankedFields = [string, string, string, string, string];
 
-/** Mirrors `BM25_WEIGHTS` in `src-tauri/src/db/notes.rs`. Move them together. */
+/** Mirrors `BM25_WEIGHTS` in `src-tauri/store/src/db/notes.rs`. Move them together. */
 export const BM25_WEIGHTS: readonly [number, number, number, number, number] = [
   10, 1, 6, 3, 0.5,
 ];

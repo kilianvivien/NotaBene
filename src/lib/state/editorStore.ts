@@ -19,6 +19,7 @@
  */
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import { afterPaint, measureSince } from '@/lib/perf';
 import { library } from '@/lib/adapters';
 import { flattenDoc } from '@/lib/notes/docText';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
@@ -50,7 +51,10 @@ interface EditorState {
   error: string | null;
   conflict: { mine: Note; theirs: Note } | null;
 
-  openNote(noteId: string, options?: { keepCurrent?: boolean }): Promise<void>;
+  openNote(
+    noteId: string,
+    options?: { keepCurrent?: boolean; restoring?: boolean },
+  ): Promise<void>;
   closeNote(): Promise<void>;
   /** Called by the editor on every transaction. Cheap: it only marks dirty and
    * arms the timers. */
@@ -71,11 +75,28 @@ let journalInFlight: Promise<void> = Promise.resolve();
  * for the outgoing note even when an autosave was already on the wire. */
 let flushInFlight: Promise<void> | null = null;
 let navigation = 0;
-/** When the last `openNote` began, for the editor's `notabene-note-images`. */
-let openStartedAt: number | null = null;
+// Publish a timing only when navigation wins. A slow, cancelled read must
+// never supply the start time for the note that stayed on screen.
+let pendingOpen: { id: string; started: number; restoring: boolean } | null = null;
+
+export function watchNotePaint(id: string): (() => void) | undefined {
+  const opening = pendingOpen;
+  if (!opening || opening.id !== id) return;
+  let mounted = true;
+  afterPaint(() => {
+    if (!mounted || pendingOpen !== opening) return;
+    pendingOpen = null;
+    // Zero is the webview navigation origin, before modules and WASM load.
+    if (opening.restoring) measureSince('notabene-restore-paint', 0);
+    else measureSince('notabene-note-paint', opening.started, { noteId: id });
+  });
+  return () => {
+    mounted = false;
+  };
+}
 
 export function noteOpenStartedAt(): number | null {
-  return openStartedAt;
+  return pendingOpen?.started ?? null;
 }
 
 function clearTimers(): void {
@@ -102,12 +123,15 @@ export const useEditorStore = create<EditorState>()(
       // replacing an active editing session or resetting its undo history.
       if (options?.keepCurrent && get().note?.id === noteId) return;
       const started = performance.now();
-      openStartedAt = started;
       if (get().note?.id !== noteId) await finishDictationBeforeNavigation();
       // Never lose the outgoing note's edits to a click on another one.
       await get().flush();
       const note = await library.getNote(noteId);
       if (request !== navigation) return;
+      pendingOpen =
+        note && get().note?.id !== noteId
+          ? { id: noteId, started, restoring: options?.restoring === true }
+          : null;
       set((state) => {
         state.note = note;
         state.saveState = 'idle';
@@ -117,11 +141,7 @@ export const useEditorStore = create<EditorState>()(
         // opened, so history exists immediately rather than after ten minutes.
         state.lastSnapshotAt = null;
       });
-      performance.measure('notabene-note-open', {
-        start: started,
-        end: performance.now(),
-        detail: { noteId },
-      });
+      measureSince('notabene-note-open', started, { noteId });
     },
 
     async closeNote() {
@@ -130,6 +150,7 @@ export const useEditorStore = create<EditorState>()(
       await get().flush();
       if (request !== navigation) return;
       clearTimers();
+      pendingOpen = null;
       set((state) => {
         state.note = null;
         state.saveState = 'idle';
@@ -229,7 +250,7 @@ export const useEditorStore = create<EditorState>()(
           // The list renders titles and snippets from summaries, so it goes
           // stale the moment a save lands unless it is told to re-read.
           await useLibraryStore.getState().refreshCurrentView();
-          performance.measure('notabene-editor-autosave', { start: started });
+          measureSince('notabene-editor-autosave', started);
         } catch (error) {
           set((state) => {
             if (state.note?.id !== note.id) return;

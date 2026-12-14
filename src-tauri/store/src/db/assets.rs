@@ -385,24 +385,26 @@ mod tests {
             ]
         );
 
-        store.with(|connection| {
-            connection.execute_batch(
-                "CREATE TRIGGER reject_copy BEFORE UPDATE OF asset_id ON attachments
+        store
+            .with(|connection| {
+                connection.execute_batch(
+                    "CREATE TRIGGER reject_copy BEFORE UPDATE OF asset_id ON attachments
                  WHEN OLD.id = 'old' BEGIN SELECT RAISE(FAIL, 'test write failure'); END;",
-            )?;
-            Ok(())
-        })
-        .unwrap();
+                )?;
+                Ok(())
+            })
+            .unwrap();
         assert!(replace_recording_asset(store, "lecture", "compact").is_err());
         assert!(list_recordings(store)
             .unwrap()
             .iter()
             .all(|row| row.asset_id == "lecture"));
-        store.with(|connection| {
-            connection.execute_batch("DROP TRIGGER reject_copy")?;
-            Ok(())
-        })
-        .unwrap();
+        store
+            .with(|connection| {
+                connection.execute_batch("DROP TRIGGER reject_copy")?;
+                Ok(())
+            })
+            .unwrap();
 
         replace_recording_asset(store, "lecture", "compact").unwrap();
         for note_id in ["live", "binned"] {

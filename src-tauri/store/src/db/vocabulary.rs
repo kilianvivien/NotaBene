@@ -47,7 +47,10 @@ pub fn list_note_texts(store: &Store, course_id: Option<&str>) -> DbResult<Vec<N
                 // `?1` is unused here, but binding by position keeps one
                 // statement shape for both arms.
                 statement
-                    .query_map(rusqlite::params![rusqlite::types::Null, MAX_NOTE_TEXTS], map)?
+                    .query_map(
+                        rusqlite::params![rusqlite::types::Null, MAX_NOTE_TEXTS],
+                        map,
+                    )?
                     .collect::<rusqlite::Result<Vec<_>>>()?
             }
         };
@@ -197,6 +200,8 @@ mod tests {
         assert_eq!(terms[0].id, "b");
 
         delete_course_term(&store, "b").expect("failed to delete");
-        assert!(list_course_terms(&store, None).expect("failed to list").is_empty());
+        assert!(list_course_terms(&store, None)
+            .expect("failed to list")
+            .is_empty());
     }
 }

@@ -12,6 +12,8 @@
 //!
 //! `NB_YEAR_LIBRARY` keeps the library at that path (it must not exist yet);
 //! without it the library is written to a temporary directory and removed.
+//! Default: 1,500 notes for the graph. Set `NB_YEAR_NOTES=10000` for search.
+//! Algèbre linéaire — lecture 1 is the 4,000-word switch target in both.
 //! `NB_YEAR_RECORDINGS` sets the number of recordings (default 120). They are
 //! real AAC of real length, encoded with `afconvert`, so they are only written
 //! on a Mac; elsewhere the count is reported as 0.
@@ -31,7 +33,10 @@ use super::{assets, graph, notes, organization, tasks, transfer, vocabulary, Sto
 
 const COURSES: usize = 8;
 const WEEKS: usize = 15;
-const NOTES: usize = 1_500;
+const GRAPH_NOTES: usize = 1_500;
+const SEARCH_NOTES: usize = 10_000;
+const SWITCH_NOTE: usize = 1;
+const SWITCH_WORDS: usize = 4_000;
 const LINKS_PER_NOTE: usize = 2;
 const TAGS: usize = 200;
 const TASKS: usize = 600;
@@ -253,6 +258,29 @@ fn recording(scratch: &Path, seed: u32, minutes: usize) -> Option<Vec<u8>> {
     bytes
 }
 
+fn switch_body() -> (Vec<Value>, String) {
+    let mut rng = Rng(0x4000);
+    let terms = course_terms(SWITCH_NOTE);
+    let lines: Vec<_> = (0..SWITCH_WORDS / 80)
+        .map(|_| sentence(&mut rng, &terms, 80))
+        .collect();
+    (
+        lines.iter().map(|line| paragraph(line)).collect(),
+        lines.join("\n"),
+    )
+}
+
+#[test]
+fn switch_note_has_exactly_four_thousand_words() {
+    let (blocks, plain) = switch_body();
+    assert_eq!(plain.split_whitespace().count(), 4_000);
+    let text: Vec<_> = blocks
+        .iter()
+        .map(|block| block["content"][0]["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(text.join("\n"), plain);
+}
+
 struct Fixture {
     courses: Vec<Course>,
     image_note: String,
@@ -261,7 +289,13 @@ struct Fixture {
     links: usize,
 }
 
-fn seed(store: &Store, root: &Path, scratch: &Path, recordings: usize) -> Fixture {
+fn seed(
+    store: &Store,
+    root: &Path,
+    scratch: &Path,
+    recordings: usize,
+    note_count: usize,
+) -> Fixture {
     let mut rng = Rng(0x5EED_1EAF);
     let courses: Vec<Course> = COURSE_NAMES
         .iter()
@@ -315,12 +349,12 @@ fn seed(store: &Store, root: &Path, scratch: &Path, recordings: usize) -> Fixtur
     // 600 words each; every one links to two earlier notes of its course.
     let terms: Vec<_> = (0..COURSES).map(course_terms).collect();
     let mut by_course: Vec<Vec<(String, String)>> = vec![Vec::new(); COURSES];
-    let mut all = Vec::with_capacity(NOTES);
+    let mut all = Vec::with_capacity(note_count);
     let mut links = 0;
-    for index in 0..NOTES {
+    for index in 0..note_count {
         let course = index % COURSES;
         let position = index / COURSES;
-        let week = position * WEEKS / NOTES.div_ceil(COURSES);
+        let week = position * WEEKS / note_count.div_ceil(COURSES);
         let id = format!("year-{index}");
         let title = format!("{} — lecture {}", COURSE_NAMES[course], position + 1);
         let words = if index == COURSES {
@@ -367,6 +401,12 @@ fn seed(store: &Store, root: &Path, scratch: &Path, recordings: usize) -> Fixtur
     let image_note = all[0].id.clone();
     let long_note = all[COURSES].id.clone();
 
+    // Replace a first lecture (no outgoing links) with a fixed text without
+    // shifting the seeded random sequence for the rest of the library.
+    let (content, plain) = switch_body();
+    all[SWITCH_NOTE].doc = json!({"type":"doc","content":content});
+    all[SWITCH_NOTE].plain_text = plain;
+
     // Images: 20 photographs of a board in one note, the rest a figure or two
     // each across the year.
     let photos: Vec<_> = (0..IMAGE_NOTE_IMAGES)
@@ -381,7 +421,8 @@ fn seed(store: &Store, root: &Path, scratch: &Path, recordings: usize) -> Fixtur
     }
     for index in IMAGE_NOTE_IMAGES..IMAGES {
         let asset = fixture_asset(store, root, &bmp(index as u32 + 1, 320, 240), "image/bmp");
-        let note = &mut all[1 + index % (NOTES - 1)];
+        let target = 1 + index % (note_count - 1);
+        let note = &mut all[if target == SWITCH_NOTE { 2 } else { target }];
         note.doc["content"]
             .as_array_mut()
             .unwrap()
@@ -398,7 +439,7 @@ fn seed(store: &Store, root: &Path, scratch: &Path, recordings: usize) -> Fixtur
             &deck_pdf(1_000 + index, pages, side),
             "application/pdf",
         );
-        let note = &all[index * NOTES / PDFS];
+        let note = &all[index * note_count / PDFS];
         assets::upsert_attachment(
             store,
             &attachment(
@@ -424,7 +465,7 @@ fn seed(store: &Store, root: &Path, scratch: &Path, recordings: usize) -> Fixtur
             break;
         };
         let asset = fixture_asset(store, root, &bytes, "audio/mp4");
-        let note = &all[index % NOTES];
+        let note = &all[index % note_count];
         assets::upsert_attachment(
             store,
             &attachment(
@@ -509,6 +550,12 @@ fn directory_bytes(path: &Path) -> u64 {
 #[test]
 #[ignore = "developer fixture; writes several GB (with recordings) to a throwaway location"]
 fn year_library() {
+    let note_count = match std::env::var("NB_YEAR_NOTES") {
+        Err(std::env::VarError::NotPresent) => GRAPH_NOTES,
+        Ok(value) if value == GRAPH_NOTES.to_string() => GRAPH_NOTES,
+        Ok(value) if value == SEARCH_NOTES.to_string() => SEARCH_NOTES,
+        _ => panic!("NB_YEAR_NOTES must be 1500 or 10000"),
+    };
     let kept = std::env::var_os("NB_YEAR_LIBRARY").map(PathBuf::from);
     let temp = tempfile::tempdir().unwrap();
     let root = kept.clone().unwrap_or_else(|| temp.path().join("library"));
@@ -527,9 +574,9 @@ fn year_library() {
 
     let mut rows = Vec::new();
     let fixture = time(&mut rows, "Write the fixture", || {
-        let fixture = seed(&store, &asset_root, temp.path(), recordings);
+        let fixture = seed(&store, &asset_root, temp.path(), recordings, note_count);
         let note = format!(
-            "{NOTES} notes, {} links, {IMAGES} images, {PDFS} PDFs, {} recordings, {TASKS} tasks, {} MB",
+            "{note_count} notes, {} links, {IMAGES} images, {PDFS} PDFs, {} recordings, {TASKS} tasks, {} MB",
             fixture.links,
             fixture.recordings,
             directory_bytes(&root) / 1_000_000
@@ -623,6 +670,13 @@ fn year_library() {
             (),
             format!("{} blocks", note.doc["content"].as_array().unwrap().len()),
         )
+    });
+    time(&mut rows, "Open the 4,000-word note", || {
+        let note = notes::get(&store, &format!("year-{SWITCH_NOTE}"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(note.plain_text.split_whitespace().count(), SWITCH_WORDS);
+        ((), note.title)
     });
     let mut long = time(&mut rows, "Open the 30,000-word note", || {
         let note = notes::get(&store, &fixture.long_note).unwrap().unwrap();

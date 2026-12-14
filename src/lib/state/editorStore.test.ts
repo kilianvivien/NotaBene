@@ -4,7 +4,8 @@ import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapte
 import { createNoteCommand, updateNoteCommand } from '@/lib/commands/noteCommands';
 import { tagNotesCommand } from '@/lib/commands/bulkCommands';
 import type { NoteDoc } from '@/lib/schema';
-import { useEditorStore } from './editorStore';
+import * as perf from '@/lib/perf';
+import { noteOpenStartedAt, useEditorStore, watchNotePaint } from './editorStore';
 
 function docOf(text: string): NoteDoc {
   return {
@@ -53,8 +54,62 @@ describe('editor synchronization with note commands', () => {
     return created.value;
   }
 
+  it('measures a committed open once, after paint, even after a remount', async () => {
+    const frames: Array<() => void> = [];
+    vi.spyOn(perf, 'afterPaint').mockImplementation((callback) => {
+      frames.push(callback);
+    });
+    const measure = vi.spyOn(perf, 'measureSince');
+    const note = await openFixture();
+    const start = noteOpenStartedAt();
+    expect(start).not.toBeNull();
+    expect(watchNotePaint('another')).toBeUndefined();
+    const unmount = watchNotePaint(note.id);
+    unmount?.();
+    watchNotePaint(note.id);
+    expect(frames).toHaveLength(2);
+    measure.mockClear();
+    frames[0]!();
+    expect(measure).not.toHaveBeenCalled();
+    frames[1]!();
+    expect(measure).toHaveBeenCalledExactlyOnceWith('notabene-note-paint', start, {
+      noteId: note.id,
+    });
+    expect(watchNotePaint(note.id)).toBeUndefined();
+  });
+
+  it('times a restored note from navigation without counting it as a switch', async () => {
+    vi.spyOn(perf, 'afterPaint').mockImplementation((callback) => callback());
+    const measure = vi.spyOn(perf, 'measureSince');
+    const note = memoryLibraryAdapter.seedNote({ title: 'Remembered' });
+    await useEditorStore.getState().openNote(note.id, { restoring: true });
+    measure.mockClear();
+    watchNotePaint(note.id);
+    expect(measure).toHaveBeenCalledExactlyOnceWith('notabene-restore-paint', 0);
+  });
+
+  it('discards a frame when another note opens or the editor closes', async () => {
+    const frames: Array<() => void> = [];
+    vi.spyOn(perf, 'afterPaint').mockImplementation((callback) => {
+      frames.push(callback);
+    });
+    const measure = vi.spyOn(perf, 'measureSince');
+    const first = await openFixture();
+    watchNotePaint(first.id);
+    const next = memoryLibraryAdapter.seedNote({ title: 'Another' });
+    await useEditorStore.getState().openNote(next.id);
+    watchNotePaint(next.id);
+    await useEditorStore.getState().closeNote();
+    expect(frames).toHaveLength(2);
+    measure.mockClear();
+    for (const frame of frames) frame();
+    expect(measure).not.toHaveBeenCalled();
+  });
+
   it('cancels a slow open when the current note is selected again', async () => {
     const current = await openFixture();
+    const started = noteOpenStartedAt();
+    vi.advanceTimersByTime(10);
     const next = memoryLibraryAdapter.seedNote({ title: 'Another' });
     const entered = deferred(),
       gate = deferred();
@@ -69,6 +124,7 @@ describe('editor synchronization with note commands', () => {
     gate.resolve();
     await slow;
     expect(useEditorStore.getState().note?.id).toBe(current.id);
+    expect(noteOpenStartedAt()).toBe(started);
   });
 
   it.each([

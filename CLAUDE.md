@@ -64,11 +64,18 @@ Four rules carry most of the weight:
    a future web build changes that one file.
 3. **`src/lib/schema/` is the contract.** Anything crossing a trust boundary — a
    backup, an MCP payload, an LLM's JSON — is parsed through it first. Its Rust
-   counterparts are `src-tauri/src/db/model.rs` and `db/schema.sql`; **all three
+   counterparts are `src-tauri/store/src/db/model.rs` and `db/schema.sql`; **all three
    move together**, in the same commit, with a `SCHEMA_VERSION` bump.
 4. **MCP writes travel Rust → webview → command layer.** The Rust server is an
    authenticated gateway only. That is what makes an agent edit get the same
    validation, autosave, and version history as a keystroke.
+
+SQLite lives in the native-only `notabene-store` crate (`src-tauri/store`).
+Keep all SQL and transactions there. The app's `src-tauri/src/db/` owns
+Tauri paths, the cross-machine lock, the desktop version on exports and
+the large benchmark fixtures. Run `cargo test -p notabene-store` from
+`src-tauri/` for the database suite without compiling the desktop app.
+The platform-independent `notabene-core` still builds for WASM.
 
 ## Conventions
 
@@ -212,7 +219,7 @@ Phase I notes worth knowing before touching it:
 Phase J notes worth knowing before touching it:
 
 - Tasks _are_ library entities, unlike decks: they took `SCHEMA_VERSION` from 5
-  to 7, with `V6` and `V7` in `src-tauri/src/db/migrations.rs` and a table in
+  to 7, with `V6` and `V7` in `src-tauri/store/src/db/migrations.rs` and a table in
   `db/tasks.rs`. All three legs of rule 3 moved together — keep it that way.
 - Reminders are a thirty-second poll in `src/lib/tasks/reminderScheduler.ts`,
   not a `setTimeout` ladder: a timer does not survive the laptop sleeping

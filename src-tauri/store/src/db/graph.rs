@@ -250,7 +250,7 @@ mod tests {
     use crate::db::model::{Note, Tag};
     use crate::db::{notes, organization};
 
-    const WIRE_NOTE: &str = include_str!("../../../src/lib/schema/fixtures/wire-note.json");
+    const WIRE_NOTE: &str = include_str!("../../../../src/lib/schema/fixtures/wire-note.json");
 
     struct TempStore {
         store: Store,

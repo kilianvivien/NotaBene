@@ -14,7 +14,8 @@ use crate::db::location::LibraryAccess;
 use crate::db::model::{
     Asset, Attachment, Backlink, Course, CourseTerm, ImportedNote, Library, LibraryGraph, Note,
     NoteMatch, NoteQuery, NoteSummary, NoteTemplate, NoteText, NoteTitle, SavedSearch, Section,
-    Snapshot, SnapshotMeta, Tag, Task, TaskNoteLink, TaskQuery, UnlinkedMention,
+    Snapshot, SnapshotMeta, SnapshotRetentionPolicy, Tag, Task, TaskNoteLink, TaskQuery,
+    UnlinkedMention,
 };
 use crate::db::{
     assets, collections, graph, journal, notes, organization, tasks, transfer, vocabulary, DbError,
@@ -31,10 +32,7 @@ fn now() -> String {
 pub fn library_init(store: State<'_, Store>) -> DbResult<()> {
     // Opening the store already ran migrations; this exists so the frontend has
     // one call that proves the database is reachable before it renders.
-    store.with(|connection| {
-        connection.query_row("SELECT 1", [], |_| Ok(()))?;
-        Ok(())
-    })
+    store.ping()
 }
 
 #[tauri::command]
@@ -319,16 +317,6 @@ pub fn library_prune_snapshots(
     policy: SnapshotRetentionPolicy,
 ) -> DbResult<()> {
     notes::prune_snapshots(&store, &note_id, &policy)
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SnapshotRetentionPolicy {
-    pub(crate) keep_all_days: f64,
-    pub(crate) keep_hourly_days: f64,
-    pub(crate) keep_daily_days: f64,
-    #[serde(default)]
-    pub(crate) forever: bool,
 }
 
 #[tauri::command]

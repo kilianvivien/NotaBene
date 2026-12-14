@@ -7,6 +7,7 @@
  * store to refresh. Components therefore cannot drift from what is on disk, and
  * an agent write shows up in the UI by exactly the same route a user write does.
  */
+import { linkSearchResult } from '@/lib/perf';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { library } from '@/lib/adapters';
@@ -68,7 +69,11 @@ interface LibraryState {
   /** Re-read every task and link. Called after any task write. */
   refreshTasks(): Promise<void>;
   /** Run a note query and remember it as the current view. */
-  refreshNotes(query: NoteQuery, preservePages?: boolean): Promise<void>;
+  refreshNotes(
+    query: NoteQuery,
+    preservePages?: boolean,
+    searchView?: object,
+  ): Promise<void>;
   previewNote(note: Note): void;
   appendNotes(): Promise<void>;
   /** Re-run the last query. Used after any write, so the list never shows a
@@ -200,7 +205,7 @@ export const useLibraryStore = create<LibraryState>()(
       });
     },
 
-    async refreshNotes(query, preservePages = false) {
+    async refreshNotes(query, preservePages = false, searchView) {
       const generation = ++noteQueryGeneration;
       const normalized = { ...query, offset: 0 };
       pendingView = { query: normalized, preservePages };
@@ -214,6 +219,7 @@ export const useLibraryStore = create<LibraryState>()(
           library.countNotes(normalized),
         ]);
         if (generation !== noteQueryGeneration) return;
+        if (searchView) linkSearchResult(searchView, normalized);
         set((state) => {
           state.loadingMore = false;
           state.notes = notes;

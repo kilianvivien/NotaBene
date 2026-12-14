@@ -2,6 +2,7 @@
  * looking at. Nothing here is persisted to the library — it is window state,
  * and it is deliberately kept out of `libraryStore` so a re-query never
  * disturbs the user's layout. */
+import { startSearch } from '@/lib/perf';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import type { RewriteMode } from '@/lib/ai';
@@ -904,7 +905,9 @@ export const useUiStore = create<UiState>()(
         }
         state.searchQuery = query;
         if (query.trim()) {
-          state.view = { kind: 'search', query };
+          const view = { kind: 'search' as const, query };
+          startSearch(view);
+          state.view = view;
         } else if (state.view.kind === 'search') {
           state.view = state.searchCourseId
             ? { kind: 'course', courseId: state.searchCourseId }

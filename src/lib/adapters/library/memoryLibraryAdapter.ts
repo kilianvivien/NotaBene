@@ -131,7 +131,7 @@ function taskRefIds(note: Note): string[] {
 }
 
 /**
- * Mirrors `BM25_WEIGHTS` in `src-tauri/src/db/tasks.rs`, padded to the shared
+ * Mirrors `BM25_WEIGHTS` in `src-tauri/store/src/db/tasks.rs`, padded to the shared
  * five-column shape `bm25Rank` takes. `tasks_fts` has three columns; the two
  * trailing zeroes are what let tasks reuse the note ranker rather than fork it.
  */

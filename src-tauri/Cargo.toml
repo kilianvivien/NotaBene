@@ -11,7 +11,7 @@ license = "Apache-2.0"
 # itself links only the client: the protocol and the supervisor, no parser.
 # `cargo test --workspace` runs the helper's tests, including its crash tests.
 [workspace]
-members = ["core", "docparse/client", "docparse/helper"]
+members = ["core", "store", "docparse/client", "docparse/helper"]
 exclude = ["core-wasm"]
 
 [lib]
@@ -43,9 +43,7 @@ rand = "0.9"
 toml_edit = "0.25"
 chrono = { version = "0.4", features = ["serde"] }
 
-# The note store. `bundled` compiles SQLite in, so the app never depends on the
-# system library version — FTS5 availability in particular is not negotiable.
-rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+notabene-store = { path = "store" }
 
 # Embedded MCP server for local agents (loopback Streamable HTTP), same
 # lineage as Calqo's.

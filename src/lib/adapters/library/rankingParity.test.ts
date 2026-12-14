@@ -1,7 +1,7 @@
 /**
  * The TypeScript half of the ranking-parity contract.
  *
- * `src-tauri/src/db/notes.rs` reads the same fixture and asserts the same order
+ * `src-tauri/store/src/db/notes.rs` reads the same fixture and asserts the same order
  * against SQLite's `bm25()`. Two independent BM25 implementations will drift
  * unless something pins them, and the drift would surface as `pnpm dev` and the
  * desktop build disagreeing about which notes answer a question — the kind of
@@ -124,7 +124,7 @@ describe('search syntax parity', () => {
  * attachments); getting that mapping wrong silently swaps two weights rather
  * than failing anywhere.
  *
- * This stays out of the fixture on purpose: `src-tauri/src/db/notes.rs` reads
+ * This stays out of the fixture on purpose: `src-tauri/store/src/db/notes.rs` reads
  * the same JSON, and widening it means changing the Rust half in step.
  */
 describe('indexed column weights', () => {

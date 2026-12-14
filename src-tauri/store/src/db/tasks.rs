@@ -18,13 +18,15 @@ const BM25_WEIGHTS: [f64; 3] = [10.0, 1.0, 3.0];
 fn row_to_task(row: &Row<'_>) -> rusqlite::Result<Task> {
     let recurrence_json: Option<String> = row.get("recurrence_json")?;
     let recurrence = match recurrence_json {
-        Some(raw) => serde_json::from_str::<Recurrence>(&raw).map(Some).map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(
-                0,
-                rusqlite::types::Type::Text,
-                Box::new(error),
-            )
-        })?,
+        Some(raw) => serde_json::from_str::<Recurrence>(&raw)
+            .map(Some)
+            .map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    0,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?,
         None => None,
     };
     Ok(Task {
@@ -115,7 +117,10 @@ fn build_task_query(query: &TaskQuery) -> (String, Vec<SqlValue>) {
     }
 
     if let Some(note_id) = &query.note_id {
-        clauses.push("EXISTS (SELECT 1 FROM task_notes tn WHERE tn.task_id = t.id AND tn.note_id = ?)".into());
+        clauses.push(
+            "EXISTS (SELECT 1 FROM task_notes tn WHERE tn.task_id = t.id AND tn.note_id = ?)"
+                .into(),
+        );
         binds.push(SqlValue::Text(note_id.clone()));
     }
 
@@ -124,10 +129,12 @@ fn build_task_query(query: &TaskQuery) -> (String, Vec<SqlValue>) {
         binds.push(SqlValue::Text(due_before.clone()));
     }
 
-    if let Some(text) = query.text.as_deref().filter(|value| !value.trim().is_empty()) {
-        clauses.push(
-            "t.rowid IN (SELECT rowid FROM tasks_fts WHERE tasks_fts MATCH ?)".into(),
-        );
+    if let Some(text) = query
+        .text
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        clauses.push("t.rowid IN (SELECT rowid FROM tasks_fts WHERE tasks_fts MATCH ?)".into());
         binds.push(SqlValue::Text(fts_match_expression(text, TextMatch::All)));
     }
 
@@ -180,8 +187,9 @@ pub fn get(store: &Store, task_id: &str) -> DbResult<Option<Task>> {
 }
 
 pub(crate) fn get_in(connection: &Connection, task_id: &str) -> DbResult<Option<Task>> {
-    let mut statement =
-        connection.prepare(&format!("SELECT {TASK_COLUMNS} FROM tasks t WHERE t.id = ?"))?;
+    let mut statement = connection.prepare(&format!(
+        "SELECT {TASK_COLUMNS} FROM tasks t WHERE t.id = ?"
+    ))?;
     let task = statement.query_row([task_id], row_to_task).optional()?;
     match task {
         Some(task) => Ok(attach_tags(connection, vec![task])?.into_iter().next()),
@@ -599,7 +607,9 @@ mod tests {
         let read = get(&store, "task-1")
             .expect("failed to read task")
             .expect("task should exist");
-        let recurrence = read.recurrence.expect("recurrence should survive the round trip");
+        let recurrence = read
+            .recurrence
+            .expect("recurrence should survive the round trip");
         assert_eq!(recurrence.freq, "weekly");
         assert_eq!(recurrence.weekdays, vec![2, 4]);
     }
@@ -621,7 +631,9 @@ mod tests {
             .expect("failed to attempt write");
         assert!(!landed, "a write from a stale version must be refused");
 
-        let read = get(&store, "task-1").expect("failed to read").expect("exists");
+        let read = get(&store, "task-1")
+            .expect("failed to read")
+            .expect("exists");
         assert_eq!(read.title, "Essay, revised");
     }
 
@@ -635,7 +647,10 @@ mod tests {
 
         trash(&store, &["parent".to_owned()], "2026-08-15T12:00:00Z").expect("failed to trash");
         let live = list(&store, &TaskQuery::default()).expect("failed to list");
-        assert!(live.is_empty(), "trashing a parent should hide its subtasks too");
+        assert!(
+            live.is_empty(),
+            "trashing a parent should hide its subtasks too"
+        );
 
         restore(&store, &["parent".to_owned()], "2026-08-15T13:00:00Z").expect("failed to restore");
         let live = list(&store, &TaskQuery::default()).expect("failed to list");

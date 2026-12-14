@@ -347,7 +347,10 @@ mod tests {
         upsert_course(&store, &course(vec![session])).expect("failed to write course");
         let read = list_courses(&store).expect("failed to read courses");
         let meeting = &read[0].meetings[0];
-        assert_eq!(meeting.title.as_deref(), Some("Conférence « La corruption en France »"));
+        assert_eq!(
+            meeting.title.as_deref(),
+            Some("Conférence « La corruption en France »")
+        );
         assert_eq!(meeting.import_key.as_deref(), Some("ics:edt-insp-1"));
         assert_eq!(read[0].lecture_recording, "always");
         assert!(read[0].lecture_notify);
@@ -367,6 +370,8 @@ mod tests {
             })
             .expect("failed to read row");
         assert_eq!(stored, None);
-        assert!(list_courses(&store).expect("failed to read")[0].meetings.is_empty());
+        assert!(list_courses(&store).expect("failed to read")[0]
+            .meetings
+            .is_empty());
     }
 }

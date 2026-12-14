@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -23,7 +30,11 @@ import { WikipediaDialog } from './wikipedia/WikipediaDialog';
 import { DefineDialog } from './define/DefineDialog';
 import { definitionInsertPosition, selectedTerm } from './define/selectedTerm';
 import { definitionCallout } from '@/lib/notes/definitionCallout';
-import { noteOpenStartedAt, useEditorStore } from '@/lib/state/editorStore';
+import {
+  noteOpenStartedAt,
+  useEditorStore,
+  watchNotePaint,
+} from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { editorExtensions } from './extensions';
@@ -407,16 +418,22 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
     },
   });
 
-  // Mounted once per note (`key={note.id}`), so this is one note switch.
+  // Keyed by note id. Capture the start once so image tracking can stay
+  // off the first paint's critical path even if the paint completes first.
+  const [openedAt] = useState(noteOpenStartedAt);
+  useLayoutEffect(() => {
+    if (editor && noteId && editable) return watchNotePaint(noteId);
+  }, [editor, noteId, editable]);
+
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || !noteId || openedAt === null) return;
     return watchNoteImages(
       editor.view.dom,
       countAssetImages(docRef.current),
-      noteOpenStartedAt(),
-      useEditorStore.getState().note?.id ?? '',
+      openedAt,
+      noteId,
     );
-  }, [editor]);
+  }, [editor, noteId, openedAt]);
 
   useEffect(() => {
     // TipTap emits an `update` from `setEditable` by default even though the

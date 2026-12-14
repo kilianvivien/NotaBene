@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useImageDrawingStore } from '@/lib/state/imageDrawingStore';
 import { forgetImageDrawingCommand } from '@/lib/commands/imageDrawingCommands';
@@ -14,6 +15,23 @@ const doc: NoteDoc = {
 };
 
 describe('RichTextEditor change tracking', () => {
+  it('records the first editable frame for the opened note', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Lecture', doc });
+    await useEditorStore.getState().openNote(note.id);
+    performance.clearMeasures('notabene-note-paint');
+    const view = render(<RichTextEditor doc={doc} onChange={vi.fn()} />);
+    try {
+      await waitFor(() => {
+        expect(performance.getEntriesByName('notabene-note-paint')).toMatchObject([
+          { detail: { noteId: note.id } },
+        ]);
+      });
+    } finally {
+      view.unmount();
+      await useEditorStore.getState().closeNote();
+    }
+  });
+
   it('does not report the initial document as an edit', async () => {
     const onChange = vi.fn();
 
