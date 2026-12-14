@@ -67,6 +67,28 @@ html[data-theme='dark'] .nb-button-accent {
   filter: brightness(1.06);
 }
 
+/* A Settings pane's icon tile (2.0), drawn like System Settings': a white
+ * glyph on a rounded square of the pane's colour, lit from the top. */
+.nb-settings-tile {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: #fff;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--nb-tile) 78%, #fff),
+    var(--nb-tile)
+  );
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 30%),
+    0 0 0 0.5px rgb(0 0 0 / 14%),
+    0 1px 1.5px rgb(0 0 0 / 12%);
+}
+
 .mono {
   font-family: var(--nb-font-mono);
   font-variant-numeric: tabular-nums;

@@ -42,6 +42,9 @@ export interface SettingsSectionEntry {
 export interface SettingsPaneEntry {
   id: SettingsTab;
   icon: LucideIcon;
+  /** The colour of the icon's tile, as System Settings gives each pane its
+   * own. Apple's system colours, so they read the same in light and dark. */
+  tint: string;
   sections: SettingsSectionEntry[];
 }
 
@@ -61,16 +64,18 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
   {
     labelKey: 'settings.groupApp',
     panes: [
-      { id: 'general', icon: SlidersHorizontal, sections: [] },
-      { id: 'appearance', icon: Palette, sections: [] },
+      { id: 'general', icon: SlidersHorizontal, tint: '#8e8e93', sections: [] },
+      { id: 'appearance', icon: Palette, tint: '#48484a', sections: [] },
       {
         id: 'editor',
         icon: Type,
+        tint: '#0a84ff',
         sections: [section('editorFocus', 'settings.focusSection')],
       },
       {
         id: 'completion',
         icon: TextCursorInput,
+        tint: '#5e5ce6',
         sections: [
           section('completionSuggestions', 'settings.completionSuggestions'),
           section('completionSources', 'settings.completionSources'),
@@ -78,7 +83,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
           section('completionKeys', 'settings.completionKeys'),
         ],
       },
-      { id: 'abbreviations', icon: Replace, sections: [] },
+      { id: 'abbreviations', icon: Replace, tint: '#ff9f0a', sections: [] },
     ],
   },
   {
@@ -87,6 +92,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'graph',
         icon: Waypoints,
+        tint: '#bf5af2',
         sections: [
           section('graphView', 'settings.graphView'),
           section('graphAi', 'settings.graphAi'),
@@ -95,6 +101,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'speech',
         icon: Volume2,
+        tint: '#ff375f',
         sections: [
           section('speechEngine', 'speech.engineTitle'),
           section('speechLocal', 'speech.localTitle'),
@@ -104,6 +111,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'recording',
         icon: Mic,
+        tint: '#ff453a',
         sections: [
           section('recordingMicrophone', 'recordingSettings.microphoneSection'),
           section('recordingStorage', 'recordingStorage.section'),
@@ -114,6 +122,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'backups',
         icon: DatabaseBackup,
+        tint: '#30b158',
         sections: [
           section('backupsSchedule', 'backups.scheduleSection'),
           section('backupsRetention', 'backups.retentionSection'),
@@ -126,6 +135,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'dataStorage',
         icon: HardDrive,
+        tint: '#8e8e93',
         sections: [
           section('storageImages', 'storage.imagesSection'),
           section('storageLocation', 'storage.locationSection'),
@@ -142,6 +152,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'aiProviders',
         icon: Sparkles,
+        tint: '#af52de',
         sections: [
           section('aiProviderList', 'ai.providersSection'),
           section('aiFeatureModels', 'ai.featureModels'),
@@ -151,6 +162,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'agent',
         icon: Bot,
+        tint: '#30a5d8',
         sections: [
           section('agentInstructions', 'agent.instructions.title'),
           section('agentReview', 'agent.review.title'),
@@ -168,6 +180,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
       {
         id: 'about',
         icon: Info,
+        tint: '#0a84ff',
         sections: [
           section('aboutPrivacy', 'settings.aboutPrivacy'),
           section('aboutCredits', 'settings.aboutCredits'),
