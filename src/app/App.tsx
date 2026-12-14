@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { TitleBar } from './shell/TitleBar';
 import { Sidebar } from './shell/Sidebar';
+import { SidebarFooter } from './shell/SidebarFooter';
 import { NoteList } from './shell/NoteList';
 import { EditorPane } from './shell/EditorPane';
 import { Inspector } from './shell/Inspector';
@@ -242,6 +243,7 @@ export function App() {
                 full-height sidebar takes over from the title bar. */}
             <div data-tauri-drag-region="true" className="nb-sidebar-head shrink-0" />
             <Sidebar />
+            <SidebarFooter />
           </div>
         </div>
       </CollapsiblePane>
@@ -267,8 +269,8 @@ export function App() {
           <main
             className={
               taskPane
-                ? 'relative flex min-w-0 flex-1 flex-col bg-[var(--nb-surface)]'
-                : 'nb-editor-surface relative flex min-w-0 flex-1 flex-col bg-[var(--nb-paper)]'
+                ? 'nb-under-titlebar relative flex min-w-0 flex-1 flex-col bg-[var(--nb-surface)]'
+                : 'nb-under-titlebar nb-editor-surface relative flex min-w-0 flex-1 flex-col bg-[var(--nb-paper)]'
             }
           >
             {taskPane ? (
@@ -281,6 +283,7 @@ export function App() {
                 <EditorPane />
               </>
             )}
+            <StatusBar />
           </main>
           <CollapsiblePane
             open={inspectorVisible || slides !== null}
@@ -295,7 +298,6 @@ export function App() {
             </div>
           </CollapsiblePane>
         </div>
-        <StatusBar />
       </div>
       <CommandPalette />
       <SettingsWindow />

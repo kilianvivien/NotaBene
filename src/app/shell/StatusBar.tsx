@@ -1,7 +1,6 @@
-import { Bot, Lock, Settings } from 'lucide-react';
+import { Bot, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { runAppCommand } from '@/lib/commands';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -12,21 +11,32 @@ import { RecordingStatus } from '@/app/recording/RecordingControls';
 import { TranscriptionStatus } from '@/app/recording/TranscriptionStatus';
 import { UpdateStatus } from './UpdateStatus';
 
-/** Save state, note stats, and the agent-activity indicator. The save state is
- * load-bearing UI: it is what replaces a Save button.
+/**
+ * What the app has to say, and only while it has something to say.
  *
- * In concentration mode this bar is off screen until the pointer reaches for
- * it, which is what makes it the right home for the session counters: you can
- * check on a sitting without anything counting at you while you write. */
+ * 2.0 has no status bar, as the B mock-ups had none: a band of counters along
+ * the foot of the window is not something a Tahoe app draws. The note's own
+ * figures live in the inspector. What remains is a small glass capsule in the
+ * corner of the page that is there only while something needs the student —
+ * a recording or a transcription running, a note that could not be saved, a
+ * read-only library, the agent at work, an update, a writing target, a notice.
+ * At rest it is not drawn at all (`:empty` in globals.css).
+ *
+ * The save state is still announced on every change: it is what replaces a
+ * Save button. It is read out from a visually hidden live region, and shown
+ * only when it has gone wrong.
+ *
+ * In concentration mode the capsule withdraws with the rest of the chrome and
+ * comes back when the pointer reaches for it, which keeps it the right home
+ * for the session counters.
+ */
 export function StatusBar() {
   const { t } = useTranslation();
   const note = useEditorStore((state) => state.note);
   const saveState = useEditorStore((state) => state.saveState);
   // An MCP client working through the bridge, or the in-app agent working in
-  // the inspector. The indicator used to mean only the first, because the
-  // second happened behind a modal that made it obvious; in a side panel a run
-  // can be a scrolled-away tab, and this bar is where the app says something is
-  // touching the notes.
+  // the inspector: in a side panel a run can be a scrolled-away tab, and this
+  // is where the app says something is touching the notes.
   const mcpBusy = useUiStore((state) => state.agentBusy);
   const inAppAgentBusy = useAiStore((state) => state.running) === 'agent';
   const agentBusy = mcpBusy || inAppAgentBusy;
@@ -43,109 +53,80 @@ export function StatusBar() {
       (state.view.kind === 'trash' && state.trashTab === 'tasks'),
   );
   const shownNote = showingTask ? null : note;
-  const stats = shownNote ? docStats(shownNote.doc) : null;
+  const stats = focusMode && session && shownNote ? docStats(shownNote.doc) : null;
   const target = shownNote ? writingProgress(shownNote.doc) : null;
   const elapsed = useElapsed(focusMode ? (session?.startedAt ?? null) : null);
 
   return (
-    <footer className="nb-chrome-bottom flex h-6 shrink-0 items-center gap-3 border-t border-[var(--nb-divider)] bg-[var(--nb-chrome-surface)] px-3 text-[11px] text-nb-text-3">
-      <span
-        aria-live="polite"
-        className={saveState === 'error' ? 'text-[var(--nb-danger)]' : undefined}
-      >
+    <>
+      <span aria-live="polite" className="sr-only">
         {t(`save.${saveState}`)}
       </span>
-
-      {notice && (
-        <span role="status" className="truncate text-[var(--nb-text-2)]">
-          {notice}
-        </span>
-      )}
-
-      {stats && (
-        <>
-          <span>{t('editor.words', { count: stats.words })}</span>
-          <span>{t('editor.characters', { count: stats.characters })}</span>
-          <span>{t('editor.readingTime', { count: stats.readingMinutes })}</span>
-        </>
-      )}
-
-      {focusMode && session && stats && (
-        <span className="flex items-center gap-3 font-nb-mono text-[var(--nb-text-2)]">
-          <span>
-            {t('editor.sessionWords', {
-              count: Math.max(0, stats.words - session.startWords),
-            })}
-          </span>
-          <span>{t('editor.sessionTime', { time: elapsed })}</span>
-        </span>
-      )}
-
-      {target && (
-        <span
-          className="flex items-center gap-1.5 tabular-nums text-[var(--nb-text-2)]"
-          title={t(`longForm.${target.source}Progress`)}
-        >
-          <span>
-            {t('longForm.progress', { words: target.words, target: target.target })}
-          </span>
-          <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--nb-active)]">
-            <span
-              className="block h-full rounded-full bg-[var(--nb-accent)]"
-              style={{ width: `${Math.min(100, (target.words / target.target) * 100)}%` }}
-            />
-          </span>
-        </span>
-      )}
-
-      <span className="ml-auto" aria-hidden />
-
-      <RecordingStatus />
-      <TranscriptionStatus />
-
-      {access?.readOnly && (
-        <span
-          className="flex items-center gap-1.5 text-[var(--nb-danger)]"
-          title={
-            access.newerLibrary
-              ? t('storage.newerBody')
-              : t('storage.readOnlyOwner', {
-                  host: access.lockOwner?.host ?? t('storage.anotherMac'),
-                })
-          }
-        >
-          <Lock size={12} aria-hidden />
-          {t(access.newerLibrary ? 'storage.newerStatus' : 'storage.readOnlyStatus')}
-        </span>
-      )}
-
-      {agentBusy && (
-        <span className="flex items-center gap-1.5 text-[var(--nb-accent)]">
-          <Bot size={12} />
-          {t('mcp.agentWorking')}
-        </span>
-      )}
-
-      <UpdateStatus />
-
-      <span title={t('app.version', { version: __APP_VERSION__ })}>
-        v{__APP_VERSION__}
-      </span>
-
-      {/* Next to the version number, where the things you check rather than use
-          live. Through the command router like every other chrome control, so
-          the button and the app menu stay one action. A 12px glyph is what a
-          24px bar has room for — the hit area is the whole height of it. */}
-      <button
-        type="button"
-        aria-label={t('settings.title')}
-        title={t('settings.title')}
-        onClick={() => void runAppCommand('app.settings')}
-        className="-mr-1 grid h-6 w-6 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text"
+      {/* Each child renders nothing when it has nothing to say, so the
+          capsule is `:empty` at rest and globals.css does not draw it. */}
+      <div
+        role="status"
+        aria-label={t('statusCapsule.label')}
+        className="nb-popover nb-status-capsule"
       >
-        <Settings size={12} aria-hidden />
-      </button>
-    </footer>
+        {saveState === 'error' && (
+          <span className="text-[var(--nb-danger)]">{t('save.error')}</span>
+        )}
+        {notice && <span className="truncate text-nb-text-2">{notice}</span>}
+        {stats && session && (
+          <span className="flex items-center gap-3 font-nb-mono text-nb-text-2">
+            <span>
+              {t('editor.sessionWords', {
+                count: Math.max(0, stats.words - session.startWords),
+              })}
+            </span>
+            <span>{t('editor.sessionTime', { time: elapsed })}</span>
+          </span>
+        )}
+        {target && (
+          <span
+            className="flex items-center gap-1.5 tabular-nums text-nb-text-2"
+            title={t(`longForm.${target.source}Progress`)}
+          >
+            <span>
+              {t('longForm.progress', { words: target.words, target: target.target })}
+            </span>
+            <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--nb-active)]">
+              <span
+                className="block h-full rounded-full bg-[var(--nb-accent)]"
+                style={{
+                  width: `${Math.min(100, (target.words / target.target) * 100)}%`,
+                }}
+              />
+            </span>
+          </span>
+        )}
+        <RecordingStatus />
+        <TranscriptionStatus />
+        {access?.readOnly && (
+          <span
+            className="flex items-center gap-1.5 text-[var(--nb-danger)]"
+            title={
+              access.newerLibrary
+                ? t('storage.newerBody')
+                : t('storage.readOnlyOwner', {
+                    host: access.lockOwner?.host ?? t('storage.anotherMac'),
+                  })
+            }
+          >
+            <Lock size={12} aria-hidden />
+            {t(access.newerLibrary ? 'storage.newerStatus' : 'storage.readOnlyStatus')}
+          </span>
+        )}
+        {agentBusy && (
+          <span className="flex items-center gap-1.5 text-[var(--nb-accent)]">
+            <Bot size={12} />
+            {t('mcp.agentWorking')}
+          </span>
+        )}
+        <UpdateStatus />
+      </div>
+    </>
   );
 }
 

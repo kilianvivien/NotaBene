@@ -174,7 +174,7 @@ export function NoteList() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col border-r border-[var(--nb-divider)] bg-[var(--nb-list-surface)]">
+    <div className="nb-under-titlebar nb-column-edge flex h-full w-full flex-col bg-[var(--nb-list-surface)]">
       {view.kind === 'trash' && (
         <div className="shrink-0 px-2 py-1.5">
           <TrashTabs />

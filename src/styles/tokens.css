@@ -137,8 +137,10 @@ html[data-theme='light'] {
   /* The floating sidebar (2.0). `--nb-sidebar-glass` tints the window
      material where macOS draws one; elsewhere the panel uses the opaque
      `--nb-sidebar-surface`. Text on the material needs more contrast than
-     text on paper, because the material takes its tone from the desktop. */
-  --nb-sidebar-glass: rgb(255 255 255 / 52%);
+     text on paper, because the material takes its tone from the desktop.
+     Light is a dense, bright frost (owner, 2026-12-14): at 52% the desktop
+     read through too clearly. The blur is macOS's; only the tint is ours. */
+  --nb-sidebar-glass: rgb(255 255 255 / 74%);
   --nb-sidebar-text-2: #3f3d39;
   --nb-sidebar-text-3: #5f5b55;
   --nb-sidebar-hover: rgb(0 0 0 / 6%);

@@ -619,6 +619,9 @@
       "notifyHint": "Désactivé par défaut : en amphi, une notification dérange. Seulement quand NotaBene est ouvert."
     }
   },
+  "statusCapsule": {
+    "label": "État"
+  },
   "save": {
     "idle": "",
     "dirty": "Modifications non enregistrées",

@@ -121,8 +121,45 @@ body {
   background: var(--nb-surface);
 }
 
+/* The title bar floats over the columns rather than sitting above them, as a
+ * Tahoe toolbar does over Notes' and Mail's: the list, the page and the
+ * inspector each run to the top of the window, so there is no band of its own
+ * and no edge where it meets them — only its capsules, over their colours.
+ * Each column reserves the bar's height inside its own surface
+ * (`.nb-under-titlebar`), so nothing scrolls beneath it. */
 .nb-titlebar {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  left: 0;
   padding-left: var(--nb-titlebar-leading);
+}
+
+.nb-under-titlebar {
+  box-sizing: border-box;
+  padding-top: var(--nb-titlebar-height);
+}
+
+/* The list's trailing edge fades out as it rises under the title bar instead
+ * of running hard into it, as a Tahoe split view's divider meets its toolbar. */
+.nb-column-edge {
+  position: relative;
+}
+
+.nb-column-edge::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    transparent 8px,
+    var(--nb-divider) calc(var(--nb-titlebar-height) + 12px)
+  );
+  content: '';
+  pointer-events: none;
 }
 
 .nb-titlebar[data-sidebar='open'] {
@@ -135,12 +172,36 @@ body {
   }
 }
 
+/* The status capsule (2.0, `StatusBar.tsx`): no band along the foot of the
+ * window, as the B mock-ups had none — a glass capsule in the page's corner,
+ * drawn only while it holds something. */
+.nb-popover.nb-status-capsule {
+  position: absolute;
+  z-index: 30;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  max-width: calc(100% - 28px);
+  height: 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--nb-text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.nb-status-capsule:empty {
+  display: none;
+}
+
 /* The inspector (and the slides that share its place) float the same way on
  * the right, inset under the toolbar and above the status bar. It stays
  * opaque on every runtime: versions, links and answers are read closely. */
 .nb-inspector-dock {
   box-sizing: border-box;
-  padding: 4px 8px 8px;
+  padding: calc(var(--nb-titlebar-height) + 4px) 8px 8px;
   background: var(--nb-surface);
 }
 
@@ -191,7 +252,7 @@ html[data-focus='true'] .nb-content {
 }
 
 html[data-focus='true'] .nb-chrome-top,
-html[data-focus='true'] .nb-chrome-bottom {
+html[data-focus='true'] .nb-status-capsule {
   pointer-events: none;
   opacity: 0;
 }
@@ -200,14 +261,10 @@ html[data-focus='true'] .nb-chrome-top {
   transform: translateY(-100%);
 }
 
-html[data-focus='true'] .nb-chrome-bottom {
-  transform: translateY(100%);
-}
-
 html[data-focus='true'][data-chrome='revealed'] .nb-chrome-top,
-html[data-focus='true'][data-chrome='revealed'] .nb-chrome-bottom,
+html[data-focus='true'][data-chrome='revealed'] .nb-status-capsule,
 html[data-focus='true'] .nb-chrome-top:focus-within,
-html[data-focus='true'] .nb-chrome-bottom:focus-within {
+html[data-focus='true'] .nb-status-capsule:focus-within {
   transform: none;
   pointer-events: auto;
   opacity: 1;
@@ -215,40 +272,40 @@ html[data-focus='true'] .nb-chrome-bottom:focus-within {
 
 @media (prefers-reduced-motion: no-preference) {
   .nb-chrome-top,
-  .nb-chrome-bottom {
+  .nb-status-capsule {
     transition:
       transform var(--nb-t-base) var(--nb-ease-out),
       opacity var(--nb-t-base) var(--nb-ease-out);
   }
 }
 
-/* Fullscreen concentration mode: the bars leave the layout as well as the
- * screen, so the page starts at the top of the display instead of below 44px of
- * reserved nothing.
+/* Fullscreen concentration mode: the columns stop reserving the title bar's
+ * height, so the page starts at the top of the display instead of below 44px
+ * of reserved nothing.
  *
  * Only fullscreen. Windowed, macOS draws the traffic lights over the top of the
  * webview whether or not our bar is there, and text sliding under them is worse
- * than the band — which is why the bars hold their space everywhere else.
- * Out of flow, revealing one is an overlay rather than a reflow, so the page
- * still does not jump when the pointer reaches an edge. */
+ * than the gap — which is why the columns keep the room everywhere else.
+ * The bar is always out of flow, so revealing it is an overlay rather than a
+ * reflow, and the page does not jump when the pointer reaches the edge. */
 html[data-focus='true'][data-fullscreen='true'] .nb-shell {
   position: relative;
 }
 
-html[data-focus='true'][data-fullscreen='true'] .nb-chrome-top,
-html[data-focus='true'][data-fullscreen='true'] .nb-chrome-bottom {
-  position: absolute;
+html[data-focus='true'][data-fullscreen='true'] .nb-chrome-top {
   z-index: 40;
-  right: 0;
-  left: 0;
+}
+
+html[data-focus='true'][data-fullscreen='true'] .nb-under-titlebar {
+  padding-top: 0;
+}
+
+html[data-focus='true'][data-fullscreen='true'] .nb-inspector-dock {
+  padding-top: 8px;
 }
 
 html[data-focus='true'][data-fullscreen='true'] .nb-chrome-top {
   top: 0;
-}
-
-html[data-focus='true'][data-fullscreen='true'] .nb-chrome-bottom {
-  bottom: 0;
 }
 
 /* The reading controls come back on the same gesture as the title bar, so at
@@ -269,7 +326,8 @@ html[data-focus='true'][data-fullscreen='true'] .nb-reading-controls {
 .nb-reading-controls {
   position: absolute;
   z-index: 25;
-  top: 10px;
+  /* Below the title bar, which floats over the top of this column. */
+  top: calc(var(--nb-titlebar-height) + 10px);
   right: 14px;
   display: flex;
   padding: 2px;

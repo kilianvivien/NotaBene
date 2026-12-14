@@ -19,9 +19,12 @@
 
 /* Toolbar capsule (2.0): related toolbar buttons share one rounded glass
  * surface, as in Tahoe's toolbars. `ToolbarGroup` renders it. */
+/* The tint is laid over the paper rather than over whatever is behind: the
+ * title bar floats over the columns, and a see-through capsule showed the
+ * list's divider running through the search field. */
 .nb-capsule {
   border-radius: 9999px;
-  background: var(--nb-capsule);
+  background: linear-gradient(var(--nb-capsule), var(--nb-capsule)), var(--nb-paper);
   box-shadow: var(--nb-control-rim);
 }
 

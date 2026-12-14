@@ -619,6 +619,9 @@
       "notifyHint": "Off by default: in a lecture hall a notification is noise. Only while NotaBene is open."
     }
   },
+  "statusCapsule": {
+    "label": "Status"
+  },
   "save": {
     "idle": "",
     "dirty": "Unsaved changes",
