@@ -7,6 +7,7 @@
  * caches. Callers — the editor, the AI diff panel, the MCP bridge — get a
  * `CommandResult` and never touch `library` directly.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { z } from 'zod';
 import { assets, library } from '@/lib/adapters';
 import {
@@ -97,12 +98,6 @@ function causeFor(context: CommandContext): SnapshotCause {
   }
 }
 
-/** Re-run whichever query the note list is showing — not a hardcoded one, or
- * creating a note inside a course would kick the list back to "all notes". */
-async function refreshCurrentView(): Promise<void> {
-  await useLibraryStore.getState().refreshCurrentView();
-}
-
 /**
  * A read, not a mutation — and deliberately not `libraryStore.refreshNotes`.
  *
@@ -159,7 +154,7 @@ export async function createNoteCommand(
   // The note is already durable. A stale read cache can repair itself on the
   // next query; reporting the creation as failed would invite a retry and a
   // duplicate note, and would hide the created id from whole-run undo.
-  await refreshCurrentView().catch(() => {});
+  await syncLibrary('notes').catch(() => {});
   return result;
 }
 
@@ -270,7 +265,7 @@ export async function createNotesCommand(
     for (let start = 0; start < notes.length; start += WRITE_CHUNK) {
       const stopped = cancelledIfRequested<Note[]>(context);
       if (stopped) {
-        await refreshCurrentView().catch(() => {});
+        await syncLibrary('notes').catch(() => {});
         return stopped;
       }
       const chunk = notes.slice(start, start + WRITE_CHUNK);
@@ -280,11 +275,11 @@ export async function createNotesCommand(
   } catch (error) {
     // Say what landed. An import that reports only "storage failed" leaves
     // someone unable to tell whether to retry it or clean up after it.
-    await refreshCurrentView().catch(() => {});
+    await syncLibrary('notes').catch(() => {});
     return fail('storage_failed', String(error), { written });
   }
 
-  await refreshCurrentView().catch(() => {});
+  await syncLibrary('notes').catch(() => {});
   return ok(notes);
 }
 
@@ -294,7 +289,7 @@ export async function updateNoteCommand(
 ): Promise<CommandResult<Note>> {
   const result = await applyNoteUpdate(input, context);
   if (result.ok) useLibraryStore.getState().previewNote(result.value);
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return result;
 }
 
@@ -410,7 +405,7 @@ export async function purgeExpiredTrashCommand(
     const removed = await library.purgeTrash(cutoff.toISOString());
     await purgeTrashedTasksCommand(cutoff.toISOString());
     await collectAssetGarbageCommand();
-    await refreshCurrentView();
+    await syncLibrary('notes');
     return ok(removed);
   } catch (error) {
     return fail('storage_failed', String(error));
@@ -426,7 +421,7 @@ export async function emptyTrashCommand(): Promise<CommandResult<number>> {
     const editor = useEditorStore.getState();
     if (editor.note?.trashedAt) await editor.closeNote();
     useUiStore.getState().selectNote(null);
-    await refreshCurrentView();
+    await syncLibrary('notes');
     return ok(removed + (tasks.ok ? tasks.value : 0));
   } catch (error) {
     return fail('storage_failed', String(error));
@@ -463,7 +458,7 @@ export async function trashNoteCommand(
   const editor = useEditorStore.getState();
   if (editor.note?.id === noteId) await editor.closeNote();
 
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return ok(undefined);
 }
 
@@ -472,7 +467,7 @@ export async function restoreNoteCommand(
   _context: CommandContext = USER,
 ): Promise<CommandResult<void>> {
   await library.restoreNote(noteId);
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return ok(undefined);
 }
 
@@ -485,7 +480,7 @@ export async function reorderNotesCommand(
     const note = await library.getNote(noteId);
     if (note) await library.upsertNote({ ...note, order });
   }
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return ok(undefined);
 }
 

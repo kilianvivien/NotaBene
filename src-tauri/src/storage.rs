@@ -33,6 +33,7 @@ const SAFETY_KEEP: usize = 3;
 /// user having to go looking. Empty is the healthy case.
 pub struct StartupIntegrity(pub Vec<String>);
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageSizes {
@@ -55,6 +56,7 @@ pub struct StorageSizes {
     pub total_bytes: u64,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageSummary {
@@ -67,6 +69,7 @@ pub struct StorageSummary {
     pub startup_problems: Vec<String>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupFile {
@@ -78,6 +81,7 @@ pub struct BackupFile {
     pub safety: bool,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IntegrityReport {

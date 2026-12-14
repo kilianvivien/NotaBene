@@ -50,6 +50,7 @@ pub const MAX_TEXT_PAGES: usize = 5_000;
 /// `page` is 1-indexed, matching how `ConvertError::NeedsOcr` names pages.
 /// The conversion to pdf-inspector's 0-indexed pages happens once, in the
 /// helper, rather than at every boundary that touches a page number.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct OcrPageText {
     pub page: u32,
@@ -75,6 +76,7 @@ pub enum Request {
 
 /// One page's text, as pdf.js gave it to the review before 1.8: the page's
 /// text runs in reading order, joined by spaces, whitespace collapsed.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PageText {
     /// 1-indexed.
@@ -133,6 +135,7 @@ pub enum Response {
     Err(String),
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedDocument {
@@ -143,12 +146,14 @@ pub struct ImportedDocument {
     pub diagnostics: ImportDiagnostics,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ImportedSource {
     pub filename: String,
     pub format: String,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ImportedAsset {
     pub id: String,
@@ -158,6 +163,7 @@ pub struct ImportedAsset {
     pub data: String,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ImportedMetadata {
     pub title: String,
@@ -168,12 +174,14 @@ pub struct ImportedMetadata {
 /// Not a sentence: a message built here could only ever be in one language,
 /// and every user-facing string has to exist in both. The webview renders
 /// these as `import.warning.<code>` with the count.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ImportWarning {
     pub code: String,
     pub count: u32,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportDiagnostics {

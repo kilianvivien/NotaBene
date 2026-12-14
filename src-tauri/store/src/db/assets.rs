@@ -1,6 +1,7 @@
 //! Asset metadata and note attachments. Blob bytes live in the app-data
 //! directory; SQLite stores only content hashes and metadata.
 
+use rusqlite::OptionalExtension;
 use std::collections::HashSet;
 
 use rusqlite::{params, Connection};
@@ -52,7 +53,9 @@ fn attachment_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> 
 }
 
 pub fn upsert_asset(store: &Store, asset: &Asset) -> DbResult<()> {
-    store.with(|connection| upsert_asset_in(connection, asset))
+    store.write(crate::db::LibraryChange::Assets, |connection| {
+        upsert_asset_in(connection, asset)
+    })
 }
 
 pub(crate) fn upsert_asset_in(connection: &Connection, asset: &Asset) -> DbResult<()> {
@@ -154,12 +157,28 @@ pub fn list_recordings(store: &Store) -> DbResult<Vec<RecordingUsage>> {
     })
 }
 
+/// A late PDF read must not undo an edit, replacement or deletion.
+pub fn save_annotations(
+    store: &Store,
+    expected: &Attachment,
+    updated: &Attachment,
+) -> DbResult<bool> {
+    store.write(super::LibraryChange::Attachments,|tx|{
+        let current=tx.query_row("SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at, imported_annotation_keys_json FROM attachments WHERE id=?1",[&expected.id],attachment_from_row).optional()?;
+        if current.as_ref()!=Some(expected) || expected.id!=updated.id || expected.note_id!=updated.note_id { return Ok(false); }
+        if expected!=updated {upsert_attachment_in(tx,updated)?;}
+        Ok(true)
+    })
+}
+
 pub fn upsert_attachment(store: &Store, attachment: &Attachment) -> DbResult<()> {
-    store.transact(|transaction| upsert_attachment_in(transaction, attachment))
+    store.write(crate::db::LibraryChange::Attachments, |transaction| {
+        upsert_attachment_in(transaction, attachment)
+    })
 }
 
 pub fn replace_recording_asset(store: &Store, previous: &str, replacement: &str) -> DbResult<()> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Attachments, |transaction| {
         // A transcript follows its lecture by asset ID, even after a note
         // comes back from Trash. Repoint every current reference together.
         let changed = transaction.execute(
@@ -220,7 +239,7 @@ pub(crate) fn upsert_attachment_in(
 }
 
 pub fn delete_attachment(store: &Store, attachment_id: &str) -> DbResult<()> {
-    store.transact(|connection| {
+    store.write(crate::db::LibraryChange::Attachments, |connection| {
         let note_id = connection
             .query_row(
                 "SELECT note_id FROM attachments WHERE id = ?1",
@@ -259,7 +278,7 @@ fn collect_asset_ids(value: &Value, referenced: &mut HashSet<String>) {
 }
 
 pub fn collect_garbage(store: &Store) -> DbResult<Vec<(String, i64)>> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Assets, |transaction| {
         let mut referenced = HashSet::new();
         let mut documents = transaction.prepare(
             "SELECT doc_json FROM notes
@@ -337,7 +356,7 @@ mod tests {
         let temporary = temp_store();
         let store = &temporary.store;
         store
-            .transact(|connection| {
+            .with(|connection| {
                 for (id, mime) in [
                     ("lecture", "audio/mp4"),
                     ("compact", "audio/mp4"),
@@ -424,7 +443,7 @@ mod tests {
         let temporary = temp_store();
         let store = &temporary.store;
         store
-            .transact(|connection| {
+            .with(|connection| {
                 for id in ["live", "snapshot", "template", "journal", "orphan"] {
                     connection.execute(
                         "INSERT INTO assets (id, mime, bytes, created_at)
@@ -467,7 +486,7 @@ mod tests {
         let temporary = temp_store();
         let store = &temporary.store;
         store
-            .transact(|connection| {
+            .with(|connection| {
                 connection.execute(
                     "INSERT INTO notes
                      (id, doc_json, plain_text, created_at, updated_at)
@@ -518,5 +537,16 @@ mod tests {
         assert_eq!(rows[0].annotations.len(), 1);
         assert_eq!(rows[0].annotations[0].text, "A cited passage");
         assert_eq!(rows[0].annotations[0].rects[0].x2, 90.0);
+        let mut edited = attachment.clone();
+        edited.annotations[0].comment = "corrected".into();
+        assert!(save_annotations(store, &attachment, &edited).unwrap());
+        assert!(!save_annotations(store, &attachment, &attachment).unwrap());
+        assert_eq!(
+            list_attachments(store, "note").unwrap(),
+            vec![edited.clone()]
+        );
+        delete_attachment(store, &attachment.id).unwrap();
+        assert!(!save_annotations(store, &edited, &attachment).unwrap());
+        assert!(list_attachments(store, "note").unwrap().is_empty());
     }
 }

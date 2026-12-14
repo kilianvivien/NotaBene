@@ -1,8 +1,8 @@
 //! Tauri commands — the IPC surface the TypeScript adapters call.
 //!
-//! Thin by design: parse, delegate to `db`, return. Anything resembling a
-//! decision belongs in the TypeScript command layer, which is the code path
-//! agent writes share with user writes.
+//! Desktop handlers pass typed requests to the native store. The shared core
+//! owns task, organization and attachment rules. Agent and user edits enter
+//! through the same command wrappers.
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,25 @@ fn now() -> String {
 }
 
 // -- lifecycle ---------------------------------------------------------------
+
+#[tauri::command]
+pub fn library_save_annotations(
+    store: State<'_, Store>,
+    expected: Attachment,
+    updated: Attachment,
+) -> DbResult<bool> {
+    assets::save_annotations(&store, &expected, &updated)
+}
+
+#[tauri::command]
+pub fn library_edit_task_link(
+    store: State<'_, Store>,
+    task_id: String,
+    note_id: String,
+    linked: bool,
+) -> DbResult<Vec<String>> {
+    tasks::edit_link(&store, &task_id, &note_id, linked)
+}
 
 #[tauri::command]
 pub fn library_init(store: State<'_, Store>) -> DbResult<()> {
@@ -59,12 +78,6 @@ pub async fn pdf_index_attachment(
         Some(format!("index-{}", rand::random::<u64>())),
     )
     .await?;
-    if result.len() > 5000
-        || result.iter().any(|entry| !(1..=5000).contains(&entry.page))
-        || result.iter().map(|entry| entry.text.len()).sum::<usize>() > 16 * 1024 * 1024
-    {
-        return Err("too_large:pdf index".into());
-    }
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         crate::db::pdf_index::publish(&store, &attachment_id, &asset_id, result)
@@ -92,6 +105,18 @@ pub async fn related_similarity(texts: Vec<String>) -> Result<Vec<f64>, String> 
 }
 
 // -- courses & sections ------------------------------------------------------
+
+#[tauri::command]
+pub fn library_organization_command(
+    store: State<'_, Store>,
+    command: notabene_core::organization::OrganizationCommand,
+) -> DbResult<notabene_core::organization::OrganizationPlan> {
+    organization::execute(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
 
 #[tauri::command]
 pub fn library_list_courses(store: State<'_, Store>) -> DbResult<Vec<Course>> {
@@ -528,6 +553,7 @@ pub async fn assets_read_range(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetGarbageResult {
@@ -600,6 +626,26 @@ pub fn library_delete_course_term(store: State<'_, Store>, term_id: String) -> D
 }
 
 // -- tasks -------------------------------------------------------------------
+
+#[tauri::command]
+pub fn library_task_command(
+    store: State<'_, Store>,
+    command: notabene_core::task::TaskCommand,
+) -> DbResult<Result<notabene_core::task::TaskPlan, notabene_core::task::TaskError>> {
+    tasks::execute(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
+
+#[tauri::command]
+pub fn library_claim_reminders(store: State<'_, Store>) -> DbResult<Vec<Task>> {
+    tasks::claim_reminders(
+        &store,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
 
 #[tauri::command]
 pub fn library_list_tasks(store: State<'_, Store>, query: TaskQuery) -> DbResult<Vec<Task>> {
@@ -696,6 +742,7 @@ pub fn library_import(store: State<'_, Store>, library: Library, mode: String) -
     transfer::import_library(&store, &library, &mode)
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportPayload {
@@ -703,6 +750,7 @@ pub struct ExportPayload {
     data: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportRequest {
@@ -711,6 +759,7 @@ pub struct ExportRequest {
     files: Vec<ExportPayload>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Serialize)]
 pub struct ExportResult {
     ok: bool,

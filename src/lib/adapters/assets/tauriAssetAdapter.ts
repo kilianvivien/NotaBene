@@ -6,8 +6,9 @@
  * `nbasset:` URL that WebKit reads from disk in ranges, so a 90-minute
  * recording is never held whole in the webview. The scheme is known here and
  * nowhere else: callers see an opaque URL. */
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { CompactOutcomeSchema, type Asset } from '@/lib/schema';
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
+import { CompactOutcomeSchema } from '@/lib/schema';
 import type { AssetAdapter } from './AssetAdapter';
 
 /** Registered by `src-tauri/src/asset_protocol.rs`. */
@@ -16,7 +17,7 @@ const ASSET_ID = /^[0-9a-f]{64}$/;
 
 export const tauriAssetAdapter: AssetAdapter = {
   async put(bytes, meta) {
-    return invoke<Asset>('assets_put', await bytes.arrayBuffer(), {
+    return invoke('assets_put', await bytes.arrayBuffer(), {
       headers: {
         'x-notabene-mime': meta?.mime || bytes.type || 'application/octet-stream',
       },
@@ -24,27 +25,26 @@ export const tauriAssetAdapter: AssetAdapter = {
   },
 
   async get(assetId) {
-    const asset = await invoke<Asset | null>('assets_stat', { assetId });
+    const asset = await invoke('assets_stat', { assetId });
     if (!asset) return null;
-    const data = await invoke<ArrayBuffer>('assets_get', { assetId });
+    const data = await invoke('assets_get', { assetId });
     return new Blob([data], { type: asset.mime });
   },
 
   readRange: (assetId, start, end) =>
-    invoke<ArrayBuffer>('assets_read_range', { assetId, start, end }),
+    invoke('assets_read_range', { assetId, start, end }),
 
   async urlFor(assetId) {
     if (!ASSET_ID.test(assetId)) return null;
     // The protocol answers 404 for an id with no row, but a caller deciding
     // between "missing" and "loading" needs to know before it sets `src`.
-    const asset = await invoke<Asset | null>('assets_stat', { assetId });
+    const asset = await invoke('assets_stat', { assetId });
     return asset ? convertFileSrc(assetId, ASSET_SCHEME) : null;
   },
-  stat: (assetId: string) => invoke<Asset | null>('assets_stat', { assetId }),
+  stat: (assetId: string) => invoke('assets_stat', { assetId }),
 
   compactAudio: async (assetId) =>
     CompactOutcomeSchema.parse(await invoke('assets_compact_audio', { assetId })),
 
-  collectGarbage: () =>
-    invoke<{ removed: number; bytes: number }>('assets_collect_garbage'),
+  collectGarbage: () => invoke('assets_collect_garbage'),
 };

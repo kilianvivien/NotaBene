@@ -65,6 +65,7 @@ impl AsrJobs {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobWindow {
@@ -73,6 +74,7 @@ pub struct JobWindow {
     end_ms: u64,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobPlan {
@@ -81,6 +83,7 @@ pub struct JobPlan {
     windows: Vec<JobWindow>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareRequest {
@@ -90,9 +93,10 @@ pub struct PrepareRequest {
     overlap_seconds: u64,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct InstallProgress {
+pub(crate) struct InstallProgress {
     locale: String,
     fraction: f64,
 }

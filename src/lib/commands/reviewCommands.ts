@@ -5,6 +5,7 @@
  * whole of it. Applying is one `source: 'ai'` version per note touched, it
  * only ever inserts into the student's note, and marks only the transcript.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { assets, documentImporter, library } from '@/lib/adapters';
 import {
   AiParseError,
@@ -530,7 +531,7 @@ export async function applyReviewCommand(
     receipt.error = message;
   }
 
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('notes');
   return ok(receipt);
 }
 
@@ -569,6 +570,6 @@ export async function undoReviewCommand(
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('notes');
   return ok(undefined);
 }

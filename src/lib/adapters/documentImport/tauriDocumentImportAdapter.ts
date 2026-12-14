@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import type { Ipc } from '../ipc.generated';
+import { invoke } from '../ipc';
 import { nanoid } from 'nanoid';
 import { encodeBlobBase64 } from '@/lib/archive/base64';
 import {
@@ -19,17 +20,20 @@ function parse(value: unknown): ImportedDocument {
  * rather than letting a large document parse on for a dialog that has closed;
  * the invoke then rejects with `cancelled:`.
  */
-async function convert(
-  command: string,
-  encode: () => Promise<Record<string, unknown>>,
+async function convert<K extends 'document_import_bytes' | 'document_import_pdf_ocr'>(
+  command: K,
+  encode: () => Promise<Ipc[K]['args']>,
   options: ExtractOptions = {},
 ): Promise<ImportedDocument> {
   return parse(await run(command, encode, options));
 }
 
-async function run(
-  command: string,
-  encode: () => Promise<Record<string, unknown>>,
+async function run<
+  K extends
+    'document_import_bytes' | 'document_import_pdf_ocr' | 'document_pdf_page_text',
+>(
+  command: K,
+  encode: () => Promise<Ipc[K]['args']>,
   { signal }: ExtractOptions = {},
 ): Promise<unknown> {
   if (signal?.aborted) throw new Error('cancelled:the import was cancelled');

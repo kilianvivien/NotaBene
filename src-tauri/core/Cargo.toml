@@ -16,8 +16,11 @@ publish = false
 # browser's own `new URL()` through `export::html::set_url_scheme`.
 default = ["whatwg-url"]
 whatwg-url = ["dep:url"]
+bindings = ["dep:ts-rs"]
 
 [dependencies]
+chrono = "0.4"
+ts-rs = { version = "12", optional = true }
 serde = { version = "1", features = ["derive"] }
 # `unbounded_depth` only adds the switch; `doc::parse_json` bounds depth itself.
 # `preserve_order`: attributes keep their order, as a JavaScript object does,

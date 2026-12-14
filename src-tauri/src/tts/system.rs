@@ -43,6 +43,7 @@ const DATA_FORMAT: &str = "LEI16@22050";
 #[cfg(target_os = "macos")]
 const SEGMENT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TtsVoice {
@@ -57,6 +58,7 @@ pub struct TtsVoice {
 
 /// Mirrors `TtsRequest` in `src/lib/adapters/tts/TtsEngine.ts`. Every field is
 /// read only by the macOS path, so a Linux build sees the whole struct as dead.
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -72,6 +74,7 @@ pub struct TtsRequest {
     pitch: Option<f32>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TtsSegment {

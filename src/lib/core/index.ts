@@ -296,3 +296,18 @@ export function coreTasksToIcs(tasks: unknown[], options: unknown): unknown {
 export function coreTimetableToIcs(courses: unknown[], options: unknown): unknown {
   return JSON.parse(wasm.icsTimetable(JSON.stringify(courses), JSON.stringify(options)));
 }
+
+export const taskPlanJson = wasm.taskPlan;
+export const nextOccurrenceJson = wasm.nextOccurrence;
+export const anchorRecurrenceJson = wasm.anchorRecurrence;
+export const shiftReminderIso = wasm.shiftReminder;
+export const organizationPlanJson = wasm.organizationPlan;
+export const editMeetingJson = wasm.editMeeting;
+export const meetsOnJson = wasm.meetsOn;
+export const mergeAnnotationsJson = wasm.mergeAnnotations;
+export const editTaskLinksJson = wasm.editTaskLinks;
+export const meetingsOnJson = wasm.meetingsOn;
+export const currentMeetingIndex = wasm.currentMeeting;
+export const attachFileJson = wasm.attachFile;
+export const PdfBackfill = wasm.PdfBackfill;
+export const taskRemindersJson = wasm.taskReminders;

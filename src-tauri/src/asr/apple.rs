@@ -161,7 +161,10 @@ pub fn run_with_progress(
         text
     });
     if let Some(stdout) = child.stdout.take() {
-        for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+        for line in std::io::BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+        {
             if let Some(fraction) = serde_json::from_str::<Value>(&line)
                 .ok()
                 .and_then(|value| value.get("progress")?.as_f64())
@@ -184,9 +187,9 @@ pub fn check_locale(locale: &str) -> Result<(), String> {
     // A leading letter: an argument that starts with `--` is a flag.
     let valid = (2..=16).contains(&locale.len())
         && locale.starts_with(|character: char| character.is_ascii_alphabetic())
-        && locale
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_');
+        && locale.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        });
     if valid {
         Ok(())
     } else {
@@ -242,8 +245,15 @@ mod tests {
         assert_eq!(
             arguments,
             [
-                "transcribe", "--file", "/tmp/w0.wav", "--locale", "fr-FR", "--context",
-                "cycle de Calvin", "--context", "--file"
+                "transcribe",
+                "--file",
+                "/tmp/w0.wav",
+                "--locale",
+                "fr-FR",
+                "--context",
+                "cycle de Calvin",
+                "--context",
+                "--file"
             ]
         );
     }

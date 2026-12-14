@@ -13,7 +13,7 @@ import {
   type PdfAnnotation,
 } from '@/lib/schema';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
-import { attachmentsChanged } from '@/lib/state/attachmentStore';
+import { invalidateAttachments } from '@/lib/state/libraryChanges';
 import { storeAssetCommand } from './assetCommands';
 import { fail, ok, type CommandResult } from './types';
 
@@ -45,14 +45,16 @@ export async function updatePdfAnnotationsCommand(
 export async function savePdfAnnotationsCommand(
   attachment: Attachment,
   annotations: PdfAnnotation[],
+  expected = attachment,
 ): Promise<CommandResult<Attachment>> {
   const parsed = AttachmentSchema.safeParse({ ...attachment, annotations });
   if (!parsed.success) {
     return fail('invalid_input', 'invalid PDF annotations', parsed.error.issues);
   }
   try {
-    await library.upsertAttachment(parsed.data);
-    attachmentsChanged();
+    if (!(await library.saveAnnotations(expected, parsed.data)))
+      return fail('conflict', 'the attachment changed during editing');
+    invalidateAttachments();
     return ok(parsed.data);
   } catch (error) {
     return fail('storage_failed', String(error));
@@ -119,6 +121,7 @@ function mergeRead(
       const written = await savePdfAnnotationsCommand(
         { ...latest, assetId, importedAnnotationKeys: merged.importedAnnotationKeys },
         merged.annotations,
+        latest,
       );
       if (!written.ok) return written;
       saved = written.value;
@@ -138,7 +141,7 @@ function mergeRead(
 /**
  * Highlights made elsewhere (plan §5 item 2): read the file's own annotation
  * dictionary and merge it into the attachment's highlights, by the rules in
- * `lib/pdf/annotationMerge.ts`. Writes only when something changed, so running
+ * `core/src/annotations.rs`. Writes only when something changed, so running
  * it twice on the same file is a no-op.
  */
 export async function importPdfAnnotationsCommand(

@@ -13,7 +13,13 @@ pub mod js;
 pub mod markdown;
 pub mod mentions;
 pub mod sources;
+pub mod transcript;
 pub mod unicode;
 mod unicode_tables;
-pub mod transcript;
 pub mod vocabulary;
+
+pub mod annotations;
+pub mod attachments;
+pub mod library;
+pub mod organization;
+pub mod task;

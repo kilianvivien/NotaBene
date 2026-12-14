@@ -1,11 +1,11 @@
-import { invoke } from '@tauri-apps/api/core';
+import type { Ipc, Progress } from '../ipc.generated';
+import { invoke } from '../ipc';
 import { listen } from '@tauri-apps/api/event';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { decodeBase64 } from '@/lib/archive/base64';
 import { RecordingUsageSchema } from '@/lib/schema';
 import type {
   BackupFile,
-  BackupInspection,
   BackupJob,
   BackupProgress,
   IntegrityReport,
@@ -24,16 +24,18 @@ const CANCELLED = 'Backup cancelled';
  * refusal ("Backup cancelled") becomes an `AbortError`, which is what the
  * command layer reads as the student stopping it.
  */
-async function runJob<T>(
-  command: string,
-  args: Record<string, unknown>,
+async function runJob<
+  K extends 'backups_write' | 'backups_inspect' | 'backups_restore_assets',
+>(
+  command: K,
+  args: Ipc[K]['args'],
   job: BackupJob | undefined,
-): Promise<T> {
-  if (!job?.onProgress && !job?.signal) return invoke<T>(command, args);
+): Promise<Ipc[K]['result']> {
+  if (!job?.onProgress && !job?.signal) return invoke(command, args);
   job.signal?.throwIfAborted();
   const jobId = crypto.randomUUID();
   const unlisten = job.onProgress
-    ? await listen<BackupProgress & { jobId: string }>(PROGRESS_EVENT, (event) => {
+    ? await listen<BackupProgress & Progress>(PROGRESS_EVENT, (event) => {
         const { jobId: id, phase, done, total } = event.payload;
         if (id === jobId) job.onProgress?.({ phase, done, total });
       })
@@ -42,7 +44,7 @@ async function runJob<T>(
   job.signal?.addEventListener('abort', abort, { once: true });
   try {
     job.signal?.throwIfAborted();
-    return await invoke<T>(command, { ...args, jobId });
+    return await invoke(command, { ...args, jobId });
   } catch (error) {
     if (job.signal?.aborted || String(error).includes(CANCELLED)) {
       throw new DOMException(CANCELLED, 'AbortError');
@@ -55,25 +57,22 @@ async function runJob<T>(
 }
 
 export const tauriStorageAdapter: StorageAdapter = {
-  summary: () => invoke<StorageSummary>('storage_summary'),
-  accessStatus: () => invoke<LibraryAccessStatus>('library_access_status'),
-  relocateLibrary: (destination: string) =>
-    invoke<string>('library_relocate', { destination }),
-  integrityCheck: () => invoke<IntegrityReport>('db_integrity_check'),
-  backupsDir: () => invoke<string>('backups_dir'),
-  exportsDir: () => invoke<string>('exports_dir'),
-  listBackups: (folder?: string) => invoke<BackupFile[]>('backups_list', { folder }),
+  summary: () => invoke('storage_summary'),
+  accessStatus: () => invoke('library_access_status'),
+  relocateLibrary: (destination: string) => invoke('library_relocate', { destination }),
+  integrityCheck: () => invoke('db_integrity_check'),
+  backupsDir: () => invoke('backups_dir'),
+  exportsDir: () => invoke('exports_dir'),
+  listBackups: (folder?: string) => invoke('backups_list', { folder }),
   readBackup: async (path: string) =>
-    new Blob([await decodeBase64(await invoke<string>('backups_read', { path }))], {
+    new Blob([await decodeBase64(await invoke('backups_read', { path }))], {
       type: 'application/x-notabene-backup',
     }),
-  writeBackup: (destination, job) =>
-    runJob<string[]>('backups_write', { destination }, job),
-  inspectBackup: (path, job) =>
-    runJob<BackupInspection>('backups_inspect', { path }, job),
+  writeBackup: (destination, job) => runJob('backups_write', { destination }, job),
+  inspectBackup: (path, job) => runJob('backups_inspect', { path }, job),
   restoreBackupAssets: (path, fingerprint, job) =>
-    runJob<void>('backups_restore_assets', { path, fingerprint }, job),
-  pruneBackups: (keep: number) => invoke<number>('backups_prune', { keep }),
+    runJob('backups_restore_assets', { path, fingerprint }, job),
+  pruneBackups: (keep: number) => invoke('backups_prune', { keep }),
   listRecordings: async () =>
     RecordingUsageSchema.array().parse(await invoke('library_list_recordings')),
   reveal: (path: string) => revealItemInDir(path),

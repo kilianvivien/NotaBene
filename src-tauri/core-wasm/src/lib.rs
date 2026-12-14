@@ -693,3 +693,145 @@ pub fn ics_timetable(courses: &str, options: &str) -> Result<String, JsError> {
         &from_json(options)?,
     )))
 }
+
+use notabene_core::{
+    library::{Recurrence, Task},
+    task,
+};
+
+#[wasm_bindgen(js_name = taskPlan)]
+pub fn task_plan(command: &str, tasks: &str, now: &str) -> Result<String, JsError> {
+    let command: task::TaskCommand = serde_json::from_str(command).map_err(js_error)?;
+    let tasks: Vec<Task> = serde_json::from_str(tasks).map_err(js_error)?;
+    let current = tasks.iter().find(|t| t.id == command.id()).cloned();
+    let parent = tasks
+        .iter()
+        .find(|t| Some(t.id.as_str()) == command.parent())
+        .cloned();
+    let children = tasks
+        .into_iter()
+        .filter(|t| t.parent_id.as_deref() == Some(command.id()))
+        .collect();
+    to_json(&command.plan(current, parent, children, now))
+}
+
+#[wasm_bindgen(js_name = nextOccurrence)]
+pub fn next_occurrence(from: &str, rule: &str, now: Option<String>) -> Result<String, JsError> {
+    task::occurrence(
+        from,
+        &serde_json::from_str(rule).map_err(js_error)?,
+        now.as_deref(),
+    )
+    .map_err(js_error)
+}
+
+#[wasm_bindgen(js_name = anchorRecurrence)]
+pub fn anchor_recurrence(rule: &str, due: Option<String>, reset: bool) -> Result<String, JsError> {
+    let mut rule: Recurrence = serde_json::from_str(rule).map_err(js_error)?;
+    task::anchor(&mut rule, due.as_deref(), reset);
+    to_json(&rule)
+}
+
+#[wasm_bindgen(js_name = shiftReminder)]
+pub fn shift_reminder(
+    at: Option<String>,
+    old: Option<String>,
+    due: &str,
+) -> Result<Option<String>, JsError> {
+    task::reminder(at.as_deref(), old.as_deref(), due).map_err(js_error)
+}
+
+#[wasm_bindgen(js_name = organizationPlan)]
+pub fn organization_plan(input: &str, now: &str) -> Result<String, JsError> {
+    let (command, courses, sections, tags) = serde_json::from_str(input).map_err(js_error)?;
+    to_json(&notabene_core::organization::plan(
+        command, courses, sections, tags, now,
+    ))
+}
+
+#[wasm_bindgen(js_name = editMeeting)]
+pub fn edit_meeting(input: &str, weekly: Option<bool>) -> Result<String, JsError> {
+    to_json(&notabene_core::organization::edit_meeting(
+        serde_json::from_str(input).map_err(js_error)?,
+        weekly,
+    ))
+}
+
+#[wasm_bindgen(js_name = meetsOn)]
+pub fn meets_on(input: &str, day: &str) -> Result<bool, JsError> {
+    Ok(notabene_core::organization::meets_on(
+        &serde_json::from_str(input).map_err(js_error)?,
+        day,
+    ))
+}
+
+#[wasm_bindgen(js_name = mergeAnnotations)]
+pub fn merge_annotations(
+    input: &str,
+    now: &str,
+    mint: &js_sys::Function,
+) -> Result<String, JsError> {
+    let (current, keys, foreign) = serde_json::from_str(input).map_err(js_error)?;
+    let result = notabene_core::annotations::merge(current, keys, foreign, now, || {
+        mint.call0(&JsValue::NULL)
+            .ok()
+            .and_then(|v| v.as_string())
+            .ok_or_else(|| JsError::new("expected a highlight id"))
+    })?;
+    to_json(&result)
+}
+
+#[wasm_bindgen(js_name = editTaskLinks)]
+pub fn edit_task_links(input: &str, note_id: &str, linked: bool) -> Result<String, JsError> {
+    to_json(&task::edit_links(from_json(input)?, note_id, linked))
+}
+
+#[wasm_bindgen(js_name = meetingsOn)]
+pub fn meetings_on(input: &str, day: &str) -> Result<String, JsError> {
+    let courses: Vec<notabene_core::library::Course> = from_json(input)?;
+    to_json(&notabene_core::organization::meetings_on(&courses, day))
+}
+
+#[wasm_bindgen(js_name = currentMeeting)]
+pub fn current_meeting(input: &str, now: f64, lead: f64) -> Result<Option<usize>, JsError> {
+    let times: Vec<(f64, f64)> = from_json(input)?;
+    Ok(notabene_core::organization::current_meeting(
+        &times, now, lead,
+    ))
+}
+
+#[wasm_bindgen(js_name = attachFile)]
+pub fn attach_file(input: &str) -> Result<String, JsError> {
+    let (id, note_id, asset_id, name, now, source) = from_json(input)?;
+    to_json(&notabene_core::attachments::attach(
+        id, note_id, asset_id, name, now, source,
+    ))
+}
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct PdfBackfill(notabene_core::attachments::Backfill);
+
+#[wasm_bindgen]
+impl PdfBackfill {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn request(&mut self) -> bool {
+        self.0.request()
+    }
+    pub fn advance(&mut self, rows: Option<String>) -> Result<String, JsError> {
+        let rows = rows
+            .as_deref()
+            .map(from_json)
+            .transpose()?
+            .unwrap_or_default();
+        to_json(&self.0.advance(rows))
+    }
+}
+
+#[wasm_bindgen(js_name = taskReminders)]
+pub fn task_reminders(input: &str, now: &str, claim: bool) -> Result<String, JsError> {
+    to_json(&task::reminders(from_json(input)?, now, claim))
+}

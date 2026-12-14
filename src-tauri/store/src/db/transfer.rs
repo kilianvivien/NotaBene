@@ -83,7 +83,7 @@ pub fn import_library(store: &Store, library: &Library, mode: &str) -> DbResult<
         )));
     }
 
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Library, |transaction| {
         if mode == "replace" {
             transaction.execute_batch(
                 "DELETE FROM editor_journal;

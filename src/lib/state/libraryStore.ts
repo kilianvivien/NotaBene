@@ -3,9 +3,8 @@
  * the current view.
  *
  * This store is a *cache of reads*, never a source of truth. Mutations go
- * through `src/lib/commands/`, which writes to the adapter and then asks this
- * store to refresh. Components therefore cannot drift from what is on disk, and
- * an agent write shows up in the UI by exactly the same route a user write does.
+ * through `src/lib/commands/`, which shares the same commit events with the
+ * desktop store. libraryChanges batches those events for the caches below.
  */
 import { linkSearchResult } from '@/lib/perf';
 import { create } from 'zustand';
@@ -68,6 +67,8 @@ interface LibraryState {
   refreshPendingRecoveries(): Promise<void>;
   /** Re-read every task and link. Called after any task write. */
   refreshTasks(): Promise<void>;
+  refreshTask(id: string): Promise<void>;
+  refreshTaskLinks(): Promise<void>;
   /** Run a note query and remember it as the current view. */
   refreshNotes(
     query: NoteQuery,
@@ -172,6 +173,33 @@ export const useLibraryStore = create<LibraryState>()(
       const pendingRecoveries = await library.pendingRecoveries();
       set((state) => {
         state.pendingRecoveries = pendingRecoveries;
+      });
+    },
+
+    async refreshTask(id) {
+      const updated = await library.getTask(id);
+      const key = updated?.trashedAt ? 'trashedTasks' : 'tasks';
+      const index = get()[key].findIndex((row) => row.id === id);
+      const old = get()[key][index];
+      // SQLite owns due-date ordering and ties. Preserve every other row's
+      // identity for a title, reminder, status, tag or details edit.
+      if (
+        !updated ||
+        !old ||
+        old.dueAt !== updated.dueAt ||
+        old.order !== updated.order
+      ) {
+        return get().refreshTasks();
+      }
+      set((state) => {
+        state[key][index] = updated;
+      });
+    },
+
+    async refreshTaskLinks() {
+      const taskNoteLinks = await library.listTaskNoteLinks();
+      set((state) => {
+        state.taskNoteLinks = taskNoteLinks;
       });
     },
 

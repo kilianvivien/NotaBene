@@ -17,6 +17,7 @@
  * A fourth cadence takes version snapshots. Save state is exposed so the status
  * bar can show it — a student who sees "Saved" never goes looking for Cmd-S.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
@@ -24,7 +25,6 @@ import { library } from '@/lib/adapters';
 import { flattenDoc } from '@/lib/notes/docText';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { finishDictationBeforeNavigation } from '@/lib/recording/dictationLifecycle';
-import { useLibraryStore } from './libraryStore';
 import type { Note, NoteDoc } from '@/lib/schema';
 import {
   keepEditorVersionCommand,
@@ -249,7 +249,7 @@ export const useEditorStore = create<EditorState>()(
 
           // The list renders titles and snippets from summaries, so it goes
           // stale the moment a save lands unless it is told to re-read.
-          await useLibraryStore.getState().refreshCurrentView();
+          await syncLibrary('notes');
           measureSince('notabene-editor-autosave', started);
         } catch (error) {
           set((state) => {
@@ -291,7 +291,7 @@ export const useEditorStore = create<EditorState>()(
         state.error = null;
         state.conflict = null;
       });
-      await useLibraryStore.getState().refreshCurrentView();
+      await syncLibrary('notes');
     },
   })),
 );

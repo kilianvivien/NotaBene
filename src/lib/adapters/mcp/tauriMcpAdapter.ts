@@ -1,21 +1,24 @@
-import { invoke } from '@tauri-apps/api/core';
+import type { BridgeRequestPayload, McpServerStatus } from '../ipc.generated';
+import { invoke } from '../ipc';
 import { listen } from '@tauri-apps/api/event';
-import type { McpAdapter, McpBridgeRequest, McpClientId, McpStatus } from './McpAdapter';
+import type { McpAdapter, McpClientId, McpStatus } from './McpAdapter';
 
 export const tauriMcpAdapter: McpAdapter = {
   start: (token: string, preferredPort: number, scope: 'read' | 'write') =>
-    invoke<number>('mcp_start_server', { token, preferredPort, scope }),
+    invoke('mcp_start_server', { token, preferredPort, scope }),
   stop: () => invoke('mcp_stop_server'),
-  status: () => invoke<McpStatus>('mcp_server_status'),
+  status: () => invoke('mcp_server_status'),
   onStatus: (handler) =>
-    listen<McpStatus>('notabene-mcp-status', (event) => handler(event.payload)),
+    listen<McpServerStatus>('notabene-mcp-status', (event) => handler(event.payload)),
 
   onRequest: (handler) =>
-    listen<McpBridgeRequest>('notabene-mcp-request', (event) => handler(event.payload)),
+    listen<BridgeRequestPayload>('notabene-mcp-request', (event) =>
+      handler(event.payload),
+    ),
 
   respond: (id, response) => invoke('mcp_bridge_respond', { id, response }),
   writeClientConfig: (client: McpClientId, port: number, token: string) =>
-    invoke<string>('mcp_write_client_config', { client, port, token }),
+    invoke('mcp_write_client_config', { client, port, token }),
 };
 
 /** The browser build has no loopback server to control. */

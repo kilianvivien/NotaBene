@@ -52,9 +52,37 @@ impl serde::Serialize for DbError {
 
 pub type DbResult<T> = Result<T, DbError>;
 
+/// Invalidation domains only. Never put document contents or credentials on
+/// the window event bus.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryChange {
+    Notes,
+    Tasks,
+    TaskUpdated(String),
+    TaskLinks,
+    Courses,
+    CourseDeleted,
+    Sections(String),
+    SectionDeleted,
+    Tags,
+    TagLinks,
+    Attachments,
+    Assets,
+    PdfIndex,
+    Snapshots,
+    Journal,
+    Templates,
+    SavedSearches,
+    Vocabulary,
+    Library,
+}
+
 #[derive(Clone)]
 pub struct Store {
     connection: Arc<Mutex<Connection>>,
+    notify: Option<Arc<dyn Fn(LibraryChange) + Send + Sync>>,
     read_only: Arc<AtomicBool>,
 }
 
@@ -95,6 +123,7 @@ impl Store {
         let store = Self {
             connection: Arc::new(Mutex::new(connection)),
             read_only,
+            notify: None,
         };
         if is_read_only {
             migrations::validate_readable(&store)?;
@@ -102,6 +131,13 @@ impl Store {
             migrations::run(&store)?;
         }
         Ok(store)
+    }
+
+    /// Install before sharing the store. A sink may enqueue an event but must
+    /// never read the store synchronously: commits are published in lock order.
+    pub fn with_changes(mut self, sink: impl Fn(LibraryChange) + Send + Sync + 'static) -> Self {
+        self.notify = Some(Arc::new(sink));
+        self
     }
 
     pub fn ping(&self) -> DbResult<()> {
@@ -169,16 +205,26 @@ impl Store {
     }
 
     /// Run `body` inside a transaction, rolling back on error.
-    fn transact<T>(
+    fn write<T>(
         &self,
+        domain: LibraryChange,
         body: impl FnOnce(&rusqlite::Transaction<'_>) -> DbResult<T>,
     ) -> DbResult<T> {
         self.ensure_writable()?;
         let mut guard = self.connection.lock().expect("store mutex poisoned");
-        let transaction = guard.transaction()?;
-        let value = body(&transaction)?;
-        transaction.commit()?;
-        Ok(value)
+        self.ensure_writable()?;
+        normalize_read_only((|| {
+            let before = guard.total_changes();
+            let transaction = guard.transaction()?;
+            let value = body(&transaction)?;
+            transaction.commit()?;
+            if guard.total_changes() != before {
+                if let Some(notify) = &self.notify {
+                    notify(domain);
+                }
+            }
+            Ok(value)
+        })())
     }
 }
 
@@ -193,6 +239,7 @@ fn normalize_read_only<T>(result: DbResult<T>) -> DbResult<T> {
     }
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageCounts {
@@ -219,3 +266,6 @@ pub fn counts(store: &Store) -> DbResult<StorageCounts> {
         })
     })
 }
+
+#[cfg(test)]
+mod bindings;

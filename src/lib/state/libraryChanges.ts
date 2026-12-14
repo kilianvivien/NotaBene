@@ -1,0 +1,108 @@
+import { library } from '@/lib/adapters';
+import type { LibraryChange } from '@/lib/adapters/library/wire.generated';
+import { invalidateVocabulary } from '@/lib/vocabulary/cache';
+import { attachmentsChanged } from './attachmentStore';
+import { useLibraryStore } from './libraryStore';
+
+const pending = new Set<LibraryChange>();
+let draining: Promise<void> | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let subscribed = false;
+
+async function reconcile(changes: Set<LibraryChange>) {
+  const state = useLibraryStore.getState();
+  const changed = (...names: LibraryChange[]) =>
+    changes.has('library') || names.some((name) => changes.has(name));
+  const reads: Promise<void>[] = [];
+  if (changed('courseDeleted', 'vocabulary')) invalidateVocabulary();
+  if (changed('attachments')) attachmentsChanged();
+  if (changed('courses', 'courseDeleted')) reads.push(state.refreshCourses());
+  const sections = new Set<string>();
+  const edits = new Set<string>();
+  for (const change of changes) {
+    if (typeof change === 'string') continue;
+    if ('sections' in change) sections.add(change.sections);
+    else edits.add(change.taskUpdated);
+  }
+  if (changed('courseDeleted', 'sectionDeleted')) {
+    for (const id of Object.keys(state.sections)) sections.add(id);
+  }
+  for (const id of sections) reads.push(state.refreshSections(id));
+  if (changed('tags', 'tagLinks')) reads.push(state.refreshTags());
+  if (changed('tasks', 'tagLinks', 'courseDeleted') || edits.size > 1)
+    reads.push(state.refreshTasks());
+  else {
+    for (const id of edits) reads.push(state.refreshTask(id));
+    if (changed('notes', 'taskLinks')) reads.push(state.refreshTaskLinks());
+  }
+  if (changed('savedSearches')) reads.push(state.refreshSavedSearches());
+  if (changed('templates')) reads.push(state.refreshTemplates());
+  if (changes.has('library')) reads.push(state.refreshPendingRecoveries());
+
+  // A page is ordered and filtered in SQLite. Re-evaluate only when a
+  // changed domain can affect its membership, ranking or snippets.
+  const q = state.lastQuery;
+  if (
+    changed('notes', 'courseDeleted', 'sectionDeleted', 'tagLinks') ||
+    (changed('courses', 'tags') && (q.text || q.textExpression)) ||
+    (changes.has('attachments') &&
+      (q.has?.includes('attachment') || q.text || q.textExpression)) ||
+    (changes.has('pdfIndex') && q.pdfPages)
+  )
+    reads.push(state.refreshCurrentView());
+  const results = await Promise.allSettled(reads);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) throw failure.reason;
+}
+
+function flush(): Promise<void> {
+  if (timer !== undefined) clearTimeout(timer);
+  timer = undefined;
+  if (draining) return draining.then(flush, flush);
+  if (!pending.size) return Promise.resolve();
+  const batch = new Set(pending);
+  pending.clear();
+  draining = reconcile(batch).finally(() => {
+    draining = undefined;
+  });
+  return draining;
+}
+
+/** A burst of commits (bulk operations or PDF backfill) needs one read per
+ * affected cache. A journal or snapshot write has no list to invalidate. */
+function receive(change: LibraryChange) {
+  if (change === 'journal' || change === 'snapshots' || change === 'assets') return;
+  pending.add(change);
+  if (timer === undefined)
+    timer = setTimeout(
+      () =>
+        void flush().catch((error) => {
+          useLibraryStore.setState({ error: String(error) });
+        }),
+      change === 'pdfIndex' ? 250 : 32,
+    );
+}
+
+export async function watchLibraryChanges(): Promise<() => void> {
+  if (!library.watchChanges) return () => {};
+  const stop = await library.watchChanges(receive);
+  subscribed = true;
+  return () => {
+    stop();
+    subscribed = false;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    pending.clear();
+  };
+}
+
+/** Commands can await cache consistency before returning. The memory
+ * adapter and a desktop without a listener use the same reconciliation. */
+export function syncLibrary(...changes: LibraryChange[]) {
+  for (const change of changes) pending.add(change);
+  return flush();
+}
+
+export function invalidateAttachments() {
+  if (!subscribed) attachmentsChanged();
+}

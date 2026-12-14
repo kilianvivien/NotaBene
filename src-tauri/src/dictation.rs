@@ -25,7 +25,10 @@ pub struct DictationState(Active, Mutex<Option<String>>);
 impl DictationState {
     /// Live transcription and dictation exclude one another.
     pub fn is_active(&self) -> bool {
-        self.0.lock().map(|active| active.is_some()).unwrap_or(false)
+        self.0
+            .lock()
+            .map(|active| active.is_some())
+            .unwrap_or(false)
     }
 }
 

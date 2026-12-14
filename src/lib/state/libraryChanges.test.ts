@@ -1,0 +1,87 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { createTask } from '@/lib/schema';
+import { library } from '@/lib/adapters';
+import type { LibraryChange } from '@/lib/adapters/library/wire.generated';
+import { useAttachmentStore } from './attachmentStore';
+import { useLibraryStore } from './libraryStore';
+import { syncLibrary, watchLibraryChanges } from './libraryChanges';
+
+let stop: (() => void) | undefined;
+afterEach(() => {
+  stop?.();
+  delete library.watchChanges;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+async function subscribe() {
+  vi.useFakeTimers();
+  let send!: (event: LibraryChange) => void;
+  library.watchChanges = async (handler) => {
+    send = handler;
+    return () => {};
+  };
+  stop = await watchLibraryChanges();
+  return send;
+}
+
+it('coalesces task commits and leaves note pages alone', async () => {
+  const send = await subscribe();
+  const state = useLibraryStore.getState();
+  const tasks = vi.spyOn(state, 'refreshTasks').mockResolvedValue();
+  const notes = vi.spyOn(state, 'refreshCurrentView').mockResolvedValue();
+  send('tasks');
+  send('taskLinks');
+  send('tasks');
+  await syncLibrary('tasks');
+  await vi.runAllTimersAsync();
+  expect(tasks).toHaveBeenCalledTimes(1);
+  expect(notes).not.toHaveBeenCalled();
+});
+
+it('refreshes PDF searches after a burst and cancels pending work on shutdown', async () => {
+  const send = await subscribe();
+  useLibraryStore.setState({ lastQuery: { pdfPages: true, text: 'math' } });
+  const refresh = vi
+    .spyOn(useLibraryStore.getState(), 'refreshCurrentView')
+    .mockResolvedValue();
+  send('pdfIndex');
+  send('pdfIndex');
+  await vi.advanceTimersByTimeAsync(250);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  const before = useAttachmentStore.getState().revision;
+  send('attachments');
+  stop?.();
+  stop = undefined;
+  await vi.runAllTimersAsync();
+  expect(useAttachmentStore.getState().revision).toBe(before);
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('patches an edited task once without reloading the other lists', async () => {
+  const send = await subscribe();
+  const task = createTask({ title: 'Original' });
+  const other = createTask({ title: 'Unchanged' });
+  useLibraryStore.setState({ tasks: [task, other] });
+  const read = vi
+    .spyOn(library, 'getTask')
+    .mockResolvedValue({ ...task, title: 'Revised' });
+  const full = vi.spyOn(useLibraryStore.getState(), 'refreshTasks').mockResolvedValue();
+  send({ taskUpdated: task.id });
+  await syncLibrary({ taskUpdated: task.id });
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(full).not.toHaveBeenCalled();
+  expect(useLibraryStore.getState().tasks[0]?.title).toBe('Revised');
+  expect(useLibraryStore.getState().tasks[1]).toBe(other);
+});
+
+it('deduplicates changes to one course’s sections', async () => {
+  const send = await subscribe();
+  const sections = vi
+    .spyOn(useLibraryStore.getState(), 'refreshSections')
+    .mockResolvedValue();
+  send({ sections: 'one' });
+  send({ sections: 'one' });
+  await vi.runAllTimersAsync();
+  expect(sections.mock.calls).toEqual([['one']]);
+});

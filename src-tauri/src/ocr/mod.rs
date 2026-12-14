@@ -35,6 +35,7 @@ struct OcrLine {
 }
 
 /// What one page came back as.
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OcrPage {

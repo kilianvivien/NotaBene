@@ -8,8 +8,8 @@
 mod accessibility;
 mod ai;
 mod apple_fm;
-mod asset_protocol;
 mod asr;
+mod asset_protocol;
 mod backup;
 mod commands;
 mod compact;
@@ -18,6 +18,8 @@ mod dictation;
 mod document_import;
 mod folder_import;
 mod grants;
+#[cfg(test)]
+mod ipc_types;
 mod mcp;
 mod menu;
 mod note_export;
@@ -123,7 +125,12 @@ pub fn run() {
             // loudly rather than start up looking empty.
             let mut library_access = db::location::LibraryAccess::initialize(handle)?;
             let path = library_access.database_path();
-            let store = db::Store::open(&path, library_access.read_only_flag())?;
+            let events = handle.clone();
+            let store = db::Store::open(&path, library_access.read_only_flag())?.with_changes(
+                move |change| {
+                    let _ = events.emit_to("main", "library-change", change);
+                },
+            );
 
             // A quick check is cheap enough to run on every launch and catches
             // the damage that matters. It is recorded, not raised: a database
@@ -189,6 +196,9 @@ pub fn run() {
             backup::backups_inspect,
             backup::backups_restore_assets,
             commands::library_init,
+            commands::library_save_annotations,
+            commands::library_edit_task_link,
+            commands::library_organization_command,
             commands::library_list_courses,
             commands::library_upsert_course,
             commands::library_delete_course,
@@ -246,6 +256,8 @@ pub fn run() {
             web::web_fetch_page,
             web::web_fetch_calendar,
             web::wikipedia_search,
+            commands::library_task_command,
+            commands::library_claim_reminders,
             commands::library_list_tasks,
             commands::library_get_task,
             commands::library_search_tasks,

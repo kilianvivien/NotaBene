@@ -14,7 +14,7 @@
 import { z } from 'zod';
 import { assets, library, web } from '@/lib/adapters';
 import { AttachmentSchema, newId, type Attachment } from '@/lib/schema';
-import { attachmentsChanged } from '@/lib/state/attachmentStore';
+import { invalidateAttachments } from '@/lib/state/libraryChanges';
 import { fail, ok, USER, type CommandContext, type CommandResult } from './types';
 
 const LinkInput = z.object({
@@ -108,7 +108,7 @@ export async function attachWebLinkCommand(
       fetchedAt,
     });
     await library.upsertAttachment(attachment);
-    attachmentsChanged();
+    invalidateAttachments();
     return ok(attachment);
   } catch (error) {
     return fail('storage_failed', String(error));
@@ -171,7 +171,7 @@ export async function attachLinkOnlyCommand(
       fetchedAt: null,
     });
     await library.upsertAttachment(attachment);
-    attachmentsChanged();
+    invalidateAttachments();
     return ok(attachment);
   } catch (error) {
     return fail('storage_failed', String(error));
@@ -214,7 +214,7 @@ export async function refetchWebLinkCommand(
       annotations: [],
     });
     await library.upsertAttachment(updated);
-    attachmentsChanged();
+    invalidateAttachments();
     return ok(updated);
   } catch (error) {
     return fail('storage_failed', String(error));

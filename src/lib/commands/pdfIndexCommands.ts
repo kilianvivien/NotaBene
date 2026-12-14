@@ -1,38 +1,41 @@
 import { library } from '@/lib/adapters';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { PdfBackfill } from '@/lib/core';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import type { NoteSummary } from '@/lib/schema';
 
-let running = false;
-let requested = false;
+let queue: InstanceType<typeof PdfBackfill> | undefined;
+type Step =
+  | { kind: 'list' }
+  | { kind: 'index'; id: string; asset: string; delay: number }
+  | { kind: 'idle' };
 
-// One helper at a time, even when a batch of attachments arrives during backfill.
-// Failed conversions remain pending for the next launch.
+// Only the I/O runs here. Rust owns ordering, idle delays and coalescing.
 export async function indexPdfsCommand() {
   if (!library.pendingPdfs || !library.indexPdf) return;
-  requested = true;
-  if (running) return;
-  running = true;
+  const work = (queue ??= new PdfBackfill());
+  if (!work.request()) return;
   try {
-    do {
-      requested = false;
-      const pending = await library.pendingPdfs();
-      for (const [id, asset] of pending) {
-        await new Promise((resolve) => setTimeout(resolve, 32));
-        try {
-          await library.indexPdf(id, asset);
-        } catch {
-          console.warn('PDF indexing failed', id);
-        }
+    let rows: string | undefined;
+    for (;;) {
+      const step: Step = JSON.parse(work.advance(rows));
+      rows = undefined;
+      if (step.kind === 'idle') break;
+      if (step.kind === 'list') {
+        rows = JSON.stringify(await library.pendingPdfs());
+        continue;
       }
-      const view = useLibraryStore.getState();
-      if (pending.length && view.lastQuery.pdfPages) await view.refreshCurrentView();
-    } while (requested);
+      await new Promise((resolve) => setTimeout(resolve, step.delay));
+      try {
+        await library.indexPdf(step.id, step.asset);
+      } catch {
+        console.warn('PDF indexing failed', step.id);
+      }
+    }
   } catch {
+    work.free();
+    queue = undefined;
     console.warn('PDF index unavailable');
-  } finally {
-    running = false;
   }
 }
 

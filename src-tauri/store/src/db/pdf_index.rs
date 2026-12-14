@@ -16,7 +16,13 @@ pub fn pending(store: &Store) -> DbResult<Vec<(String, String)>> {
 }
 
 pub fn publish(store: &Store, id: &str, asset: &str, pages: Vec<PageText>) -> DbResult<()> {
-    store.transact(|tx| {
+    if pages.len() > 5000
+        || pages.iter().any(|entry| !(1..=5000).contains(&entry.page))
+        || pages.iter().map(|entry| entry.text.len()).sum::<usize>() > 16 * 1024 * 1024
+    {
+        return Err(super::DbError::Other("too_large:pdf index".into()));
+    }
+    store.write(crate::db::LibraryChange::PdfIndex, |tx| {
         // Deleted or replaced during parsing, or another job already finished.
         if tx.execute("INSERT OR IGNORE INTO pdf_indexed SELECT id FROM attachments WHERE id=? AND asset_id=?", params![id,asset])? == 0 {
             return Ok(());

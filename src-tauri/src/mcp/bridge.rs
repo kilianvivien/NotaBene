@@ -17,6 +17,7 @@ use tokio::sync::oneshot;
 
 /// MCP client identity from the protocol `initialize` handshake, forwarded so
 /// the activity indicator and log can name the connected agent.
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Clone, serde::Serialize)]
 pub struct ClientInfo {
     pub name: String,
@@ -24,8 +25,9 @@ pub struct ClientInfo {
     pub version: Option<String>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(serde::Serialize, Clone)]
-struct BridgeRequestPayload {
+pub(crate) struct BridgeRequestPayload {
     id: String,
     method: &'static str,
     args: Value,
@@ -34,6 +36,7 @@ struct BridgeRequestPayload {
 }
 
 /// Webview answer to one bridge request.
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(serde::Deserialize)]
 pub struct BridgeResponse {
     pub ok: bool,

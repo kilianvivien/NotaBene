@@ -53,6 +53,7 @@ struct Entry {
     bytes: u64,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Inspection {
@@ -167,9 +168,10 @@ impl Drop for JobGuard<'_> {
 
 const PROGRESS_EVENT: &str = "backup-progress";
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-struct Progress<'a> {
+pub(crate) struct Progress<'a> {
     job_id: &'a str,
     phase: &'static str,
     done: u64,

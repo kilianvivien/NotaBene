@@ -1,3 +1,4 @@
+import type { AiStreamFrame } from '../ipc.generated';
 /**
  * AI traffic routed through Rust.
  *
@@ -8,18 +9,12 @@
  * `src-tauri/src/ai.rs` and lets it make the call. The provider code above this
  * adapter cannot tell the difference.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import { listen } from '@tauri-apps/api/event';
 import type { AiRequest, AiResponse, AiTransport } from './AiTransport';
 import { SseBuffer } from './sse';
 
 const STREAM_EVENT = 'notabene-ai-stream';
-
-interface StreamFrame {
-  streamId: string;
-  kind: 'chunk' | 'done' | 'error';
-  data?: string;
-}
 
 /** The Rust command takes the request without the `AbortSignal`, which has no
  * representation on the wire — cancellation travels as its own command. */
@@ -46,7 +41,7 @@ export const tauriAiTransport: AiTransport = {
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
-      return await invoke<AiResponse>('ai_request', {
+      return await invoke('ai_request', {
         requestId,
         request: wire(request),
       });
@@ -72,7 +67,7 @@ export const tauriAiTransport: AiTransport = {
       wake = null;
     };
 
-    const unlisten = await listen<StreamFrame>(STREAM_EVENT, (event) => {
+    const unlisten = await listen<AiStreamFrame>(STREAM_EVENT, (event) => {
       const frame = event.payload;
       if (frame.streamId !== streamId) return;
       if (frame.kind === 'chunk') {

@@ -22,7 +22,7 @@ import {
   type RecordingInput,
 } from '@/lib/adapters';
 import { AttachmentSchema, newId, type Asset, type Attachment } from '@/lib/schema';
-import { attachmentsChanged } from '@/lib/state/attachmentStore';
+import { invalidateAttachments } from '@/lib/state/libraryChanges';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { fail, ok, type CommandResult } from './types';
@@ -119,7 +119,7 @@ async function attach(
   }
   try {
     await library.upsertAttachment(parsed.data);
-    attachmentsChanged();
+    invalidateAttachments();
     return ok(parsed.data);
   } catch (error) {
     return fail('storage_failed', String(error));

@@ -1,8 +1,8 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import type { FetchedPage, WebAdapter, WikipediaHitPayload } from './WebAdapter';
 
 export const tauriWebAdapter: WebAdapter = {
-  fetchCalendar: (url) => invoke<string>('web_fetch_calendar', { url }),
+  fetchCalendar: (url) => invoke('web_fetch_calendar', { url }),
   fetchPage: (url: string): Promise<FetchedPage> => invoke('web_fetch_page', { url }),
   searchWikipedia: (language: string, query: string): Promise<WikipediaHitPayload[]> =>
     invoke('wikipedia_search', { language, query }),

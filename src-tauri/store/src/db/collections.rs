@@ -25,7 +25,9 @@ pub fn list_saved_searches(store: &Store) -> DbResult<Vec<SavedSearch>> {
 }
 
 pub fn upsert_saved_search(store: &Store, search: &SavedSearch) -> DbResult<()> {
-    store.with(|connection| upsert_saved_search_in(connection, search))
+    store.write(crate::db::LibraryChange::SavedSearches, |connection| {
+        upsert_saved_search_in(connection, search)
+    })
 }
 
 pub(crate) fn upsert_saved_search_in(
@@ -42,7 +44,7 @@ pub(crate) fn upsert_saved_search_in(
 }
 
 pub fn delete_saved_search(store: &Store, search_id: &str) -> DbResult<()> {
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::SavedSearches, |connection| {
         connection.execute("DELETE FROM saved_searches WHERE id = ?", [search_id])?;
         Ok(())
     })
@@ -86,7 +88,9 @@ pub fn list_templates(store: &Store) -> DbResult<Vec<NoteTemplate>> {
 }
 
 pub fn upsert_template(store: &Store, template: &NoteTemplate) -> DbResult<()> {
-    store.transact(|transaction| upsert_template_in(transaction, template))
+    store.write(crate::db::LibraryChange::Templates, |transaction| {
+        upsert_template_in(transaction, template)
+    })
 }
 
 pub(crate) fn upsert_template_in(connection: &Connection, template: &NoteTemplate) -> DbResult<()> {
@@ -120,7 +124,7 @@ pub(crate) fn upsert_template_in(connection: &Connection, template: &NoteTemplat
 }
 
 pub fn delete_template(store: &Store, template_id: &str) -> DbResult<()> {
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::Templates, |connection| {
         connection.execute("DELETE FROM templates WHERE id = ?", [template_id])?;
         Ok(())
     })

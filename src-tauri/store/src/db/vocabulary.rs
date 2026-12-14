@@ -102,7 +102,9 @@ fn list_where(
 }
 
 pub fn upsert_course_term(store: &Store, term: &CourseTerm) -> DbResult<()> {
-    store.with(|connection| upsert_course_term_in(connection, term))
+    store.write(crate::db::LibraryChange::Vocabulary, |connection| {
+        upsert_course_term_in(connection, term)
+    })
 }
 
 /// `INSERT OR REPLACE` rather than `ON CONFLICT(id)`: a merge-import can bring
@@ -125,7 +127,7 @@ pub(crate) fn upsert_course_term_in(connection: &Connection, term: &CourseTerm) 
 }
 
 pub fn delete_course_term(store: &Store, term_id: &str) -> DbResult<()> {
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::Vocabulary, |connection| {
         connection.execute("DELETE FROM course_terms WHERE id = ?", [term_id])?;
         Ok(())
     })
@@ -146,6 +148,7 @@ mod tests {
             .pragma_update(None, "foreign_keys", "ON")
             .expect("failed to enable foreign keys");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };

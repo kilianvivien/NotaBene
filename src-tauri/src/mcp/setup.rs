@@ -70,7 +70,9 @@ fn json_client(client: &str) -> Result<(PathBuf, JsonShape), String> {
             shape("mcpServers", claude_entry),
         )),
         "antigravity" => Ok((
-            home.join(".gemini").join("antigravity").join("mcp_config.json"),
+            home.join(".gemini")
+                .join("antigravity")
+                .join("mcp_config.json"),
             shape("mcpServers", antigravity_entry),
         )),
         "opencode" => Ok((

@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import { confirm } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import type { DialogAdapter } from './DialogAdapter';
@@ -11,14 +11,14 @@ import type { DialogAdapter } from './DialogAdapter';
  */
 export const tauriDialogAdapter: DialogAdapter = {
   async openFile(options) {
-    return invoke<string[]>('dialog_pick_files', {
+    return invoke('dialog_pick_files', {
       filters: options?.filters ?? [],
       multiple: options?.multiple ?? false,
     });
   },
 
   async openFolder(options) {
-    return invoke<string | null>('dialog_pick_folder', {
+    return invoke('dialog_pick_folder', {
       purpose: options?.purpose ?? null,
     });
   },
@@ -28,7 +28,7 @@ export const tauriDialogAdapter: DialogAdapter = {
   },
 
   saveFile: (options) =>
-    invoke<string | null>('dialog_pick_save', {
+    invoke('dialog_pick_save', {
       defaultPath: options?.defaultPath ?? null,
       filters: options?.filters ?? [],
     }),

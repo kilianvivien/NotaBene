@@ -1,3 +1,4 @@
+import { syncLibrary } from '@/lib/state/libraryChanges';
 /**
  * The agent half of the inspector's AI tab.
  *
@@ -32,7 +33,7 @@ import type { AgentRunRecord, AgentScope } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
 import { aiErrorMessage } from './aiErrorMessage';
@@ -219,7 +220,7 @@ export function AgentPanel({
     setUndoing(false);
     if (!response.ok) {
       setError(agentErrorText(response.message) ?? t('agent.errorFallback'));
-    } else await useLibraryStore.getState().refreshCurrentView();
+    } else await syncLibrary('notes');
   }
 
   async function applyChanges() {

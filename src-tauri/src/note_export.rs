@@ -206,6 +206,7 @@ impl Selection {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteRequest {
@@ -213,15 +214,17 @@ pub struct NoteRequest {
     options: ExportOptions,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct NoteVersion {
+pub(crate) struct NoteVersion {
     id: String,
     updated_at: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Default, Serialize)]
-struct MathExpressions {
+pub(crate) struct MathExpressions {
     inline: BTreeSet<String>,
     display: BTreeSet<String>,
 }
@@ -250,6 +253,7 @@ impl MathExpressions {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportPreview {
@@ -289,12 +293,14 @@ pub async fn export_preview(
     .map_err(failure)?
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Deserialize)]
-struct ExpectedExport {
+pub(crate) struct ExpectedExport {
     name: String,
     versions: Vec<NoteVersion>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteRequest {

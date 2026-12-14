@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import type { KokoroStatus, VoxtralStatus } from '../ipc.generated';
+import { invoke } from '../ipc';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { isTauri } from '@/lib/platform/runtime';
 import type {
@@ -6,31 +7,12 @@ import type {
   TtsEngineCapabilities,
   TtsEngineState,
   TtsRequest,
-  TtsVoice,
 } from './TtsEngine';
 import { decodeNativeWav } from './wav';
 
 export type ManagedLocalEngineId = 'voxtral-local' | 'kokoro-local';
-export type LocalModelStatusKind =
-  | 'unsupported'
-  | 'not_installed'
-  | 'downloading'
-  | 'verifying'
-  | 'ready'
-  | 'loading'
-  | 'error';
-
-export interface LocalModelStatus {
-  kind: LocalModelStatusKind;
-  supported: boolean;
-  modelRevision: string;
-  modelSizeBytes: number;
-  downloadedBytes: number;
-  totalBytes: number;
-  loaded: boolean;
-  errorCode: string | null;
-  message: string | null;
-}
+export type LocalModelStatus = KokoroStatus | VoxtralStatus;
+export type LocalModelStatusKind = LocalModelStatus['kind'];
 
 export const LOCAL_MODEL_REVISIONS: Record<ManagedLocalEngineId, string> = {
   'voxtral-local': 'a50d89a51997d49b8b3b55836aebf064c4a978e0',
@@ -42,10 +24,10 @@ const LOCAL_MODEL_SIZES: Record<ManagedLocalEngineId, number> = {
   'kokoro-local': 152_825_855,
 };
 
-const COMMAND_PREFIX: Record<ManagedLocalEngineId, string> = {
+const COMMAND_PREFIX = {
   'voxtral-local': 'tts_voxtral',
   'kokoro-local': 'tts_kokoro',
-};
+} as const;
 
 const EVENT_NAME: Record<ManagedLocalEngineId, string> = {
   'voxtral-local': 'notabene-voxtral-install-progress',
@@ -63,8 +45,8 @@ const CAPABILITIES: TtsEngineCapabilities = {
   formats: ['wav'],
 };
 
-function command(id: ManagedLocalEngineId, action: string): string {
-  return `${COMMAND_PREFIX[id]}_${action}`;
+function command<A extends string>(id: ManagedLocalEngineId, action: A) {
+  return `${COMMAND_PREFIX[id]}_${action}` as const;
 }
 
 function unsupportedStatus(id: ManagedLocalEngineId): LocalModelStatus {
@@ -152,17 +134,11 @@ export function createLocalTtsEngine(id: ManagedLocalEngineId): TtsEngine {
       return kind === 'ready' || kind === 'loading';
     },
     listVoices() {
-      return invoke<TtsVoice[]>(command(id, 'voices'));
+      return invoke(command(id, 'voices'));
     },
     async synthesize(request: TtsRequest, signal?: AbortSignal) {
       if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
-      const result = await invoke<{
-        data: string;
-        mime: string;
-        durationMs: number;
-        sampleRateHz: number;
-        channels: number;
-      }>(command(id, 'synthesize'), { request });
+      const result = await invoke(command(id, 'synthesize'), { request });
       if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
       return decodeNativeWav(result, {
         sampleRateHz: 24_000,

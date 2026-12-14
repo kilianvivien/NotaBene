@@ -11,49 +11,103 @@ use rusqlite::Connection;
 use super::model::{Course, Section, Tag};
 use super::{notes, tasks, DbResult, Store};
 
-pub fn list_courses(store: &Store) -> DbResult<Vec<Course>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, name, color, icon, professor, semester, credits, schedule, \
-             \"order\", archived, created_at, updated_at, meetings_json, \
-             lecture_recording, lecture_notify FROM courses ORDER BY \"order\"",
-        )?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok(Course {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    professor: row.get(4)?,
-                    semester: row.get(5)?,
-                    credits: row.get(6)?,
-                    schedule: row.get(7)?,
-                    order: row.get(8)?,
-                    archived: row.get::<_, i64>(9)? != 0,
-                    created_at: row.get(10)?,
-                    updated_at: row.get(11)?,
-                    meetings: match row.get::<_, Option<String>>(12)? {
-                        Some(json) => serde_json::from_str(&json).map_err(|error| {
-                            rusqlite::Error::FromSqlConversionFailure(
-                                12,
-                                rusqlite::types::Type::Text,
-                                Box::new(error),
-                            )
-                        })?,
-                        None => Vec::new(),
-                    },
-                    lecture_recording: row.get(13)?,
-                    lecture_notify: row.get::<_, i64>(14)? != 0,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
+use super::LibraryChange;
+use notabene_core::organization::{plan, OrganizationCommand, OrganizationPlan};
+
+pub fn execute(
+    store: &Store,
+    command: OrganizationCommand,
+    now: &str,
+) -> DbResult<OrganizationPlan> {
+    use OrganizationCommand::*;
+    let domain = match &command {
+        CreateSection { section } => LibraryChange::Sections(section.course_id.clone()),
+        ReorderSections { course_id, .. } => LibraryChange::Sections(course_id.clone()),
+        EnsureTags { .. } => LibraryChange::Tags,
+        _ => LibraryChange::Courses,
+    };
+    store.write(domain, |tx| {
+        let mut courses = Vec::new();
+        let mut sections = Vec::new();
+        let mut tags = Vec::new();
+        match &command {
+            CreateCourse { .. } | ReorderCourses { .. } => courses = list_courses_in(tx)?,
+            UpdateCourse { .. } => {}
+            CreateSection { section } => sections = list_sections_in(tx, &section.course_id)?,
+            ReorderSections { course_id, .. } => sections = list_sections_in(tx, course_id)?,
+            EnsureTags { .. } => tags = list_tags_in(tx)?,
+        }
+        let ordering = matches!(command, ReorderCourses { .. });
+        let result = plan(command, courses, sections, tags, now);
+        for course in &result.courses {
+            if ordering {
+                // A sidebar drag cannot change a search token. Avoid rebuilding
+                // the note and task indexes for every course in the library.
+                tx.execute(
+                    r#"UPDATE courses SET "order"=?1,updated_at=?2 WHERE id=?3"#,
+                    rusqlite::params![course.order, course.updated_at, course.id],
+                )?;
+            } else {
+                upsert_course_in(tx, course)?;
+            }
+        }
+        for section in &result.sections {
+            upsert_section_in(tx, section)?;
+        }
+        for tag in &result.tags {
+            upsert_tag_in(tx, tag)?;
+        }
+        Ok(result)
     })
 }
 
+pub fn list_courses(store: &Store) -> DbResult<Vec<Course>> {
+    store.with(|connection| list_courses_in(connection))
+}
+
+fn list_courses_in(connection: &Connection) -> DbResult<Vec<Course>> {
+    let mut statement = connection.prepare(
+        "SELECT id, name, color, icon, professor, semester, credits, schedule, \
+             \"order\", archived, created_at, updated_at, meetings_json, \
+             lecture_recording, lecture_notify FROM courses ORDER BY \"order\"",
+    )?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(Course {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                color: row.get(2)?,
+                icon: row.get(3)?,
+                professor: row.get(4)?,
+                semester: row.get(5)?,
+                credits: row.get(6)?,
+                schedule: row.get(7)?,
+                order: row.get(8)?,
+                archived: row.get::<_, i64>(9)? != 0,
+                created_at: row.get(10)?,
+                updated_at: row.get(11)?,
+                meetings: match row.get::<_, Option<String>>(12)? {
+                    Some(json) => serde_json::from_str(&json).map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            12,
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })?,
+                    None => Vec::new(),
+                },
+                lecture_recording: row.get(13)?,
+                lecture_notify: row.get::<_, i64>(14)? != 0,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 pub fn upsert_course(store: &Store, course: &Course) -> DbResult<()> {
-    store.transact(|transaction| upsert_course_in(transaction, course))
+    store.write(crate::db::LibraryChange::Courses, |transaction| {
+        upsert_course_in(transaction, course)
+    })
 }
 
 pub(crate) fn upsert_course_in(connection: &Connection, course: &Course) -> DbResult<()> {
@@ -120,7 +174,7 @@ pub(crate) fn upsert_course_in(connection: &Connection, course: &Course) -> DbRe
 /// `ON DELETE SET NULL`, so they land back in the inbox. Its tasks are unfiled
 /// the same way: an assignment outlives the course it was set for.
 pub fn delete_course(store: &Store, course_id: &str) -> DbResult<()> {
-    store.transact(|connection| {
+    store.write(crate::db::LibraryChange::CourseDeleted, |connection| {
         let note_ids = ids_for(
             connection,
             "SELECT id FROM notes WHERE course_id = ?",
@@ -143,23 +197,25 @@ pub fn delete_course(store: &Store, course_id: &str) -> DbResult<()> {
 }
 
 pub fn list_sections(store: &Store, course_id: &str) -> DbResult<Vec<Section>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, course_id, name, \"order\" FROM sections \
+    store.with(|connection| list_sections_in(connection, course_id))
+}
+
+fn list_sections_in(connection: &Connection, course_id: &str) -> DbResult<Vec<Section>> {
+    let mut statement = connection.prepare(
+        "SELECT id, course_id, name, \"order\" FROM sections \
              WHERE course_id = ? ORDER BY \"order\"",
-        )?;
-        let rows = statement
-            .query_map([course_id], |row| {
-                Ok(Section {
-                    id: row.get(0)?,
-                    course_id: row.get(1)?,
-                    name: row.get(2)?,
-                    order: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    })
+    )?;
+    let rows = statement
+        .query_map([course_id], |row| {
+            Ok(Section {
+                id: row.get(0)?,
+                course_id: row.get(1)?,
+                name: row.get(2)?,
+                order: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 pub(crate) fn list_all_sections(store: &Store) -> DbResult<Vec<Section>> {
@@ -183,7 +239,10 @@ pub(crate) fn list_all_sections(store: &Store) -> DbResult<Vec<Section>> {
 }
 
 pub fn upsert_section(store: &Store, section: &Section) -> DbResult<()> {
-    store.with(|connection| upsert_section_in(connection, section))
+    store.write(
+        LibraryChange::Sections(section.course_id.clone()),
+        |connection| upsert_section_in(connection, section),
+    )
 }
 
 pub(crate) fn upsert_section_in(connection: &Connection, section: &Section) -> DbResult<()> {
@@ -197,32 +256,36 @@ pub(crate) fn upsert_section_in(connection: &Connection, section: &Section) -> D
 }
 
 pub fn delete_section(store: &Store, section_id: &str) -> DbResult<()> {
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::SectionDeleted, |connection| {
         connection.execute("DELETE FROM sections WHERE id = ?", [section_id])?;
         Ok(())
     })
 }
 
 pub fn list_tags(store: &Store) -> DbResult<Vec<Tag>> {
-    store.with(|connection| {
-        let mut statement =
-            connection.prepare("SELECT id, namespace, name, color FROM tags ORDER BY name")?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok(Tag {
-                    id: row.get(0)?,
-                    namespace: row.get(1)?,
-                    name: row.get(2)?,
-                    color: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    })
+    store.with(|connection| list_tags_in(connection))
+}
+
+fn list_tags_in(connection: &Connection) -> DbResult<Vec<Tag>> {
+    let mut statement =
+        connection.prepare("SELECT id, namespace, name, color FROM tags ORDER BY name")?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(Tag {
+                id: row.get(0)?,
+                namespace: row.get(1)?,
+                name: row.get(2)?,
+                color: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 pub fn upsert_tag(store: &Store, tag: &Tag) -> DbResult<()> {
-    store.transact(|transaction| upsert_tag_in(transaction, tag))
+    store.write(crate::db::LibraryChange::Tags, |transaction| {
+        upsert_tag_in(transaction, tag)
+    })
 }
 
 pub(crate) fn upsert_tag_in(connection: &Connection, tag: &Tag) -> DbResult<()> {
@@ -244,7 +307,7 @@ pub(crate) fn upsert_tag_in(connection: &Connection, tag: &Tag) -> DbResult<()> 
 }
 
 pub fn delete_tag(store: &Store, tag_id: &str) -> DbResult<()> {
-    store.transact(|connection| {
+    store.write(crate::db::LibraryChange::TagLinks, |connection| {
         let note_ids = ids_for(
             connection,
             "SELECT note_id FROM note_tags WHERE tag_id = ?",
@@ -259,7 +322,12 @@ pub fn delete_tag(store: &Store, tag_id: &str) -> DbResult<()> {
 }
 
 pub fn merge_tags(store: &Store, from_tag_id: &str, into_tag_id: &str) -> DbResult<()> {
-    store.transact(|transaction| {
+    if from_tag_id == into_tag_id {
+        return Err(super::DbError::Other(
+            "cannot merge a tag into itself".into(),
+        ));
+    }
+    store.write(crate::db::LibraryChange::TagLinks, |transaction| {
         let affected = ids_for(
             transaction,
             "SELECT note_id FROM note_tags WHERE tag_id = ?",
@@ -270,6 +338,12 @@ pub fn merge_tags(store: &Store, from_tag_id: &str, into_tag_id: &str) -> DbResu
         transaction.execute(
             "INSERT OR IGNORE INTO note_tags (note_id, tag_id) \
              SELECT note_id, ?1 FROM note_tags WHERE tag_id = ?2",
+            rusqlite::params![into_tag_id, from_tag_id],
+        )?;
+        // Both entity types reference the same tag. Copy task membership
+        // before the cascade drops the old key, including trashed tasks.
+        transaction.execute(
+            "INSERT OR IGNORE INTO task_tags (task_id, tag_id) SELECT task_id, ?1 FROM task_tags WHERE tag_id = ?2",
             rusqlite::params![into_tag_id, from_tag_id],
         )?;
         transaction.execute("DELETE FROM tags WHERE id = ?", [from_tag_id])?;
@@ -301,6 +375,7 @@ mod tests {
     fn store() -> Store {
         let connection = Connection::open_in_memory().expect("failed to open database");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -326,6 +401,50 @@ mod tests {
             lecture_recording: "always".into(),
             lecture_notify: true,
         }
+    }
+
+    #[test]
+    fn organization_commands_resolve_and_reorder_against_durable_rows() {
+        let store = store();
+        let now = "2026-09-01T10:00:00.000Z";
+        let create = |course| OrganizationCommand::CreateCourse {
+            course,
+            palette: vec!["#112233".into(), "#445566".into()],
+        };
+        execute(&store, create(course(vec![])), now).unwrap();
+        let second = Course {
+            id: "history".into(),
+            ..course(vec![])
+        };
+        let added = execute(&store, create(second), now).unwrap();
+        assert_eq!(added.courses[0].color, "#445566");
+        assert_eq!(added.courses[0].order, 1);
+        execute(
+            &store,
+            OrganizationCommand::ReorderCourses {
+                ids: vec!["history".into(), "droit".into()],
+            },
+            now,
+        )
+        .unwrap();
+        assert_eq!(list_courses(&store).unwrap()[0].id, "history");
+        let tag = |id: &str, name: &str| Tag {
+            id: id.into(),
+            namespace: None,
+            name: name.into(),
+            color: "#112233".into(),
+        };
+        let result = execute(
+            &store,
+            OrganizationCommand::EnsureTags {
+                tags: vec![tag("first", "École"), tag("second", "e\u{301}cole")],
+            },
+            now,
+        )
+        .unwrap();
+        assert_eq!(result.tags.len(), 1);
+        assert_eq!(result.resolved[1].id, "first");
+        assert_eq!(list_tags(&store).unwrap().len(), 1);
     }
 
     #[test]

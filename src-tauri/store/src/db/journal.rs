@@ -15,10 +15,12 @@ use serde_json::Value;
 
 use super::{DbResult, Store};
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JournalEntry {
     pub note_id: String,
+    #[cfg_attr(test, ts(type = "unknown"))]
     pub doc: Value,
     pub title: String,
     /// Minted by the webview, deliberately: it is compared against
@@ -30,10 +32,12 @@ pub struct JournalEntry {
 /// A journal row that outlived its note's last save, plus enough of the note
 /// to describe the choice: "recover the version from 14:32, or keep the one
 /// saved at 14:29?"
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingRecovery {
     pub note_id: String,
+    #[cfg_attr(test, ts(type = "unknown"))]
     pub doc: Value,
     pub title: String,
     pub written_at: String,
@@ -43,7 +47,7 @@ pub struct PendingRecovery {
 
 pub fn write(store: &Store, entry: &JournalEntry) -> DbResult<()> {
     let doc_json = serde_json::to_string(&entry.doc)?;
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::Journal, |connection| {
         connection.execute(
             "INSERT INTO editor_journal (note_id, doc_json, title, written_at) \
              VALUES (?1, ?2, ?3, ?4) \
@@ -99,7 +103,7 @@ pub fn pending(store: &Store) -> DbResult<Vec<PendingRecovery>> {
 }
 
 pub fn discard(store: &Store, note_id: &str) -> DbResult<()> {
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::Journal, |connection| {
         connection.execute("DELETE FROM editor_journal WHERE note_id = ?", [note_id])?;
         Ok(())
     })

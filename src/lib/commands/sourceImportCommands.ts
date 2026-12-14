@@ -1,3 +1,4 @@
+import { syncLibrary } from '@/lib/state/libraryChanges';
 /**
  * Importing a library from another app — a Markdown folder, an Obsidian vault,
  * a Notion export.
@@ -391,7 +392,7 @@ export async function applySourceImportCommand(
   options.onProgress?.({ phase: 'notes', done: writing.length, total: writing.length });
 
   const store = useLibraryStore.getState();
-  await Promise.all([store.refreshCourses(), store.refreshCurrentView()]).catch(() => {});
+  await Promise.all([store.refreshCourses(), syncLibrary('notes')]).catch(() => {});
   const editor = useEditorStore.getState();
   if (editor.note && updates.some((note) => note.id === editor.note?.id)) {
     await editor.openNote(editor.note.id);

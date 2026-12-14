@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { WindowAdapter } from './WindowAdapter';
@@ -24,7 +24,7 @@ export const tauriWindowAdapter: WindowAdapter = {
     const stop = await listen<boolean>('reduce-transparency-changed', (event) =>
       listener(event.payload === true),
     );
-    listener((await invoke<boolean>('reduce_transparency')) === true);
+    listener((await invoke('reduce_transparency')) === true);
     return stop;
   },
 };

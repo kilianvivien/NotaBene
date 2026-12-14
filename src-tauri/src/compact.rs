@@ -30,6 +30,7 @@ const JOBS_DIR: &str = "compact-jobs";
 const ALREADY_COMPACT: u64 = 40_000;
 const DURATION_TOLERANCE_MS: u64 = 1_000;
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(
     rename_all = "camelCase",
@@ -68,11 +69,18 @@ fn encode_compact(source: &Path, work: &Path, output: &Path) -> DbResult<()> {
         if result.status.success() {
             Ok(())
         } else {
-            Err(code("COMPACT_FAILED", "the recording could not be re-encoded"))
+            Err(code(
+                "COMPACT_FAILED",
+                "the recording could not be re-encoded",
+            ))
         }
     };
-    let encoded = run(&["-f", "WAVE", "-d", COMPACT_RATE, "-c", "1"], source, &mono)
-        .and_then(|()| run(&["-f", "m4af", "-d", "aac", "-b", "32000"], &mono, output));
+    let encoded = run(
+        &["-f", "WAVE", "-d", COMPACT_RATE, "-c", "1"],
+        source,
+        &mono,
+    )
+    .and_then(|()| run(&["-f", "m4af", "-d", "aac", "-b", "32000"], &mono, output));
     let _ = fs::remove_file(&mono);
     encoded
 }

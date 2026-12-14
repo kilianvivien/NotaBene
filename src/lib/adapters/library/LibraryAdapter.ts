@@ -10,6 +10,14 @@
  * synchronously, so swapping in a slower backend is never a signature change.
  */
 import type {
+  TaskCommand,
+  TaskError,
+  TaskPlan,
+  LibraryChange,
+  OrganizationCommand,
+  OrganizationPlan,
+} from './wire.generated';
+import type {
   Attachment,
   Asset,
   Backlink,
@@ -131,7 +139,13 @@ export interface SnapshotRetentionPolicy {
   forever?: boolean;
 }
 
+export type TaskOutcome = { Ok: TaskPlan } | { Err: TaskError };
+
 export interface LibraryAdapter {
+  watchChanges?(receive: (change: LibraryChange) => void): Promise<() => void>;
+  organizationCommand(command: OrganizationCommand): Promise<OrganizationPlan>;
+  taskCommand(command: TaskCommand): Promise<TaskOutcome>;
+  claimReminders(): Promise<Task[]>;
   /** Open the store and run pending migrations. Safe to call more than once. */
   init(): Promise<void>;
   relatedSimilarity?(texts: string[]): Promise<number[]>;
@@ -234,6 +248,8 @@ export interface LibraryAdapter {
   purgeTrash(trashedBefore: string): Promise<number>;
 
   listAttachments(noteId: string): Promise<Attachment[]>;
+  saveAnnotations(expected: Attachment, updated: Attachment): Promise<boolean>;
+  editTaskLink(taskId: string, noteId: string, linked: boolean): Promise<string[]>;
   upsertAttachment(attachment: Attachment): Promise<void>;
   /** Repoint every copy of a recording together, including copies in Trash. */
   replaceRecordingAsset?(previousId: string, replacementId: string): Promise<void>;

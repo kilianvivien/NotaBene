@@ -10,6 +10,10 @@
  */
 import {
   createNote,
+  TaskSchema,
+  CourseSchema,
+  SectionSchema,
+  TagSchema,
   emptyLibrary,
   newId,
   type Attachment,
@@ -34,6 +38,18 @@ import {
   type TaskNoteLink,
   type UnlinkedMention,
 } from '@/lib/schema';
+import {
+  taskRemindersJson,
+  editTaskLinksJson,
+  taskPlanJson,
+  organizationPlanJson,
+} from '@/lib/core';
+import type {
+  TaskCommand,
+  OrganizationCommand,
+  OrganizationPlan,
+} from './wire.generated';
+import type { TaskOutcome } from './LibraryAdapter';
 import { flattenDoc, docHasFeature } from '@/lib/notes/docText';
 import { retainedSnapshotIds } from '@/lib/history/retention';
 import { fold } from '@/lib/search/fold';
@@ -159,6 +175,22 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   async init(): Promise<void> {}
 
   // -- courses & sections --------------------------------------------------
+
+  async organizationCommand(command: OrganizationCommand): Promise<OrganizationPlan> {
+    const { courses, sections, tags } = this.library;
+    const plan: OrganizationPlan = JSON.parse(
+      organizationPlanJson(
+        JSON.stringify([command, courses, sections, tags]),
+        new Date().toISOString(),
+      ),
+    );
+    for (const course of plan.courses)
+      await this.upsertCourse(CourseSchema.parse(course));
+    for (const section of plan.sections)
+      await this.upsertSection(SectionSchema.parse(section));
+    for (const tag of plan.tags) await this.upsertTag(TagSchema.parse(tag));
+    return plan;
+  }
 
   async listCourses(): Promise<Course[]> {
     return clone(this.library.courses).sort((a, b) => a.order - b.order);
@@ -616,13 +648,13 @@ class MemoryLibraryAdapter implements LibraryAdapter {
 
   async deleteTag(tagId: string): Promise<void> {
     this.library.tags = this.library.tags.filter((entry) => entry.id !== tagId);
-    for (const note of this.library.notes) {
+    for (const note of [...this.library.notes, ...this.library.tasks]) {
       note.tagIds = note.tagIds.filter((id) => id !== tagId);
     }
   }
 
   async mergeTags(fromTagId: string, intoTagId: string): Promise<void> {
-    for (const note of this.library.notes) {
+    for (const note of [...this.library.notes, ...this.library.tasks]) {
       if (!note.tagIds.includes(fromTagId)) continue;
       note.tagIds = [
         ...new Set(note.tagIds.map((id) => (id === fromTagId ? intoTagId : id))),
@@ -687,6 +719,28 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return clone(this.attachments.filter((entry) => entry.noteId === noteId));
   }
 
+  async saveAnnotations(expected: Attachment, updated: Attachment) {
+    const current = this.attachments.find((item) => item.id === expected.id);
+    if (
+      !current ||
+      expected.id !== updated.id ||
+      expected.noteId !== updated.noteId ||
+      JSON.stringify(current) !== JSON.stringify(expected)
+    )
+      return false;
+    await this.upsertAttachment(updated);
+    return true;
+  }
+  async editTaskLink(taskId: string, noteId: string, linked: boolean): Promise<string[]> {
+    const manual = this.library.taskNoteLinks
+      .filter((link) => link.taskId === taskId && link.origin === 'manual')
+      .map((link) => link.noteId);
+    const next: string[] = JSON.parse(
+      editTaskLinksJson(JSON.stringify(manual), noteId, linked),
+    );
+    await this.setTaskNoteLinks(taskId, next);
+    return next;
+  }
   async upsertAttachment(attachment: Attachment): Promise<void> {
     const index = this.attachments.findIndex((entry) => entry.id === attachment.id);
     if (index >= 0) this.attachments[index] = clone(attachment);
@@ -793,6 +847,38 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     );
   }
 
+  async taskCommand(command: TaskCommand): Promise<TaskOutcome> {
+    const result: TaskOutcome = JSON.parse(
+      taskPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(this.library.tasks),
+        new Date().toISOString(),
+      ),
+    );
+    if ('Err' in result) return result;
+    if (
+      command.kind === 'create' &&
+      command.noteIds.some((id) => !this.library.notes.some((note) => note.id === id))
+    )
+      throw new Error('unknown note');
+    const changed = [result.Ok.task, ...result.Ok.children].map((task) =>
+      TaskSchema.parse(task),
+    );
+    for (const task of changed) await this.upsertTask(task);
+    if (command.kind === 'create' && command.noteIds.length)
+      await this.setTaskNoteLinks(command.task.id, [...new Set(command.noteIds)]);
+    return result;
+  }
+
+  async claimReminders(): Promise<Task[]> {
+    const due = this.dueReminders(true);
+    if (due.length) {
+      const byId = new Map(due.map((task) => [task.id, task]));
+      this.library.tasks = this.library.tasks.map((task) => byId.get(task.id) ?? task);
+    }
+    return clone(due);
+  }
+
   async upsertTask(task: Task): Promise<void> {
     const index = this.library.tasks.findIndex((entry) => entry.id === task.id);
     if (index >= 0) this.library.tasks[index] = clone(task);
@@ -853,18 +939,16 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async listDueReminders(): Promise<Task[]> {
-    const now = new Date().toISOString();
-    return clone(
-      this.library.tasks
-        .filter(
-          (task) =>
-            task.remindAt !== null &&
-            task.remindAt <= now &&
-            task.remindedAt === null &&
-            task.status !== 'done' &&
-            !task.trashedAt,
-        )
-        .sort((a, b) => (a.remindAt ?? '').localeCompare(b.remindAt ?? '')),
+    return this.dueReminders(false);
+  }
+
+  private dueReminders(claim: boolean): Task[] {
+    return JSON.parse(
+      taskRemindersJson(
+        JSON.stringify(this.library.tasks),
+        new Date().toISOString(),
+        claim,
+      ),
     );
   }
 

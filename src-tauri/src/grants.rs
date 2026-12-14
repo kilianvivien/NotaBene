@@ -203,6 +203,7 @@ fn write_persisted(path: &Path, grants: &PersistedGrants) -> Result<(), String> 
     std::fs::write(path, text).map_err(|error| error.to_string())
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 pub struct DialogFilter {
     name: String,

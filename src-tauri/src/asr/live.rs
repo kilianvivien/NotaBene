@@ -544,6 +544,7 @@ fn read_header(path: &Path) -> Option<Header> {
     .then_some(header)
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedTranscript {

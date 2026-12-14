@@ -75,6 +75,7 @@ fn manifest() -> &'static ModelManifest {
     })
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VoxtralStatusKind {
@@ -87,6 +88,7 @@ pub enum VoxtralStatusKind {
     Error,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoxtralStatus {
@@ -125,6 +127,7 @@ impl VoxtralStatus {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoxtralVoice {
@@ -191,6 +194,7 @@ pub fn voices() -> Vec<VoxtralVoice> {
     ]
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoxtralRequest {
@@ -198,6 +202,7 @@ pub struct VoxtralRequest {
     voice_id: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoxtralSegment {

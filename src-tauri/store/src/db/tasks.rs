@@ -10,6 +10,7 @@ use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OptionalE
 use super::model::{Recurrence, Task, TaskNoteLink, TaskQuery};
 use super::notes::{fts_match_expression, TextMatch};
 use super::{DbResult, Store};
+use notabene_core::task::{TaskCommand, TaskError, TaskPlan};
 
 /// `bm25` column weights in schema order: title, details, course. A task title
 /// is short and deliberate, so a hit there should outrank one buried in notes.
@@ -172,14 +173,16 @@ fn build_task_query(query: &TaskQuery) -> (String, Vec<SqlValue>) {
 }
 
 pub fn list(store: &Store, query: &TaskQuery) -> DbResult<Vec<Task>> {
-    store.with(|connection| {
-        let (sql, binds) = build_task_query(query);
-        let mut statement = connection.prepare(&sql)?;
-        let rows = statement
-            .query_map(params_from_iter(binds.iter()), row_to_task)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        attach_tags(connection, rows)
-    })
+    store.with(|connection| list_in(connection, query))
+}
+
+fn list_in(connection: &Connection, query: &TaskQuery) -> DbResult<Vec<Task>> {
+    let (sql, binds) = build_task_query(query);
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement
+        .query_map(params_from_iter(binds.iter()), row_to_task)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    attach_tags(connection, rows)
 }
 
 pub fn get(store: &Store, task_id: &str) -> DbResult<Option<Task>> {
@@ -227,30 +230,100 @@ pub fn search(store: &Store, text: &str, limit: i64) -> DbResult<Vec<Task>> {
 /// across a quit and relaunch — the sweep on startup is the same query as the
 /// sweep thirty seconds later.
 pub fn list_due_reminders(store: &Store, now: &str) -> DbResult<Vec<Task>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(&format!(
-            "SELECT {TASK_COLUMNS} FROM tasks t
+    store.with(|connection| list_due_reminders_in(connection, now))
+}
+
+fn list_due_reminders_in(connection: &Connection, now: &str) -> DbResult<Vec<Task>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT {TASK_COLUMNS} FROM tasks t
              WHERE t.remind_at IS NOT NULL AND t.remind_at <= ?
                AND t.reminded_at IS NULL
                AND t.status != 'done'
                AND t.trashed_at IS NULL
              ORDER BY t.remind_at"
-        ))?;
-        let rows = statement
-            .query_map([now], row_to_task)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        attach_tags(connection, rows)
+    ))?;
+    let rows = statement
+        .query_map([now], row_to_task)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    attach_tags(connection, rows)
+}
+
+/// Keep the guard, hierarchy check, parent, children and manual links under
+/// one lock. A missing note must roll back the task it was to be linked to.
+pub fn execute(
+    store: &Store,
+    command: TaskCommand,
+    now: &str,
+) -> DbResult<Result<TaskPlan, TaskError>> {
+    let change = match &command {
+        TaskCommand::Update { task_id, .. } => super::LibraryChange::TaskUpdated(task_id.clone()),
+        _ => super::LibraryChange::Tasks,
+    };
+    store.write(change, |tx| {
+        let current = get_in(tx, command.id())?;
+        let parent = command
+            .parent()
+            .map(|id| get_in(tx, id))
+            .transpose()?
+            .flatten();
+        let children =
+            if command.parent().is_some() || matches!(command, TaskCommand::Complete { .. }) {
+                list_in(
+                    tx,
+                    &TaskQuery {
+                        parent_id: Some(Some(command.id().to_owned())),
+                        scope: Some("all".into()),
+                        ..Default::default()
+                    },
+                )?
+            } else {
+                Vec::new()
+            };
+        let links = if let TaskCommand::Create { note_ids, .. } = &command {
+            note_ids.clone()
+        } else {
+            Vec::new()
+        };
+        let plan = match command.plan(current, parent, children, now) {
+            Ok(plan) => plan,
+            Err(error) => return Ok(Err(error)),
+        };
+        upsert_in(tx, &plan.task)?;
+        for child in &plan.children {
+            upsert_in(tx, child)?;
+        }
+        if !links.is_empty() {
+            set_manual_note_links_in(tx, &plan.task.id, &links)?;
+        }
+        Ok(Ok(plan))
+    })
+}
+
+/// The notification may fail, but two overlapping polls cannot both claim
+/// the same reminder. No per-task reindexing for a timestamp-only update.
+pub fn claim_reminders(store: &Store, now: &str) -> DbResult<Vec<Task>> {
+    store.write(super::LibraryChange::Tasks, |tx| {
+        let due = notabene_core::task::reminders(list_due_reminders_in(tx, now)?, now, true);
+        for task in &due {
+            tx.execute(
+                "UPDATE tasks SET reminded_at=?1, updated_at=?1 WHERE id=?2",
+                [now, &task.id],
+            )?;
+        }
+        Ok(due)
     })
 }
 
 pub fn upsert(store: &Store, task: &Task) -> DbResult<()> {
-    store.transact(|transaction| upsert_in(transaction, task))
+    store.write(crate::db::LibraryChange::Tasks, |transaction| {
+        upsert_in(transaction, task)
+    })
 }
 
 /// Replace a task only if the durable row is still the version the caller read.
 /// Imports and the reminder sweep continue to use unconditional `upsert`.
 pub fn upsert_if_unchanged(store: &Store, task: &Task, base_updated_at: &str) -> DbResult<bool> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Tasks, |transaction| {
         let recurrence_json = match &task.recurrence {
             Some(recurrence) => Some(serde_json::to_string(recurrence)?),
             None => None,
@@ -379,7 +452,7 @@ pub(crate) fn reindex_task(connection: &Connection, task_id: &str) -> DbResult<(
 /// The cascade lives here rather than in the command layer so it is atomic and
 /// cannot drift between the two callers (the UI and the agent tools).
 pub fn trash(store: &Store, task_ids: &[String], trashed_at: &str) -> DbResult<()> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Tasks, |transaction| {
         for task_id in task_ids {
             transaction.execute(
                 "UPDATE tasks SET trashed_at = ?1, updated_at = ?1
@@ -392,7 +465,7 @@ pub fn trash(store: &Store, task_ids: &[String], trashed_at: &str) -> DbResult<(
 }
 
 pub fn restore(store: &Store, task_ids: &[String], updated_at: &str) -> DbResult<()> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Tasks, |transaction| {
         for task_id in task_ids {
             transaction.execute(
                 "UPDATE tasks SET trashed_at = NULL, updated_at = ?1
@@ -418,7 +491,7 @@ pub fn restore(store: &Store, task_ids: &[String], updated_at: &str) -> DbResult
 /// call passing `now`, and a `<` here against a `<=` there would leave a task
 /// binned in that same millisecond sitting in a bin the student just emptied.
 pub fn purge_trashed(store: &Store, cutoff: &str) -> DbResult<i64> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Tasks, |transaction| {
         let rowids: Vec<i64> = {
             let mut statement = transaction.prepare(
                 "SELECT rowid FROM tasks WHERE trashed_at IS NOT NULL AND trashed_at <= ?",
@@ -456,10 +529,33 @@ pub fn list_note_links(store: &Store) -> DbResult<Vec<TaskNoteLink>> {
     })
 }
 
+pub fn edit_link(
+    store: &Store,
+    task_id: &str,
+    note_id: &str,
+    linked: bool,
+) -> DbResult<Vec<String>> {
+    store.write(super::LibraryChange::TaskLinks, |tx| {
+        let manual = tx
+            .prepare(
+                "SELECT note_id FROM task_notes WHERE task_id=? AND origin='manual' ORDER BY rowid",
+            )?
+            .query_map([task_id], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        let next = notabene_core::task::edit_links(manual.clone(), note_id, linked);
+        if manual != next {
+            set_manual_note_links_in(tx, task_id, &next)?;
+        }
+        Ok(next)
+    })
+}
+
 /// Replace the `manual` links of one task. `mention` rows belong to the note's
 /// document and are deliberately left alone.
 pub fn set_manual_note_links(store: &Store, task_id: &str, note_ids: &[String]) -> DbResult<()> {
-    store.transact(|transaction| set_manual_note_links_in(transaction, task_id, note_ids))
+    store.write(crate::db::LibraryChange::TaskLinks, |transaction| {
+        set_manual_note_links_in(transaction, task_id, note_ids)
+    })
 }
 
 pub(crate) fn set_manual_note_links_in(
@@ -561,6 +657,7 @@ mod tests {
             .execute_batch("PRAGMA foreign_keys = ON;")
             .expect("failed to enable foreign keys");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -590,6 +687,69 @@ mod tests {
             order: 0,
             import_key: None,
         }
+    }
+
+    #[test]
+    fn only_durable_transitions_notify_and_reminders_are_claimed_once() {
+        let (send, recv) = std::sync::mpsc::channel();
+        let store = store().with_changes(move |event| send.send(event).unwrap());
+        let now = "2026-09-10T12:00:00.000Z";
+        let mut parent = task("parent", "Read");
+        parent.remind_at = Some("2026-09-01T10:00:00.000Z".into());
+        let create = |note_ids| TaskCommand::Create {
+            task: parent.clone(),
+            note_ids,
+        };
+        assert!(execute(&store, create(vec!["missing".into()]), now).is_err());
+        assert!(get(&store, "parent").unwrap().is_none());
+        assert!(recv.try_recv().is_err());
+        execute(&store, create(vec![]), now).unwrap().unwrap();
+        assert_eq!(claim_reminders(&store, now).unwrap().len(), 1);
+        assert!(claim_reminders(&store, now).unwrap().is_empty());
+        let mut child = task("child", "Chapter one");
+        child.parent_id = Some("parent".into());
+        upsert(&store, &child).unwrap();
+        let finish = |base_updated_at| TaskCommand::Complete {
+            task_id: "parent".into(),
+            base_updated_at,
+            done: true,
+        };
+        assert!(matches!(
+            execute(&store, finish(Some("stale".into())), now).unwrap(),
+            Err(TaskError::Conflict { .. })
+        ));
+        let plan = execute(&store, finish(None), now).unwrap().unwrap();
+        assert_eq!(plan.children.len(), 1);
+        assert_eq!(get(&store, "child").unwrap().unwrap().status, "done");
+        assert_eq!(
+            recv.try_iter().collect::<Vec<_>>(),
+            vec![crate::db::LibraryChange::Tasks; 4]
+        );
+    }
+
+    #[test]
+    fn merging_tags_preserves_task_membership() {
+        let store = store();
+        for id in ["old", "new"] {
+            crate::db::organization::upsert_tag(
+                &store,
+                &crate::db::model::Tag {
+                    id: id.into(),
+                    name: id.into(),
+                    color: "#123456".into(),
+                    namespace: None,
+                },
+            )
+            .unwrap();
+        }
+        let mut row = task("assignment", "Read");
+        row.tag_ids = vec!["old".into()];
+        upsert(&store, &row).unwrap();
+        crate::db::organization::merge_tags(&store, "old", "new").unwrap();
+        assert_eq!(
+            get(&store, "assignment").unwrap().unwrap().tag_ids,
+            vec!["new"]
+        );
     }
 
     #[test]

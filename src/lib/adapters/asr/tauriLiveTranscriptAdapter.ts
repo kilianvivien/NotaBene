@@ -1,4 +1,5 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import { z } from 'zod';
 import {
   LiveTranscriptEventSchema,
@@ -25,7 +26,7 @@ export const tauriLiveTranscriptAdapter: LiveTranscriptAdapter = {
       const parsed = LiveTranscriptEventSchema.safeParse(payload);
       if (parsed.success) request.onEvent(parsed.data);
     };
-    const done = invoke<void>('asr_live_start', {
+    const done = invoke('asr_live_start', {
       id,
       locale: request.locale,
       context: request.context,
@@ -48,12 +49,12 @@ export const tauriLiveTranscriptAdapter: LiveTranscriptAdapter = {
 
   async transcript(recordingId) {
     return SavedLiveTranscriptSchema.parse(
-      await invoke<unknown>('asr_live_transcript', { id: recordingId }),
+      await invoke('asr_live_transcript', { id: recordingId }),
     );
   },
 
   async unwritten() {
-    return z.array(z.string()).parse(await invoke<unknown>('asr_live_unwritten'));
+    return z.array(z.string()).parse(await invoke('asr_live_unwritten'));
   },
 
   async discard(recordingId) {

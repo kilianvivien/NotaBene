@@ -39,6 +39,7 @@ pub struct LockOwner {
     pub updated_at: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryAccessStatus {
@@ -49,6 +50,7 @@ pub struct LibraryAccessStatus {
     pub newer_library: bool,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockOwnerStatus {

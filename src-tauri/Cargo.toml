@@ -128,3 +128,11 @@ objc2-vision = { version = "0.3", default-features = false, features = [
 # macOS 27 rejects proc-macro dylibs whose LINKEDIT string pool is misaligned
 # after Rust strips debug info. Build-time crates are not shipped in the app.
 strip = "none"
+
+[dev-dependencies]
+ts-rs = { version = "12", features = ["no-serde-warnings","serde-json-impl"] }
+syn = { version = "2", features = ["full"] }
+heck = "0.5"
+notabene-core = { path = "core", features = ["bindings"] }
+notabene-store = { path = "store", features = ["bindings"] }
+notabene-docparse-client = { path = "docparse/client", features = ["bindings"] }

@@ -6,6 +6,7 @@
  * things an in-app run needs that a remote client supplies for itself: scope
  * enforcement and a durable undo journal.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { VISUALIZATION_OUTPUT_TOKENS, IMAGE_INPUT_TOKENS } from '@/lib/ai/budgets';
 import { library } from '@/lib/adapters';
 import {
@@ -835,7 +836,7 @@ export async function undoAgentRunCommand(
   record.status = 'undone';
   record.completedAt = new Date().toISOString();
   put(record);
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('notes');
   return ok(record);
 }
 
@@ -1089,7 +1090,7 @@ async function applyChangeset(
   changeset.state = 'applied';
   changeset.skipped = [...skipped].map(([noteId, title]) => ({ noteId, title }));
   put(record);
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('notes');
   await useLibraryStore.getState().refreshTags();
 }
 

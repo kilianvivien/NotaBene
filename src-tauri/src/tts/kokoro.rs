@@ -75,6 +75,7 @@ fn total_size() -> u64 {
         .sum()
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KokoroStatusKind {
@@ -87,6 +88,7 @@ pub enum KokoroStatusKind {
     Error,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KokoroStatus {
@@ -124,6 +126,7 @@ impl KokoroStatus {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KokoroVoice {
@@ -150,6 +153,7 @@ pub fn voices() -> Vec<KokoroVoice> {
     ]
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KokoroRequest {
@@ -157,6 +161,7 @@ pub struct KokoroRequest {
     voice_id: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KokoroSegment {

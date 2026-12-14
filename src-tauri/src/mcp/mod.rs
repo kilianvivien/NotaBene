@@ -75,6 +75,7 @@ pub async fn mcp_stop_server(state: State<'_, McpShared>) -> Result<(), String> 
     Ok(())
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServerStatus {

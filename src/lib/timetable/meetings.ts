@@ -6,7 +6,13 @@
  * is a `YYYY-MM-DD` string in the student's own timezone (`localDay`), which
  * also makes `from`/`until`/`skip` comparable as strings.
  */
-import { addDays, localDay } from '@/lib/utils/calendar';
+import {
+  editMeetingJson,
+  meetsOnJson,
+  meetingsOnJson,
+  currentMeetingIndex,
+} from '@/lib/core';
+import { localDay } from '@/lib/utils/calendar';
 import { newId, type Course, type CourseMeeting } from '@/lib/schema';
 
 export { localDay };
@@ -14,10 +20,6 @@ export { localDay };
 export const MINUTES_PER_DAY = 24 * 60;
 /** How long before a meeting it counts as "now" for the sidebar line. */
 export const NOW_LEAD_MINUTES = 10;
-/** A new meeting's term: fifteen weeks, about a European semester. */
-const DEFAULT_TERM_DAYS = 15 * 7 - 1;
-
-/** `630` → `"10:30"`. `1440` reads as `"24:00"`, the end of the day. */
 export function minutesToTime(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   return `${String(hours).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -63,20 +65,7 @@ export function createMeeting(today: Date = new Date()): CourseMeeting {
  * that is `null` when empty — so two edits that mean the same meeting store
  * the same bytes. */
 export function normalizeMeeting(meeting: CourseMeeting): CourseMeeting {
-  const location = meeting.location?.trim() ?? '';
-  const title = meeting.title?.trim() ?? '';
-  const single = meeting.from === meeting.until;
-  return {
-    ...meeting,
-    title: title || null,
-    // A single session meets on its own day, whatever was ticked before the
-    // student turned repetition off.
-    weekdays: single
-      ? [parseLocalDay(meeting.from).getDay()]
-      : [...new Set(meeting.weekdays)].sort((a, b) => a - b),
-    skip: single ? [] : [...new Set(meeting.skip)].sort(),
-    location: location || null,
-  };
+  return JSON.parse(editMeetingJson(JSON.stringify(meeting)));
 }
 
 export function repeatsWeekly(meeting: CourseMeeting): boolean {
@@ -86,19 +75,12 @@ export function repeatsWeekly(meeting: CourseMeeting): boolean {
 /** Turn weekly repetition on (for a semester from the session's day) or off
  * (back to the one session). */
 export function repeatWeekly(meeting: CourseMeeting, on: boolean): CourseMeeting {
-  if (!on) return normalizeMeeting({ ...meeting, until: meeting.from });
-  if (repeatsWeekly(meeting)) return meeting;
-  return {
-    ...meeting,
-    until: localDay(addDays(parseLocalDay(meeting.from), DEFAULT_TERM_DAYS)),
-  };
+  return JSON.parse(editMeetingJson(JSON.stringify(meeting), on));
 }
 
 /** Whether `meeting` takes place on `day` (a `YYYY-MM-DD`). */
 export function meetsOn(meeting: CourseMeeting, day: string): boolean {
-  if (day < meeting.from || day > meeting.until) return false;
-  if (meeting.skip.includes(day)) return false;
-  return meeting.weekdays.includes(parseLocalDay(day).getDay());
+  return meetsOnJson(JSON.stringify(meeting), day);
 }
 
 /** One meeting on one day, with its start and end as instants. */
@@ -130,14 +112,10 @@ function occurrence(
 
 /** Every meeting of every live course on `day`, in start order. */
 export function meetingsOn(courses: readonly Course[], day: string): MeetingOccurrence[] {
-  return courses
-    .filter((course) => !course.archived)
-    .flatMap((course) =>
-      course.meetings
-        .filter((meeting) => meetsOn(meeting, day))
-        .map((meeting) => occurrence(course, meeting, day)),
-    )
-    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  const matches: [number, number][] = JSON.parse(
+    meetingsOnJson(JSON.stringify(courses), day),
+  );
+  return matches.map(([i, j]) => occurrence(courses[i]!, courses[i]!.meetings[j]!, day));
 }
 
 /**
@@ -151,14 +129,17 @@ export function currentMeeting(
   now: Date = new Date(),
   leadMinutes = NOW_LEAD_MINUTES,
 ): MeetingOccurrence | null {
-  const time = now.getTime();
-  const lead = leadMinutes * 60_000;
-  const candidates = meetingsOn(courses, localDay(now)).filter(
-    (entry) => entry.startsAt.getTime() - lead <= time && time < entry.endsAt.getTime(),
+  const candidates = meetingsOn(courses, localDay(now));
+  const times = candidates.map(({ startsAt, endsAt }) => [
+    startsAt.getTime(),
+    endsAt.getTime(),
+  ]);
+  const index = currentMeetingIndex(
+    JSON.stringify(times),
+    now.getTime(),
+    leadMinutes * 60_000,
   );
-  return (
-    candidates.find((entry) => entry.startsAt.getTime() <= time) ?? candidates[0] ?? null
-  );
+  return index === undefined ? null : (candidates[index] ?? null);
 }
 
 /** `{meetingId}:{YYYY-MM-DD}` — what `Note.lectureKey` holds. */

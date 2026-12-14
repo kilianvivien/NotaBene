@@ -22,6 +22,7 @@ const EXPORT_CSP: &str =
 /// KaTeX's MathML for each expression, inline and display, keyed by its
 /// LaTeX. An expression missing from both falls back to its source, as a
 /// KaTeX exception did.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct MathMarkup {
     #[serde(default)]

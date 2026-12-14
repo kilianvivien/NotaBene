@@ -216,7 +216,7 @@ pub fn run(store: &Store) -> DbResult<()> {
         return Ok(());
     }
 
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Library, |transaction| {
         if current < 1 {
             transaction.execute_batch(V1)?;
         }
@@ -359,6 +359,7 @@ mod tests {
             .pragma_update(None, "user_version", 2)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -387,6 +388,7 @@ mod tests {
             .pragma_update(None, "user_version", 3)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -427,6 +429,7 @@ mod tests {
             .pragma_update(None, "user_version", 4)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -461,6 +464,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -523,6 +527,7 @@ mod tests {
             .pragma_update(None, "user_version", 6)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -562,6 +567,7 @@ mod tests {
             .execute_batch("PRAGMA foreign_keys = ON;")
             .expect("failed to enable foreign keys");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -606,6 +612,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -646,6 +653,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -696,6 +704,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -750,6 +759,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            notify: None,
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };

@@ -6,7 +6,9 @@
  * Keeping this file dumb is the point — if a query needs to be clever, the
  * cleverness belongs in SQL where it can use the indexes.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type { LibraryChange } from './wire.generated';
+import { invoke } from '../ipc';
 import type {
   Attachment,
   Asset,
@@ -42,6 +44,11 @@ import type {
 
 export const tauriLibraryAdapter: LibraryAdapter = {
   init: () => invoke('library_init'),
+  watchChanges: (receive) =>
+    listen<LibraryChange>('library-change', ({ payload }) => receive(payload)),
+  organizationCommand: (command) => invoke('library_organization_command', { command }),
+  taskCommand: (command) => invoke('library_task_command', { command }),
+  claimReminders: () => invoke('library_claim_reminders'),
   relatedSimilarity: (texts) => invoke('related_similarity', { texts }),
   pendingPdfs: () => invoke('pdf_index_pending'),
   indexPdf: (attachmentId, assetId) =>
@@ -66,14 +73,13 @@ export const tauriLibraryAdapter: LibraryAdapter = {
   upsertNote: (note: Note) => invoke('library_upsert_note', { note }),
   upsertNotes: (notes: Note[]) => invoke('library_upsert_notes', { notes }),
   findLectureNote: (lectureKey: string) =>
-    invoke<string | null>('library_find_lecture_note', { lectureKey }),
-  resolveWikiTitle: (title: string) =>
-    invoke<string | null>('library_resolve_wiki_title', { title }),
+    invoke('library_find_lecture_note', { lectureKey }),
+  resolveWikiTitle: (title: string) => invoke('library_resolve_wiki_title', { title }),
   listImportedNotes: (prefix: string): Promise<ImportedNoteRef[]> =>
     invoke('library_list_imported_notes', { prefix }),
   listNoteTitles: (): Promise<NoteTitle[]> => invoke('library_list_note_titles'),
   upsertNoteIfUnchanged: (note: Note, baseUpdatedAt: string) =>
-    invoke<boolean>('library_upsert_note_if_unchanged', { note, baseUpdatedAt }),
+    invoke('library_upsert_note_if_unchanged', { note, baseUpdatedAt }),
   trashNote: (noteId: string) => invoke('library_trash_note', { noteId }),
   restoreNote: (noteId: string) => invoke('library_restore_note', { noteId }),
   purgeNote: (noteId: string) => invoke('library_purge_note', { noteId }),
@@ -104,12 +110,18 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     runId?: string,
   ): Promise<Snapshot> => invoke('library_create_snapshot', { noteId, cause, runId }),
   pruneSnapshots: (noteId: string, policy: SnapshotRetentionPolicy) =>
-    invoke('library_prune_snapshots', { noteId, policy }),
-  purgeTrash: (trashedBefore: string) =>
-    invoke<number>('library_purge_trash', { trashedBefore }),
+    invoke('library_prune_snapshots', {
+      noteId,
+      policy: { ...policy, forever: policy.forever ?? false },
+    }),
+  purgeTrash: (trashedBefore: string) => invoke('library_purge_trash', { trashedBefore }),
 
   listAttachments: (noteId: string): Promise<Attachment[]> =>
     invoke('library_list_attachments', { noteId }),
+  saveAnnotations: (expected, updated) =>
+    invoke('library_save_annotations', { expected, updated }),
+  editTaskLink: (taskId, noteId, linked) =>
+    invoke('library_edit_task_link', { taskId, noteId, linked }),
   upsertAttachment: (attachment: Attachment) =>
     invoke('library_upsert_attachment', { attachment }),
   replaceRecordingAsset: (previousId, replacementId) =>
@@ -132,11 +144,11 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_search_tasks', { text, limit }),
   upsertTask: (task: Task) => invoke('library_upsert_task', { task }),
   upsertTaskIfUnchanged: (task: Task, baseUpdatedAt: string) =>
-    invoke<boolean>('library_upsert_task_if_unchanged', { task, baseUpdatedAt }),
+    invoke('library_upsert_task_if_unchanged', { task, baseUpdatedAt }),
   trashTasks: (taskIds: string[]) => invoke('library_trash_tasks', { taskIds }),
   restoreTasks: (taskIds: string[]) => invoke('library_restore_tasks', { taskIds }),
   purgeTrashedTasks: (trashedBefore: string) =>
-    invoke<number>('library_purge_trashed_tasks', { trashedBefore }),
+    invoke('library_purge_trashed_tasks', { trashedBefore }),
   listDueReminders: (): Promise<Task[]> => invoke('library_list_due_reminders'),
   listTaskNoteLinks: (): Promise<TaskNoteLink[]> =>
     invoke('library_list_task_note_links'),

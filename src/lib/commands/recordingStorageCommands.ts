@@ -12,7 +12,7 @@
 import i18n from '@/lib/i18n';
 import { assets, library, storage } from '@/lib/adapters';
 import type { RecordingUsage } from '@/lib/schema';
-import { attachmentsChanged } from '@/lib/state/attachmentStore';
+import { invalidateAttachments } from '@/lib/state/libraryChanges';
 import { useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
 import { useRecordingStore } from '@/lib/state/recordingStore';
 import { useTranscriptionStore } from '@/lib/state/transcriptionStore';
@@ -128,7 +128,7 @@ export async function compactRecordingsCommand(
     const playback = useLecturePlaybackStore.getState();
     const loaded = playback.recordings.find((entry) => entry.id === playback.loadedId);
     if (loaded && replaced.has(loaded.assetId)) playback.reset();
-    attachmentsChanged();
+    invalidateAttachments();
     await collectAssetGarbageCommand();
   }
   if (

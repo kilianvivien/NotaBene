@@ -18,6 +18,7 @@
  * Merge lives here too: it is the one bulk action that produces a note instead
  * of changing the ones it was given.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { library } from '@/lib/adapters';
 import i18n from '@/lib/i18n';
 import { mergeNoteDocs } from '@/lib/notes/mergeDocs';
@@ -66,10 +67,6 @@ export function mergeOrder<T extends { updatedAt: string }>(notes: T[]): T[] {
   return [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-async function refreshCurrentView(): Promise<void> {
-  await useLibraryStore.getState().refreshCurrentView();
-}
-
 /** Load the selection in one pass, dropping ids the library no longer has —
  * a note trashed in another window should not fail the whole action. */
 async function loadNotes(noteIds: string[]): Promise<Note[]> {
@@ -113,7 +110,7 @@ async function patchEach(
     else failed.push({ noteId: note.id, message: result.message });
   }
 
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return ok({ changed, failed });
 }
 
@@ -204,7 +201,7 @@ export async function trashNotesCommand(
   }
 
   await closeAndDeselect(noteIds);
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return ok({ changed, failed });
 }
 
@@ -231,7 +228,7 @@ export async function restoreNotesCommand(
   }
 
   useUiStore.getState().clearMultiSelection();
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return ok({ changed, failed });
 }
 
@@ -338,7 +335,7 @@ export async function mergeNotesCommand(
   ui.selectNote(created.value.id);
   await useEditorStore.getState().openNote(created.value.id);
   await useLibraryStore.getState().refreshTags();
-  await refreshCurrentView();
+  await syncLibrary('notes');
   return created;
 }
 

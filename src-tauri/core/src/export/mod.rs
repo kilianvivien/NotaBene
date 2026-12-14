@@ -96,6 +96,7 @@ impl ExportFiles {
 
 /// `combined`: one file for the selection. `separate`: one per note, under
 /// its course's folder.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
@@ -260,6 +261,7 @@ mod tests {
     }
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
@@ -279,6 +281,7 @@ impl Format {
 }
 
 /// What `exportNotesCommand` passes down: everything but the notes.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportOptions {
@@ -290,6 +293,7 @@ pub struct ExportOptions {
     pub language: Option<String>,
     /// HTML only: KaTeX's markup for each expression, from the webview.
     #[serde(default)]
+    #[cfg_attr(feature = "bindings", ts(optional, as = "Option<_>"))]
     pub math: html::MathMarkup,
     /// Word only: the manuscript layout, when the student asked for one.
     #[serde(default)]

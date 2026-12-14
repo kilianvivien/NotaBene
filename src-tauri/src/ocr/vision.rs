@@ -69,9 +69,7 @@ pub fn languages() -> Result<Vec<String>, String> {
 fn reject_alpha(image: &[u8]) -> Result<(), String> {
     const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
     const COLOUR_TYPE: usize = 25;
-    if image.starts_with(PNG_SIGNATURE)
-        && matches!(image.get(COLOUR_TYPE), Some(4) | Some(6))
-    {
+    if image.starts_with(PNG_SIGNATURE) && matches!(image.get(COLOUR_TYPE), Some(4) | Some(6)) {
         return Err(
             "ocr_failed:the page image has an alpha channel, which Vision reads as blank"
                 .to_string(),
@@ -101,15 +99,20 @@ pub fn recognize(image: &[u8], languages: &[String]) -> Result<OcrPage, String> 
         // than silently imposing the system language on a foreign document.
         request.setAutomaticallyDetectsLanguage(true);
     } else {
-        let identifiers: Vec<Retained<NSString>> =
-            languages.iter().map(|value| NSString::from_str(value)).collect();
+        let identifiers: Vec<Retained<NSString>> = languages
+            .iter()
+            .map(|value| NSString::from_str(value))
+            .collect();
         request.setRecognitionLanguages(&NSArray::from_retained_slice(&identifiers));
     }
 
     let data = NSData::with_bytes(image);
     let options: Retained<NSDictionary<_, _>> = NSDictionary::new();
-    let handler =
-        VNImageRequestHandler::initWithData_options(VNImageRequestHandler::alloc(), &data, &options);
+    let handler = VNImageRequestHandler::initWithData_options(
+        VNImageRequestHandler::alloc(),
+        &data,
+        &options,
+    );
 
     // Two steps up the hierarchy: VNRecognizeTextRequest -> VNImageBasedRequest
     // -> VNRequest, which is what `performRequests:` takes.

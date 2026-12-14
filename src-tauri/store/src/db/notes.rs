@@ -574,7 +574,9 @@ pub fn list_titles(store: &Store) -> DbResult<Vec<NoteTitle>> {
 }
 
 pub fn upsert(store: &Store, note: &Note) -> DbResult<()> {
-    store.transact(|transaction| upsert_in(transaction, note))
+    store.write(crate::db::LibraryChange::Notes, |transaction| {
+        upsert_in(transaction, note)
+    })
 }
 
 /// Write a batch of notes in one transaction.
@@ -590,7 +592,7 @@ pub fn upsert(store: &Store, note: &Note) -> DbResult<()> {
 /// One transaction also means one failure mode: a bad note rolls the whole
 /// batch back rather than leaving a half-imported library behind.
 pub fn upsert_many(store: &Store, notes: &[Note]) -> DbResult<()> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Notes, |transaction| {
         for note in notes {
             upsert_in(transaction, note)?;
         }
@@ -601,7 +603,7 @@ pub fn upsert_many(store: &Store, notes: &[Note]) -> DbResult<()> {
 /// Atomically replace a note only if the durable row is still the version the
 /// caller read. Imports and recovery continue to use unconditional `upsert`.
 pub fn upsert_if_unchanged(store: &Store, note: &Note, base_updated_at: &str) -> DbResult<bool> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Notes, |transaction| {
         // Editing formatting or a note's other non-searchable metadata need
         // not tokenize the whole note again. Recheck the tags after a match.
         let Some(search_text_matches) = transaction
@@ -1003,7 +1005,7 @@ fn doc_features(doc: &serde_json::Value) -> (bool, bool, bool) {
 }
 
 pub fn set_trashed(store: &Store, note_id: &str, trashed_at: Option<&str>) -> DbResult<()> {
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::Notes, |connection| {
         connection.execute(
             "UPDATE notes SET trashed_at = ?1 WHERE id = ?2",
             rusqlite::params![trashed_at, note_id],
@@ -1013,7 +1015,7 @@ pub fn set_trashed(store: &Store, note_id: &str, trashed_at: Option<&str>) -> Db
 }
 
 pub fn purge(store: &Store, note_id: &str) -> DbResult<()> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Notes, |transaction| {
         transaction.execute(
             "DELETE FROM notes_fts WHERE rowid = (SELECT rowid FROM notes WHERE id = ?)",
             [note_id],
@@ -1107,7 +1109,7 @@ pub fn create_snapshot(
         .ok_or_else(|| DbError::Other(format!("cannot snapshot unknown note {note_id}")))?;
     let doc_json = serde_json::to_string(&note.doc)?;
 
-    store.with(|connection| {
+    store.write(crate::db::LibraryChange::Snapshots, |connection| {
         connection.execute(
             "INSERT INTO snapshots (id, note_id, doc_json, title, cause, run_id, created_at) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -1164,7 +1166,7 @@ pub fn prune_snapshots(
         return Ok(());
     }
 
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Snapshots, |transaction| {
         let mut statement = transaction.prepare(
             "SELECT id, created_at FROM snapshots
              WHERE note_id = ? ORDER BY created_at DESC",
@@ -1202,7 +1204,7 @@ pub fn prune_snapshots(
 }
 
 pub fn purge_trash(store: &Store, trashed_before: &str) -> DbResult<usize> {
-    store.transact(|transaction| {
+    store.write(crate::db::LibraryChange::Notes, |transaction| {
         // `notes_fts` stopped being an external-content table in v2, so nothing
         // clears it on our behalf. Dropping the index rows first — while the
         // notes still exist to join against — is what `purge` does for a single
@@ -2115,7 +2117,7 @@ mod tests {
         let temporary = temp_store();
         let store = &temporary.store;
         store
-            .transact(|transaction| {
+            .write(crate::db::LibraryChange::Notes, |transaction| {
                 for note in notes {
                     let id = note["id"].as_str().unwrap();
                     let title = note["title"].as_str().unwrap();
@@ -2368,7 +2370,7 @@ mod tests {
         let temporary = temp_store();
         let store = &temporary.store;
         store
-            .transact(|transaction| {
+            .write(crate::db::LibraryChange::Notes, |transaction| {
                 for index in 0..10_000_i64 {
                     let id = format!("bench-{index}");
                     let french = index % 2 == 0;
