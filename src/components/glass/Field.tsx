@@ -9,7 +9,7 @@
  * grid column instead, so their edges agree by construction and stay agreeing
  * when a translation gets longer.
  */
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Info } from 'lucide-react';
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { FieldRevealContext } from './fieldReveal';
 import { cn } from '@/lib/utils/cn';
@@ -141,13 +141,21 @@ export function FieldNote({
    * spends the one colour that should mean "something went wrong". */
   tone?: 'muted' | 'notice' | 'danger';
 }) {
+  if (tone === 'notice') {
+    // A card like the rows around it, so it reads in dark as well as light:
+    // the inset well it used to sit in all but vanished on a dark sheet.
+    return (
+      <p className="nb-settings-card mt-2 flex items-start gap-2.5 px-3.5 py-2.5 text-[12px] leading-snug text-nb-text-2">
+        <Info size={14} aria-hidden className="mt-px shrink-0 text-nb-text-3" />
+        <span>{children}</span>
+      </p>
+    );
+  }
   return (
     <p
       className={cn(
         'mt-2 text-[12px] leading-snug',
         tone === 'danger' && 'text-[var(--nb-danger)]',
-        tone === 'notice' &&
-          'rounded-xl bg-[var(--nb-inset-surface)] px-3 py-2 text-nb-text-2',
         tone === 'muted' && 'text-nb-text-3',
       )}
     >

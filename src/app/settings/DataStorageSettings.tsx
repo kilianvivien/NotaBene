@@ -185,7 +185,7 @@ export function DataStorageSettings() {
   return (
     <div className="space-y-5">
       {access?.readOnly && (
-        <div className="flex gap-2.5 rounded-nb-sm border border-[var(--nb-danger)] p-3">
+        <div className="nb-settings-alert flex gap-2.5 p-3.5">
           <Lock
             size={15}
             className="mt-px shrink-0 text-[var(--nb-danger)]"
@@ -205,7 +205,7 @@ export function DataStorageSettings() {
       )}
 
       {summary.startupProblems.length > 0 && (
-        <div className="flex gap-2.5 rounded-nb-sm border border-[var(--nb-danger)] p-3">
+        <div className="nb-settings-alert flex gap-2.5 p-3.5">
           <AlertTriangle
             size={15}
             className="mt-px shrink-0 text-[var(--nb-danger)]"
@@ -221,7 +221,7 @@ export function DataStorageSettings() {
       )}
 
       <FieldSection anchor="storageLocation" title={t('storage.locationSection')}>
-        <div className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-inset-surface)] p-3">
+        <div className="nb-settings-card p-3.5">
           <div className="flex items-start gap-3">
             <div className="mt-px flex size-8 shrink-0 items-center justify-center rounded-nb-xs bg-[var(--nb-active)]">
               <HardDrive size={15} className="text-nb-text-2" aria-hidden />
@@ -377,7 +377,7 @@ export function DataStorageSettings() {
           )}
         </div>
         {report && !report.ok && (
-          <ul className="mt-2.5 space-y-1 rounded-nb-sm border border-[var(--nb-danger)] p-2.5">
+          <ul className="nb-settings-alert mt-2.5 space-y-1 p-3">
             {report.problems.map((problem) => (
               <li key={problem} className="font-mono text-[11px] leading-snug break-all">
                 {problem}

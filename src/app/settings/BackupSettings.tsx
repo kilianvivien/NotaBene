@@ -333,7 +333,7 @@ export function BackupSettings() {
       {error && <FieldNote tone="danger">{error}</FieldNote>}
 
       {backup && (
-        <section className="rounded-nb-sm border border-[var(--nb-divider)] p-3">
+        <section className="nb-settings-card p-3.5">
           <h3 className="text-[13px] font-semibold">{t('backups.restoreTitle')}</h3>
           <p className="mt-1 text-[12px] text-nb-text-3">
             {t('backups.preview', {
@@ -451,7 +451,7 @@ function BackupHealth() {
 
   if (settings.lastBackupError) {
     return (
-      <div className="flex gap-2.5 rounded-nb-sm border border-[var(--nb-danger)] p-3">
+      <div className="nb-settings-alert flex gap-2.5 p-3.5">
         <AlertTriangle
           size={15}
           className="mt-px shrink-0 text-[var(--nb-danger)]"

@@ -60,10 +60,7 @@ export function AgentSettings() {
       <AgentInstructionsSettings />
       <AgentReviewSettings />
       <AgentReasoningSettings />
-      <div
-        data-field-anchor="agentServer"
-        className="rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-hover)] p-3"
-      >
+      <div data-field-anchor="agentServer" className="nb-settings-card p-3.5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-[13px]">
@@ -124,7 +121,7 @@ export function AgentSettings() {
         <h3 className="text-[13px] font-medium">{t('mcp.clientSetup')}</h3>
         <p className="mt-0.5 text-[11px] text-nb-text-3">{t('mcp.clientSetupHint')}</p>
 
-        <ul className="mt-2 divide-y divide-[var(--nb-divider)] overflow-hidden rounded-nb-sm border border-[var(--nb-divider)]">
+        <ul className="nb-settings-list mt-2">
           {MCP_CLIENTS.map((client) => (
             <ClientRow
               key={client.id}
@@ -178,7 +175,7 @@ export function AgentSettings() {
             </GlassButton>
           )}
         </div>
-        <div className="mt-2 max-h-40 overflow-y-auto rounded-nb-sm border border-[var(--nb-divider)]">
+        <div className="nb-settings-card mt-2 max-h-40 overflow-y-auto">
           {activities.length === 0 ? (
             <p className="p-3 text-[11px] text-nb-text-3">{t('mcp.noActivity')}</p>
           ) : (
