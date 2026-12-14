@@ -1888,6 +1888,13 @@
       "startNamed": "Start: {{name}}"
     }
   },
+  "focusDock": {
+    "label": "Concentration tools",
+    "lineFocus": "Dim the other paragraphs",
+    "outline": "Outline",
+    "done": "Done",
+    "doneHint": "Leave concentration mode (⇧⌘F)"
+  },
   "reading": {
     "controls": "Reading controls",
     "textSize": "Text size",

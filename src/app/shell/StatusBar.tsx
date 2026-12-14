@@ -1,10 +1,8 @@
 import { Bot, Lock } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { docStats } from '@/lib/notes/docText';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { writingProgress } from '@/lib/longForm/outline';
 import { RecordingStatus } from '@/app/recording/RecordingControls';
@@ -27,8 +25,8 @@ import { UpdateStatus } from './UpdateStatus';
  * only when it has gone wrong.
  *
  * In concentration mode the capsule withdraws with the rest of the chrome and
- * comes back when the pointer reaches for it, which keeps it the right home
- * for the session counters.
+ * comes back when the pointer reaches for it; the sitting's counters and the
+ * writing target move to the focus dock (`ReadingControls.tsx`).
  */
 export function StatusBar() {
   const { t } = useTranslation();
@@ -41,7 +39,6 @@ export function StatusBar() {
   const inAppAgentBusy = useAiStore((state) => state.running) === 'agent';
   const agentBusy = mcpBusy || inAppAgentBusy;
   const focusMode = useUiStore((state) => state.focusMode);
-  const session = useUiStore((state) => state.focusSession);
   const access = useLibraryAccessStore((state) => state.status);
   const notice = useUiStore((state) => state.statusNotice);
 
@@ -53,9 +50,9 @@ export function StatusBar() {
       (state.view.kind === 'trash' && state.trashTab === 'tasks'),
   );
   const shownNote = showingTask ? null : note;
-  const stats = focusMode && session && shownNote ? docStats(shownNote.doc) : null;
-  const target = shownNote ? writingProgress(shownNote.doc) : null;
-  const elapsed = useElapsed(focusMode ? (session?.startedAt ?? null) : null);
+  // In concentration mode the focus dock carries the sitting's figures and
+  // the writing target, beside the tools for the page.
+  const target = shownNote && !focusMode ? writingProgress(shownNote.doc) : null;
 
   return (
     <>
@@ -73,16 +70,6 @@ export function StatusBar() {
           <span className="text-[var(--nb-danger)]">{t('save.error')}</span>
         )}
         {notice && <span className="truncate text-nb-text-2">{notice}</span>}
-        {stats && session && (
-          <span className="flex items-center gap-3 font-nb-mono text-nb-text-2">
-            <span>
-              {t('editor.sessionWords', {
-                count: Math.max(0, stats.words - session.startWords),
-              })}
-            </span>
-            <span>{t('editor.sessionTime', { time: elapsed })}</span>
-          </span>
-        )}
         {target && (
           <span
             className="flex items-center gap-1.5 tabular-nums text-nb-text-2"
@@ -128,26 +115,4 @@ export function StatusBar() {
       </div>
     </>
   );
-}
-
-/**
- * `mm:ss` since `startedAt`, ticking once a second, or an empty string when
- * there is no sitting. The interval only exists while concentration mode does —
- * a clock running behind a hidden bar for the life of the app is a heartbeat
- * nobody asked for.
- */
-function useElapsed(startedAt: number | null): string {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (startedAt === null) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [startedAt]);
-
-  if (startedAt === null) return '';
-  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
-  const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }

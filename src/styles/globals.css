@@ -364,7 +364,11 @@ main:has(.nb-wrap-up) .nb-status-capsule {
   box-shadow: 0 0 0 2px var(--nb-accent-ring);
 }
 
-html[data-focus='true'] .nb-inspector-dock {
+/* A pane peeked in concentration mode floats over the page's stock, not over
+ * a band of ordinary app surface: without this the sidebar came back framed in
+ * grey against the warm typewriter page. */
+html[data-focus='true'] .nb-inspector-dock,
+html[data-focus='true'] .nb-sidebar-dock {
   background: var(--nb-stock);
 }
 
@@ -387,6 +391,12 @@ html[data-window-material='true'] .nb-sidebar-panel {
   box-shadow:
     var(--nb-panel-rim),
     0 0 0 24px var(--nb-surface);
+}
+
+html[data-window-material='true'][data-focus='true'] .nb-sidebar-panel {
+  box-shadow:
+    var(--nb-panel-rim),
+    0 0 0 24px var(--nb-stock);
 }
 
 /* Concentration mode: the title bar and status bar retreat off their edges and
@@ -460,80 +470,177 @@ html[data-focus='true'][data-fullscreen='true'] .nb-chrome-top {
   top: 0;
 }
 
-/* The reading controls come back on the same gesture as the title bar, so at
-   their usual 10px they would come back *underneath* it. */
-html[data-focus='true'][data-fullscreen='true'] .nb-reading-controls {
-  top: calc(var(--nb-titlebar-height) + 8px);
+/* Concentration mode's bars come back over the page's own stock. Fullscreen
+ * the title bar overlays the text, and capsules floating over half-covered
+ * words read as clutter; the page fades out beneath them instead of a band
+ * being drawn across it. */
+html[data-focus='true'] .nb-chrome-top {
+  background: linear-gradient(var(--nb-stock) 62%, transparent);
 }
 
-/* Reading controls: text size and column width, on the same reveal as the
-   bars. Pinned to the editor column's top-right, opposite the toolbar, so the
-   two never reach for the same corner.
- *
- * No border and no shadow — the toolbar earns its outline by sitting over the
- * text it formats, while these sit on empty stock at the head of the page. It
- * still needs an opaque surface, because a scrolled document passes underneath
- * and glyphs floating over a half-covered word is not restraint, it is a
- * legibility bug. */
-.nb-reading-controls {
+/* The focus dock (`ReadingControls.tsx`): concentration mode's tools in one
+ * glass capsule at the foot of the page, on the same reveal as the bars. The
+ * wrapper spans the column and lets the pointer through; only the capsule
+ * answers it. */
+.nb-focus-dock-wrap {
   position: absolute;
   z-index: 25;
-  /* Below the title bar, which floats over the top of this column. */
-  top: calc(var(--nb-titlebar-height) + 10px);
-  right: 14px;
+  right: 0;
+  bottom: 14px;
+  left: 0;
   display: flex;
-  padding: 3px;
-  align-items: center;
-  border-radius: 999px;
-  background: var(--nb-toolbar-surface);
-  box-shadow: inset 0 0 0 0.5px var(--nb-control-rim);
+  justify-content: center;
+  padding-inline: 14px;
   pointer-events: none;
+}
+
+.nb-focus-dock {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 4px;
+  align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--nb-text-2);
   opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
 }
 
-html[data-chrome='revealed'] .nb-reading-controls,
-.nb-reading-controls:hover,
-.nb-reading-controls:focus-within {
-  pointer-events: auto;
+html[data-chrome='revealed'] .nb-focus-dock,
+.nb-focus-dock:hover,
+.nb-focus-dock:focus-within {
   opacity: 1;
+  pointer-events: auto;
+  transform: none;
 }
 
-/* Quiet until reached for: these are a preference, not a tool you are using,
-   and they should read as the least urgent thing on screen. */
-.nb-reading-controls button {
+.nb-focus-dock-figures {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 0 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-focus-dock-dot {
+  color: var(--nb-text-3);
+}
+
+.nb-focus-dock-target {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.nb-focus-dock-meter {
+  display: block;
+  width: 48px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--nb-active);
+}
+
+.nb-focus-dock-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--nb-accent);
+}
+
+/* Groups are told apart by a hairline, as the editor toolbar's are. */
+.nb-focus-dock-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.nb-focus-dock > * + * {
+  position: relative;
+  margin-left: 7px;
+}
+
+.nb-focus-dock > * + *::before {
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 1px;
+  height: 16px;
+  background: var(--nb-divider-strong);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.nb-focus-dock-group button {
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border: 0;
   border-radius: 999px;
-  color: var(--nb-text-3);
+  color: var(--nb-text-2);
   background: transparent;
   place-items: center;
 }
 
-.nb-reading-controls button:hover:not(:disabled) {
+.nb-focus-dock-group button:hover:not(:disabled) {
   color: var(--nb-text);
   background: var(--nb-hover);
 }
 
-.nb-reading-controls button:disabled {
-  opacity: 0.25;
+.nb-focus-dock-group button[aria-pressed='true'] {
+  color: var(--nb-accent);
+  background: var(--nb-accent-soft);
 }
 
-.nb-reading-gap {
-  width: 10px;
+.nb-focus-dock-group button:disabled {
+  opacity: 0.3;
+}
+
+.nb-focus-dock-done {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 550;
+  color: var(--nb-text-on-accent);
+  background: var(--nb-accent);
+}
+
+.nb-focus-dock-done:hover {
+  background: var(--nb-accent-strong);
+}
+
+.nb-focus-dock :is(button):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--nb-accent-ring);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .nb-reading-controls {
-    transition: opacity var(--nb-t-base) var(--nb-ease-out);
+  .nb-focus-dock {
+    transition:
+      opacity var(--nb-t-base) var(--nb-ease-out),
+      transform var(--nb-t-base) var(--nb-ease-out);
   }
 
-  .nb-reading-controls button {
+  .nb-focus-dock button {
     transition:
       color var(--nb-t-fast) ease,
       background var(--nb-t-fast) ease;
   }
+}
+
+/* The status capsule shares the foot of the page in concentration mode; it
+ * moves to the left corner so the two never meet over a narrow column. */
+html[data-focus='true'] .nb-popover.nb-status-capsule {
+  right: auto;
+  left: 14px;
 }
 
 /* Edge fades for a scrolling pane — Settings uses them, and anything else with

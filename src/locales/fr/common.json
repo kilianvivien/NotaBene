@@ -1888,6 +1888,13 @@
       "startNamed": "Lancer : {{name}}"
     }
   },
+  "focusDock": {
+    "label": "Outils de concentration",
+    "lineFocus": "Estomper les autres paragraphes",
+    "outline": "Plan",
+    "done": "Terminé",
+    "doneHint": "Quitter le mode concentration (⇧⌘F)"
+  },
   "reading": {
     "controls": "Réglages de lecture",
     "textSize": "Taille du texte",
