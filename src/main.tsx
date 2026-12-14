@@ -9,8 +9,13 @@ import '@fontsource/lora/latin-600.css';
 import '@fontsource/lora/latin-700.css';
 import './lib/i18n';
 import './styles/globals.css';
+import { appWindow } from './lib/adapters';
 
 performance.mark('notabene-start');
+
+// Before the first paint, so a see-through surface never flashes opaque (or
+// the reverse) while React mounts.
+document.documentElement.dataset.windowMaterial = String(appWindow.windowMaterial);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');

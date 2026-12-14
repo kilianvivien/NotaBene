@@ -7,6 +7,13 @@
  * them. Everything else about the window is the OS's business.
  */
 export interface WindowAdapter {
+  /**
+   * Whether macOS draws a material behind the page (`tauri.conf.json`:
+   * a transparent window with Liquid Glass on Tahoe, the sidebar material on
+   * Sequoia). Only then may a surface be left see-through; a browser has
+   * nothing behind the page, so every surface there stays opaque.
+   */
+  readonly windowMaterial: boolean;
   setFullscreen(on: boolean): Promise<void>;
   isFullscreen(): Promise<boolean>;
   /**

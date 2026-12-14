@@ -82,6 +82,76 @@ body {
   outline-offset: 2px;
 }
 
+/* Window material (2.0, plan §9.1).
+ *
+ * The sidebar runs the window's full height as a floating, inset panel with
+ * the traffic lights at its head (`tauri.conf.json` puts them at 18, 25: the
+ * 8px dock inset plus a 36px head centres them). Everything to its right is
+ * the opaque content column.
+ *
+ * Without a material (the browser build) the panel is an opaque surface on
+ * the chrome colour. With one, every layer from `html` down to the dock is
+ * transparent so macOS's material shows through, and the panel only tints
+ * it. The gutter around the panel stays opaque: a spread shadow in the
+ * content colour fills it and follows the panel's rounded corners, which a
+ * background on the dock cannot do without covering the panel too. Reduce
+ * transparency needs nothing here: macOS makes the material itself opaque. */
+.nb-sidebar-dock {
+  box-sizing: border-box;
+  padding: 8px 0 8px 8px;
+  background: var(--nb-chrome-surface);
+}
+
+.nb-sidebar-panel {
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--nb-sidebar-surface);
+  box-shadow: var(--nb-panel-rim), var(--nb-panel-shadow);
+}
+
+.nb-sidebar-head {
+  height: 36px;
+}
+
+.nb-content {
+  background: var(--nb-surface);
+}
+
+.nb-titlebar {
+  padding-left: var(--nb-titlebar-leading);
+}
+
+.nb-titlebar[data-sidebar='open'] {
+  padding-left: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nb-titlebar {
+    transition: padding-left var(--nb-t-base) var(--nb-ease-out);
+  }
+}
+
+html[data-window-material='true'],
+html[data-window-material='true'] body,
+html[data-window-material='true'] #root,
+html[data-window-material='true'] .nb-shell,
+html[data-window-material='true'] .nb-sidebar-dock {
+  overflow: hidden;
+  background: transparent;
+}
+
+html[data-window-material='true'] .nb-sidebar-panel {
+  --nb-text-2: var(--nb-sidebar-text-2);
+  --nb-text-3: var(--nb-sidebar-text-3);
+  --nb-hover: var(--nb-sidebar-hover);
+  --nb-active: var(--nb-sidebar-active);
+  --nb-accent-soft: color-mix(in srgb, var(--nb-accent) 18%, transparent);
+  background: var(--nb-sidebar-glass);
+  box-shadow:
+    var(--nb-panel-rim),
+    0 0 0 24px var(--nb-surface);
+}
+
 /* Concentration mode: the title bar and status bar retreat off their edges and
  * come back when the pointer reaches for them (`useChromeReveal.ts`) or when
  * something inside them takes focus.
@@ -91,7 +161,8 @@ body {
  * pointer crossed an edge would make the page itself jump. They are not marked
  * `inert`: a bar that reveals itself on Tab is reachable by keyboard, and one
  * that is inert is not. */
-html[data-focus='true'] .nb-shell {
+html[data-focus='true'] .nb-shell,
+html[data-focus='true'] .nb-content {
   background: var(--nb-stock);
 }
 

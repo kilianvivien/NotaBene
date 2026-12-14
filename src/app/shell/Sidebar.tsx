@@ -151,7 +151,7 @@ export function Sidebar() {
     <>
       <nav
         aria-label={t('sidebar.courses')}
-        className="flex h-full w-full flex-col gap-4 overflow-y-auto border-r border-[var(--nb-divider)] bg-[var(--nb-sidebar-surface)] px-2 py-3"
+        className="flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto px-2 pb-3"
       >
         <NowLine />
         <ul className="flex flex-col gap-0.5">

@@ -111,8 +111,10 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region="true"
-      className="nb-chrome-top flex h-[var(--nb-titlebar-height)] shrink-0 items-center gap-2 border-b border-[var(--nb-divider)] bg-[var(--nb-chrome-surface)] pr-3"
-      style={{ paddingLeft: 'var(--nb-titlebar-leading)' }}
+      className="nb-chrome-top nb-titlebar flex h-[var(--nb-titlebar-height)] shrink-0 items-center gap-2 pr-3"
+      // With the sidebar open the traffic lights live in it, so the toolbar
+      // starts at the column's edge; collapsed, it clears them again.
+      data-sidebar={sidebarVisible ? 'open' : 'closed'}
     >
       <GlassIconButton
         label={t('menu.toggleSidebar')}
