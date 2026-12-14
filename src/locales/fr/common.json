@@ -3113,5 +3113,9 @@
     "open": "Ouvrir",
     "ask": "Interroger l’IA sur la note ouverte",
     "agent": "Demander à l’agent"
+  },
+  "toolbar": {
+    "navigation": "Barre latérale et nouveau",
+    "view": "Affichage"
   }
 }

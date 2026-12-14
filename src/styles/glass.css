@@ -17,6 +17,56 @@
   background: var(--nb-glass-thin);
 }
 
+/* Toolbar capsule (2.0): related toolbar buttons share one rounded glass
+ * surface, as in Tahoe's toolbars. `ToolbarGroup` renders it. */
+.nb-capsule {
+  border-radius: 9999px;
+  background: var(--nb-capsule);
+  box-shadow: var(--nb-control-rim);
+}
+
+/* Bordered and default buttons (`GlassButton`). The default action is the
+ * filled one; its gradient and top highlight are what macOS gives a default
+ * button, and its text stays white because the fill is the strong accent. */
+.nb-button {
+  background: var(--nb-button);
+  box-shadow: var(--nb-control-rim);
+}
+
+.nb-button:hover {
+  background: var(--nb-button-hover);
+}
+
+.nb-button-accent,
+.nb-button-danger {
+  --nb-fill: var(--nb-accent);
+  color: var(--nb-text-on-accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--nb-fill) 80%, #fff),
+    var(--nb-fill)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 28%),
+    0 0 0 0.5px rgb(0 0 0 / 20%),
+    0 1px 3px rgb(0 0 0 / 18%);
+}
+
+.nb-button-danger {
+  --nb-fill: var(--nb-danger);
+}
+
+/* Dark accents are light enough to read as text; a fill under white text
+ * needs the deeper shade. */
+html[data-theme='dark'] .nb-button-accent {
+  --nb-fill: var(--nb-accent-strong);
+}
+
+.nb-button-accent:hover,
+.nb-button-danger:hover {
+  filter: brightness(1.06);
+}
+
 .mono {
   font-family: var(--nb-font-mono);
   font-variant-numeric: tabular-nums;

@@ -146,6 +146,15 @@ html[data-theme='light'] {
     inset 0 1px 0 rgb(255 255 255 / 70%), inset 0 0 0 0.5px rgb(255 255 255 / 45%),
     0 0 0 0.5px rgb(0 0 0 / 12%);
   --nb-panel-shadow: 0 6px 22px rgb(35 30 24 / 10%);
+  /* Controls (2.0): toolbar capsules and bordered buttons, drawn as Tahoe
+     draws them — a light fill, a hairline edge and a top highlight rather
+     than a box with a border. */
+  --nb-capsule: rgb(255 255 255 / 72%);
+  --nb-button: rgb(255 255 255 / 86%);
+  --nb-button-hover: #ffffff;
+  --nb-control-rim:
+    inset 0 1px 0 rgb(255 255 255 / 90%), 0 0 0 0.5px rgb(0 0 0 / 13%),
+    0 1px 2px rgb(0 0 0 / 7%);
 }
 
 /* Dark theme */
@@ -211,6 +220,12 @@ html[data-theme='dark'] {
     inset 0 1px 0 rgb(255 255 255 / 12%), inset 0 0 0 0.5px rgb(255 255 255 / 8%),
     0 0 0 0.5px rgb(0 0 0 / 60%);
   --nb-panel-shadow: 0 8px 28px rgb(0 0 0 / 40%);
+  --nb-capsule: rgb(255 255 255 / 7%);
+  --nb-button: rgb(255 255 255 / 10%);
+  --nb-button-hover: rgb(255 255 255 / 15%);
+  --nb-control-rim:
+    inset 0 1px 0 rgb(255 255 255 / 10%), 0 0 0 0.5px rgb(0 0 0 / 60%),
+    0 1px 2px rgb(0 0 0 / 30%);
 }
 
 /* User-selectable macOS-style accents. Only interactive emphasis changes;

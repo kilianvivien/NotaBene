@@ -3113,5 +3113,9 @@
     "open": "Open",
     "ask": "Ask AI about the open note",
     "agent": "Ask the agent"
+  },
+  "toolbar": {
+    "navigation": "Sidebar and new",
+    "view": "View"
   }
 }

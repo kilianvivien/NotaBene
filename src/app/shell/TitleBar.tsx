@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GlassIconButton, GlassSelect } from '@/components/glass';
+import { GlassIconButton, GlassSelect, ToolbarGroup } from '@/components/glass';
 import { useUiStore } from '@/lib/state/uiStore';
 import { runAppCommand } from '@/lib/commands';
 import { saveSearchCommand } from '@/lib/commands';
@@ -116,23 +116,25 @@ export function TitleBar() {
       // starts at the column's edge; collapsed, it clears them again.
       data-sidebar={sidebarVisible ? 'open' : 'closed'}
     >
-      <GlassIconButton
-        label={t('menu.toggleSidebar')}
-        active={sidebarVisible}
-        onClick={() => void runAppCommand('view.toggleSidebar')}
-      >
-        <PanelLeft size={16} />
-      </GlassIconButton>
+      <ToolbarGroup label={t('toolbar.navigation')}>
+        <GlassIconButton
+          label={t('menu.toggleSidebar')}
+          active={sidebarVisible}
+          onClick={() => void runAppCommand('view.toggleSidebar')}
+        >
+          <PanelLeft size={16} />
+        </GlassIconButton>
 
-      {/* One New button, for whatever the window is currently showing. The
+        {/* One New button, for whatever the window is currently showing. The
           Tasks view had a second plus of its own in the list header, which put
           two identical glyphs a centimetre apart meaning different things. */}
-      <GlassIconButton
-        label={showingTasks ? t('tasks.new') : t('noteList.newNote')}
-        onClick={() => void runAppCommand(showingTasks ? 'task.new' : 'note.new')}
-      >
-        <Plus size={16} />
-      </GlassIconButton>
+        <GlassIconButton
+          label={showingTasks ? t('tasks.new') : t('noteList.newNote')}
+          onClick={() => void runAppCommand(showingTasks ? 'task.new' : 'note.new')}
+        >
+          <Plus size={16} />
+        </GlassIconButton>
+      </ToolbarGroup>
 
       {/* The scope picker sits *beside* the field rather than floating inside
           it. Overlaid on the input it had to be capped at 72px, which cut
@@ -179,7 +181,7 @@ export function TitleBar() {
             placeholder={t('search.placeholder')}
             aria-label={t('search.placeholder')}
             autoComplete="off"
-            className="nb-search-input glass-thin h-7 w-full rounded-nb-sm border-[0.5px] border-[var(--nb-glass-border)] pl-8 pr-12 text-[13px] placeholder:text-nb-text-3 focus:outline-none"
+            className="nb-search-input nb-capsule h-8 w-full border-0 pl-8 pr-12 text-[13px] placeholder:text-nb-text-3 focus:outline-none"
             aria-expanded={historyOpen && rows.length > 0}
             aria-controls="notabene-title-search-results"
             role="combobox"
@@ -263,34 +265,36 @@ export function TitleBar() {
         )}
       </div>
 
-      <RecordButton />
+      <ToolbarGroup label={t('toolbar.view')}>
+        <RecordButton />
 
-      <GlassIconButton
-        label={t('menu.graph')}
-        active={graphOpen}
-        onClick={() => void runAppCommand('view.graph')}
-      >
-        <Waypoints size={16} />
-      </GlassIconButton>
+        <GlassIconButton
+          label={t('menu.graph')}
+          active={graphOpen}
+          onClick={() => void runAppCommand('view.graph')}
+        >
+          <Waypoints size={16} />
+        </GlassIconButton>
 
-      {/* Concentration mode had no button anywhere — only ⇧⌘F and a View menu
+        {/* Concentration mode had no button anywhere — only ⇧⌘F and a View menu
           item, which is a lot of app to hide behind a shortcut nobody was told
           about. */}
-      <GlassIconButton
-        label={t('menu.focusMode')}
-        active={focusMode}
-        onClick={() => void runAppCommand('view.focusMode')}
-      >
-        <Focus size={16} />
-      </GlassIconButton>
+        <GlassIconButton
+          label={t('menu.focusMode')}
+          active={focusMode}
+          onClick={() => void runAppCommand('view.focusMode')}
+        >
+          <Focus size={16} />
+        </GlassIconButton>
 
-      <GlassIconButton
-        label={t('menu.toggleInspector')}
-        active={inspectorVisible}
-        onClick={() => void runAppCommand('view.toggleInspector')}
-      >
-        <PanelRight size={16} />
-      </GlassIconButton>
+        <GlassIconButton
+          label={t('menu.toggleInspector')}
+          active={inspectorVisible}
+          onClick={() => void runAppCommand('view.toggleInspector')}
+        >
+          <PanelRight size={16} />
+        </GlassIconButton>
+      </ToolbarGroup>
 
       {/* Settings lives in the status bar now — see `StatusBar`. It is the one
           button here you press once a term, and it was sitting at the same

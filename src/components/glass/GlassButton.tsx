@@ -7,10 +7,10 @@ interface GlassButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANTS: Record<NonNullable<GlassButtonProps['variant']>, string> = {
-  default: 'glass hover:brightness-105',
-  accent: 'text-[var(--nb-text-on-accent)] bg-[var(--nb-accent)] hover:bg-[var(--nb-accent-strong)]',
+  default: 'nb-button',
+  accent: 'nb-button-accent',
   ghost: 'bg-transparent hover:bg-[var(--nb-hover)]',
-  danger: 'text-white bg-[var(--nb-danger)] hover:brightness-110',
+  danger: 'nb-button-danger',
 };
 
 export function GlassButton({
@@ -23,10 +23,10 @@ export function GlassButton({
     <button
       type="button"
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-nb-sm font-medium',
+        'inline-flex items-center justify-center gap-2 rounded-full font-medium',
         'transition-[background,filter,transform] duration-[var(--nb-t-fast)]',
         'active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40',
-        size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-9 px-3.5 text-[13px]',
+        size === 'sm' ? 'h-7 px-3 text-[12px]' : 'h-8 px-4 text-[13px]',
         VARIANTS[variant],
         className,
       )}
