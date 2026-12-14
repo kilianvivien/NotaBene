@@ -541,3 +541,81 @@ html[data-chrome='revealed'] .nb-reading-controls,
   font-size: 12px;
   text-align: center;
 }
+
+/* Note list rows (2.0), drawn as Mail and Notes draw theirs: a hairline
+ * between rows, inset from the leading edge and hidden beside a highlighted
+ * row; a selection that is the accent with white text while the list has
+ * focus and turns grey once the caret moves to the note, as every macOS
+ * source list does. */
+.nb-note-row {
+  position: relative;
+  color: var(--nb-text);
+  transition: background-color var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-note-row::after {
+  position: absolute;
+  right: 10px;
+  bottom: -0.5px;
+  left: 10px;
+  height: 1px;
+  background: var(--nb-divider);
+  content: '';
+  transform: scaleY(0.5);
+}
+
+.nb-note-rows > li:last-of-type .nb-note-row::after,
+.nb-note-row:hover::after,
+.nb-note-row[aria-selected='true']::after,
+.nb-note-rows > li:has(+ li > .nb-note-row:hover) .nb-note-row::after,
+.nb-note-rows > li:has(+ li > .nb-note-row[aria-selected='true']) .nb-note-row::after {
+  opacity: 0;
+}
+
+.nb-note-row-date {
+  color: var(--nb-text-2);
+}
+
+.nb-note-row-snippet {
+  color: var(--nb-text-3);
+}
+
+.nb-note-row-pin {
+  color: var(--nb-accent);
+}
+
+.nb-note-row:hover {
+  background: var(--nb-hover);
+}
+
+.nb-note-row[aria-selected='true'] {
+  background: var(--nb-active);
+}
+
+.nb-note-rows:focus-within .nb-note-row[aria-selected='true'] {
+  --nb-row-fill: var(--nb-accent);
+  color: var(--nb-text-on-accent);
+  background: var(--nb-row-fill);
+}
+
+html[data-theme='dark'] .nb-note-rows:focus-within .nb-note-row[aria-selected='true'] {
+  --nb-row-fill: color-mix(in srgb, var(--nb-accent-strong) 82%, #000);
+}
+
+.nb-note-rows:focus-within
+  .nb-note-row[aria-selected='true']
+  :is(.nb-note-row-date, .nb-note-row-snippet, .nb-note-row-pin) {
+  color: rgb(255 255 255 / 82%);
+}
+
+.nb-note-rows:focus-within .nb-note-row[aria-selected='true'] mark {
+  background: rgb(255 255 255 / 28%);
+  color: inherit;
+}
+
+/* The fill is the focus indicator on a selected row; a ring around it is not
+ * something macOS draws. A focused row outside the selection keeps its ring. */
+.nb-note-row[aria-selected='true']:focus-visible {
+  outline: none;
+  box-shadow: none;
+}

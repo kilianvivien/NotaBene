@@ -8,7 +8,6 @@ import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { reorderNotesCommand } from '@/lib/commands';
 import { viewToQuery } from './viewQuery';
-import { cn } from '@/lib/utils/cn';
 import { HighlightedSnippet } from './HighlightedSnippet';
 import { NoteContextMenu } from './NoteContextMenu';
 import { SelectionBar } from './SelectionBar';
@@ -291,7 +290,7 @@ export function NoteList() {
             role="listbox"
             aria-multiselectable
             aria-label={t('noteList.label')}
-            className="relative mx-1.5"
+            className="nb-note-rows relative mx-1.5"
             style={{ height: notes.length * ROW_HEIGHT }}
           >
             {visibleNotes.map(({ note, index }) => (
@@ -354,32 +353,32 @@ export function NoteList() {
                   role="option"
                   data-note-index={index}
                   data-note-id={note.id}
-                  onClick={(event) => onSelect(note.id, event)}
+                  onClick={(event) => {
+                    // WebKit does not focus a button on click. The list must
+                    // hold focus for the arrow keys to work, and for the
+                    // selection to show as the active one (accent, not grey).
+                    event.currentTarget.focus({ preventScroll: true });
+                    onSelect(note.id, event);
+                  }}
                   aria-current={selectedNoteId === note.id ? 'true' : undefined}
                   aria-selected={isSelected(note.id)}
-                  className={cn(
-                    'flex w-full flex-col gap-0.5 rounded-nb-sm px-2.5 py-2 text-left',
-                    'transition-colors duration-[var(--nb-t-fast)]',
-                    isSelected(note.id)
-                      ? 'bg-[var(--nb-accent-soft)]'
-                      : 'hover:bg-[var(--nb-hover)]',
-                  )}
+                  className="nb-note-row flex w-full flex-col gap-0.5 rounded-[10px] px-2.5 py-2 text-left"
                 >
                   <span className="flex items-center gap-1.5">
                     {note.pinned && (
-                      <Pin size={11} className="shrink-0 text-[var(--nb-accent)]" />
+                      <Pin size={11} className="nb-note-row-pin shrink-0" />
                     )}
-                    <span className="truncate text-[13px] font-medium">
+                    <span className="truncate text-[13px] font-semibold">
                       {note.title || t('noteList.untitled')}
                     </span>
                   </span>
                   <span className="flex items-baseline gap-2">
-                    <span className="shrink-0 text-[12px] text-nb-text-3">
+                    <span className="nb-note-row-date shrink-0 text-[12px]">
                       {note.pdfHit
                         ? t('pdf.pageShort', { page: note.pdfHit.page })
                         : formatDate(note.updatedAt, i18n.language)}
                     </span>
-                    <span className="truncate text-[12px] text-nb-text-3">
+                    <span className="nb-note-row-snippet truncate text-[12px]">
                       <HighlightedSnippet value={note.snippet} />
                     </span>
                   </span>
