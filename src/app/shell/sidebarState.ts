@@ -4,7 +4,7 @@
  */
 import { useCallback, useState } from 'react';
 
-export type SectionId = 'courses' | 'tags' | 'savedSearches' | 'templates';
+export type SectionId = 'courses' | 'tags' | 'savedSearches' | 'templates' | 'library';
 
 /** Collapsed sections are a view preference of this Mac, not library data,
  * so they live in `localStorage` — and a profile that refuses storage just

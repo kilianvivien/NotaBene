@@ -18,7 +18,9 @@
     "savedSearches": "Smart folders",
     "newCourse": "New course",
     "noCourses": "No courses yet",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "library": "Library",
+    "add": "Add"
   },
   "noteList": {
     "empty": "No notes here yet",

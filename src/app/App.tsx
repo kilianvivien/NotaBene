@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { TitleBar } from './shell/TitleBar';
 import { Sidebar } from './shell/Sidebar';
-import { SidebarFooter } from './shell/SidebarFooter';
 import { NoteList } from './shell/NoteList';
 import { EditorPane } from './shell/EditorPane';
 import { Inspector } from './shell/Inspector';
@@ -253,7 +252,6 @@ export function App() {
                 full-height sidebar takes over from the title bar. */}
             <div data-tauri-drag-region="true" className="nb-sidebar-head shrink-0" />
             <Sidebar />
-            <SidebarFooter />
           </div>
         </div>
       </CollapsiblePane>

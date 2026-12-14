@@ -18,7 +18,9 @@
     "savedSearches": "Dossiers intelligents",
     "newCourse": "Nouveau cours",
     "noCourses": "Aucun cours pour l'instant",
-    "tasks": "Tâches"
+    "tasks": "Tâches",
+    "library": "Bibliothèque",
+    "add": "Ajouter"
   },
   "noteList": {
     "empty": "Aucune note ici",

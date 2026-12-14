@@ -13,7 +13,6 @@ import {
   Pencil,
   Settings2,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ContextMenu, type ContextPoint } from '@/components/glass';
@@ -37,6 +36,8 @@ import { endDrag, startDrag, useDropTarget } from './dnd';
 import {
   dropClass,
   rowClass,
+  rowIdleClass,
+  rowSelectedClass,
   sameView,
   smartViewDrop,
   type SmartView,
@@ -82,11 +83,11 @@ export function SmartViewRow({
               ? 'bg-[var(--nb-active)] text-[var(--nb-danger)] ring-1 ring-inset ring-[var(--nb-danger)]'
               : dropClass
             : selected
-              ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-              : 'text-nb-text-2 hover:bg-[var(--nb-hover)]',
+              ? rowSelectedClass
+              : rowIdleClass,
         )}
       >
-        <Icon size={14} className="shrink-0" />
+        <Icon size={16} strokeWidth={1.75} className="shrink-0 text-[var(--nb-accent)]" />
         <span className="truncate">{t(smart.labelKey)}</span>
         {badge}
       </button>
@@ -128,13 +129,13 @@ export function TagRow({
           drop.active
             ? dropClass
             : sameView(current, target)
-              ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-              : 'text-nb-text-2 hover:bg-[var(--nb-hover)]',
+              ? rowSelectedClass
+              : rowIdleClass,
         )}
       >
         <span
           aria-hidden
-          className="size-2.5 shrink-0 rounded-full border border-black/10"
+          className="ml-[3px] mr-[3px] size-2.5 shrink-0 rounded-full shadow-[inset_0_0_0_0.5px_rgb(0_0_0/18%)]"
           style={{ backgroundColor: tag.color }}
         />
         <span className="truncate" title={label.full}>
@@ -206,13 +207,14 @@ export function CourseRow({
       <div className="group/course relative flex items-center">
         <button
           type="button"
-          className="grid size-6 shrink-0 place-items-center rounded-nb-xs text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:text-nb-text-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
+          className="absolute left-0 top-[3px] z-10 grid size-6 shrink-0 place-items-center rounded-full text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:text-nb-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
           aria-label={open ? t('organization.collapse') : t('organization.expand')}
           aria-expanded={open}
           onClick={onToggle}
         >
           <ChevronRight
-            size={13}
+            size={12}
+            strokeWidth={2}
             aria-hidden
             className={cn(
               'transition-transform duration-[var(--nb-t-base)] ease-[var(--nb-ease-out)] motion-reduce:transition-none',
@@ -299,12 +301,8 @@ export function CourseRow({
             rowClass,
             // Makes room for the hover action, so the name ellipsises short
             // of it instead of running underneath.
-            'min-w-0 flex-1 pl-1 group-focus-within/course:pr-8 group-hover/course:pr-8',
-            drop.active
-              ? dropClass
-              : selected
-                ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-                : 'text-nb-text-2 hover:bg-[var(--nb-hover)]',
+            'min-w-0 flex-1 pl-[26px] group-focus-within/course:pr-8 group-hover/course:pr-8',
+            drop.active ? dropClass : selected ? rowSelectedClass : rowIdleClass,
           )}
         >
           {/* The course's colour tints its icon's tile, as a coloured folder
@@ -312,8 +310,11 @@ export function CourseRow({
               took the room the name needed. */}
           <span
             aria-hidden
-            className="grid size-[18px] shrink-0 place-items-center rounded-[5px] text-[11px] leading-none"
-            style={{ background: `color-mix(in srgb, ${course.color} 22%, transparent)` }}
+            className="grid size-5 shrink-0 place-items-center rounded-[6px] text-[12px] leading-none"
+            style={{
+              background: `color-mix(in srgb, ${course.color} 20%, transparent)`,
+              boxShadow: `inset 0 0 0 0.5px color-mix(in srgb, ${course.color} 35%, transparent)`,
+            }}
           >
             {course.icon}
           </span>
@@ -328,14 +329,14 @@ export function CourseRow({
           aria-label={t('organization.newSection')}
           title={t('organization.newSection')}
           onClick={onNewSection}
-          className="absolute right-0.5 top-0.5 grid size-6 place-items-center rounded-nb-xs text-nb-text-3 opacity-0 transition-[opacity,background-color,color] duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)] group-hover/course:opacity-100"
+          className="absolute right-1 top-[3px] grid size-6 place-items-center rounded-full text-nb-text-3 opacity-0 transition-[opacity,background-color,color] duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)] group-hover/course:opacity-100"
         >
           <FolderPlus size={12} aria-hidden />
         </button>
       </div>
 
       {open && sections.length > 0 && (
-        <ul className="nb-sidebar-reveal ml-[22px] mt-0.5 border-l border-[var(--nb-divider)] pl-1.5">
+        <ul className="nb-sidebar-reveal mt-px flex flex-col gap-px">
           {sections.map((section) => (
             <SectionRow
               key={section.id}
@@ -409,12 +410,8 @@ function SectionRow({
         onDragEnd={endDrag}
         className={cn(
           rowClass,
-          'min-w-0 flex-1 text-[12px]',
-          drop.active
-            ? dropClass
-            : selected
-              ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-              : 'text-nb-text-2 hover:bg-[var(--nb-hover)]',
+          'min-w-0 flex-1 pl-[55px]',
+          drop.active ? dropClass : selected ? rowSelectedClass : rowIdleClass,
         )}
         onClick={() => onSelect(target)}
         onDoubleClick={onRename}
@@ -457,18 +454,6 @@ function SectionRow({
         <span className="truncate" title={section.name}>
           {section.name}
         </span>
-      </button>
-      <button
-        type="button"
-        aria-label={t('organization.deleteSection')}
-        className="hidden size-6 shrink-0 place-items-center text-nb-text-3 group-hover/section:grid"
-        onClick={() => {
-          if (window.confirm(t('organization.deleteSectionConfirm'))) {
-            void deleteSectionCommand(section);
-          }
-        }}
-      >
-        <X size={11} />
       </button>
     </li>
   );
