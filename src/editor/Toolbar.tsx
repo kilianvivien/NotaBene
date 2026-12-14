@@ -397,7 +397,7 @@ export function Toolbar({ editor, run }: ToolbarProps) {
 
       {moreOpen && (
         <div
-          className="nb-format-menu"
+          className="nb-popover nb-popover-scrolls nb-format-menu"
           role="menu"
           aria-label={t('editor.moreFormatting')}
         >
