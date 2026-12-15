@@ -199,6 +199,8 @@ export function parseFrontmatter(markdown: string): string;
  */
 export function parseNoteDoc(json: string): string;
 
+export function parseSearchQuery(input: string): string;
+
 /**
  * `planSourceImport` over the scan's and the library's JSON.
  */
@@ -310,6 +312,7 @@ export interface InitOutput {
     readonly parseDocNode: (a: number, b: number) => [number, number];
     readonly parseFrontmatter: (a: number, b: number) => [number, number, number, number];
     readonly parseNoteDoc: (a: number, b: number) => [number, number];
+    readonly parseSearchQuery: (a: number, b: number) => [number, number];
     readonly pdfbackfill_advance: (a: number, b: number, c: number) => [number, number, number, number];
     readonly pdfbackfill_new: () => number;
     readonly pdfbackfill_request: (a: number) => number;

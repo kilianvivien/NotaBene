@@ -6,7 +6,7 @@
 //! the store's mutex is not reentrant, so a wrapper called from inside a
 //! transaction would deadlock rather than nest.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, Row};
 
 use super::model::{Course, Section, Tag};
 use super::{notes, tasks, DbResult, Store};
@@ -80,41 +80,54 @@ pub fn list_courses_and_sections(store: &Store) -> DbResult<(Vec<Course>, Vec<Se
     })
 }
 
-pub(crate) fn list_courses_in(connection: &Connection) -> DbResult<Vec<Course>> {
-    let mut statement = connection.prepare(
-        "SELECT id, name, color, icon, professor, semester, credits, schedule, \
+const COURSE_SELECT: &str =
+    "SELECT id, name, color, icon, professor, semester, credits, schedule, \
              \"order\", archived, created_at, updated_at, meetings_json, \
-             lecture_recording, lecture_notify FROM courses ORDER BY \"order\"",
-    )?;
+             lecture_recording, lecture_notify FROM courses";
+
+fn row_to_course(row: &Row<'_>) -> rusqlite::Result<Course> {
+    Ok(Course {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        color: row.get(2)?,
+        icon: row.get(3)?,
+        professor: row.get(4)?,
+        semester: row.get(5)?,
+        credits: row.get(6)?,
+        schedule: row.get(7)?,
+        order: row.get(8)?,
+        archived: row.get::<_, i64>(9)? != 0,
+        created_at: row.get(10)?,
+        updated_at: row.get(11)?,
+        meetings: match row.get::<_, Option<String>>(12)? {
+            Some(json) => serde_json::from_str(&json).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    12,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?,
+            None => Vec::new(),
+        },
+        lecture_recording: row.get(13)?,
+        lecture_notify: row.get::<_, i64>(14)? != 0,
+    })
+}
+
+pub(super) fn course_in(connection: &Connection, id: &str) -> DbResult<Option<Course>> {
+    Ok(connection
+        .query_row(
+            &format!("{COURSE_SELECT} WHERE id = ?"),
+            [id],
+            row_to_course,
+        )
+        .optional()?)
+}
+
+pub(crate) fn list_courses_in(connection: &Connection) -> DbResult<Vec<Course>> {
+    let mut statement = connection.prepare(&format!("{COURSE_SELECT} ORDER BY \"order\""))?;
     let rows = statement
-        .query_map([], |row| {
-            Ok(Course {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                color: row.get(2)?,
-                icon: row.get(3)?,
-                professor: row.get(4)?,
-                semester: row.get(5)?,
-                credits: row.get(6)?,
-                schedule: row.get(7)?,
-                order: row.get(8)?,
-                archived: row.get::<_, i64>(9)? != 0,
-                created_at: row.get(10)?,
-                updated_at: row.get(11)?,
-                meetings: match row.get::<_, Option<String>>(12)? {
-                    Some(json) => serde_json::from_str(&json).map_err(|error| {
-                        rusqlite::Error::FromSqlConversionFailure(
-                            12,
-                            rusqlite::types::Type::Text,
-                            Box::new(error),
-                        )
-                    })?,
-                    None => Vec::new(),
-                },
-                lecture_recording: row.get(13)?,
-                lecture_notify: row.get::<_, i64>(14)? != 0,
-            })
-        })?
+        .query_map([], row_to_course)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
@@ -279,18 +292,31 @@ pub fn list_tags(store: &Store) -> DbResult<Vec<Tag>> {
     store.with(|connection| list_tags_in(connection))
 }
 
+fn row_to_tag(row: &Row<'_>) -> rusqlite::Result<Tag> {
+    Ok(Tag {
+        id: row.get(0)?,
+        namespace: row.get(1)?,
+        name: row.get(2)?,
+        color: row.get(3)?,
+    })
+}
+
+pub(super) fn note_tags_in(connection: &Connection, note_id: &str) -> DbResult<Vec<Tag>> {
+    let mut statement = connection.prepare(
+        "SELECT t.id, t.namespace, t.name, t.color FROM tags t
+         JOIN note_tags nt ON nt.tag_id = t.id WHERE nt.note_id = ? ORDER BY t.name, t.rowid",
+    )?;
+    let rows = statement
+        .query_map([note_id], row_to_tag)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 pub(crate) fn list_tags_in(connection: &Connection) -> DbResult<Vec<Tag>> {
     let mut statement =
-        connection.prepare("SELECT id, namespace, name, color FROM tags ORDER BY name")?;
+        connection.prepare("SELECT id, namespace, name, color FROM tags ORDER BY name, rowid")?;
     let rows = statement
-        .query_map([], |row| {
-            Ok(Tag {
-                id: row.get(0)?,
-                namespace: row.get(1)?,
-                name: row.get(2)?,
-                color: row.get(3)?,
-            })
-        })?
+        .query_map([], row_to_tag)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }

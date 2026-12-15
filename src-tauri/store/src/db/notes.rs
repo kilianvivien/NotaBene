@@ -10,8 +10,8 @@ use notabene_core::note::{NewNote, NotePosition, NoteSelection, SelectionPlan};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OptionalExtension, Row};
 
 use super::model::{
-    Backlink, ImportedNote, Note, NoteMatch, NoteQuery, NoteSearchTerm, NoteSummary, NoteTitle,
-    Snapshot, SnapshotMeta, SnapshotRetentionPolicy,
+    Backlink, Course, ImportedNote, Note, NoteMatch, NoteQuery, NoteSearchTerm, NoteSummary,
+    NoteTitle, Snapshot, SnapshotMeta, SnapshotRetentionPolicy, Tag,
 };
 use super::{DbError, DbResult, Store};
 
@@ -57,14 +57,69 @@ pub(crate) enum TextMatch {
 const BM25_WEIGHTS: [f64; 5] = [10.0, 1.0, 6.0, 3.0, 0.5];
 
 pub fn query(store: &Store, query: &NoteQuery) -> DbResult<Vec<NoteSummary>> {
-    store.with(|connection| {
-        let (sql, binds) = build_note_query(query, Projection::List)?;
-        let mut statement = connection.prepare(&sql)?;
-        let rows = statement
-            .query_map(params_from_iter(binds.iter()), row_to_summary)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+    store.with(|connection| query_in(connection, query))
+}
 
-        attach_tags(connection, rows)
+fn query_in(connection: &Connection, query: &NoteQuery) -> DbResult<Vec<NoteSummary>> {
+    let (sql, binds) = build_note_query(query, Projection::List)?;
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement
+        .query_map(params_from_iter(binds.iter()), row_to_summary)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    attach_tags(connection, rows)
+}
+
+/// Resolve MCP names and read summaries from one snapshot. An unknown
+/// course or tag must never silently widen a search to the whole library.
+pub fn query_text(store: &Store, input: &str, limit: u32) -> DbResult<Vec<NoteSummary>> {
+    let parsed = notabene_core::search::parse(input);
+    let mut query = NoteQuery {
+        text: parsed.text,
+        text_expression: parsed.text_expression,
+        has: (!parsed.has.is_empty()).then_some(parsed.has),
+        created_after: parsed.created_after,
+        created_before: parsed.created_before,
+        pinned: parsed.pinned,
+        scope: parsed.scope,
+        limit: Some(limit.into()),
+        ..Default::default()
+    };
+    store.with(|connection| {
+        let tx = connection.unchecked_transaction()?;
+        let mut courses = std::collections::HashMap::new();
+        let mut tags = std::collections::HashMap::new();
+        // Keep the first match in library order, just like the agent's lookup.
+        if parsed.unresolved.iter().any(|f| f.key == "course") {
+            for course in super::organization::list_courses_in(&tx)? {
+                courses
+                    .entry(course.name.to_lowercase())
+                    .or_insert(course.id);
+            }
+        }
+        if parsed.unresolved.iter().any(|f| f.key != "course") {
+            for tag in super::organization::list_tags_in(&tx)? {
+                tags.entry((tag.namespace, tag.name.to_lowercase()))
+                    .or_insert(tag.id);
+            }
+        }
+        for filter in parsed.unresolved {
+            let name = filter.value.to_lowercase();
+            if filter.key == "course" {
+                let Some(id) = courses.get(&name) else {
+                    return Ok(vec![]);
+                };
+                query.course_id = Some(Some(id.clone()));
+            } else {
+                let namespace = (filter.key != "tag").then_some(filter.key);
+                let Some(id) = tags.get(&(namespace, name)) else {
+                    return Ok(vec![]);
+                };
+                query.tag_ids.get_or_insert_with(Vec::new).push(id.clone());
+            }
+        }
+        let rows = query_in(&tx, &query)?;
+        tx.commit()?;
+        Ok(rows)
     })
 }
 
@@ -431,6 +486,30 @@ pub(crate) fn fts_match_expression(text: &str, mode: TextMatch) -> String {
 
 pub fn get(store: &Store, note_id: &str) -> DbResult<Option<Note>> {
     store.with(|connection| get_in(connection, note_id))
+}
+
+pub struct NoteDetails {
+    pub note: Note,
+    pub course: Option<Course>,
+    pub tags: Vec<Tag>,
+}
+
+/// Keep the revision, filing and tag metadata in one read snapshot. Release
+/// the connection before rendering Markdown or serializing the response.
+pub fn get_details(store: &Store, note_id: &str) -> DbResult<Option<NoteDetails>> {
+    store.with(|connection| {
+        let tx = connection.unchecked_transaction()?;
+        let Some(note) = get_in(&tx, note_id)? else {
+            return Ok(None);
+        };
+        let course = match note.course_id.as_deref() {
+            Some(id) => super::organization::course_in(&tx, id)?,
+            None => None,
+        };
+        let tags = super::organization::note_tags_in(&tx, note_id)?;
+        tx.commit()?;
+        Ok(Some(NoteDetails { note, course, tags }))
+    })
 }
 
 pub(super) fn get_in(connection: &Connection, note_id: &str) -> DbResult<Option<Note>> {
@@ -2677,6 +2756,13 @@ mod tests {
                 .collect::<Vec<_>>();
             listed.sort();
             ranked.sort();
+            let mut native = query_text(store, &input, 50)
+                .unwrap()
+                .into_iter()
+                .map(|note| note.id)
+                .collect::<Vec<_>>();
+            native.sort();
+            assert_eq!(native, ids, "parsed search for {input}");
             assert_eq!(listed, ids, "listed results for {input}");
             assert_eq!(ranked, ids, "ranked results for {input}");
 

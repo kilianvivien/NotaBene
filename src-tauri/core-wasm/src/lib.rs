@@ -15,6 +15,11 @@ pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
 }
 
+#[wasm_bindgen(js_name = parseSearchQuery)]
+pub fn parse_search_query(input: &str) -> String {
+    serde_json::to_string(&notabene_core::search::parse(input)).expect("serializable search query")
+}
+
 fn contract_result(result: Result<String, doc::ContractError>) -> String {
     match result {
         Ok(value) => format!(r#"{{"ok":true,"value":{value}}}"#),

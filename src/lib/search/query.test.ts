@@ -3,6 +3,20 @@ import { parseQuery, resolveQuery } from './query';
 import syntax from './fixtures/search-syntax.json';
 
 describe('parseQuery', () => {
+  it('keeps Unicode exclusions, unknown filters and date normalization', () => {
+    expect(parseQuery('on:2026-02-31\uFEFF-École -\uE000 has:unknown')).toMatchObject({
+      createdAfter: '2026-03-03T00:00:00.000Z',
+      createdBefore: '2026-03-03T23:59:59.999Z',
+      text: 'has:unknown',
+      textExpression: {
+        exclude: [
+          { text: 'École', phrase: false },
+          { text: '\uE000', phrase: false },
+        ],
+      },
+    });
+  });
+
   it('keeps bare words as free text', () => {
     expect(parseQuery('chain rule proof').text).toBe('chain rule proof');
   });

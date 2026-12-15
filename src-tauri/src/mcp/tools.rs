@@ -1,6 +1,6 @@
 //! The MCP tool surface exposed to local coding agents.
 //!
-//! Course and tag reads run against the native store. Writes still use the
+//! Course, tag and note reads run natively. Writes still use the
 //! webview bridge for editor coordination, validation and version history.
 //!
 //! Note what is missing: there is no permanent-delete or empty-Trash tool.
@@ -589,6 +589,8 @@ impl NotaBeneMcpServer {
         read: super::native::Read,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
+        let method = read.method();
+        let note_id = read.note_id().map(String::from);
         let result = tokio::time::timeout(READ_TIMEOUT, read.run(self.store.clone()))
             .await
             .unwrap_or_else(|_| {
@@ -599,7 +601,7 @@ impl NotaBeneMcpServer {
                 }))
             });
         self.bridge
-            .report_read(read.method(), client_of(&ctx), &result);
+            .report_read(method, client_of(&ctx), note_id, &result);
         to_tool_result(result.map_err(BridgeCallError::Tool))
     }
 }
@@ -699,12 +701,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ListNotesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("list_notes", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::ListNotes(params), ctx)
+            .await
     }
 
     #[tool(
@@ -716,12 +714,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<SearchNotesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("search_notes", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::SearchNotes(params), ctx)
+            .await
     }
 
     #[tool(
@@ -733,12 +727,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ReadNoteParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("read_note", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Note(params), ctx)
+            .await
     }
 
     #[tool(

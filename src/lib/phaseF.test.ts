@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import pkg from '../../package.json';
+import readNoteFixture from '@/lib/mcp/fixtures/read-note.json';
 import { startAgentBridge } from '@/lib/mcp/agentBridge';
 import { exporter, library, mcp, storage } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
@@ -120,6 +121,16 @@ describe('Phase F MCP tool contracts', () => {
         tags: [expect.objectContaining({ name: 'calculus' })],
       });
     }
+  });
+
+  it('matches the native read_note fixture for images, footnotes and empty blocks', async () => {
+    const { note } = await createFixture();
+    const { doc, images, markdown, blocks } = readNoteFixture;
+    vi.spyOn(library, 'getNote').mockResolvedValue({ ...note, doc: doc as Note['doc'] });
+    const both = await call('read_note', { noteId: note.id });
+    expect(both).toMatchObject({ ok: true, value: { doc, images, markdown } });
+    const indexed = await call('read_note', { noteId: note.id, format: 'blocks' });
+    expect(indexed).toMatchObject({ ok: true, value: { images, blocks } });
   });
 
   it('reads indexed blocks and applies only targeted note patches', async () => {
@@ -589,20 +600,28 @@ describe('Phase F MCP tool contracts', () => {
 describe('Phase F activity accounting', () => {
   it('logs native reads without executing or answering them again', async () => {
     const execute = vi.spyOn(TOOL_HANDLERS, 'list_tags');
+    const read = vi.spyOn(TOOL_HANDLERS, 'read_note');
     const respond = vi.spyOn(mcp, 'respond');
     vi.spyOn(mcp, 'onRequest').mockImplementation(async (receive) => {
       const request = { method: 'list_tags', args: null, client: { name: 'agent' } };
-      receive({ ...request, id: 'one', nativeOutcome: { ok: true } });
+      receive({
+        ...request,
+        id: 'one',
+        method: 'read_note',
+        args: { noteId: 'n', title: 'Lecture one' },
+        nativeOutcome: { ok: true },
+      });
       receive({ ...request, id: 'two', nativeOutcome: { ok: false, error: 'failed' } });
       return () => {};
     });
     const stop = await startAgentBridge();
     stop();
     expect(execute).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
     expect(respond).not.toHaveBeenCalled();
     expect(useMcpStore.getState().activities).toMatchObject([
       { agentName: 'agent', status: 'failed', error: 'failed' },
-      { agentName: 'agent', status: 'succeeded' },
+      { agentName: 'agent', status: 'succeeded', noteId: 'n', noteTitle: 'Lecture one' },
     ]);
     expect(useMcpStore.getState().activeRequests).toBe(0);
     expect(useUiStore.getState().agentBusy).toBe(false);

@@ -73,8 +73,12 @@ Four rules carry most of the weight:
    move together**, in the same commit, with a `SCHEMA_VERSION` bump.
 4. **MCP writes travel Rust → webview → command layer.** This keeps editor
    coordination, autosave and version history shared with the UI. The
-   authenticated server reads courses and tags directly from the store
-   and sends the webview a completion notice for the activity log.
+   authenticated server lists courses and tags, searches and lists notes,
+   and reads individual notes directly from the store. Native reads send
+   a completion notice for the activity log. `read_note` renders each
+   top-level block separately so patch indexes include empty paragraphs.
+   The search box and MCP share the Rust query parser in `core/src/search.rs`
+   through WASM and native builds.
 
 SQLite lives in the native-only `notabene-store` crate (`src-tauri/store`).
 Keep all SQL and transactions there. The app's `src-tauri/src/db/` owns

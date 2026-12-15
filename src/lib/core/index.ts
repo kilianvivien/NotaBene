@@ -54,6 +54,7 @@ export function docStatsJson(json: string): {
 
 // Folding --------------------------------------------------------------------
 
+export const parseSearchQueryJson = wasm.parseSearchQuery;
 export const searchFold = wasm.searchFold;
 export const foldKey = wasm.foldKey;
 export const normalizeTerm = wasm.normalizeTerm;

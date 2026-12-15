@@ -66,6 +66,7 @@ export const organizationPlan: (a: number, b: number, c: number, d: number) => [
 export const parseDocNode: (a: number, b: number) => [number, number];
 export const parseFrontmatter: (a: number, b: number) => [number, number, number, number];
 export const parseNoteDoc: (a: number, b: number) => [number, number];
+export const parseSearchQuery: (a: number, b: number) => [number, number];
 export const pdfbackfill_advance: (a: number, b: number, c: number) => [number, number, number, number];
 export const pdfbackfill_new: () => number;
 export const pdfbackfill_request: (a: number) => number;

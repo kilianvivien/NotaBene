@@ -302,19 +302,7 @@ pub struct NoteQuery {
     pub text_match: Option<String>,
 }
 
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Debug, Clone, Deserialize)]
-pub struct NoteSearchTerm {
-    pub text: String,
-    pub phrase: bool,
-}
-
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Debug, Clone, Deserialize)]
-pub struct NoteTextExpression {
-    pub groups: Vec<Vec<NoteSearchTerm>>,
-    pub exclude: Vec<NoteSearchTerm>,
-}
+pub use notabene_core::search::{NoteSearchTerm, NoteTextExpression};
 
 /// Distinguish an absent key from an explicit `null`.
 fn double_option<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>

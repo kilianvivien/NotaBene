@@ -81,6 +81,7 @@ impl McpBridge {
         &self,
         method: &'static str,
         client: Option<ClientInfo>,
+        note_id: Option<String>,
         result: &Result<Value, Value>,
     ) {
         let error = result
@@ -91,7 +92,13 @@ impl McpBridge {
         let payload = BridgeRequestPayload {
             id: format!("mcp_{}", self.counter.fetch_add(1, Ordering::Relaxed)),
             method,
-            args: Value::Null,
+            // The activity log needs a navigation target, never the document.
+            args: note_id.map_or(Value::Null, |id| {
+                serde_json::json!({
+                    "noteId": id,
+                    "title": result.as_ref().ok().and_then(|row| row.get("title")),
+                })
+            }),
             client,
             native_outcome: Some(NativeOutcome {
                 ok: result.is_ok(),
