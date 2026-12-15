@@ -758,6 +758,55 @@ mod tests {
         }
     }
 
+    // Frozen output of createBackupArchive from v0.8.0 (d38fe01), using
+    // synthetic data and a memory asset. Do not regenerate with today's writer.
+    #[test]
+    fn restores_v080_writer_archive_after_reopening() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/backups/v0.8.0.notabene-backup");
+        let mut archive = open_archive(File::open(&source).unwrap()).unwrap();
+        let (_, preview) = inspect_metadata(&mut archive).unwrap();
+        let raw: serde_json::Value = serde_json::from_str(&preview.library_json).unwrap();
+        assert_eq!(raw["appVersion"], "0.8.0");
+        assert_eq!(raw["schemaVersion"], 7);
+        let incoming: Library =
+            serde_json::from_value(notabene_core::backup::migrate(raw).unwrap()).unwrap();
+
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("library.sqlite");
+        let root = temp.path().join("assets");
+        let store = Store::open(&db, Default::default()).unwrap();
+        restore_archive(
+            &store,
+            &root,
+            &temp.path().join("backups"),
+            &source,
+            &preview.fingerprint,
+            &incoming,
+            "replace",
+            &Job::silent(),
+        )
+        .unwrap();
+        drop(store);
+
+        let reopened = Store::open(&db, Default::default()).unwrap();
+        let restored = transfer::export_library(&reopened).unwrap();
+        let note = &restored.notes[0];
+        assert_eq!(note.title, "Square");
+        assert_eq!(note.plain_text, "Côté du carré");
+        assert_eq!(note.course_id.as_ref(), Some(&restored.courses[0].id));
+        assert_eq!(restored.courses[0].lecture_recording, "ask");
+        assert_eq!(restored.snapshots[0].note_id, note.id);
+        assert_eq!(restored.snapshots[0].title, "Draft");
+        let file = &restored.attachments[0];
+        assert_eq!(file.note_id, note.id);
+        assert!(file.imported_annotation_keys.is_empty());
+        assert_eq!(file.asset_id, restored.assets[0].id);
+        let bytes = fs::read(root.join(asset_path(&file.asset_id).unwrap())).unwrap();
+        assert_eq!(bytes, b"Synthetic attachment");
+        assert_eq!(digest(&bytes), file.asset_id);
+    }
+
     #[test]
     fn native_restore_requires_a_safety_copy_and_restores_legacy_archives() {
         let temp = tempfile::tempdir().unwrap();
