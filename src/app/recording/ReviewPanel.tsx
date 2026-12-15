@@ -167,11 +167,6 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
               {t('review.skippedNote', { count: receipt.skipped.length })}
             </p>
           )}
-          {receipt.error && (
-            <p className="text-[var(--nb-danger)]">
-              {t('review.partial', { message: receipt.error })}
-            </p>
-          )}
         </div>
       )}
       {job.undone && (

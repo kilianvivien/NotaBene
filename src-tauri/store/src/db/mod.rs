@@ -59,6 +59,7 @@ pub type DbResult<T> = Result<T, DbError>;
 #[serde(rename_all = "camelCase")]
 pub enum LibraryChange {
     Notes,
+    Review,
     Tasks,
     TaskUpdated(String),
     TaskLinks,

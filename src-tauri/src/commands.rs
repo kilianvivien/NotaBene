@@ -234,6 +234,19 @@ pub fn library_edit_note(store: State<'_, Store>, edit: NoteEdit) -> DbResult<Op
 }
 
 #[tauri::command]
+pub fn library_review_command(
+    store: State<'_, Store>,
+    command: notabene_core::review::ReviewCommand,
+) -> DbResult<Result<notabene_core::review::ReviewPlan, notabene_core::review::ReviewError>> {
+    notes::review(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        || format!("snap_{}", uuid_like()),
+    )
+}
+
+#[tauri::command]
 pub fn library_apply_note_batch(
     store: State<'_, Store>,
     command: NoteBatch,

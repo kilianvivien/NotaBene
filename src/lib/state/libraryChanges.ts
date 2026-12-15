@@ -29,7 +29,7 @@ async function reconcile(changes: Set<LibraryChange>) {
   }
   for (const id of sections) reads.push(state.refreshSections(id));
   if (changed('tags', 'tagLinks')) reads.push(state.refreshTags());
-  if (changed('tasks', 'tagLinks', 'courseDeleted') || edits.size > 1)
+  if (changed('tasks', 'review', 'tagLinks', 'courseDeleted') || edits.size > 1)
     reads.push(state.refreshTasks());
   else {
     for (const id of edits) reads.push(state.refreshTask(id));
@@ -43,7 +43,7 @@ async function reconcile(changes: Set<LibraryChange>) {
   // changed domain can affect its membership, ranking or snippets.
   const q = state.lastQuery;
   if (
-    changed('notes', 'courseDeleted', 'sectionDeleted', 'tagLinks') ||
+    changed('notes', 'review', 'courseDeleted', 'sectionDeleted', 'tagLinks') ||
     (changed('courses', 'tags') && (q.text || q.textExpression)) ||
     (changes.has('attachments') &&
       (q.has?.includes('attachment') || q.text || q.textExpression)) ||

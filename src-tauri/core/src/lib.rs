@@ -25,6 +25,7 @@ pub mod organization;
 pub mod task;
 
 pub mod note;
+pub mod review;
 
 // Absence preserves a property. A JSON null explicitly clears it.
 fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(

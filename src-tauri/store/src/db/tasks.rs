@@ -452,16 +452,24 @@ pub(crate) fn reindex_task(connection: &Connection, task_id: &str) -> DbResult<(
 /// The cascade lives here rather than in the command layer so it is atomic and
 /// cannot drift between the two callers (the UI and the agent tools).
 pub fn trash(store: &Store, task_ids: &[String], trashed_at: &str) -> DbResult<()> {
-    store.write(crate::db::LibraryChange::Tasks, |transaction| {
-        for task_id in task_ids {
-            transaction.execute(
-                "UPDATE tasks SET trashed_at = ?1, updated_at = ?1
-                 WHERE (id = ?2 OR parent_id = ?2) AND trashed_at IS NULL",
-                rusqlite::params![trashed_at, task_id],
-            )?;
-        }
-        Ok(())
+    store.write(crate::db::LibraryChange::Tasks, |tx| {
+        trash_in(tx, task_ids, trashed_at)
     })
+}
+
+pub(crate) fn trash_in(
+    transaction: &Connection,
+    task_ids: &[String],
+    trashed_at: &str,
+) -> DbResult<()> {
+    for task_id in task_ids {
+        transaction.execute(
+            "UPDATE tasks SET trashed_at = ?1, updated_at = ?1
+                 WHERE (id = ?2 OR parent_id = ?2) AND trashed_at IS NULL",
+            rusqlite::params![trashed_at, task_id],
+        )?;
+    }
+    Ok(())
 }
 
 pub fn restore(store: &Store, task_ids: &[String], updated_at: &str) -> DbResult<()> {

@@ -26,6 +26,9 @@ import {
   type LectureReview,
 } from './reviewCommands';
 import { transcribeAttachmentCommand } from './transcriptionCommands';
+import i18n from '@/lib/i18n';
+import { highlightStressed, insertMissedPoints } from '@/lib/review/oracle';
+import { createTaskCommand, updateTaskCommand } from './taskCommands';
 import { updateNoteCommand } from './noteCommands';
 
 const p = (text: string, offsetMs: number): DocNode => ({
@@ -168,9 +171,22 @@ describe.each(['append', 'new-note'] as const)('a transcript by %s', (destinatio
     expect([...applied.value.applied].sort()).toEqual(['m', 's', 't']);
 
     const after = (await library.getNote(review.noteId))!;
+    const inserted = insertMissedPoints(
+      before.doc,
+      review.proposals.filter((item) => item.kind === 'missed'),
+      i18n.t('review.fromLecture'),
+    ).doc;
+    if (destination === 'new-note') expect(after.doc).toEqual(inserted);
     expect(after.doc.content[1]!.type).toBe('callout');
     expect(after.doc.content[0]).toEqual(before.doc.content[0]);
     const marked = (await library.getNote(review.transcript.noteId))!;
+    expect(marked.doc).toEqual(
+      highlightStressed(destination === 'append' ? inserted : spoken.doc, {
+        recordingId: review.transcript.recordingId,
+        startMs: 60_000,
+        quote: 'Ce sera à l’examen',
+      }),
+    );
     expect(JSON.stringify(marked.doc)).toContain('nb-mark-stressed');
     const history = await library.listSnapshots(review.noteId);
     expect(history).toHaveLength(snapshots + 1);
@@ -237,12 +253,89 @@ describe('applying and undoing', () => {
     expect(task!.trashedAt).toBeNull();
   });
 
-  it('reports what landed when a later write fails', async () => {
+  it('checks the separate transcript before restoring the lecture or trashing tasks', async () => {
+    const review = await reviewOf('new-note');
+    const applied = await applyReviewCommand(review, ['m', 's', 't']);
+    if (!applied.ok) throw new Error(applied.message);
+    const lecture = await library.getNote(review.noteId);
+    await updateNoteCommand({ noteId: review.transcript.noteId, title: 'Edited' });
+    expect(await undoReviewCommand(applied.value)).toMatchObject({
+      ok: false,
+      code: 'conflict',
+    });
+    expect(await library.getNote(review.noteId)).toEqual(lecture);
+    expect(await library.listTasks({ scope: 'all' })).toHaveLength(1);
+  });
+
+  it.each(['edit', 'subtask'])(
+    'keeps a task after a student change (%s)',
+    async (change) => {
+      const review = await reviewOf('append');
+      const applied = await applyReviewCommand(review, ['m', 't']);
+      if (!applied.ok) throw new Error(applied.message);
+      const taskId = applied.value.tasks[0]!.id;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 1000);
+      const result =
+        change === 'edit'
+          ? await updateTaskCommand({ taskId, title: 'Updated' })
+          : await createTaskCommand({ parentId: taskId, title: 'Follow-up' });
+      vi.useRealTimers();
+      expect(result.ok).toBe(true);
+      expect((await undoReviewCommand(applied.value)).ok).toBe(true);
+      expect((await library.getTask(taskId))!.trashedAt).toBeNull();
+      expect(await library.listTasks({ scope: 'all' })).toHaveLength(
+        change === 'edit' ? 1 : 2,
+      );
+    },
+  );
+
+  it('marks a split quote only in transcript prose and keeps doubtful words', async () => {
     const review = await reviewOf('append');
-    vi.spyOn(library, 'upsertTask').mockRejectedValue(new Error('disk full'));
-    const applied = await applyReviewCommand(review, ['m', 't']);
-    expect(applied.ok && applied.value).toMatchObject({ applied: ['m'] });
-    expect(applied.ok && applied.value.error).toContain('disk full');
+    const note = (await library.getNote(review.noteId))!;
+    const quote = "« c'est TRÈS important »";
+    const block = p('🙂 C’est  très important.', 60_000);
+    const content = note.doc.content.map((node) =>
+      node.attrs?.audioAnchor && JSON.stringify(node).includes('examen')
+        ? {
+            ...block,
+            content: [
+              { type: 'text', text: '🙂 C’est  ' },
+              {
+                type: 'text',
+                text: 'très',
+                marks: [{ type: 'highlight', attrs: { color: 'yellow' } }],
+              },
+              { type: 'text', text: ' important.' },
+            ],
+          }
+        : node,
+    );
+    const doc = { ...note.doc, content: [block, ...content] };
+    expect((await updateNoteCommand({ noteId: note.id, doc })).ok).toBe(true);
+    review.proposals.find((item) => item.kind === 'stressed')!.quote = quote;
+    const applied = await applyReviewCommand(review, ['s']);
+    expect(applied.ok && applied.value.applied).toEqual(['s']);
+    const updated = (await library.getNote(note.id))!;
+    expect(updated.doc).toEqual(
+      highlightStressed(doc, { recordingId: 'rec-1', startMs: 60_000, quote }),
+    );
+    expect(updated.doc.content[0]).toEqual(block);
+  });
+
+  it('rejects a bad task without committing either note or its snapshots', async () => {
+    const review = await reviewOf('new-note');
+    const before = await library.getNote(review.noteId);
+    const spoken = await library.getNote(review.transcript.noteId);
+    const versions = await library.listSnapshots(review.noteId);
+    const task = review.proposals.find((p) => p.kind === 'task')!;
+    task.title = ' ';
+    const applied = await applyReviewCommand(review, ['m', 's', 't']);
+    expect(applied).toMatchObject({ ok: false, code: 'invalid_input' });
+    expect(await library.getNote(review.noteId)).toEqual(before);
+    expect(await library.getNote(review.transcript.noteId)).toEqual(spoken);
+    expect(await library.listSnapshots(review.noteId)).toEqual(versions);
+    expect(await library.listTasks({ scope: 'all' })).toHaveLength(0);
   });
 });
 

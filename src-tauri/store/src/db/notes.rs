@@ -741,6 +741,76 @@ pub fn apply_batch(
     })
 }
 
+/// The receipt describes a committed review. Nothing leaves the transaction
+/// if a later document, task, or manual link fails.
+pub fn review(
+    store: &Store,
+    command: notabene_core::review::ReviewCommand,
+    now: &str,
+    mut snapshot_id: impl FnMut() -> String,
+) -> DbResult<Result<notabene_core::review::ReviewPlan, notabene_core::review::ReviewError>> {
+    use super::tasks;
+    use notabene_core::review::ReviewCommand;
+    let undo = matches!(command, ReviewCommand::Undo { .. });
+    store.write(crate::db::LibraryChange::Review, |tx| {
+        let mut notes = Vec::new();
+        let mut bases = std::collections::HashMap::new();
+        for id in command.note_ids() {
+            if let Some(note) = get_in(tx, id)? {
+                bases.insert(note.id.clone(), note.updated_at.clone());
+                notes.push(note);
+            }
+        }
+        let mut tasks = Vec::new();
+        for id in command.task_ids() {
+            if let Some(task) = tasks::get_in(tx, id)? {
+                // A student who added subtasks has adopted this task, even
+                // though attaching a child does not bump the parent's revision.
+                if undo
+                    && tx
+                        .prepare_cached(
+                            "SELECT 1 FROM tasks WHERE parent_id = ? AND trashed_at IS NULL",
+                        )?
+                        .exists([id])?
+                {
+                    continue;
+                }
+                tasks.push(task);
+            }
+        }
+        let plan = match command.plan(notes, tasks, now) {
+            Ok(plan) => plan,
+            Err(error) => return Ok(Err(error)),
+        };
+        for note in &plan.notes {
+            snapshot_in(
+                tx,
+                &snapshot_id(),
+                &note.id,
+                if undo { "restore" } else { "ai" },
+                None,
+                &note.updated_at,
+            )?;
+            if !replace_in(tx, note, &bases[&note.id])? {
+                return Err(DbError::Other(
+                    "note changed inside review transaction".into(),
+                ));
+            }
+        }
+        if !plan.notes.is_empty() {
+            resolve_id_links_in(tx, &plan.notes)?;
+        }
+        if let Some(lecture) = &plan.link_to {
+            for task in &plan.create {
+                tasks::upsert_in(tx, task)?;
+                tasks::set_manual_note_links_in(tx, &task.id, std::slice::from_ref(lecture))?;
+            }
+        }
+        tasks::trash_in(tx, &plan.trash, now)?;
+        Ok(Ok(plan))
+    })
+}
+
 fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> DbResult<bool> {
     // Editing formatting or a note's other non-searchable metadata need
     // not tokenize the whole note again. Recheck the tags after a match.
@@ -1757,6 +1827,91 @@ mod tests {
         let store = &temporary.store;
         upsert_many(store, &[]).unwrap();
         assert_eq!(count(store, &NoteQuery::default()).unwrap(), 0);
+    }
+
+    #[test]
+    fn review_and_undo_roll_back_both_documents_history_and_tasks_on_a_late_failure() {
+        use crate::db::tasks;
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let lecture = note_with("lecture", "Lecture", "My notes");
+        let mut transcript = note_with("spoken", "Transcript", "");
+        transcript.doc = serde_json::json!({"type":"doc","content":[
+            {"type":"paragraph","content":[{"type":"text","text":"Transcript of "},{"type":"wikiLink","attrs":{"title":"Lecture","noteId":"lecture"}}]},
+            {"type":"paragraph","attrs":{"audioAnchor":"copy@9000"},"content":[{"type":"text","text":"C’est important."}]}
+        ]});
+        upsert_many(store, &[lecture.clone(), transcript.clone()]).unwrap();
+        let apply = || {
+            serde_json::from_value(serde_json::json!({
+            "kind":"apply","noteId":"lecture","recordingId":"rec","transcriptId":"spoken",
+            "transcriptRecordingId":"copy","label":"From the lecture","headings":["Transcript"],"prefixes":["Transcript of"],
+            "items":[
+                {"kind":"missed","id":"m","offsetMs":1000,"text":"A point","after":{"index":0,"text":"My notes","anchor":null}},
+                {"kind":"stressed","id":"s","offsetMs":9000,"quote":"C'EST IMPORTANT"},
+                {"kind":"task","id":"t","taskId":"reading","title":"Read chapter 2","dueAt":null}
+            ]
+        })).unwrap()
+        };
+        let now = "2026-07-28T12:00:00.000Z";
+        let mut index = 0;
+        let mut next = || {
+            index += 1;
+            format!("snap-{index}")
+        };
+        let sql = |statement: &str| {
+            store
+                .with(|conn| {
+                    conn.execute_batch(statement)?;
+                    Ok(())
+                })
+                .unwrap()
+        };
+        sql("CREATE TEMP TRIGGER fail_link BEFORE INSERT ON task_notes BEGIN SELECT RAISE(ABORT,'link failed'); END;");
+        assert!(review(store, apply(), now, &mut next).is_err());
+        assert!(tasks::get(store, "reading").unwrap().is_none());
+        for original in [&lecture, &transcript] {
+            assert_eq!(get(store, &original.id).unwrap().unwrap().doc, original.doc);
+            assert!(list_snapshots(store, &original.id).unwrap().is_empty());
+        }
+        sql("DROP TRIGGER fail_link");
+        let applied = review(store, apply(), now, &mut next).unwrap().unwrap();
+        assert_eq!(applied.receipt.applied, ["m", "s", "t"]);
+        assert_eq!(applied.notes.len(), 2);
+        assert_eq!(tasks::list_note_links(store).unwrap()[0].note_id, "lecture");
+        assert!(applied.notes[1]
+            .doc
+            .to_string()
+            .contains("nb-mark-stressed"));
+        let undo = || {
+            serde_json::from_value(serde_json::json!({
+                "kind":"undo","notes":applied.receipt.notes,"tasks":applied.receipt.tasks
+            }))
+            .unwrap()
+        };
+        sql("CREATE TEMP TRIGGER fail_trash BEFORE UPDATE OF trashed_at ON tasks BEGIN SELECT RAISE(ABORT,'trash failed'); END;");
+        assert!(review(store, undo(), now, &mut next).is_err());
+        for note in &applied.notes {
+            assert_eq!(get(store, &note.id).unwrap().unwrap().doc, note.doc);
+            assert_eq!(list_snapshots(store, &note.id).unwrap().len(), 1);
+        }
+        assert!(tasks::get(store, "reading")
+            .unwrap()
+            .unwrap()
+            .trashed_at
+            .is_none());
+        sql("DROP TRIGGER fail_trash");
+        review(store, undo(), now, &mut next).unwrap().unwrap();
+        for original in [&lecture, &transcript] {
+            assert_eq!(get(store, &original.id).unwrap().unwrap().doc, original.doc);
+            let versions = list_snapshots(store, &original.id).unwrap();
+            assert_eq!(versions.len(), 2);
+            assert_eq!(versions[0].cause, "restore");
+        }
+        assert!(tasks::get(store, "reading")
+            .unwrap()
+            .unwrap()
+            .trashed_at
+            .is_some());
     }
 
     #[test]

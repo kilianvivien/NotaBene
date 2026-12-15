@@ -3074,7 +3074,6 @@
     "undone": "Put back as it was.",
     "skippedNote_one": "{{count}} could not be placed: that passage has changed.",
     "skippedNote_other": "{{count}} could not be placed: those passages have changed.",
-    "partial": "Part of the review was added, then: {{message}}",
     "changed": "The note has unsaved changes that conflict. Resolve them first.",
     "undoChanged": "The note has changed since, so it was left alone. Earlier versions are in the Versions tab.",
     "fromLecture": "From the lecture",

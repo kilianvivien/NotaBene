@@ -43,12 +43,14 @@ import {
   editTaskLinksJson,
   buildNotesJson,
   noteSelectionPlanJson,
+  lectureReviewPlanJson,
   noteEditPlanJson,
   noteBatchPlanJson,
   taskPlanJson,
   organizationPlanJson,
 } from '@/lib/core';
 import type {
+  ReviewCommand,
   NoteEdit,
   NoteBatch,
   NoteBatchError,
@@ -59,7 +61,7 @@ import type {
   OrganizationCommand,
   OrganizationPlan,
 } from './wire.generated';
-import type { NoteBatchOutcome, TaskOutcome } from './LibraryAdapter';
+import type { NoteBatchOutcome, ReviewOutcome, TaskOutcome } from './LibraryAdapter';
 import { flattenDoc, docHasFeature } from '@/lib/notes/docText';
 import { retainedSnapshotIds } from '@/lib/history/retention';
 import { fold } from '@/lib/search/fold';
@@ -505,6 +507,58 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     }
     for (const note of notes) this.storeNote(note);
     return notes;
+  }
+
+  async reviewCommand(command: ReviewCommand): Promise<ReviewOutcome> {
+    const ids = new Set(
+      command.kind === 'apply'
+        ? [command.noteId, command.transcriptId]
+        : command.notes.map((n) => n.noteId),
+    );
+    const notes = this.library.notes.filter((note) => ids.has(note.id));
+    const taskIds = new Set(
+      command.kind === 'apply'
+        ? command.items.flatMap((item) => (item.kind === 'task' ? [item.taskId] : []))
+        : command.tasks.map((t) => t.id),
+    );
+    if (command.kind === 'undo') {
+      for (const task of this.library.tasks) {
+        if (task.parentId && !task.trashedAt) taskIds.delete(task.parentId);
+      }
+    }
+    const now = new Date().toISOString();
+    const result: ReviewOutcome = JSON.parse(
+      lectureReviewPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(notes),
+        JSON.stringify(this.library.tasks.filter((t) => taskIds.has(t.id))),
+        now,
+      ),
+    );
+    if ('Err' in result) return result;
+    const plan = result.Ok;
+    const created = plan.create.map((task) => TaskSchema.parse(task));
+    const snapshots: Snapshot[] = plan.notes.map((note) => {
+      const prior = notes.find((n) => n.id === note.id)!;
+      return {
+        id: newId(),
+        noteId: prior.id,
+        title: prior.title,
+        doc: clone(prior.doc),
+        cause: command.kind === 'undo' ? 'restore' : 'ai',
+        runId: null,
+        createdAt: note.updatedAt,
+      };
+    });
+    // No await between validation and publishing the complete change.
+    for (const note of plan.notes) this.storeNote(note);
+    this.library.snapshots.push(...snapshots);
+    for (const task of created) {
+      this.library.tasks.push(task);
+      if (plan.linkTo) this.setManualLinks(task.id, [plan.linkTo]);
+    }
+    this.trashTaskRows(plan.trash, now);
+    return result;
   }
 
   async applyNoteBatch(
@@ -1005,8 +1059,11 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async trashTasks(taskIds: string[]): Promise<void> {
-    // Cascade to subtasks, mirroring what `tasks::trash` does in one statement.
-    const stamp = new Date().toISOString();
+    this.trashTaskRows(taskIds, new Date().toISOString());
+  }
+
+  private trashTaskRows(taskIds: string[], stamp: string): void {
+    if (!taskIds.length) return;
     for (const task of this.library.tasks) {
       const targeted =
         taskIds.includes(task.id) || (task.parentId && taskIds.includes(task.parentId));
@@ -1069,6 +1126,10 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async setTaskNoteLinks(taskId: string, noteIds: string[]): Promise<void> {
+    this.setManualLinks(taskId, noteIds);
+  }
+
+  private setManualLinks(taskId: string, noteIds: string[]): void {
     this.library.taskNoteLinks = this.library.taskNoteLinks.filter(
       (link) => !(link.taskId === taskId && link.origin === 'manual'),
     );

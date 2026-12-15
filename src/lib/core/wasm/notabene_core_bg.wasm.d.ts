@@ -38,6 +38,7 @@ export const icsUnescape: (a: number, b: number) => [number, number];
 export const isLowerCase: (a: number, b: number) => number;
 export const isMentionableTitle: (a: number, b: number) => number;
 export const isVocabularyWordCharacter: (a: number, b: number) => number;
+export const lectureReviewPlan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
 export const markdownToDoc: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const meetingsOn: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const meetsOn: (a: number, b: number, c: number, d: number) => [number, number, number];

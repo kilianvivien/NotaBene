@@ -131,6 +131,8 @@ export function isMentionableTitle(title: string): boolean;
  */
 export function isVocabularyWordCharacter(character: string): boolean;
 
+export function lectureReviewPlan(command: string, notes: string, tasks: string, now: string): string;
+
 /**
  * `markdownToDoc`, as the document's JSON. `resolve`, in the Obsidian
  * dialect, is called with each link's target and returns
@@ -258,6 +260,7 @@ export interface InitOutput {
     readonly isLowerCase: (a: number, b: number) => number;
     readonly isMentionableTitle: (a: number, b: number) => number;
     readonly isVocabularyWordCharacter: (a: number, b: number) => number;
+    readonly lectureReviewPlan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly markdownToDoc: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly meetingsOn: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly meetsOn: (a: number, b: number, c: number, d: number) => [number, number, number];

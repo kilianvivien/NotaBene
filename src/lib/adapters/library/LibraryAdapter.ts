@@ -11,6 +11,10 @@
  */
 import type {
   NoteEdit,
+  ReviewCommand,
+  ReviewError,
+  ReviewPlan,
+  ReviewReceipt,
   NoteBatch,
   NoteBatchError,
   NewNote,
@@ -34,6 +38,7 @@ import type {
   JournalEntry,
   Library,
   Note,
+  NoteDoc,
   NoteMatch,
   NoteSummary,
   NoteTemplate,
@@ -145,6 +150,19 @@ export interface SnapshotRetentionPolicy {
   forever?: boolean;
 }
 
+export type LectureReviewReceipt = Omit<ReviewReceipt, 'notes'> & {
+  notes: { noteId: string; updatedAt: string; before: NoteDoc }[];
+};
+export type ReviewOutcome =
+  | { Err: ReviewError }
+  | {
+      Ok: Omit<ReviewPlan, 'receipt' | 'notes' | 'create'> & {
+        receipt: LectureReviewReceipt;
+        notes: Note[];
+        create: Task[];
+      };
+    };
+
 export type NoteBatchOutcome = { Ok: Note | null } | { Err: NoteBatchError };
 export type TaskOutcome = { Ok: TaskPlan } | { Err: TaskError };
 
@@ -212,6 +230,7 @@ export interface LibraryAdapter {
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
   editNote(edit: NoteEdit): Promise<Note | null>;
+  reviewCommand(command: ReviewCommand): Promise<ReviewOutcome>;
   applyNoteBatch(
     command: NoteBatch,
     runId: string | null,

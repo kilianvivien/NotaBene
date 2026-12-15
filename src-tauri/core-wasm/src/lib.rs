@@ -875,3 +875,17 @@ pub fn note_batch_plan(command: &str, rows: &str, now: &str) -> Result<String, J
         serde_json::from_value(doc::parse_json(rows).map_err(js_error)?).map_err(js_error)?;
     to_json(&command.plan(rows, now))
 }
+
+#[wasm_bindgen(js_name = lectureReviewPlan)]
+pub fn lecture_review_plan(
+    command: &str,
+    notes: &str,
+    tasks: &str,
+    now: &str,
+) -> Result<String, JsError> {
+    let command: notabene_core::review::ReviewCommand =
+        serde_json::from_value(doc::parse_json(command).map_err(js_error)?).map_err(js_error)?;
+    let notes =
+        serde_json::from_value(doc::parse_json(notes).map_err(js_error)?).map_err(js_error)?;
+    to_json(&command.plan(notes, from_json(tasks)?, now))
+}
