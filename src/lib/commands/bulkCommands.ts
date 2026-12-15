@@ -26,7 +26,7 @@ import type { Note } from '@/lib/schema';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { applyNoteUpdate, createNoteCommand } from './noteCommands';
+import { applyNoteSelection, applyNoteUpdate, createNoteCommand } from './noteCommands';
 import { fail, ok, USER, type CommandContext, type CommandResult } from './types';
 
 /** What a bulk write did. `failed` names the notes that did not take, ready
@@ -182,27 +182,14 @@ export async function trashNotesCommand(
   context: CommandContext = USER,
   baseUpdatedAtByNoteId?: Record<string, string>,
 ): Promise<CommandResult<BulkResult>> {
-  if (!noteIds.length) return fail('invalid_input', 'nothing selected');
-  if (context.signal?.aborted) return fail('cancelled', 'cancelled');
-  await useEditorStore.getState().flush();
-
-  const conflict = await staleBulkNote(noteIds, baseUpdatedAtByNoteId);
-  if (conflict) return conflict;
-
-  const failed: BulkResult['failed'] = [];
-  let changed = 0;
-  for (const noteId of noteIds) {
-    try {
-      await library.trashNote(noteId);
-      changed += 1;
-    } catch (error) {
-      failed.push({ noteId, message: String(error) });
-    }
-  }
-
+  const result = await applyNoteSelection(
+    { kind: 'trash', ids: noteIds, trashed: true, bases: baseUpdatedAtByNoteId ?? null },
+    context,
+  );
+  if (!result.ok) return result;
   await closeAndDeselect(noteIds);
   await syncLibrary('notes');
-  return ok({ changed, failed });
+  return ok({ changed: result.value, failed: [] });
 }
 
 export async function restoreNotesCommand(
@@ -210,49 +197,14 @@ export async function restoreNotesCommand(
   context: CommandContext = USER,
   baseUpdatedAtByNoteId?: Record<string, string>,
 ): Promise<CommandResult<BulkResult>> {
-  if (!noteIds.length) return fail('invalid_input', 'nothing selected');
-  if (context.signal?.aborted) return fail('cancelled', 'cancelled');
-
-  const conflict = await staleBulkNote(noteIds, baseUpdatedAtByNoteId);
-  if (conflict) return conflict;
-
-  const failed: BulkResult['failed'] = [];
-  let changed = 0;
-  for (const noteId of noteIds) {
-    try {
-      await library.restoreNote(noteId);
-      changed += 1;
-    } catch (error) {
-      failed.push({ noteId, message: String(error) });
-    }
-  }
-
+  const result = await applyNoteSelection(
+    { kind: 'trash', ids: noteIds, trashed: false, bases: baseUpdatedAtByNoteId ?? null },
+    context,
+  );
+  if (!result.ok) return result;
   useUiStore.getState().clearMultiSelection();
   await syncLibrary('notes');
-  return ok({ changed, failed });
-}
-
-async function staleBulkNote(
-  noteIds: string[],
-  baseUpdatedAtByNoteId?: Record<string, string>,
-): Promise<CommandResult<BulkResult> | null> {
-  if (!baseUpdatedAtByNoteId) return null;
-  for (const noteId of noteIds) {
-    const note = await library.getNote(noteId);
-    if (!note) return fail('not_found', `no note ${noteId}`);
-    const expected = baseUpdatedAtByNoteId[noteId];
-    if (expected === undefined) {
-      return fail('invalid_input', `no revision token for note ${noteId}`);
-    }
-    if (expected !== note.updatedAt) {
-      return fail('conflict', 'a note changed after it was read', {
-        noteId,
-        expectedUpdatedAt: expected,
-        actualUpdatedAt: note.updatedAt,
-      });
-    }
-  }
-  return null;
+  return ok({ changed: result.value, failed: [] });
 }
 
 /**

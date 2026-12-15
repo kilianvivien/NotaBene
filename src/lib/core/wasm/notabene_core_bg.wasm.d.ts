@@ -7,6 +7,7 @@ export const adaptCase: (a: number, b: number, c: number, d: number) => [number,
 export const anchorRecurrence: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const ankiFileName: (a: number, b: number) => [number, number, number, number];
 export const attachFile: (a: number, b: number) => [number, number, number, number];
+export const buildNotes: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const convertMarkdownNote: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any, i: any) => [number, number, number, number];
 export const coreVersion: () => [number, number];
 export const currentMeeting: (a: number, b: number, c: number, d: number) => [number, number, number];
@@ -48,6 +49,7 @@ export const mergeAnnotations: (a: number, b: number, c: number, d: number, e: a
 export const nextOccurrence: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const normalizeTerm: (a: number, b: number) => [number, number];
 export const noteEditPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+export const noteSelectionPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const parseDocNode: (a: number, b: number) => [number, number];
 export const parseFrontmatter: (a: number, b: number) => [number, number, number, number];

@@ -117,3 +117,187 @@ impl NoteEdit {
         }))
     }
 }
+
+/// Only the importer can supply provenance and source dates. The webview
+/// strips them from single-note requests before assigning the id.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(optional_fields))]
+pub struct NewNote {
+    pub id: String,
+    pub title: Option<String>,
+    #[cfg_attr(feature = "bindings", ts(type = "unknown", optional))]
+    pub doc: Option<serde_json::Value>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub course_id: Option<String>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub section_id: Option<String>,
+    pub tag_ids: Option<Vec<String>>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub import_key: Option<String>,
+    pub imported_at: Option<String>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub lecture_key: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+impl NewNote {
+    pub fn build(self, now: &str) -> Result<Note, String> {
+        fn bounded(s: &str, max: usize) -> bool {
+            !s.is_empty() && s.encode_utf16().count() <= max
+        }
+        if !bounded(&self.id, 64)
+            || self
+                .title
+                .as_ref()
+                .is_some_and(|s| s.encode_utf16().count() > 500)
+            || self.import_key.as_ref().is_some_and(|s| !bounded(s, 2000))
+            || self.lecture_key.as_ref().is_some_and(|s| !bounded(s, 200))
+        {
+            return Err("invalid note input".into());
+        }
+        for date in [&self.created_at, &self.updated_at, &self.imported_at]
+            .into_iter()
+            .flatten()
+        {
+            DateTime::parse_from_rfc3339(date).map_err(|e| e.to_string())?;
+        }
+        let doc = self
+            .doc
+            .unwrap_or_else(|| serde_json::json!({"type":"doc","content":[{"type":"paragraph"}]}));
+        let parsed = NoteDoc::from_value(doc.clone()).map_err(|e| e.to_string())?;
+        Ok(Note {
+            id: self.id,
+            course_id: self.course_id,
+            section_id: self.section_id,
+            title: self
+                .title
+                .unwrap_or_else(|| crate::doc_text::derive_title(&parsed, "")),
+            doc,
+            plain_text: flatten_doc(&parsed),
+            tag_ids: self.tag_ids.unwrap_or_default(),
+            pinned: false,
+            archived: false,
+            trashed_at: None,
+            order: 0,
+            created_at: self.created_at.unwrap_or_else(|| now.into()),
+            updated_at: self.updated_at.unwrap_or_else(|| now.into()),
+            import_key: self.import_key,
+            imported_at: self.imported_at,
+            lecture_key: self.lecture_key,
+        })
+    }
+}
+
+/// Selection operations never replace document content or advance the content
+/// revision. An MCP restore can therefore use the revision it just trashed.
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+pub enum NoteSelection {
+    Trash {
+        ids: Vec<String>,
+        trashed: bool,
+        bases: Option<std::collections::HashMap<String, String>>,
+    },
+    Reorder {
+        ids: Vec<String>,
+    },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+pub struct NotePosition {
+    pub id: String,
+    pub updated_at: String,
+    pub trashed_at: Option<String>,
+    pub order: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+pub enum SelectionPlan {
+    Apply {
+        changes: Vec<NotePosition>,
+    },
+    Missing {
+        note_id: String,
+    },
+    Invalid {
+        note_id: String,
+    },
+    Conflict {
+        note_id: String,
+        expected_updated_at: String,
+        actual_updated_at: String,
+    },
+}
+
+impl NoteSelection {
+    pub fn ids(&self) -> &[String] {
+        match self {
+            Self::Trash { ids, .. } | Self::Reorder { ids } => ids,
+        }
+    }
+
+    pub fn plan(&self, rows: Vec<NotePosition>, now: &str) -> SelectionPlan {
+        let mut current: std::collections::HashMap<_, _> =
+            rows.into_iter().map(|row| (row.id.clone(), row)).collect();
+        let mut changes = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for (index, id) in self.ids().iter().enumerate() {
+            if !seen.insert(id) {
+                return SelectionPlan::Invalid {
+                    note_id: id.clone(),
+                };
+            }
+            let Some(mut row) = current.remove(id) else {
+                return SelectionPlan::Missing {
+                    note_id: id.clone(),
+                };
+            };
+            match self {
+                Self::Trash { trashed, bases, .. } => {
+                    if let Some(bases) = bases {
+                        let Some(expected) = bases.get(id) else {
+                            return SelectionPlan::Invalid {
+                                note_id: id.clone(),
+                            };
+                        };
+                        if expected != &row.updated_at {
+                            return SelectionPlan::Conflict {
+                                note_id: id.clone(),
+                                expected_updated_at: expected.clone(),
+                                actual_updated_at: row.updated_at,
+                            };
+                        }
+                    }
+                    if row.trashed_at.is_some() == *trashed {
+                        continue;
+                    }
+                    row.trashed_at = trashed.then(|| now.into());
+                }
+                Self::Reorder { .. } => {
+                    if row.order == index as i64 {
+                        continue;
+                    }
+                    row.order = index as i64;
+                }
+            }
+            changes.push(row);
+        }
+        SelectionPlan::Apply { changes }
+    }
+}

@@ -10,7 +10,7 @@ import {
   type AgentToolName,
 } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
-import { createNoteCommand, updateNoteCommand } from './noteCommands';
+import { createNoteCommand, trashNoteCommand, updateNoteCommand } from './noteCommands';
 import {
   executeAgentTool,
   finalizeAgentPlan,
@@ -398,7 +398,7 @@ describe('agent command boundary', () => {
   it('returns an originally trashed note to Trash when a restore run is undone', async () => {
     const created = await createNoteCommand({ title: 'In Trash', doc: emptyDoc() });
     if (!created.ok) throw new Error(created.message);
-    await library.trashNote(created.value.id);
+    await trashNoteCommand(created.value.id);
     const trashed = await library.getNote(created.value.id);
     if (!trashed) throw new Error('fixture failed');
     const record = run({ kind: 'selection', noteIds: [trashed.id] });

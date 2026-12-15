@@ -70,7 +70,8 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_search_notes', { query }),
   getNote: (noteId: string): Promise<Note | null> =>
     invoke('library_get_note', { noteId }),
-  upsertNote: (note: Note) => invoke('library_upsert_note', { note }),
+  createNotes: (inputs): Promise<Note[]> => invoke('library_create_notes', { inputs }),
+  upsertNote: (note: Note) => invoke('library_upsert_notes', { notes: [note] }),
   upsertNotes: (notes: Note[]) => invoke('library_upsert_notes', { notes }),
   findLectureNote: (lectureKey: string) =>
     invoke('library_find_lecture_note', { lectureKey }),
@@ -79,8 +80,7 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_list_imported_notes', { prefix }),
   listNoteTitles: (): Promise<NoteTitle[]> => invoke('library_list_note_titles'),
   editNote: (edit): Promise<Note | null> => invoke('library_edit_note', { edit }),
-  trashNote: (noteId: string) => invoke('library_trash_note', { noteId }),
-  restoreNote: (noteId: string) => invoke('library_restore_note', { noteId }),
+  applyNoteSelection: (command) => invoke('library_apply_note_selection', { command }),
   purgeNote: (noteId: string) => invoke('library_purge_note', { noteId }),
   listBacklinks: (noteId: string): Promise<Backlink[]> =>
     invoke('library_list_backlinks', { noteId }),

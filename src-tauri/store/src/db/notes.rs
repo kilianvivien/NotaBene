@@ -5,6 +5,7 @@
 //! It composes one SQL statement with bound parameters rather than filtering in
 //! Rust, so a 10 000-note library stays an index lookup.
 
+use notabene_core::note::{NewNote, NotePosition, NoteSelection, SelectionPlan};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OptionalExtension, Row};
 
 use super::model::{
@@ -1047,13 +1048,72 @@ fn doc_features(doc: &serde_json::Value) -> (bool, bool, bool) {
     flags
 }
 
-pub fn set_trashed(store: &Store, note_id: &str, trashed_at: Option<&str>) -> DbResult<()> {
-    store.write(crate::db::LibraryChange::Notes, |connection| {
-        connection.execute(
-            "UPDATE notes SET trashed_at = ?1 WHERE id = ?2",
-            rusqlite::params![trashed_at, note_id],
-        )?;
-        Ok(())
+/// Creation must never overwrite a durable note, even when an importer
+/// preassigned an id. A collision rolls back the entire chunk.
+pub fn create(store: &Store, inputs: Vec<NewNote>, now: &str) -> DbResult<Vec<Note>> {
+    let notes = inputs
+        .into_iter()
+        .map(|input| input.build(now).map_err(DbError::Other))
+        .collect::<DbResult<Vec<_>>>()?;
+    store.write(crate::db::LibraryChange::Notes, |tx| {
+        let mut exists = tx.prepare_cached("SELECT 1 FROM notes WHERE id = ?")?;
+        for note in &notes {
+            if exists.exists([&note.id])? {
+                return Err(DbError::Other("duplicate note id".into()));
+            }
+            upsert_in(tx, note)?;
+        }
+        resolve_id_links_in(tx, &notes)?;
+        Ok(notes)
+    })
+}
+
+/// Read only the metadata needed to check the whole selection. Neither
+/// operation may rewrite a document or discard an in-flight recovery row.
+pub fn apply_selection(
+    store: &Store,
+    command: &NoteSelection,
+    now: &str,
+) -> DbResult<SelectionPlan> {
+    store.write(crate::db::LibraryChange::Notes, |tx| {
+        let mut read =
+            tx.prepare_cached("SELECT updated_at, trashed_at, \"order\" FROM notes WHERE id = ?")?;
+        let mut rows = Vec::with_capacity(command.ids().len());
+        for id in command.ids() {
+            if let Some(position) = read
+                .query_row([id], |row| {
+                    Ok(NotePosition {
+                        id: id.clone(),
+                        updated_at: row.get(0)?,
+                        trashed_at: row.get(1)?,
+                        order: row.get(2)?,
+                    })
+                })
+                .optional()?
+            {
+                rows.push(position);
+            }
+        }
+        let plan = command.plan(rows, now);
+        if let SelectionPlan::Apply { changes } = &plan {
+            match command {
+                NoteSelection::Trash { .. } => {
+                    let mut write =
+                        tx.prepare_cached("UPDATE notes SET trashed_at = ? WHERE id = ?")?;
+                    for row in changes {
+                        write.execute(rusqlite::params![row.trashed_at, row.id])?;
+                    }
+                }
+                NoteSelection::Reorder { .. } => {
+                    let mut write =
+                        tx.prepare_cached("UPDATE notes SET \"order\" = ? WHERE id = ?")?;
+                    for row in changes {
+                        write.execute(rusqlite::params![row.order, row.id])?;
+                    }
+                }
+            }
+        }
+        Ok(plan)
     })
 }
 
@@ -1600,6 +1660,82 @@ mod tests {
         let store = &temporary.store;
         upsert_many(store, &[]).unwrap();
         assert_eq!(count(store, &NoteQuery::default()).unwrap(), 0);
+    }
+
+    #[test]
+    fn creation_derives_content_resolves_forward_ids_and_refuses_overwrites() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let now = "2026-07-27T00:00:00.000Z";
+        let inputs = serde_json::from_value(serde_json::json!([
+            {"id":"a","doc":note_linking_to_id("a", "A", "b", "Old title").doc},
+            {"id":"b","doc":note_with("b", "", "Derived title").doc,
+             "importKey":"vault:b","importedAt":now,"createdAt":"2020-01-02T00:00:00Z"}
+        ]))
+        .unwrap();
+        let created = create(store, inputs, now).unwrap();
+        assert_eq!(created[1].title, "Derived title");
+        assert_eq!(created[1].plain_text, "Derived title");
+        assert_eq!(link_target(store, "a").as_deref(), Some("b"));
+        let collision = serde_json::from_value(serde_json::json!([
+            {"id":"c"}, {"id":"b","title":"Overwrite"}
+        ]))
+        .unwrap();
+        assert!(create(store, collision, now).is_err());
+        assert!(get(store, "c").unwrap().is_none());
+        let saved = get(store, "b").unwrap().unwrap();
+        assert_eq!(saved.title, "Derived title");
+        assert_eq!(saved.import_key.as_deref(), Some("vault:b"));
+        assert_eq!(saved.created_at, "2020-01-02T00:00:00Z");
+        assert_eq!(saved.updated_at, now);
+    }
+
+    #[test]
+    fn selection_is_atomic_and_does_not_consume_a_recovery() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let first = note_with("a", "A", "original");
+        let second = note_with("b", "B", "second");
+        upsert_many(store, &[first.clone(), second.clone()]).unwrap();
+        let now = "2026-07-28T00:00:00.000Z";
+        crate::db::journal::write(
+            store,
+            &crate::db::journal::JournalEntry {
+                note_id: first.id.clone(),
+                doc: first.doc.clone(),
+                title: "Pending".into(),
+                written_at: now.into(),
+            },
+        )
+        .unwrap();
+        let ids = vec![second.id.clone(), first.id.clone()];
+        let trash = |trashed, base: &str| NoteSelection::Trash {
+            ids: ids.clone(),
+            trashed,
+            bases: Some(
+                [
+                    (second.id.clone(), second.updated_at.clone()),
+                    (first.id.clone(), base.into()),
+                ]
+                .into(),
+            ),
+        };
+        assert!(matches!(
+            apply_selection(store, &trash(true, "stale"), now).unwrap(),
+            SelectionPlan::Conflict { .. }
+        ));
+        assert!(get(store, "b").unwrap().unwrap().trashed_at.is_none());
+        apply_selection(store, &NoteSelection::Reorder { ids: ids.clone() }, now).unwrap();
+        for trashed in [true, false] {
+            let plan = apply_selection(store, &trash(trashed, &first.updated_at), now).unwrap();
+            assert!(matches!(plan, SelectionPlan::Apply { changes } if changes.len() == 2));
+            let saved = get(store, "a").unwrap().unwrap();
+            assert_eq!(saved.trashed_at.is_some(), trashed);
+            assert_eq!(saved.order, 1);
+            assert_eq!(saved.updated_at, first.updated_at);
+            assert_eq!(saved.doc, first.doc);
+        }
+        assert_eq!(crate::db::journal::pending(store).unwrap().len(), 1);
     }
 
     #[test]

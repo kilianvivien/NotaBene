@@ -11,6 +11,9 @@
  */
 import type {
   NoteEdit,
+  NewNote,
+  NoteSelection,
+  SelectionPlan,
   TaskCommand,
   TaskError,
   TaskPlan,
@@ -173,6 +176,8 @@ export interface LibraryAdapter {
    */
   searchNotes(query: NoteQuery): Promise<NoteMatch[]>;
   getNote(noteId: string): Promise<Note | null>;
+  /** Create only. An existing id fails the whole chunk. */
+  createNotes(inputs: NewNote[]): Promise<Note[]>;
   upsertNote(note: Note): Promise<void>;
   /**
    * Write a batch of notes atomically.
@@ -204,9 +209,7 @@ export interface LibraryAdapter {
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
   editNote(edit: NoteEdit): Promise<Note | null>;
-  /** Soft delete: sets `trashedAt`. Hard removal is `purgeNote`. */
-  trashNote(noteId: string): Promise<void>;
-  restoreNote(noteId: string): Promise<void>;
+  applyNoteSelection(command: NoteSelection): Promise<SelectionPlan>;
   purgeNote(noteId: string): Promise<void>;
   /** Notes whose id-backed wiki links point at this note. */
   listBacklinks(noteId: string): Promise<Backlink[]>;

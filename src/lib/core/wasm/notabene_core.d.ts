@@ -35,6 +35,8 @@ export function ankiFileName(deck: string): string;
 
 export function attachFile(input: string): string;
 
+export function buildNotes(inputs: string, now: string): string;
+
 /**
  * One Markdown file to a source note, as JSON. The resolvers answer with a
  * string or `null`.
@@ -155,6 +157,8 @@ export function normalizeTerm(value: string): string;
 
 export function noteEditPlan(edit: string, note: string, now: string): string;
 
+export function noteSelectionPlan(command: string, rows: string, now: string): string;
+
 export function organizationPlan(input: string, now: string): string;
 
 /**
@@ -221,6 +225,7 @@ export interface InitOutput {
     readonly anchorRecurrence: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly ankiFileName: (a: number, b: number) => [number, number, number, number];
     readonly attachFile: (a: number, b: number) => [number, number, number, number];
+    readonly buildNotes: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly convertMarkdownNote: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any, i: any) => [number, number, number, number];
     readonly coreVersion: () => [number, number];
     readonly currentMeeting: (a: number, b: number, c: number, d: number) => [number, number, number];
@@ -262,6 +267,7 @@ export interface InitOutput {
     readonly nextOccurrence: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly normalizeTerm: (a: number, b: number) => [number, number];
     readonly noteEditPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly noteSelectionPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly parseDocNode: (a: number, b: number) => [number, number];
     readonly parseFrontmatter: (a: number, b: number) => [number, number, number, number];

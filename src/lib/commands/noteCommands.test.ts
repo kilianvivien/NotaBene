@@ -6,6 +6,7 @@ import {
   createNoteCommand,
   createNotesCommand,
   emptyTrashCommand,
+  reorderNotesCommand,
   restoreSnapshotCommand,
   searchNotesCommand,
   trashNoteCommand,
@@ -214,8 +215,24 @@ describe('createNotesCommand', () => {
     expect(await library.countNotes({ scope: 'live' })).toBe(0);
   });
 
+  it('rolls back a chunk that would overwrite an existing note', async () => {
+    const first = await createNoteCommand({ title: 'Original' });
+    if (!first.ok) throw new Error(first.message);
+    const result = await createNotesCommand([
+      { id: 'fresh', title: 'New' },
+      { id: first.value.id, title: 'Collision' },
+    ]);
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'storage_failed',
+      details: { written: 0 },
+    });
+    expect(await library.getNote('fresh')).toBeNull();
+    expect(await library.getNote(first.value.id)).toEqual(first.value);
+  });
+
   it('chunks a large import rather than sending it as one payload', async () => {
-    const upsertNotes = vi.spyOn(library, 'upsertNotes');
+    const createNotes = vi.spyOn(library, 'createNotes');
     await createNotesCommand(
       Array.from({ length: 601 }, (_, index) => ({
         title: `Note ${index}`,
@@ -224,18 +241,19 @@ describe('createNotesCommand', () => {
     );
 
     // 250 + 250 + 101, and still one refresh at the end.
-    expect(upsertNotes).toHaveBeenCalledTimes(3);
-    expect(upsertNotes.mock.calls[0]?.[0]).toHaveLength(250);
-    expect(upsertNotes.mock.calls[2]?.[0]).toHaveLength(101);
+    expect(createNotes).toHaveBeenCalledTimes(3);
+    expect(createNotes.mock.calls[0]?.[0]).toHaveLength(250);
+    expect(createNotes.mock.calls[2]?.[0]).toHaveLength(101);
     expect(await library.countNotes({ scope: 'live' })).toBe(601);
   });
 
   it('says how many notes landed when a write fails part-way', async () => {
     // A large import commits chunk by chunk, so "storage failed" alone leaves
     // someone unable to tell whether to retry it or clean up after it.
-    const upsertNotes = vi.spyOn(library, 'upsertNotes');
-    upsertNotes.mockImplementationOnce(async () => {});
-    upsertNotes.mockImplementationOnce(async () => {
+    const realCreate = library.createNotes.bind(library);
+    const createNotes = vi.spyOn(library, 'createNotes');
+    createNotes.mockImplementationOnce(realCreate);
+    createNotes.mockImplementationOnce(async () => {
       throw new Error('disk full');
     });
 
@@ -289,7 +307,7 @@ describe('wiki title resolution', () => {
     const note = await createNoteCommand({ title: 'Trashed', doc: docOf('body') });
     expect(note.ok).toBe(true);
     if (!note.ok) return;
-    await library.trashNote(note.value.id);
+    await trashNoteCommand(note.value.id);
     expect(await library.resolveWikiTitle('Trashed')).toBe(note.value.id);
   });
 });
@@ -312,5 +330,30 @@ describe('emptyTrashCommand', () => {
     expect(await memoryLibraryAdapter.getNote(note.value.id)).toBeNull();
     expect(await memoryLibraryAdapter.getTask(task.value.id)).toBeNull();
     expect(useLibraryStore.getState().trashedTasks).toHaveLength(0);
+  });
+});
+
+describe('reorderNotesCommand', () => {
+  it('changes only the order and leaves pending recovery intact', async () => {
+    const created = await createNotesCommand([
+      { id: 'a', doc: docOf('saved') },
+      { id: 'b' },
+    ]);
+    if (!created.ok) throw new Error(created.message);
+    const original = created.value[0]!;
+    await library.writeJournal({
+      noteId: 'a',
+      doc: docOf('unsaved'),
+      title: 'Draft',
+      writtenAt: new Date(Date.parse(original.updatedAt) + 60000).toISOString(),
+    });
+    expect(await reorderNotesCommand(['b', 'a'])).toMatchObject({ ok: true });
+    expect(await library.getNote('a')).toEqual({ ...original, order: 1 });
+    expect(await library.pendingRecoveries()).toHaveLength(1);
+    expect(await reorderNotesCommand(['a', 'missing'])).toMatchObject({
+      ok: false,
+      code: 'not_found',
+    });
+    expect(await library.getNote('a')).toEqual({ ...original, order: 1 });
   });
 });

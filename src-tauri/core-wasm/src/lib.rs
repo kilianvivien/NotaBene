@@ -845,3 +845,24 @@ pub fn note_edit_plan(edit: &str, note: &str, now: &str) -> Result<String, JsErr
         .map_err(js_error)?;
     to_json(&edit.plan(note, now).map_err(js_error)?)
 }
+
+#[wasm_bindgen(js_name = buildNotes)]
+pub fn build_notes(inputs: &str, now: &str) -> Result<String, JsError> {
+    let inputs: Vec<notabene_core::note::NewNote> =
+        serde_json::from_value(notabene_core::doc::parse_json(inputs).map_err(js_error)?)
+            .map_err(js_error)?;
+    let notes = inputs
+        .into_iter()
+        .map(|input| input.build(now))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(js_error)?;
+    to_json(&notes)
+}
+
+#[wasm_bindgen(js_name = noteSelectionPlan)]
+pub fn note_selection_plan(command: &str, rows: &str, now: &str) -> Result<String, JsError> {
+    let command: notabene_core::note::NoteSelection =
+        serde_json::from_str(command).map_err(js_error)?;
+    let rows = serde_json::from_str(rows).map_err(js_error)?;
+    to_json(&command.plan(rows, now))
+}

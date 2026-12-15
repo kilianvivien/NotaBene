@@ -9,15 +9,10 @@
  */
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { z } from 'zod';
+import i18n from '@/lib/i18n';
 import { assets, library } from '@/lib/adapters';
-import {
-  createNote,
-  NoteDocSchema,
-  type Note,
-  type NoteDoc,
-  type NoteSummary,
-} from '@/lib/schema';
-import { deriveTitle, flattenDoc } from '@/lib/notes/docText';
+import { newId, NoteDocSchema, type Note, type NoteSummary } from '@/lib/schema';
+import type { NewNote, NoteSelection } from '@/lib/adapters/library/wire.generated';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { syncEditorNote, useEditorStore } from '@/lib/state/editorStore';
@@ -158,40 +153,16 @@ export async function applyNoteCreate(
 ): Promise<CommandResult<Note>> {
   const cancelled = cancelledIfRequested<Note>(context);
   if (cancelled) return cancelled;
-  const built = buildNote(input);
-  if (!built.ok) return built;
-
+  const parsed = CreateNoteInput.safeParse(input);
+  if (!parsed.success)
+    return fail('invalid_input', 'invalid note input', parsed.error.issues);
   try {
-    const stopped = cancelledIfRequested<Note>(context);
-    if (stopped) return stopped;
-    await library.upsertNote(built.value);
+    const [note] = await library.createNotes([{ ...parsed.data, id: newId() }]);
+    if (!note) return fail('storage_failed', i18n.t('save.error'));
+    return ok(note);
   } catch (error) {
     return fail('storage_failed', String(error));
   }
-  return ok(built.value);
-}
-
-/** Validate one input and turn it into the note that would be written. */
-function buildNote(
-  input: BatchNoteInput,
-  schema: typeof CreateNoteInput | typeof BatchNoteInput = CreateNoteInput,
-): CommandResult<Note> {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) {
-    return fail('invalid_input', 'invalid note input', parsed.error.issues);
-  }
-  const doc: NoteDoc = parsed.data.doc ?? {
-    type: 'doc',
-    content: [{ type: 'paragraph' }],
-  };
-  return ok(
-    createNote({
-      ...parsed.data,
-      doc,
-      plainText: flattenDoc(doc),
-      title: parsed.data.title ?? deriveTitle(doc, ''),
-    }),
-  );
 }
 
 /**
@@ -223,46 +194,43 @@ export async function createNotesCommand(
   if (cancelled) return cancelled;
   if (!inputs.length) return ok([]);
 
-  const notes: Note[] = [];
+  const pending: NewNote[] = [];
   const ids = new Set<string>();
   for (const [index, input] of inputs.entries()) {
-    const built = buildNote(input, BatchNoteInput);
-    // Two notes sharing a pre-minted id would silently become one row.
-    if (built.ok && ids.has(built.value.id)) {
+    const parsed = BatchNoteInput.safeParse(input);
+    if (!parsed.success) {
+      return fail('invalid_input', `invalid note input at ${index}`, {
+        index,
+        issues: parsed.error.issues,
+      });
+    }
+    const id = parsed.data.id ?? newId();
+    if (ids.has(id)) {
       return fail('invalid_input', `invalid note input at ${index}`, {
         index,
         issues: 'duplicate id',
       });
     }
-    if (built.ok) ids.add(built.value.id);
-    // Reported with its position: "note 412 of 900 is invalid" is actionable
-    // where "invalid note input" is not.
-    if (!built.ok) {
-      return fail('invalid_input', `invalid note input at ${index}`, {
-        index,
-        issues: built.details,
-      });
-    }
-    notes.push(built.value);
+    ids.add(id);
+    pending.push({ ...parsed.data, id });
   }
 
-  let written = 0;
+  const notes: Note[] = [];
   try {
-    for (let start = 0; start < notes.length; start += WRITE_CHUNK) {
+    for (let start = 0; start < pending.length; start += WRITE_CHUNK) {
       const stopped = cancelledIfRequested<Note[]>(context);
       if (stopped) {
         await syncLibrary('notes').catch(() => {});
         return stopped;
       }
-      const chunk = notes.slice(start, start + WRITE_CHUNK);
-      await library.upsertNotes(chunk);
-      written += chunk.length;
+      const chunk = pending.slice(start, start + WRITE_CHUNK);
+      notes.push(...(await library.createNotes(chunk)));
     }
   } catch (error) {
     // Say what landed. An import that reports only "storage failed" leaves
     // someone unable to tell whether to retry it or clean up after it.
     await syncLibrary('notes').catch(() => {});
-    return fail('storage_failed', String(error), { written });
+    return fail('storage_failed', String(error), { written: notes.length });
   }
 
   await syncLibrary('notes').catch(() => {});
@@ -400,41 +368,101 @@ export async function collectAssetGarbageCommand(): Promise<
   }
 }
 
-export async function trashNoteCommand(
-  noteId: string,
-  _context: CommandContext = USER,
-): Promise<CommandResult<void>> {
-  const existing = await library.getNote(noteId);
-  if (!existing) return fail('not_found', `no note ${noteId}`);
-
-  await library.trashNote(noteId);
-  const editor = useEditorStore.getState();
-  if (editor.note?.id === noteId) await editor.closeNote();
-
-  await syncLibrary('notes');
-  return ok(undefined);
-}
-
-export async function restoreNoteCommand(
-  noteId: string,
-  _context: CommandContext = USER,
-): Promise<CommandResult<void>> {
-  await library.restoreNote(noteId);
-  await syncLibrary('notes');
-  return ok(undefined);
-}
-
-export async function reorderNotesCommand(
-  orderedIds: string[],
-  _context: CommandContext = USER,
-): Promise<CommandResult<void>> {
-  await useEditorStore.getState().flush();
-  for (const [order, noteId] of orderedIds.entries()) {
-    const note = await library.getNote(noteId);
-    if (note) await library.upsertNote({ ...note, order });
+/** One transaction checks the selection and updates only its position or Trash state. */
+export async function applyNoteSelection(
+  command: NoteSelection,
+  context: CommandContext,
+): Promise<CommandResult<number>> {
+  if (!command.ids.length) return fail('invalid_input', 'nothing selected');
+  if (context.signal?.aborted) return fail('cancelled', 'cancelled');
+  try {
+    const editor = useEditorStore.getState();
+    if (
+      command.kind === 'trash' &&
+      command.trashed &&
+      editor.note &&
+      command.ids.includes(editor.note.id)
+    ) {
+      await editor.flush();
+      const current = useEditorStore.getState();
+      if (current.note?.id === editor.note.id && current.saveState === 'error') {
+        return fail(
+          current.conflict ? 'conflict' : 'storage_failed',
+          current.error ?? i18n.t('save.error'),
+        );
+      }
+    }
+    const stopped = cancelledIfRequested<number>(context);
+    if (stopped) return stopped;
+    const plan = await library.applyNoteSelection(command);
+    switch (plan.kind) {
+      case 'missing':
+        return fail('not_found', `no note ${plan.noteId}`);
+      case 'invalid':
+        return fail('invalid_input', i18n.t('error.invalidInput'), {
+          noteId: plan.noteId,
+        });
+      case 'conflict':
+        return fail('conflict', 'a note changed after it was read', {
+          noteId: plan.noteId,
+          expectedUpdatedAt: plan.expectedUpdatedAt,
+          actualUpdatedAt: plan.actualUpdatedAt,
+        });
+      case 'apply': {
+        useEditorStore.setState((state) => {
+          const note = state.note;
+          if (!note) return;
+          const row = plan.changes.find((item) => item.id === note.id);
+          if (row) {
+            note.order = row.order;
+            note.trashedAt = row.trashedAt;
+          }
+        });
+        return ok(plan.changes.length);
+      }
+    }
+  } catch (error) {
+    return fail('storage_failed', String(error));
   }
+}
+
+async function runNoteSelection(
+  command: NoteSelection,
+  context: CommandContext,
+): Promise<CommandResult<void>> {
+  const result = await applyNoteSelection(command, context);
+  if (!result.ok) return result;
+  const editor = useEditorStore.getState();
+  if (
+    command.kind === 'trash' &&
+    command.trashed &&
+    editor.note &&
+    command.ids.includes(editor.note.id)
+  )
+    await editor.closeNote();
   await syncLibrary('notes');
   return ok(undefined);
+}
+
+export function trashNoteCommand(noteId: string, context: CommandContext = USER) {
+  return runNoteSelection(
+    { kind: 'trash', ids: [noteId], trashed: true, bases: null },
+    context,
+  );
+}
+
+export function restoreNoteCommand(noteId: string, context: CommandContext = USER) {
+  return runNoteSelection(
+    { kind: 'trash', ids: [noteId], trashed: false, bases: null },
+    context,
+  );
+}
+
+export function reorderNotesCommand(
+  orderedIds: string[],
+  context: CommandContext = USER,
+) {
+  return runNoteSelection({ kind: 'reorder', ids: orderedIds }, context);
 }
 
 /**

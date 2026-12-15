@@ -5,7 +5,7 @@
 //! through the same command wrappers.
 
 use base64::Engine;
-use notabene_core::note::NoteEdit;
+use notabene_core::note::{NewNote, NoteEdit, NoteSelection, SelectionPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
@@ -176,8 +176,12 @@ pub fn library_get_note(store: State<'_, Store>, note_id: String) -> DbResult<Op
 }
 
 #[tauri::command]
-pub fn library_upsert_note(store: State<'_, Store>, note: Note) -> DbResult<()> {
-    notes::upsert(&store, &note)
+pub fn library_create_notes(store: State<'_, Store>, inputs: Vec<NewNote>) -> DbResult<Vec<Note>> {
+    notes::create(
+        &store,
+        inputs,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
 }
 
 /// Write a batch of notes in one transaction.
@@ -229,13 +233,15 @@ pub fn library_edit_note(store: State<'_, Store>, edit: NoteEdit) -> DbResult<Op
 }
 
 #[tauri::command]
-pub fn library_trash_note(store: State<'_, Store>, note_id: String) -> DbResult<()> {
-    notes::set_trashed(&store, &note_id, Some(&now()))
-}
-
-#[tauri::command]
-pub fn library_restore_note(store: State<'_, Store>, note_id: String) -> DbResult<()> {
-    notes::set_trashed(&store, &note_id, None)
+pub fn library_apply_note_selection(
+    store: State<'_, Store>,
+    command: NoteSelection,
+) -> DbResult<SelectionPlan> {
+    notes::apply_selection(
+        &store,
+        &command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
 }
 
 #[tauri::command]

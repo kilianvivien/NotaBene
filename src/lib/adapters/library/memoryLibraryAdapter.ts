@@ -41,12 +41,17 @@ import {
 import {
   taskRemindersJson,
   editTaskLinksJson,
+  buildNotesJson,
+  noteSelectionPlanJson,
   noteEditPlanJson,
   taskPlanJson,
   organizationPlanJson,
 } from '@/lib/core';
 import type {
   NoteEdit,
+  NewNote,
+  NoteSelection,
+  SelectionPlan,
   TaskCommand,
   OrganizationCommand,
   OrganizationPlan,
@@ -486,14 +491,47 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return plan.note;
   }
 
-  async trashNote(noteId: string): Promise<void> {
-    const note = this.library.notes.find((entry) => entry.id === noteId);
-    if (note) note.trashedAt = new Date().toISOString();
+  async createNotes(inputs: NewNote[]): Promise<Note[]> {
+    const notes: Note[] = JSON.parse(
+      buildNotesJson(JSON.stringify(inputs), new Date().toISOString()),
+    );
+    const ids = new Set(this.library.notes.map((note) => note.id));
+    for (const note of notes) {
+      if (ids.has(note.id)) throw new Error('duplicate note id');
+      ids.add(note.id);
+    }
+    for (const note of notes) this.storeNote(note);
+    return notes;
   }
 
-  async restoreNote(noteId: string): Promise<void> {
-    const note = this.library.notes.find((entry) => entry.id === noteId);
-    if (note) note.trashedAt = null;
+  async applyNoteSelection(command: NoteSelection): Promise<SelectionPlan> {
+    const ids = new Set(command.ids);
+    const notes = new Map(
+      this.library.notes
+        .filter((note) => ids.has(note.id))
+        .map((note) => [note.id, note]),
+    );
+    const rows = Array.from(notes.values(), ({ id, updatedAt, trashedAt, order }) => ({
+      id,
+      updatedAt,
+      trashedAt,
+      order,
+    }));
+    const plan: SelectionPlan = JSON.parse(
+      noteSelectionPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(rows),
+        new Date().toISOString(),
+      ),
+    );
+    if (plan.kind === 'apply') {
+      for (const row of plan.changes) {
+        const note = notes.get(row.id)!;
+        note.trashedAt = row.trashedAt;
+        note.order = row.order;
+      }
+    }
+    return plan;
   }
 
   async purgeNote(noteId: string): Promise<void> {

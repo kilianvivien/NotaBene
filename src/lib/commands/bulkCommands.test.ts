@@ -7,6 +7,7 @@ import {
   fileNotesCommand,
   mergeNotesCommand,
   mergeOrder,
+  restoreNotesCommand,
   tagNotesCommand,
   trashNotesCommand,
 } from './bulkCommands';
@@ -112,6 +113,30 @@ describe('trashNotesCommand', () => {
     expect(result.value.changed).toBe(2);
     expect((await library.getNote(a.id))?.trashedAt).toBeTruthy();
     expect(useUiStore.getState().multiSelection).toEqual([]);
+  });
+
+  it('keeps the original Trash date and refuses incomplete restore tokens atomically', async () => {
+    const a = await makeNote('A');
+    const b = await makeNote('B');
+    const ids = [a.id, b.id];
+    await trashNotesCommand(ids);
+    const before = await library.getNote(a.id);
+    expect(await trashNotesCommand(ids)).toMatchObject({
+      ok: true,
+      value: { changed: 0 },
+    });
+    expect(
+      await restoreNotesCommand(ids, { source: 'agent' }, { [a.id]: a.updatedAt }),
+    ).toMatchObject({ ok: false, code: 'invalid_input' });
+    expect(await library.getNote(a.id)).toEqual(before);
+    expect(
+      await restoreNotesCommand(
+        ids,
+        { source: 'agent' },
+        { [a.id]: a.updatedAt, [b.id]: b.updatedAt },
+      ),
+    ).toMatchObject({ ok: true, value: { changed: 2 } });
+    expect(await library.getNote(a.id)).toEqual(a);
   });
 
   it('checks every revision before moving the first note', async () => {
