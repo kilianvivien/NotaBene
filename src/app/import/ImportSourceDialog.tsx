@@ -213,6 +213,11 @@ export function ImportSourceDialog() {
     });
     setProgress(null);
     if (!result.ok) {
+      if (scan && (result.code === 'conflict' || result.code === 'not_found')) {
+        setError(t('importSource.error.changed'));
+        await replan(scan, existing);
+        return;
+      }
       setError(
         t('importSource.error.applyFailed', {
           count: (result.details as { written?: number } | undefined)?.written ?? 0,

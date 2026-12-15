@@ -5,6 +5,7 @@
 //! through the same command wrappers.
 
 use base64::Engine;
+use notabene_core::note::batch::{NoteBatch, NoteBatchError};
 use notabene_core::note::{NewNote, NoteEdit, NoteSelection, SelectionPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -230,6 +231,23 @@ pub fn library_list_note_titles(store: State<'_, Store>) -> DbResult<Vec<NoteTit
 #[tauri::command]
 pub fn library_edit_note(store: State<'_, Store>, edit: NoteEdit) -> DbResult<Option<Note>> {
     notes::edit(&store, edit, &format!("snap_{}", uuid_like()), &now())
+}
+
+#[tauri::command]
+pub fn library_apply_note_batch(
+    store: State<'_, Store>,
+    command: NoteBatch,
+    run_id: Option<String>,
+    editor_id: Option<String>,
+) -> DbResult<Result<Option<Note>, NoteBatchError>> {
+    notes::apply_batch(
+        &store,
+        command,
+        run_id.as_deref(),
+        editor_id.as_deref(),
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        || format!("snap_{}", uuid_like()),
+    )
 }
 
 #[tauri::command]

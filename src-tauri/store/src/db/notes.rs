@@ -5,6 +5,7 @@
 //! It composes one SQL statement with bound parameters rather than filtering in
 //! Rust, so a 10 000-note library stays an index lookup.
 
+use notabene_core::note::batch::{NoteBatch, NoteBatchError};
 use notabene_core::note::{NewNote, NotePosition, NoteSelection, SelectionPlan};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OptionalExtension, Row};
 
@@ -627,16 +628,13 @@ pub fn edit(
             return Ok(None);
         };
         if let Some(cause) = plan.cause {
-            tx.execute(
-                "INSERT INTO snapshots (id, note_id, doc_json, title, cause, run_id, created_at)
-                 SELECT ?1, id, doc_json, title, ?2, ?3, ?4 FROM notes WHERE id = ?5",
-                rusqlite::params![
-                    snapshot_id,
-                    cause,
-                    plan.run_id,
-                    plan.note.updated_at,
-                    plan.note.id
-                ],
+            snapshot_in(
+                tx,
+                snapshot_id,
+                &plan.note.id,
+                &cause,
+                plan.run_id.as_deref(),
+                &plan.note.updated_at,
             )?;
         }
         if !replace_in(tx, &plan.note, &base)? {
@@ -645,6 +643,101 @@ pub fn edit(
             ));
         }
         Ok(Some(plan.note))
+    })
+}
+
+fn snapshot_in(
+    tx: &Connection,
+    id: &str,
+    note_id: &str,
+    cause: &str,
+    run_id: Option<&str>,
+    at: &str,
+) -> DbResult<()> {
+    let count = tx.execute(
+        "INSERT INTO snapshots (id, note_id, doc_json, title, cause, run_id, created_at)
+         SELECT ?1, id, doc_json, title, ?2, ?3, ?4 FROM notes WHERE id = ?5",
+        rusqlite::params![id, cause, run_id, at, note_id],
+    )?;
+    if count != 1 {
+        return Err(DbError::Other("snapshot source disappeared".into()));
+    }
+    Ok(())
+}
+
+/// A merge and its source dispositions, or one chunk of re-import updates.
+/// Return only the created note or the open editor's row across IPC.
+pub fn apply_batch(
+    store: &Store,
+    command: NoteBatch,
+    run_id: Option<&str>,
+    editor_id: Option<&str>,
+    now: &str,
+    mut snapshot_id: impl FnMut() -> String,
+) -> DbResult<Result<Option<Note>, NoteBatchError>> {
+    store.write(crate::db::LibraryChange::Notes, |tx| {
+        let rows = command
+            .ids()
+            .into_iter()
+            .map(|id| get_in(tx, id))
+            .collect::<DbResult<Vec<_>>>()?;
+        let bases: Vec<_> = rows
+            .iter()
+            .flatten()
+            .map(|n| n.updated_at.clone())
+            .collect();
+        let plan = match command.plan(rows, now) {
+            Ok(plan) => plan,
+            Err(error) => return Ok(Err(error)),
+        };
+        if let Some(created) = &plan.created {
+            insert_new_in(tx, std::slice::from_ref(created))?;
+        }
+        for source in &plan.sources {
+            if let Some(cause) = plan.cause {
+                snapshot_in(
+                    tx,
+                    &snapshot_id(),
+                    &source.id,
+                    cause,
+                    run_id,
+                    &source.updated_at,
+                )?;
+            }
+            // Source documents and recovery journals stay untouched.
+            tx.execute(
+                "UPDATE notes SET archived = ?1, trashed_at = ?2, updated_at = ?3 WHERE id = ?4",
+                rusqlite::params![
+                    source.archived,
+                    source.trashed_at,
+                    source.updated_at,
+                    source.id
+                ],
+            )?;
+        }
+        for (note, base) in plan.updates.iter().zip(bases) {
+            snapshot_in(
+                tx,
+                &snapshot_id(),
+                &note.id,
+                "import",
+                run_id,
+                &note.updated_at,
+            )?;
+            if !replace_in(tx, note, &base)? {
+                return Err(DbError::Other(
+                    "note changed inside re-import transaction".into(),
+                ));
+            }
+        }
+        if !plan.updates.is_empty() {
+            resolve_id_links_in(tx, &plan.updates)?;
+        }
+        Ok(Ok(plan.created.or_else(|| {
+            plan.updates
+                .into_iter()
+                .find(|n| Some(n.id.as_str()) == editor_id)
+        })))
     })
 }
 
@@ -1056,16 +1149,20 @@ pub fn create(store: &Store, inputs: Vec<NewNote>, now: &str) -> DbResult<Vec<No
         .map(|input| input.build(now).map_err(DbError::Other))
         .collect::<DbResult<Vec<_>>>()?;
     store.write(crate::db::LibraryChange::Notes, |tx| {
-        let mut exists = tx.prepare_cached("SELECT 1 FROM notes WHERE id = ?")?;
-        for note in &notes {
-            if exists.exists([&note.id])? {
-                return Err(DbError::Other("duplicate note id".into()));
-            }
-            upsert_in(tx, note)?;
-        }
-        resolve_id_links_in(tx, &notes)?;
+        insert_new_in(tx, &notes)?;
         Ok(notes)
     })
+}
+
+fn insert_new_in(tx: &Connection, notes: &[Note]) -> DbResult<()> {
+    let mut exists = tx.prepare_cached("SELECT 1 FROM notes WHERE id = ?")?;
+    for note in notes {
+        if exists.exists([&note.id])? {
+            return Err(DbError::Other("duplicate note id".into()));
+        }
+        upsert_in(tx, note)?;
+    }
+    resolve_id_links_in(tx, notes)
 }
 
 /// Read only the metadata needed to check the whole selection. Neither
@@ -1660,6 +1757,102 @@ mod tests {
         let store = &temporary.store;
         upsert_many(store, &[]).unwrap();
         assert_eq!(count(store, &NoteQuery::default()).unwrap(), 0);
+    }
+
+    #[test]
+    fn merge_rolls_back_creation_and_first_source_if_second_archive_fails() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let mut a = note_with("a", "Alpha", "First");
+        a.doc["content"][0]["type"] = "heading".into();
+        let b = note_with("b", "Beta", "Second");
+        upsert_many(store, &[a.clone(), b.clone()]).unwrap();
+        let command = || {
+            serde_json::from_value(serde_json::json!({
+                "kind":"merge","ids":["b","a"],"id":"merged","untitled":"Untitled","agent":true,
+                "fate":"archive","bases":{"a":a.updated_at,"b":b.updated_at}
+            }))
+            .unwrap()
+        };
+        let now = "2026-07-29T00:00:00.000Z";
+        // Collide on the second snapshot after the new note and first
+        // archive have both been written.
+        assert!(apply_batch(store, command(), Some("run"), None, now, || "same".into()).is_err());
+        assert!(get(store, "merged").unwrap().is_none());
+        assert!(!get(store, "b").unwrap().unwrap().archived);
+        assert!(list_snapshots(store, "b").unwrap().is_empty());
+        let mut index = 0;
+        let merged = apply_batch(store, command(), Some("run"), None, now, || {
+            index += 1;
+            format!("snap-{index}")
+        })
+        .unwrap()
+        .unwrap()
+        .unwrap();
+        assert_eq!(merged.title, "Beta");
+        assert_eq!(merged.doc["content"][2]["type"], "horizontalRule");
+        assert_eq!(merged.doc["content"][4]["attrs"]["level"], 2);
+        for id in ["a", "b"] {
+            assert!(get(store, id).unwrap().unwrap().archived);
+            let versions = list_snapshots(store, id).unwrap();
+            assert_eq!(versions.len(), 1);
+            assert_eq!(versions[0].cause, "agent");
+            assert_eq!(versions[0].run_id.as_deref(), Some("run"));
+        }
+    }
+
+    #[test]
+    fn reimport_checks_preview_and_rolls_back_every_snapshot_and_link_on_failure() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let mut a = note_with("a", "Mine", "First");
+        a.import_key = Some("vault:a".into());
+        a.pinned = true;
+        let mut b = note_with("b", "Beta", "Second");
+        b.import_key = Some("vault:b".into());
+        upsert_many(store, &[a.clone(), b.clone()]).unwrap();
+        let now = "2026-07-29T00:00:00.000Z";
+        let command = |base: &str| {
+            serde_json::from_value(serde_json::json!({
+                "kind":"reimport","updates":[
+                    {"noteId":"a","baseUpdatedAt":a.updated_at,"importKey":"vault:a","tagIds":[],
+                     "doc":note_linking_to_id("a", "Mine", "b", "Old title").doc},
+                    {"noteId":"b","baseUpdatedAt":base,"importKey":"vault:b","tagIds":[],
+                     "doc":note_with("b", "Beta", "Replacement").doc}
+                ]
+            }))
+            .unwrap()
+        };
+        assert!(matches!(
+            apply_batch(store, command("stale"), None, None, now, || unreachable!()).unwrap(),
+            Err(NoteBatchError::Conflict { .. })
+        ));
+        assert!(
+            apply_batch(store, command(&b.updated_at), None, None, now, || "same"
+                .into())
+            .is_err()
+        );
+        assert_eq!(get(store, "a").unwrap().unwrap().doc, a.doc);
+        assert!(link_target(store, "a").is_none());
+        assert!(list_snapshots(store, "a").unwrap().is_empty());
+        let mut index = 0;
+        let saved = apply_batch(store, command(&b.updated_at), None, Some("b"), now, || {
+            index += 1;
+            format!("snapshot-{index}")
+        })
+        .unwrap()
+        .unwrap()
+        .unwrap();
+        assert_eq!(saved.plain_text, "Replacement");
+        assert_eq!(
+            saved.imported_at.as_deref(),
+            Some(saved.updated_at.as_str())
+        );
+        assert_eq!(link_target(store, "a").as_deref(), Some("b"));
+        assert!(get(store, "a").unwrap().unwrap().pinned);
+        let before = get_snapshot(store, "snapshot-1").unwrap().unwrap();
+        assert_eq!(before.cause, "import");
+        assert_eq!(before.doc, a.doc);
     }
 
     #[test]

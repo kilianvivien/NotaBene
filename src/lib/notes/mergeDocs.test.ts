@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoteHeadings, mergeNoteDocs } from './mergeDocs';
+import { demoteHeadings, mergeNoteDocs } from './oracle/mergeDocs';
 import type { DocNode, NoteDoc } from '@/lib/schema';
 
 const OPTIONS = { untitledLabel: 'Untitled note' };

@@ -25,9 +25,10 @@ import {
   type SourceId,
   type SourceScan,
 } from '@/lib/import/sources';
-import { flattenDoc } from '@/lib/notes/docText';
-import type { Course, DocNode, Note, NoteDoc, Section } from '@/lib/schema';
-import { useEditorStore } from '@/lib/state/editorStore';
+import { withNoteWrite } from '@/lib/notes/writeQueue';
+import type { ReimportUpdate } from '@/lib/adapters/library/wire.generated';
+import type { Course, DocNode, NoteDoc, Section } from '@/lib/schema';
+import { syncEditorNote, useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { storeImageCommand } from './assetCommands';
 import { createNotesCommand, type BatchNoteInput } from './noteCommands';
@@ -357,46 +358,75 @@ export async function applySourceImportCommand(
     summary.created = created.value.length;
   }
 
-  // 5. Notes imported before and changed since: the current version goes into
-  // history first, as a re-import rather than an anonymous save.
-  const updates: Note[] = [];
-  for (const note of writing) {
-    if (note.action !== 'update') continue;
-    const existing = await library.getNote(note.noteId);
-    if (!existing) continue;
-    try {
-      await library.createSnapshot(existing.id, 'import', context.agentRunId);
-    } catch {
-      // As in `applyNoteUpdate`: a lost undo point must not block the write.
-    }
-    const doc = withAssets(note.doc, note, stored);
-    updates.push({
-      ...existing,
-      doc,
-      plainText: flattenDoc(doc),
-      tagIds: [...new Set([...existing.tagIds, ...tagsFor(note)])],
-      importedAt: now,
-      updatedAt: now,
-    });
-  }
+  // 5. A chunk is one transaction against the revisions shown in preview.
+  // Never look up a newer base here: that would authorize an unseen edit.
+  const updates = writing.filter((note) => note.action === 'update');
+  const written = () => summary.created + summary.updated;
   try {
     for (let start = 0; start < updates.length; start += 250) {
-      await library.upsertNotes(updates.slice(start, start + 250));
-      summary.updated += Math.min(250, updates.length - start);
+      const chunk: ReimportUpdate[] = [];
+      for (const note of updates.slice(start, start + 250)) {
+        if (!note.baseUpdatedAt)
+          return fail('invalid_input', 'invalid import revision', { written: written() });
+        chunk.push({
+          noteId: note.noteId,
+          importKey: note.importKey,
+          baseUpdatedAt: note.baseUpdatedAt,
+          doc: withAssets(note.doc, note, stored),
+          tagIds: tagsFor(note),
+        });
+      }
+      const open = useEditorStore.getState().note;
+      const editorId =
+        open && chunk.some((item) => item.noteId === open.id) ? open.id : null;
+      const applyChunk = async (): Promise<CommandResult<void>> => {
+        if (context.signal?.aborted)
+          return fail('cancelled', 'cancelled', { written: written() });
+        const editor = useEditorStore.getState();
+        const previous = editor.note?.id === editorId ? editor.note : null;
+        if (
+          previous &&
+          (editor.saveState === 'error' ||
+            editor.saveState === 'dirty' ||
+            editor.saveState === 'saving')
+        ) {
+          return fail('conflict', 'a note changed after it was read', {
+            written: written(),
+          });
+        }
+        const result = await library.applyNoteBatch(
+          { kind: 'reimport', updates: chunk },
+          context.agentRunId ?? null,
+          editorId,
+        );
+        if ('Err' in result) {
+          const error = result.Err;
+          return fail(
+            error.code,
+            error.code === 'invalid_input'
+              ? 'invalid import update'
+              : 'a note changed after it was read',
+            { ...error, written: written() },
+          );
+        }
+        summary.updated += chunk.length;
+        if (previous && result.Ok) syncEditorNote(previous, result.Ok);
+        return ok(undefined);
+      };
+      const result = editorId
+        ? await withNoteWrite(editorId, applyChunk)
+        : await applyChunk();
+      if (!result.ok) return result;
     }
   } catch (error) {
-    return fail('storage_failed', String(error), {
-      written: summary.created + summary.updated,
-    });
+    return fail('storage_failed', String(error), { written: written() });
+  } finally {
+    await Promise.all([
+      useLibraryStore.getState().refreshCourses(),
+      syncLibrary('notes'),
+    ]).catch(() => {});
   }
   options.onProgress?.({ phase: 'notes', done: writing.length, total: writing.length });
-
-  const store = useLibraryStore.getState();
-  await Promise.all([store.refreshCourses(), syncLibrary('notes')]).catch(() => {});
-  const editor = useEditorStore.getState();
-  if (editor.note && updates.some((note) => note.id === editor.note?.id)) {
-    await editor.openNote(editor.note.id);
-  }
   measureSince('notabene-source-import', started, { notes: writing.length });
   return ok(summary);
 }

@@ -80,6 +80,8 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_list_imported_notes', { prefix }),
   listNoteTitles: (): Promise<NoteTitle[]> => invoke('library_list_note_titles'),
   editNote: (edit): Promise<Note | null> => invoke('library_edit_note', { edit }),
+  applyNoteBatch: (command, runId, editorId) =>
+    invoke('library_apply_note_batch', { command, runId, editorId }),
   applyNoteSelection: (command) => invoke('library_apply_note_selection', { command }),
   purgeNote: (noteId: string) => invoke('library_purge_note', { noteId }),
   listBacklinks: (noteId: string): Promise<Backlink[]> =>

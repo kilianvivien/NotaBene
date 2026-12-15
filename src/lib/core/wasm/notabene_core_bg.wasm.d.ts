@@ -48,6 +48,7 @@ export const mentionindex_new: (a: number, b: number) => number;
 export const mergeAnnotations: (a: number, b: number, c: number, d: number, e: any) => [number, number, number, number];
 export const nextOccurrence: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const normalizeTerm: (a: number, b: number) => [number, number];
+export const noteBatchPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const noteEditPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const noteSelectionPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];

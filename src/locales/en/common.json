@@ -2492,6 +2492,7 @@
       "archiveTooLarge": "This archive is too large to import in one go. Export a smaller part of the workspace.",
       "empty": "No notes were found there.",
       "storage_failed": "The library could not be read.",
+      "changed": "A note changed since the preview. Earlier batches were kept. Review the refreshed preview before importing again.",
       "applyFailed_one": "The import stopped part-way. {{count}} note was written before it did.",
       "applyFailed_other": "The import stopped part-way. {{count}} notes were written before it did."
     },

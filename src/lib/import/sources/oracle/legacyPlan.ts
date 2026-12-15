@@ -51,6 +51,8 @@ export interface PlannedNote {
   noteId: string;
   /** The note an earlier import wrote, if there is one. */
   existingId: string | null;
+  /** Durable revision shown in this preview. */
+  baseUpdatedAt: string | null;
   title: string;
   /** The title was changed to keep it unique. */
   renamed: boolean;
@@ -154,6 +156,7 @@ export function planSourceImport(scan: SourceScan, context: PlanContext): Import
         importKey,
         noteId: match.id,
         existingId: match.id,
+        baseUpdatedAt: match.updatedAt,
         title: match.title,
         renamed: false,
         match,
@@ -175,6 +178,7 @@ export function planSourceImport(scan: SourceScan, context: PlanContext): Import
       importKey,
       noteId: newId(),
       existingId: match?.id ?? null,
+      baseUpdatedAt: null,
       title,
       renamed: title !== base,
       match: null,

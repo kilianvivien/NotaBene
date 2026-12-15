@@ -1,5 +1,6 @@
 //! A note edit is based on one durable revision. The host commits the plan
 //! together with its pre-edit snapshot, links, search index and journal removal.
+pub mod batch;
 use crate::{doc::NoteDoc, doc_text::flatten_doc, library::Note, present};
 use chrono::{DateTime, SecondsFormat};
 use serde::{Deserialize, Serialize};
@@ -101,15 +102,7 @@ impl NoteEdit {
             note.archived = archived;
         }
 
-        // Two commands in one millisecond must never share a concurrency token.
-        let parse = |s: &str| DateTime::parse_from_rfc3339(s).map_err(|e| e.to_string());
-        let next = parse(&note.updated_at)?
-            .checked_add_signed(chrono::Duration::milliseconds(1))
-            .ok_or("note timestamp overflow")?;
-        note.updated_at = parse(now)?
-            .max(next)
-            .to_utc()
-            .to_rfc3339_opts(SecondsFormat::Millis, true);
+        note.updated_at = next_revision(&note.updated_at, now)?;
         Ok(Some(EditPlan {
             note,
             cause,
@@ -118,9 +111,21 @@ impl NoteEdit {
     }
 }
 
+fn next_revision(base: &str, now: &str) -> Result<String, String> {
+    // Two commands in one millisecond must never share a concurrency token.
+    let parse = |s: &str| DateTime::parse_from_rfc3339(s).map_err(|e| e.to_string());
+    let next = parse(base)?
+        .checked_add_signed(chrono::Duration::milliseconds(1))
+        .ok_or("note timestamp overflow")?;
+    Ok(parse(now)?
+        .max(next)
+        .to_utc()
+        .to_rfc3339_opts(SecondsFormat::Millis, true))
+}
+
 /// Only the importer can supply provenance and source dates. The webview
 /// strips them from single-note requests before assigning the id.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(optional_fields))]
 pub struct NewNote {

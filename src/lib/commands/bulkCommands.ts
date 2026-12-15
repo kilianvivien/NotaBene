@@ -21,13 +21,19 @@
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { library } from '@/lib/adapters';
 import i18n from '@/lib/i18n';
-import { mergeNoteDocs } from '@/lib/notes/mergeDocs';
-import type { Note } from '@/lib/schema';
+import { newId, type Note } from '@/lib/schema';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { applyNoteSelection, applyNoteUpdate, createNoteCommand } from './noteCommands';
-import { fail, ok, USER, type CommandContext, type CommandResult } from './types';
+import { applyNoteSelection, applyNoteUpdate } from './noteCommands';
+import {
+  cancelledIfRequested,
+  fail,
+  ok,
+  USER,
+  type CommandContext,
+  type CommandResult,
+} from './types';
 
 /** What a bulk write did. `failed` names the notes that did not take, ready
  * for the day the shell can say "9 of 11 moved" instead of nothing. */
@@ -207,88 +213,68 @@ export async function restoreNotesCommand(
   return ok({ changed: result.value, failed: [] });
 }
 
-/**
- * Collect a selection into a single new note.
- *
- * `input.noteIds` is the running order, not a set — `mergeOrder` supplies the
- * default and the dialog may have rearranged it. Ids that no longer resolve
- * are dropped rather than failing the merge, which is why the order is
- * reapplied to the notes that did load.
- *
- * The new note inherits the course only when every source agreed on one —
- * the same rule `synthesizeNotesCommand` uses, and for the same reason: a
- * merge spanning three courses belongs to none of them. Tags are the union,
- * because a tag is a claim about the content, and the content is all still
- * there.
- */
+/** Rust reads the sources in dialog order and commits their disposition
+ * with the merged note. Only a successful commit may change the selection. */
 export async function mergeNotesCommand(
   input: MergeNotesInput,
   context: CommandContext = USER,
 ): Promise<CommandResult<Note>> {
-  if (input.noteIds.length < 2) {
-    return fail('invalid_input', 'choose at least two notes to merge');
-  }
+  const cancelled = cancelledIfRequested<Note>(context);
+  if (cancelled) return cancelled;
   await useEditorStore.getState().flush();
-
-  const notes = await loadNotes(input.noteIds);
-  if (notes.length < 2) {
-    return fail('not_found', 'choose at least two notes to merge');
+  const editor = useEditorStore.getState();
+  if (
+    editor.note &&
+    input.noteIds.includes(editor.note.id) &&
+    editor.saveState === 'error'
+  ) {
+    return fail(
+      editor.conflict ? 'conflict' : 'storage_failed',
+      editor.error ?? i18n.t('save.error'),
+    );
   }
-
-  const byId = new Map(notes.map((note) => [note.id, note]));
-  const ordered = input.noteIds
-    .map((noteId) => byId.get(noteId))
-    .filter((note): note is Note => note !== undefined);
-  for (const note of ordered) {
-    const expected = input.baseUpdatedAtByNoteId?.[note.id];
-    if (expected !== undefined && expected !== note.updatedAt) {
-      return fail('conflict', 'a note changed after it was read', {
-        noteId: note.id,
-        expectedUpdatedAt: expected,
-        actualUpdatedAt: note.updatedAt,
-      });
+  const stopped = cancelledIfRequested<Note>(context);
+  if (stopped) return stopped;
+  let created: Note;
+  try {
+    const result = await library.applyNoteBatch(
+      {
+        kind: 'merge',
+        id: newId(),
+        ids: input.noteIds,
+        bases: input.baseUpdatedAtByNoteId ?? null,
+        title: input.title ?? null,
+        untitled: i18n.t('noteList.untitled'),
+        fate: input.sourceFate,
+        agent: context.source === 'agent',
+      },
+      context.agentRunId ?? null,
+      null,
+    );
+    if ('Err' in result) {
+      const error = result.Err;
+      if (error.code === 'not_found') return fail(error.code, `no note ${error.noteId}`);
+      if (error.code === 'conflict')
+        return fail(error.code, 'a note changed after it was read', error);
+      return fail(error.code, 'choose at least two notes to merge');
     }
-  }
-  const untitledLabel = i18n.t('noteList.untitled');
-  const doc = mergeNoteDocs(
-    ordered.map((note) => ({ title: note.title, doc: note.doc })),
-    { untitledLabel },
-  );
-
-  const courseIds = new Set(ordered.map((note) => note.courseId ?? null));
-  const courseId = courseIds.size === 1 ? (ordered[0]?.courseId ?? null) : null;
-  const sectionIds = new Set(ordered.map((note) => note.sectionId ?? null));
-  const sectionId =
-    courseId && sectionIds.size === 1 ? (ordered[0]?.sectionId ?? null) : null;
-  const tagIds = [...new Set(ordered.flatMap((note) => note.tagIds))];
-
-  const created = await createNoteCommand(
-    {
-      title: input.title?.trim() || ordered[0]?.title || untitledLabel,
-      doc,
-      courseId,
-      sectionId,
-      tagIds,
-    },
-    context,
-  );
-  if (!created.ok) return created;
-
-  // Only after the merged note exists. Trashing first would leave a student
-  // whose disk filled up mid-write with neither the sources nor the merge.
-  const sourceIds = ordered.map((note) => note.id);
-  if (input.sourceFate === 'trash') await trashNotesCommand(sourceIds, context);
-  else if (input.sourceFate === 'archive') {
-    await archiveNotesCommand(sourceIds, true, context);
+    if (!result.Ok) return fail('storage_failed', i18n.t('save.error'));
+    created = result.Ok;
+  } catch (error) {
+    return fail('storage_failed', String(error));
   }
 
+  // A read-cache failure after commit must not invite a second merge or
+  // hide the id from the agent's undo journal.
   const ui = useUiStore.getState();
   ui.clearMultiSelection();
-  ui.selectNote(created.value.id);
-  await useEditorStore.getState().openNote(created.value.id);
-  await useLibraryStore.getState().refreshTags();
-  await syncLibrary('notes');
-  return created;
+  ui.selectNote(created.id);
+  await Promise.allSettled([
+    useEditorStore.getState().openNote(created.id),
+    useLibraryStore.getState().refreshTags(),
+    syncLibrary('notes'),
+  ]);
+  return ok(created);
 }
 
 /** Close the editor if it is showing a note that just left the view, and drop

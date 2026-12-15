@@ -866,3 +866,12 @@ pub fn note_selection_plan(command: &str, rows: &str, now: &str) -> Result<Strin
     let rows = serde_json::from_str(rows).map_err(js_error)?;
     to_json(&command.plan(rows, now))
 }
+
+#[wasm_bindgen(js_name = noteBatchPlan)]
+pub fn note_batch_plan(command: &str, rows: &str, now: &str) -> Result<String, JsError> {
+    let command: notabene_core::note::batch::NoteBatch =
+        serde_json::from_value(doc::parse_json(command).map_err(js_error)?).map_err(js_error)?;
+    let rows =
+        serde_json::from_value(doc::parse_json(rows).map_err(js_error)?).map_err(js_error)?;
+    to_json(&command.plan(rows, now))
+}

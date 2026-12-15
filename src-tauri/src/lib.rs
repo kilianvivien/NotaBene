@@ -216,6 +216,7 @@ pub fn run() {
             commands::library_list_imported_notes,
             commands::library_list_note_titles,
             commands::library_edit_note,
+            commands::library_apply_note_batch,
             commands::library_apply_note_selection,
             commands::library_purge_note,
             commands::library_list_backlinks,

@@ -44,11 +44,14 @@ import {
   buildNotesJson,
   noteSelectionPlanJson,
   noteEditPlanJson,
+  noteBatchPlanJson,
   taskPlanJson,
   organizationPlanJson,
 } from '@/lib/core';
 import type {
   NoteEdit,
+  NoteBatch,
+  NoteBatchError,
   NewNote,
   NoteSelection,
   SelectionPlan,
@@ -56,7 +59,7 @@ import type {
   OrganizationCommand,
   OrganizationPlan,
 } from './wire.generated';
-import type { TaskOutcome } from './LibraryAdapter';
+import type { NoteBatchOutcome, TaskOutcome } from './LibraryAdapter';
 import { flattenDoc, docHasFeature } from '@/lib/notes/docText';
 import { retainedSnapshotIds } from '@/lib/history/retention';
 import { fold } from '@/lib/search/fold';
@@ -502,6 +505,54 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     }
     for (const note of notes) this.storeNote(note);
     return notes;
+  }
+
+  async applyNoteBatch(
+    command: NoteBatch,
+    runId: string | null,
+    editorId: string | null,
+  ): Promise<NoteBatchOutcome> {
+    const ids =
+      command.kind === 'merge' ? command.ids : command.updates.map((u) => u.noteId);
+    const current = new Map(this.library.notes.map((note) => [note.id, note]));
+    const result:
+      | { Err: NoteBatchError }
+      | {
+          Ok: {
+            created: Note | null;
+            sources: Pick<Note, 'id' | 'archived' | 'trashedAt' | 'updatedAt'>[];
+            updates: Note[];
+            cause: SnapshotCause | null;
+          };
+        } = JSON.parse(
+      noteBatchPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(ids.map((id) => current.get(id))),
+        new Date().toISOString(),
+      ),
+    );
+    if ('Err' in result) return result;
+    const { created, sources, updates, cause } = result.Ok;
+    if (created && current.has(created.id)) throw new Error('duplicate note id');
+    const snapshots = cause
+      ? [...sources, ...updates].map(({ id, updatedAt }) => {
+          const previous = current.get(id)!;
+          return {
+            id: newId(),
+            noteId: id,
+            title: previous.title,
+            doc: clone(previous.doc),
+            cause,
+            runId,
+            createdAt: updatedAt,
+          };
+        })
+      : [];
+    if (created) this.storeNote(created);
+    for (const change of sources) Object.assign(current.get(change.id)!, change);
+    for (const note of updates) this.storeNote(note);
+    this.library.snapshots.push(...snapshots);
+    return { Ok: created ?? updates.find((note) => note.id === editorId) ?? null };
   }
 
   async applyNoteSelection(command: NoteSelection): Promise<SelectionPlan> {

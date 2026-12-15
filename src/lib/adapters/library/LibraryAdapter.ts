@@ -11,6 +11,8 @@
  */
 import type {
   NoteEdit,
+  NoteBatch,
+  NoteBatchError,
   NewNote,
   NoteSelection,
   SelectionPlan,
@@ -143,6 +145,7 @@ export interface SnapshotRetentionPolicy {
   forever?: boolean;
 }
 
+export type NoteBatchOutcome = { Ok: Note | null } | { Err: NoteBatchError };
 export type TaskOutcome = { Ok: TaskPlan } | { Err: TaskError };
 
 export interface LibraryAdapter {
@@ -209,6 +212,11 @@ export interface LibraryAdapter {
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
   editNote(edit: NoteEdit): Promise<Note | null>;
+  applyNoteBatch(
+    command: NoteBatch,
+    runId: string | null,
+    editorId: string | null,
+  ): Promise<NoteBatchOutcome>;
   applyNoteSelection(command: NoteSelection): Promise<SelectionPlan>;
   purgeNote(noteId: string): Promise<void>;
   /** Notes whose id-backed wiki links point at this note. */

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { library } from '@/lib/adapters';
+import { useEditorStore } from '@/lib/state/editorStore';
+import { updateNoteCommand } from './noteCommands';
 import { createMemoryFolderImportAdapter } from '@/lib/adapters/folderImport/memoryFolderImportAdapter';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createFolderSource } from '@/lib/import/sources/folderSource';
@@ -129,6 +131,82 @@ describe('applySourceImportCommand', () => {
     // Still one course: the second import found "Physics" rather than making
     // another.
     expect(await library.listCourses()).toHaveLength(1);
+  });
+
+  it('refuses the whole update chunk if a note changed after preview', async () => {
+    const options = { mapping: { kind: 'folders' }, keepTags: false } as const;
+    const initial = await planSourceImportCommand(await scan(), 'obsidian', 'update');
+    if (!initial.ok) throw new Error(initial.message);
+    await applySourceImportCommand(initial.value, options);
+    const files = tree('Revised lecture');
+    files['/vault']['Physics/Labs/Pendulum.md'] = 'Revised lab';
+    const preview = await planSourceImportCommand(
+      await scan(files),
+      'obsidian',
+      'update',
+    );
+    if (!preview.ok) throw new Error(preview.message);
+    const updates = preview.value.notes.filter((n) => n.action === 'update');
+    expect(updates).toHaveLength(2);
+    const first = await library.getNote(updates[0]!.noteId);
+    const second = updates[1]!;
+    const changed = await updateNoteCommand({ noteId: second.noteId, pinned: true });
+    if (!changed.ok) throw new Error(changed.message);
+    expect(await applySourceImportCommand(preview.value, options)).toMatchObject({
+      ok: false,
+      code: 'conflict',
+      details: {
+        written: 0,
+        noteId: second.noteId,
+        actualUpdatedAt: changed.value.updatedAt,
+      },
+    });
+    expect(await library.getNote(updates[0]!.noteId)).toEqual(first);
+    expect(await library.getNote(second.noteId)).toEqual(changed.value);
+    for (const update of updates)
+      expect(await library.listSnapshots(update.noteId)).toEqual([]);
+  });
+
+  it('keeps local filing and tags, updates the open editor and makes the replacement undoable', async () => {
+    const options = { mapping: { kind: 'folders' }, keepTags: true } as const;
+    const initial = await planSourceImportCommand(await scan(), 'obsidian', 'update');
+    if (!initial.ok) throw new Error(initial.message);
+    await applySourceImportCommand(initial.value, options);
+    const week = (await allNotes()).find((n) => n.title === 'Week 4')!;
+    const edited = await updateNoteCommand({
+      noteId: week.id,
+      pinned: true,
+      title: 'Personal title',
+      tagIds: ['local'],
+    });
+    if (!edited.ok) throw new Error(edited.message);
+    await useEditorStore.getState().openNote(week.id);
+    try {
+      const preview = await planSourceImportCommand(
+        await scan(tree('---\ntags: [new]\n---\nNew lecture')),
+        'obsidian',
+        'update',
+      );
+      if (!preview.ok) throw new Error(preview.message);
+      const result = await applySourceImportCommand(preview.value, options);
+      expect(result).toMatchObject({ ok: true, value: { updated: 1 } });
+      const saved = await library.getNote(week.id);
+      expect(saved).toMatchObject({
+        title: 'Personal title',
+        pinned: true,
+        courseId: week.courseId,
+        plainText: 'New lecture',
+      });
+      expect(saved?.tagIds).toContain('local');
+      expect(saved?.tagIds).toHaveLength(2);
+      expect(saved?.updatedAt).toBe(saved?.importedAt);
+      expect(useEditorStore.getState().note).toEqual(saved);
+      const history = await library.listSnapshots(week.id);
+      const version = history.find((s) => s.cause === 'import')!;
+      expect((await library.getSnapshot(version.id))?.doc).toEqual(edited.value.doc);
+    } finally {
+      await useEditorStore.getState().closeNote();
+    }
   });
 
   it('puts everything in one new course named after the source when asked', async () => {

@@ -1,3 +1,4 @@
+/** Pre-M2 reference for merge parity tests only. */
 /**
  * Folding several notes into one document.
  *

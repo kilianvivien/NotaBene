@@ -2492,6 +2492,7 @@
       "archiveTooLarge": "Cette archive est trop volumineuse pour être importée d’un coup. Exportez une partie plus petite de l’espace de travail.",
       "empty": "Aucune note n’a été trouvée à cet endroit.",
       "storage_failed": "La bibliothèque n’a pas pu être lue.",
+      "changed": "Une note a changé depuis l’aperçu. Les lots déjà importés sont conservés. Vérifiez le nouvel aperçu avant de relancer l’importation.",
       "applyFailed_one": "L’importation s’est arrêtée en cours de route. {{count}} note avait déjà été écrite.",
       "applyFailed_other": "L’importation s’est arrêtée en cours de route. {{count}} notes avaient déjà été écrites."
     },
