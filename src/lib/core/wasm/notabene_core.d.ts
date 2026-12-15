@@ -153,6 +153,8 @@ export function nextOccurrence(from: string, rule: string, now?: string | null):
 
 export function normalizeTerm(value: string): string;
 
+export function noteEditPlan(edit: string, note: string, now: string): string;
+
 export function organizationPlan(input: string, now: string): string;
 
 /**
@@ -259,6 +261,7 @@ export interface InitOutput {
     readonly mergeAnnotations: (a: number, b: number, c: number, d: number, e: any) => [number, number, number, number];
     readonly nextOccurrence: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly normalizeTerm: (a: number, b: number) => [number, number];
+    readonly noteEditPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly parseDocNode: (a: number, b: number) => [number, number];
     readonly parseFrontmatter: (a: number, b: number) => [number, number, number, number];

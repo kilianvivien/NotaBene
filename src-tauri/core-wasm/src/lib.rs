@@ -835,3 +835,13 @@ impl PdfBackfill {
 pub fn task_reminders(input: &str, now: &str, claim: bool) -> Result<String, JsError> {
     to_json(&task::reminders(from_json(input)?, now, claim))
 }
+
+#[wasm_bindgen(js_name = noteEditPlan)]
+pub fn note_edit_plan(edit: &str, note: &str, now: &str) -> Result<String, JsError> {
+    let edit: notabene_core::note::NoteEdit =
+        serde_json::from_value(notabene_core::doc::parse_json(edit).map_err(js_error)?)
+            .map_err(js_error)?;
+    let note = serde_json::from_value(notabene_core::doc::parse_json(note).map_err(js_error)?)
+        .map_err(js_error)?;
+    to_json(&edit.plan(note, now).map_err(js_error)?)
+}

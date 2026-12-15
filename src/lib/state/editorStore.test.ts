@@ -154,8 +154,8 @@ describe('editor synchronization with note commands', () => {
     const note = await openFixture();
     const entered = deferred();
     const gate = deferred();
-    const realUpsert = library.upsertNoteIfUnchanged.bind(library);
-    vi.spyOn(library, 'upsertNoteIfUnchanged').mockImplementationOnce(async (...args) => {
+    const realUpsert = library.editNote.bind(library);
+    vi.spyOn(library, 'editNote').mockImplementationOnce(async (...args) => {
       entered.resolve();
       await gate.promise;
       return realUpsert(...args);
@@ -199,8 +199,8 @@ describe('editor synchronization with note commands', () => {
     const note = await openFixture();
     const entered = deferred();
     const gate = deferred();
-    const realUpsert = library.upsertNoteIfUnchanged.bind(library);
-    vi.spyOn(library, 'upsertNoteIfUnchanged').mockImplementationOnce(async (...args) => {
+    const realUpsert = library.editNote.bind(library);
+    vi.spyOn(library, 'editNote').mockImplementationOnce(async (...args) => {
       entered.resolve();
       await gate.promise;
       return realUpsert(...args);
@@ -247,6 +247,21 @@ describe('editor synchronization with note commands', () => {
       theirs: { doc: docOf('another writer') },
     });
     expect((await library.getNote(note.id))?.doc).toEqual(docOf('another writer'));
+    expect(await library.listSnapshots(note.id)).toHaveLength(0);
+
+    const latest = {
+      ...note,
+      doc: docOf('third writer'),
+      updatedAt: new Date(Date.now() + 1).toISOString(),
+    };
+    await library.upsertNote(latest);
+    await expect(useEditorStore.getState().resolveConflict('mine')).rejects.toThrow();
+    expect(useEditorStore.getState().conflict?.theirs.doc).toEqual(latest.doc);
+    expect(await library.listSnapshots(note.id)).toHaveLength(0);
+    await useEditorStore.getState().resolveConflict('mine');
+    expect((await library.getNote(note.id))?.doc).toEqual(docOf('my edits'));
+    const [version] = await library.listSnapshots(note.id);
+    expect((await library.getSnapshot(version!.id))?.doc).toEqual(latest.doc);
   });
 });
 
@@ -258,12 +273,12 @@ describe('editor autosave serialization', () => {
     useEditorStore.getState().applyDoc(docOf('before save'));
 
     const gate = deferred();
-    const realUpsert = library.upsertNote.bind(library);
+    const realUpsert = library.editNote.bind(library);
     let writes = 0;
-    vi.spyOn(library, 'upsertNote').mockImplementation(async (note) => {
+    vi.spyOn(library, 'editNote').mockImplementation(async (note) => {
       writes += 1;
       if (writes === 1) await gate.promise;
-      await realUpsert(note);
+      return realUpsert(note);
     });
 
     const firstFlush = useEditorStore.getState().flush();
@@ -289,10 +304,10 @@ describe('editor autosave serialization', () => {
     useEditorStore.getState().applyDoc(docOf('A edited'));
 
     const gate = deferred();
-    const realUpsert = library.upsertNote.bind(library);
-    vi.spyOn(library, 'upsertNote').mockImplementationOnce(async (note) => {
+    const realUpsert = library.editNote.bind(library);
+    vi.spyOn(library, 'editNote').mockImplementationOnce(async (note) => {
       await gate.promise;
-      await realUpsert(note);
+      return realUpsert(note);
     });
 
     const saving = useEditorStore.getState().flush();

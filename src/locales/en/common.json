@@ -1628,6 +1628,7 @@
     "title": "This note changed elsewhere",
     "description": "Another NotaBene writer saved this note while you were editing it.",
     "body": "Choose which copy should remain current. The other copy is kept in version history.",
+    "retry": "Your choice could not be saved. The note may have changed again. Please choose again.",
     "takeTheirs": "Use other copy",
     "keepMine": "Keep my edits"
   },

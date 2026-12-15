@@ -20,15 +20,14 @@ export async function saveEditorNoteCommand(
   if (!parsed.success) {
     return fail('invalid_input', 'invalid editor note', parsed.error.issues);
   }
-  if (snapshotCause) {
-    try {
-      await library.createSnapshot(note.id, snapshotCause);
-    } catch {
-      // A failed history write must never block the durable autosave.
-    }
-  }
   try {
-    const saved = await library.upsertNoteIfUnchanged(parsed.data, baseUpdatedAt);
+    const saved = await library.editNote({
+      noteId: note.id,
+      baseUpdatedAt,
+      patch: { doc: parsed.data.doc, title: parsed.data.title },
+      history: { source: 'editor', cause: snapshotCause },
+      runId: null,
+    });
     if (!saved) {
       return fail('conflict', 'this note changed elsewhere');
     }
@@ -38,25 +37,16 @@ export async function saveEditorNoteCommand(
       .catch(() => {
         // Keeping extra history is the safe failure mode.
       });
-    return ok(parsed.data);
+    return ok(saved);
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }
 }
 
-/** Explicit conflict resolution only. Preserve the durable version, then let
- * the student's chosen editor copy become current via the unconditional path. */
-export async function keepEditorVersionCommand(note: Note): Promise<CommandResult<Note>> {
-  const parsed = NoteSchema.safeParse({
-    ...note,
-    updatedAt: new Date().toISOString(),
-  });
-  if (!parsed.success) return fail('invalid_input', 'invalid editor note');
-  try {
-    await library.createSnapshot(note.id, 'session');
-    await library.upsertNote(parsed.data);
-    return ok(parsed.data);
-  } catch (error) {
-    return fail('storage_failed', error instanceof Error ? error.message : String(error));
-  }
+/** Only replace the revision the student saw in the conflict dialog. */
+export function keepEditorVersionCommand(
+  note: Note,
+  baseUpdatedAt: string,
+): Promise<CommandResult<Note>> {
+  return saveEditorNoteCommand(note, 'session', baseUpdatedAt);
 }

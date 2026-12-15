@@ -10,6 +10,7 @@
  * synchronously, so swapping in a slower backend is never a signature change.
  */
 import type {
+  NoteEdit,
   TaskCommand,
   TaskError,
   TaskPlan,
@@ -202,7 +203,7 @@ export interface LibraryAdapter {
   /** Every note's title, trashed included, as `resolveWikiTitle` sees them. */
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
-  upsertNoteIfUnchanged(note: Note, baseUpdatedAt: string): Promise<boolean>;
+  editNote(edit: NoteEdit): Promise<Note | null>;
   /** Soft delete: sets `trashedAt`. Hard removal is `purgeNote`. */
   trashNote(noteId: string): Promise<void>;
   restoreNote(noteId: string): Promise<void>;

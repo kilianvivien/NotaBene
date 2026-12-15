@@ -23,3 +23,12 @@ pub mod attachments;
 pub mod library;
 pub mod organization;
 pub mod task;
+
+pub mod note;
+
+// Absence preserves a property. A JSON null explicitly clears it.
+fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    <Option<T> as serde::Deserialize>::deserialize(d).map(Some)
+}

@@ -297,6 +297,7 @@ export function coreTimetableToIcs(courses: unknown[], options: unknown): unknow
   return JSON.parse(wasm.icsTimetable(JSON.stringify(courses), JSON.stringify(options)));
 }
 
+export const noteEditPlanJson = wasm.noteEditPlan;
 export const taskPlanJson = wasm.taskPlan;
 export const nextOccurrenceJson = wasm.nextOccurrence;
 export const anchorRecurrenceJson = wasm.anchorRecurrence;

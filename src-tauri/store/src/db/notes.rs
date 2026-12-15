@@ -428,46 +428,47 @@ pub(crate) fn fts_match_expression(text: &str, mode: TextMatch) -> String {
 }
 
 pub fn get(store: &Store, note_id: &str) -> DbResult<Option<Note>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, course_id, section_id, title, doc_json, plain_text, pinned, archived, \
+    store.with(|connection| get_in(connection, note_id))
+}
+
+fn get_in(connection: &Connection, note_id: &str) -> DbResult<Option<Note>> {
+    let mut statement = connection.prepare(
+        "SELECT id, course_id, section_id, title, doc_json, plain_text, pinned, archived, \
              trashed_at, created_at, updated_at, \"order\", import_key, imported_at, \
              lecture_key FROM notes WHERE id = ?",
-        )?;
+    )?;
 
-        let mut rows = statement.query([note_id])?;
-        let Some(row) = rows.next()? else {
-            return Ok(None);
-        };
+    let mut rows = statement.query([note_id])?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
 
-        let doc_json: String = row.get("doc_json")?;
-        let mut note = Note {
-            id: row.get("id")?,
-            course_id: row.get("course_id")?,
-            section_id: row.get("section_id")?,
-            title: row.get("title")?,
-            doc: serde_json::from_str(&doc_json)?,
-            plain_text: row.get("plain_text")?,
-            tag_ids: Vec::new(),
-            pinned: row.get::<_, i64>("pinned")? != 0,
-            archived: row.get::<_, i64>("archived")? != 0,
-            trashed_at: row.get("trashed_at")?,
-            created_at: row.get("created_at")?,
-            updated_at: row.get("updated_at")?,
-            order: row.get("order")?,
-            import_key: row.get("import_key")?,
-            imported_at: row.get("imported_at")?,
-            lecture_key: row.get("lecture_key")?,
-        };
+    let doc_json: String = row.get("doc_json")?;
+    let mut note = Note {
+        id: row.get("id")?,
+        course_id: row.get("course_id")?,
+        section_id: row.get("section_id")?,
+        title: row.get("title")?,
+        doc: serde_json::from_str(&doc_json)?,
+        plain_text: row.get("plain_text")?,
+        tag_ids: Vec::new(),
+        pinned: row.get::<_, i64>("pinned")? != 0,
+        archived: row.get::<_, i64>("archived")? != 0,
+        trashed_at: row.get("trashed_at")?,
+        created_at: row.get("created_at")?,
+        updated_at: row.get("updated_at")?,
+        order: row.get("order")?,
+        import_key: row.get("import_key")?,
+        imported_at: row.get("imported_at")?,
+        lecture_key: row.get("lecture_key")?,
+    };
 
-        let mut tag_statement =
-            connection.prepare("SELECT tag_id FROM note_tags WHERE note_id = ?")?;
-        note.tag_ids = tag_statement
-            .query_map([note_id], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut tag_statement = connection.prepare("SELECT tag_id FROM note_tags WHERE note_id = ?")?;
+    note.tag_ids = tag_statement
+        .query_map([note_id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
 
-        Ok(Some(note))
-    })
+    Ok(Some(note))
 }
 
 pub(crate) fn list_all_in(connection: &Connection) -> DbResult<Vec<Note>> {
@@ -604,80 +605,122 @@ pub fn upsert_many(store: &Store, notes: &[Note]) -> DbResult<()> {
 /// caller read. Imports and recovery continue to use unconditional `upsert`.
 pub fn upsert_if_unchanged(store: &Store, note: &Note, base_updated_at: &str) -> DbResult<bool> {
     store.write(crate::db::LibraryChange::Notes, |transaction| {
-        // Editing formatting or a note's other non-searchable metadata need
-        // not tokenize the whole note again. Recheck the tags after a match.
-        let Some(search_text_matches) = transaction
-            .query_row(
-                "SELECT title = ?3 COLLATE BINARY AND plain_text = ?4 AND course_id IS ?5
-             FROM notes WHERE id = ?1 AND updated_at = ?2",
-                rusqlite::params![
-                    note.id,
-                    base_updated_at,
-                    note.title,
-                    note.plain_text,
-                    note.course_id
-                ],
-                |row| row.get::<_, bool>(0),
-            )
-            .optional()?
-        else {
-            return Ok(false);
+        replace_in(transaction, note, base_updated_at)
+    })
+}
+
+/// The snapshot selects the actual pre-image inside the same transaction.
+/// A rejected edit must leave neither a history row nor a change event.
+pub fn edit(
+    store: &Store,
+    edit: notabene_core::note::NoteEdit,
+    snapshot_id: &str,
+    now: &str,
+) -> DbResult<Option<Note>> {
+    store.write(crate::db::LibraryChange::Notes, |tx| {
+        let Some(current) = get_in(tx, &edit.note_id)? else {
+            return Ok(None);
         };
-        let search_unchanged = search_text_matches && same_note_tags(transaction, note)?;
-        let doc_json = serde_json::to_string(&note.doc)?;
-        let (has_image, has_drawing, has_table) = doc_features(&note.doc);
-        let changed = transaction.execute(
-            "UPDATE notes SET course_id = ?1, section_id = ?2, title = ?3,
+        let base = current.updated_at.clone();
+        let Some(plan) = edit.plan(current, now).map_err(DbError::Other)? else {
+            return Ok(None);
+        };
+        if let Some(cause) = plan.cause {
+            tx.execute(
+                "INSERT INTO snapshots (id, note_id, doc_json, title, cause, run_id, created_at)
+                 SELECT ?1, id, doc_json, title, ?2, ?3, ?4 FROM notes WHERE id = ?5",
+                rusqlite::params![
+                    snapshot_id,
+                    cause,
+                    plan.run_id,
+                    plan.note.updated_at,
+                    plan.note.id
+                ],
+            )?;
+        }
+        if !replace_in(tx, &plan.note, &base)? {
+            return Err(DbError::Other(
+                "note changed inside edit transaction".into(),
+            ));
+        }
+        Ok(Some(plan.note))
+    })
+}
+
+fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> DbResult<bool> {
+    // Editing formatting or a note's other non-searchable metadata need
+    // not tokenize the whole note again. Recheck the tags after a match.
+    let Some(search_text_matches) = transaction
+        .query_row(
+            "SELECT title = ?3 COLLATE BINARY AND plain_text = ?4 AND course_id IS ?5
+             FROM notes WHERE id = ?1 AND updated_at = ?2",
+            rusqlite::params![
+                note.id,
+                base_updated_at,
+                note.title,
+                note.plain_text,
+                note.course_id
+            ],
+            |row| row.get::<_, bool>(0),
+        )
+        .optional()?
+    else {
+        return Ok(false);
+    };
+    let search_unchanged = search_text_matches && same_note_tags(transaction, note)?;
+    let doc_json = serde_json::to_string(&note.doc)?;
+    let (has_image, has_drawing, has_table) = doc_features(&note.doc);
+    let changed = transaction.execute(
+        "UPDATE notes SET course_id = ?1, section_id = ?2, title = ?3,
              doc_json = ?4, plain_text = ?5, pinned = ?6, archived = ?7,
              trashed_at = ?8, updated_at = ?9, \"order\" = ?10,
              has_image = ?11, has_drawing = ?12, has_table = ?13,
              import_key = ?16, imported_at = ?17, lecture_key = ?18
              WHERE id = ?14 AND updated_at = ?15",
-            rusqlite::params![
-                note.course_id,
-                note.section_id,
-                note.title,
-                doc_json,
-                note.plain_text,
-                i64::from(note.pinned),
-                i64::from(note.archived),
-                note.trashed_at,
-                note.updated_at,
-                note.order,
-                i64::from(has_image),
-                i64::from(has_drawing),
-                i64::from(has_table),
-                note.id,
-                base_updated_at,
-                note.import_key,
-                note.imported_at,
-                note.lecture_key,
-            ],
-        )?;
-        if changed == 0 {
-            return Ok(false);
-        }
+        rusqlite::params![
+            note.course_id,
+            note.section_id,
+            note.title,
+            doc_json,
+            note.plain_text,
+            i64::from(note.pinned),
+            i64::from(note.archived),
+            note.trashed_at,
+            note.updated_at,
+            note.order,
+            i64::from(has_image),
+            i64::from(has_drawing),
+            i64::from(has_table),
+            note.id,
+            base_updated_at,
+            note.import_key,
+            note.imported_at,
+            note.lecture_key,
+        ],
+    )?;
+    if changed == 0 {
+        return Ok(false);
+    }
 
-        transaction.execute("DELETE FROM note_tags WHERE note_id = ?", [&note.id])?;
-        for tag_id in &note.tag_ids {
-            transaction.execute(
-                "INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?1, ?2)",
-                rusqlite::params![note.id, tag_id],
-            )?;
-        }
-        rebuild_links(transaction, &note.id, &note.doc)?;
+    transaction.execute("DELETE FROM note_tags WHERE note_id = ?", [&note.id])?;
+    for tag_id in &note.tag_ids {
         transaction.execute(
-            "UPDATE note_links SET target_id = ?1
-             WHERE target_id IS NULL AND target_title = ?2 COLLATE NOCASE",
-            rusqlite::params![note.id, note.title],
+            "INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?1, ?2)",
+            rusqlite::params![note.id, tag_id],
         )?;
-        if !search_unchanged {
-            reindex_note(transaction, &note.id)?;
-        }
-        super::tasks::rebuild_mentions_in(transaction, &note.id, &note.doc)?;
-        transaction.execute("DELETE FROM editor_journal WHERE note_id = ?", [&note.id])?;
-        Ok(true)
-    })
+    }
+    rebuild_links(transaction, &note.id, &note.doc)?;
+    transaction.execute(
+        "UPDATE note_links SET target_id = ?1
+             WHERE target_id IS NULL AND target_title = ?2 COLLATE NOCASE",
+        rusqlite::params![note.id, note.title],
+    )?;
+    if !search_unchanged {
+        reindex_note(transaction, &note.id)?;
+    }
+    super::tasks::rebuild_mentions_in(transaction, &note.id, &note.doc)?;
+    transaction.execute("DELETE FROM editor_journal WHERE note_id = ?", [&note.id])?;
+    Ok(true)
 }
 
 fn same_note_tags(connection: &Connection, note: &Note) -> DbResult<bool> {
@@ -1105,27 +1148,26 @@ pub fn create_snapshot(
     run_id: Option<&str>,
     created_at: &str,
 ) -> DbResult<Snapshot> {
-    let note = get(store, note_id)?
-        .ok_or_else(|| DbError::Other(format!("cannot snapshot unknown note {note_id}")))?;
-    let doc_json = serde_json::to_string(&note.doc)?;
-
     store.write(crate::db::LibraryChange::Snapshots, |connection| {
+        let note = get_in(connection, note_id)?
+            .ok_or_else(|| DbError::Other(format!("cannot snapshot unknown note {note_id}")))?;
+        let doc_json = serde_json::to_string(&note.doc)?;
+
         connection.execute(
             "INSERT INTO snapshots (id, note_id, doc_json, title, cause, run_id, created_at) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             rusqlite::params![id, note_id, doc_json, note.title, cause, run_id, created_at],
         )?;
-        Ok(())
-    })?;
 
-    Ok(Snapshot {
-        id: id.to_string(),
-        note_id: note_id.to_string(),
-        doc: note.doc,
-        title: note.title,
-        cause: cause.to_string(),
-        run_id: run_id.map(str::to_string),
-        created_at: created_at.to_string(),
+        Ok(Snapshot {
+            id: id.to_string(),
+            note_id: note_id.to_string(),
+            doc: note.doc,
+            title: note.title,
+            cause: cause.to_string(),
+            run_id: run_id.map(str::to_string),
+            created_at: created_at.to_string(),
+        })
     })
 }
 
@@ -1558,6 +1600,71 @@ mod tests {
         let store = &temporary.store;
         upsert_many(store, &[]).unwrap();
         assert_eq!(count(store, &NoteQuery::default()).unwrap(), 0);
+    }
+
+    #[test]
+    fn edit_snapshots_only_the_winning_revision_and_rebuilds_links() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let original = note_with("n", "Before", "original");
+        upsert(store, &original).unwrap();
+        upsert(store, &note_with("target", "Topology", "text")).unwrap();
+        let mut doc = note_linking_to("n", "After", "Topology").doc;
+        doc["content"][0]["content"].as_array_mut().unwrap().insert(
+            0,
+            serde_json::json!({"type": "text", "text": "Further reading"}),
+        );
+        let request = || {
+            serde_json::from_value(serde_json::json!({
+                "noteId":"n", "baseUpdatedAt":original.updated_at,
+                "patch":{"title":"After", "doc":doc},
+                "history":{"source":"agent"}, "runId":"run"
+            }))
+            .unwrap()
+        };
+        let saved = edit(store, request(), "first", &original.updated_at)
+            .unwrap()
+            .unwrap();
+        assert!(saved.updated_at > original.updated_at);
+        assert_eq!(saved.plain_text, "Further reading");
+        assert_eq!(link_target(store, "n").as_deref(), Some("target"));
+        assert!(edit(store, request(), "stale", &original.updated_at)
+            .unwrap()
+            .is_none());
+        assert_eq!(list_snapshots(store, "n").unwrap().len(), 1);
+        let snapshot = get_snapshot(store, "first").unwrap().unwrap();
+        assert_eq!(snapshot.title, original.title);
+        assert_eq!(snapshot.doc, original.doc);
+        assert_eq!(snapshot.cause, "agent");
+        assert_eq!(snapshot.run_id.as_deref(), Some("run"));
+    }
+
+    #[test]
+    fn failed_edit_rolls_back_snapshot_and_preserves_journal() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let original = note_with("n", "Before", "original");
+        upsert(store, &original).unwrap();
+        crate::db::journal::write(
+            store,
+            &crate::db::journal::JournalEntry {
+                note_id: original.id.clone(),
+                doc: original.doc.clone(),
+                title: "Pending".into(),
+                written_at: "2026-07-28T00:00:00.000Z".into(),
+            },
+        )
+        .unwrap();
+        let request = serde_json::from_value(serde_json::json!({
+            "noteId":"n", "baseUpdatedAt":original.updated_at,
+            "patch":{"title":"After", "tagIds":["missing-tag"]},
+            "history":{"source":"user"}
+        }))
+        .unwrap();
+        assert!(edit(store, request, "rolled-back", &original.updated_at).is_err());
+        assert_eq!(get(store, "n").unwrap().unwrap().title, "Before");
+        assert!(list_snapshots(store, "n").unwrap().is_empty());
+        assert_eq!(crate::db::journal::pending(store).unwrap().len(), 1);
     }
 
     #[test]

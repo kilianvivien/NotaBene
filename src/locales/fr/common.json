@@ -1628,6 +1628,7 @@
     "title": "Cette note a été modifiée ailleurs",
     "description": "Un autre processus NotaBene a enregistré cette note pendant votre saisie.",
     "body": "Choisissez la copie à conserver. L’autre reste disponible dans l’historique des versions.",
+    "retry": "Impossible d’enregistrer votre choix. La note a peut-être encore changé. Veuillez choisir à nouveau.",
     "takeTheirs": "Utiliser l’autre copie",
     "keepMine": "Conserver mes modifications"
   },

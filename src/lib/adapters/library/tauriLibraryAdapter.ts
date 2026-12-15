@@ -78,8 +78,7 @@ export const tauriLibraryAdapter: LibraryAdapter = {
   listImportedNotes: (prefix: string): Promise<ImportedNoteRef[]> =>
     invoke('library_list_imported_notes', { prefix }),
   listNoteTitles: (): Promise<NoteTitle[]> => invoke('library_list_note_titles'),
-  upsertNoteIfUnchanged: (note: Note, baseUpdatedAt: string) =>
-    invoke('library_upsert_note_if_unchanged', { note, baseUpdatedAt }),
+  editNote: (edit): Promise<Note | null> => invoke('library_edit_note', { edit }),
   trashNote: (noteId: string) => invoke('library_trash_note', { noteId }),
   restoreNote: (noteId: string) => invoke('library_restore_note', { noteId }),
   purgeNote: (noteId: string) => invoke('library_purge_note', { noteId }),

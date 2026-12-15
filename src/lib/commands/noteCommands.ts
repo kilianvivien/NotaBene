@@ -16,7 +16,6 @@ import {
   type Note,
   type NoteDoc,
   type NoteSummary,
-  type SnapshotCause,
 } from '@/lib/schema';
 import { deriveTitle, flattenDoc } from '@/lib/notes/docText';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
@@ -84,19 +83,6 @@ const UpdateNoteInput = z.object({
   archived: z.boolean().optional(),
 });
 export type UpdateNoteInput = z.infer<typeof UpdateNoteInput>;
-
-/** Snapshot cause implied by who is asking. */
-function causeFor(context: CommandContext): SnapshotCause {
-  if (context.snapshotCause) return context.snapshotCause;
-  switch (context.source) {
-    case 'ai':
-      return 'ai';
-    case 'agent':
-      return 'agent';
-    default:
-      return 'session';
-  }
-}
 
 /**
  * A read, not a mutation — and deliberately not `libraryStore.refreshNotes`.
@@ -326,53 +312,20 @@ async function applyNotePatch(
   if (cancelled) return cancelled;
   const existing = await library.getNote(input.noteId);
   if (!existing) return fail('not_found', `no note ${input.noteId}`);
-  // Snapshot *before* the write, so the history entry is the state the user
-  // would want back. Only content changes deserve one; toggling `pinned`
-  // should not fill the version list with noise.
-  const contentChanged =
-    input.doc !== undefined || input.title !== undefined || context.source === 'agent';
-  if (contentChanged) {
-    try {
-      await library.createSnapshot(existing.id, causeFor(context), context.agentRunId);
-    } catch {
-      // A failed snapshot must not block the edit — losing an undo point is
-      // recoverable, refusing to save the student's typing is not.
-    }
-  }
-  const cancelledAfterSnapshot = cancelledIfRequested<Note>(context);
-  if (cancelledAfterSnapshot) return cancelledAfterSnapshot;
+  const stopped = cancelledIfRequested<Note>(context);
+  if (stopped) return stopped;
 
-  // `noteId` addresses the note; it is not a field on it.
-  // Optional fields passed explicitly as `undefined` must not overwrite the
-  // persisted value. MCP handlers naturally construct objects that contain
-  // those keys, and object spread would otherwise turn a partial update into
-  // a malformed note.
-  const patch: Partial<
-    Pick<
-      Note,
-      'title' | 'doc' | 'courseId' | 'sectionId' | 'tagIds' | 'pinned' | 'archived'
-    >
-  > = {};
-  if (input.title !== undefined) patch.title = input.title;
-  if (input.doc !== undefined) patch.doc = input.doc;
-  if (input.courseId !== undefined) patch.courseId = input.courseId;
-  if (input.sectionId !== undefined) patch.sectionId = input.sectionId;
-  if (input.tagIds !== undefined) patch.tagIds = input.tagIds;
-  if (input.pinned !== undefined) patch.pinned = input.pinned;
-  if (input.archived !== undefined) patch.archived = input.archived;
-  const doc = patch.doc ?? existing.doc;
-  const updated: Note = {
-    ...existing,
-    ...patch,
-    doc,
-    plainText: flattenDoc(doc),
-    updatedAt: new Date().toISOString(),
-  };
-
+  const { noteId, baseUpdatedAt = existing.updatedAt, ...patch } = input;
+  let updated: Note | null;
   try {
-    const baseUpdatedAt = input.baseUpdatedAt ?? existing.updatedAt;
-    const saved = await library.upsertNoteIfUnchanged(updated, baseUpdatedAt);
-    if (!saved) {
+    updated = await library.editNote({
+      noteId,
+      baseUpdatedAt,
+      patch,
+      history: { source: context.source, cause: context.snapshotCause ?? null },
+      runId: context.agentRunId ?? null,
+    });
+    if (!updated) {
       const current = await library.getNote(existing.id);
       return fail('conflict', 'the note changed after it was read', {
         expectedUpdatedAt: baseUpdatedAt,

@@ -99,12 +99,7 @@ pub fn reminder(at: Option<&str>, old: Option<&str>, due: &str) -> Result<Option
     }
 }
 
-// Absence preserves a property. A JSON null explicitly clears it.
-fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
-}
+use crate::present;
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

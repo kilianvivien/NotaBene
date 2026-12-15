@@ -5,6 +5,7 @@
 //! through the same command wrappers.
 
 use base64::Engine;
+use notabene_core::note::NoteEdit;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
@@ -223,12 +224,8 @@ pub fn library_list_note_titles(store: State<'_, Store>) -> DbResult<Vec<NoteTit
 }
 
 #[tauri::command]
-pub fn library_upsert_note_if_unchanged(
-    store: State<'_, Store>,
-    note: Note,
-    base_updated_at: String,
-) -> DbResult<bool> {
-    notes::upsert_if_unchanged(&store, &note, &base_updated_at)
+pub fn library_edit_note(store: State<'_, Store>, edit: NoteEdit) -> DbResult<Option<Note>> {
+    notes::edit(&store, edit, &format!("snap_{}", uuid_like()), &now())
 }
 
 #[tauri::command]

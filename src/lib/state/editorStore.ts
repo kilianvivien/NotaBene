@@ -22,7 +22,6 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
 import { library } from '@/lib/adapters';
-import { flattenDoc } from '@/lib/notes/docText';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { finishDictationBeforeNavigation } from '@/lib/recording/dictationLifecycle';
 import type { Note, NoteDoc } from '@/lib/schema';
@@ -200,11 +199,6 @@ export const useEditorStore = create<EditorState>()(
           state.saveState = 'saving';
         });
         try {
-          const updated: Note = {
-            ...note,
-            plainText: flattenDoc(note.doc),
-            updatedAt: new Date().toISOString(),
-          };
           const now = Date.now();
           const snapshotCause =
             lastSnapshotAt === null
@@ -212,18 +206,14 @@ export const useEditorStore = create<EditorState>()(
               : now - lastSnapshotAt >= SNAPSHOT_INTERVAL_MS
                 ? 'auto'
                 : null;
-          const saved = await saveEditorNoteCommand(
-            updated,
-            snapshotCause,
-            note.updatedAt,
-          );
+          const saved = await saveEditorNoteCommand(note, snapshotCause, note.updatedAt);
           if (!saved.ok) {
             if (saved.code === 'conflict') {
-              const theirs = await library.getNote(updated.id);
+              const theirs = await library.getNote(note.id);
               if (theirs) {
                 set((state) => {
-                  if (state.note?.id !== updated.id) return;
-                  state.conflict = { mine: updated, theirs };
+                  if (state.note?.id !== note.id) return;
+                  state.conflict = { mine: note, theirs };
                   state.saveState = 'error';
                   state.error = saved.message;
                 });
@@ -232,14 +222,15 @@ export const useEditorStore = create<EditorState>()(
             }
             throw new Error(saved.message);
           }
+          const updated = saved.value;
           if (snapshotCause) {
             set((state) => {
-              if (state.note?.id === updated.id) state.lastSnapshotAt = now;
+              if (state.note?.id === note.id) state.lastSnapshotAt = now;
             });
           }
 
           set((state) => {
-            if (state.note?.id !== updated.id) return;
+            if (state.note?.id !== note.id) return;
             state.note.updatedAt = updated.updatedAt;
             state.note.plainText = updated.plainText;
             if (state.saveState === 'saving') state.saveState = 'saved';
@@ -273,17 +264,32 @@ export const useEditorStore = create<EditorState>()(
       const conflict = get().conflict;
       if (!conflict) return;
       if (choice === 'theirs') {
+        const latest = await library.getNote(conflict.theirs.id);
+        if (get().conflict !== conflict) return;
+        if (!latest) throw new Error('note unavailable');
         set((state) => {
-          state.note = conflict.theirs;
+          state.note = latest;
           state.saveState = 'saved';
-          state.lastSavedAt = conflict.theirs.updatedAt;
+          state.lastSavedAt = latest.updatedAt;
           state.error = null;
           state.conflict = null;
         });
         return;
       }
-      const result = await keepEditorVersionCommand(conflict.mine);
-      if (!result.ok) throw new Error(result.message);
+      const result = await keepEditorVersionCommand(
+        conflict.mine,
+        conflict.theirs.updatedAt,
+      );
+      if (!result.ok) {
+        if (result.code === 'conflict') {
+          const latest = await library.getNote(conflict.mine.id);
+          if (latest && get().conflict === conflict) {
+            set({ conflict: { mine: conflict.mine, theirs: latest } });
+          }
+        }
+        throw new Error(result.message);
+      }
+      if (get().conflict !== conflict) return;
       set((state) => {
         state.note = result.value;
         state.saveState = 'saved';

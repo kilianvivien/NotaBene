@@ -74,6 +74,30 @@ describe('updateNoteCommand', () => {
     expect(snapshots).toHaveLength(1);
   });
 
+  it('rejects a stale base even in one clock tick without creating phantom history', async () => {
+    vi.useFakeTimers();
+    try {
+      const created = await createNoteCommand({ title: 'original', courseId: 'math' });
+      if (!created.ok) throw new Error(created.message);
+      const { id: noteId, updatedAt: baseUpdatedAt } = created.value;
+      const saved = await updateNoteCommand(
+        { noteId, baseUpdatedAt, courseId: null, title: undefined },
+        { source: 'agent', agentRunId: 'run' },
+      );
+      if (!saved.ok) throw new Error(saved.message);
+      expect(saved.value).toMatchObject({ title: 'original', courseId: null });
+      expect(saved.value.updatedAt).not.toBe(baseUpdatedAt);
+      expect(
+        await updateNoteCommand({ noteId, baseUpdatedAt, title: 'stale' }),
+      ).toMatchObject({ ok: false, code: 'conflict' });
+      expect(await library.listSnapshots(noteId)).toMatchObject([
+        { cause: 'agent', runId: 'run' },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not snapshot a metadata-only change', async () => {
     const created = await createNoteCommand({ doc: docOf('draft') });
     if (!created.ok) throw new Error(created.message);

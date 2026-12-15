@@ -189,3 +189,39 @@ pub struct Task {
     #[serde(default)]
     pub import_key: Option<String>,
 }
+
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    pub id: String,
+    pub course_id: Option<String>,
+    pub section_id: Option<String>,
+    pub title: String,
+    #[cfg_attr(feature = "bindings", ts(type = "unknown"))]
+    pub doc: serde_json::Value,
+    pub plain_text: String,
+    pub tag_ids: Vec<String>,
+    pub pinned: bool,
+    pub archived: bool,
+    pub trashed_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub order: i64,
+    /// `"{source}:{path}"` for a note an importer wrote, e.g.
+    /// `obsidian:Physics/Week 4.md`. A path rather than a content hash, so
+    /// importing the same vault twice is a decision the preview can offer
+    /// rather than a silent duplicate. Defaulted so a payload written before
+    /// schema v9 still deserialises.
+    #[serde(default)]
+    pub import_key: Option<String>,
+    /// When the importer last wrote the note. Distinct from `created_at`,
+    /// which keeps the source file's own date.
+    #[serde(default)]
+    pub imported_at: Option<String>,
+    /// `{meetingId}:{YYYY-MM-DD}` for the note `lecture.start` opened for one
+    /// meeting on one day (schema v10), so a renamed note is still today's
+    /// lecture.
+    #[serde(default)]
+    pub lecture_key: Option<String>,
+}

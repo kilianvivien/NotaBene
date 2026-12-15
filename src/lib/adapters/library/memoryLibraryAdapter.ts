@@ -41,10 +41,12 @@ import {
 import {
   taskRemindersJson,
   editTaskLinksJson,
+  noteEditPlanJson,
   taskPlanJson,
   organizationPlanJson,
 } from '@/lib/core';
 import type {
+  NoteEdit,
   TaskCommand,
   OrganizationCommand,
   OrganizationPlan,
@@ -391,9 +393,11 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async upsertNote(note: Note): Promise<void> {
+    this.storeNote({ ...note, plainText: flattenDoc(note.doc) });
+  }
+
+  private storeNote(note: Note): void {
     const stored = clone(note);
-    // Keep the derived field honest even if a caller forgot to recompute it.
-    stored.plainText = flattenDoc(stored.doc);
     const index = this.library.notes.findIndex((entry) => entry.id === note.id);
     if (index >= 0) this.library.notes[index] = stored;
     else this.library.notes.push(stored);
@@ -456,11 +460,30 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return this.library.notes.map((note) => ({ id: note.id, title: note.title }));
   }
 
-  async upsertNoteIfUnchanged(note: Note, baseUpdatedAt: string): Promise<boolean> {
-    const existing = this.library.notes.find((entry) => entry.id === note.id);
-    if (!existing || existing.updatedAt !== baseUpdatedAt) return false;
-    await this.upsertNote(note);
-    return true;
+  async editNote(edit: NoteEdit): Promise<Note | null> {
+    const current = this.library.notes.find((entry) => entry.id === edit.noteId);
+    if (!current) return null;
+    const plan: { note: Note; cause: SnapshotCause | null; runId: string | null } | null =
+      JSON.parse(
+        noteEditPlanJson(
+          JSON.stringify(edit),
+          JSON.stringify(current),
+          new Date().toISOString(),
+        ),
+      );
+    if (!plan) return null;
+    const snapshot = plan.cause && {
+      id: newId(),
+      noteId: current.id,
+      doc: clone(current.doc),
+      title: current.title,
+      cause: plan.cause,
+      runId: plan.runId,
+      createdAt: plan.note.updatedAt,
+    };
+    this.storeNote(plan.note);
+    if (snapshot) this.library.snapshots.push(snapshot);
+    return plan.note;
   }
 
   async trashNote(noteId: string): Promise<void> {
