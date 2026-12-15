@@ -104,6 +104,7 @@
     "moveDown": "Move “{{title}}” down"
   },
   "editor": {
+    "historyError": "Could not apply this history change. Check the latest note version.",
     "titlePlaceholder": "Note title",
     "bodyPlaceholder": "Start typing, or press / for blocks",
     "noSelection": "Select a note",

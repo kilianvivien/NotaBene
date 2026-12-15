@@ -86,3 +86,24 @@ test('the welcome tour fits the minimum window and supports reduced motion and k
   }
   await expect(tabs.first()).toBeFocused();
 });
+
+test('keyboard undo and redo cross the note title and body after autosave', async ({
+  page,
+}) => {
+  await openApp(page, 'empty');
+  await page.getByRole('button', { name: 'New note' }).click();
+  const title = page.getByRole('textbox', { name: 'Note title' });
+  const body = page.getByLabel('Start typing, or press / for blocks');
+  await title.fill('First title');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await body.fill('Second edit');
+  await body.press('Control+z');
+  await expect(body).toHaveText('');
+  await expect(title).toHaveValue('First title');
+  await title.press('Control+z');
+  await expect(title).not.toHaveValue('First title');
+  await body.press('Control+Shift+z');
+  await expect(title).toHaveValue('First title');
+  await title.press('Control+y');
+  await expect(body).toHaveText('Second edit');
+});

@@ -1,11 +1,9 @@
 /**
  * What the app has on disk.
  *
- * Purely descriptive: this adapter measures, lists and verifies, but the only
- * thing it can delete is a backup archive NotaBene itself wrote into the folder
- * it manages. Notes are not reachable from here at all.
+ * Native backup jobs own the verified safety archive and restore transaction.
  */
-import type { RecordingUsage } from '@/lib/schema';
+import type { Library, RecordingUsage } from '@/lib/schema';
 
 /** Sizes in bytes, bucketed by what the file is rather than where it sits. */
 export interface StorageSizes {
@@ -123,7 +121,13 @@ export interface StorageAdapter {
    * `AbortError`; stopping never touches an archive already there. */
   writeBackup?(destination: string, job?: BackupJob): Promise<string[]>;
   inspectBackup?(path: string, job?: BackupJob): Promise<BackupInspection>;
-  restoreBackupAssets?(path: string, fingerprint: string, job?: BackupJob): Promise<void>;
+  restoreBackup?(
+    path: string,
+    fingerprint: string,
+    library: Library,
+    mode: 'replace' | 'merge',
+    job?: BackupJob,
+  ): Promise<string>;
   /** Desktop only: every audio attachment on a live note, with its size. */
   listRecordings?(): Promise<RecordingUsage[]>;
   /**

@@ -324,8 +324,7 @@ fn verify_assets(
     Ok(())
 }
 
-/// Exports use several reads. If a delete or move interleaves with them,
-/// refuse an inconsistent snapshot before it can replace a good archive.
+/// Refuse broken references before publishing an archive or importing one.
 fn validate_references(library: &Library) -> DbResult<()> {
     let courses: HashSet<_> = library
         .courses
@@ -613,7 +612,7 @@ pub async fn backups_inspect(
 }
 
 #[tauri::command]
-pub async fn backups_restore_assets(
+pub async fn backups_restore(
     app: AppHandle,
     grants: State<'_, Grants>,
     store: State<'_, Store>,
@@ -621,17 +620,66 @@ pub async fn backups_restore_assets(
     jobs: State<'_, BackupJobs>,
     path: String,
     fingerprint: String,
+    library: Library,
+    mode: String,
     job_id: Option<String>,
-) -> DbResult<()> {
+) -> DbResult<String> {
     store.ensure_writable()?;
     let path = grants
         .readable_backup(&app, backup_destination(&path)?)
         .map_err(failure)?;
     let assets = access.assets_path();
+    let folder = crate::db::backups_path(&app)?;
+    let store = store.inner().clone();
     let (job, _guard) = jobs.start(&app, job_id);
-    tauri::async_runtime::spawn_blocking(move || restore_assets(&path, &fingerprint, &assets, &job))
-        .await
-        .map_err(failure)?
+    tauri::async_runtime::spawn_blocking(move || {
+        restore_archive(
+            &store,
+            &assets,
+            &folder,
+            &path,
+            &fingerprint,
+            &library,
+            &mode,
+            &job,
+        )
+    })
+    .await
+    .map_err(failure)?
+}
+
+// The preview passes its schema-validated, migrated metadata. The archive
+// must still have the exact manifest and library bytes that produced it.
+fn restore_archive(
+    store: &Store,
+    assets: &Path,
+    folder: &Path,
+    path: &Path,
+    fingerprint: &str,
+    library: &Library,
+    mode: &str,
+    job: &Job,
+) -> DbResult<String> {
+    use notabene_store::db::transfer::{export_versioned, import_checked};
+    store.ensure_writable()?;
+    job.check()?;
+    if !matches!(mode, "merge" | "replace") {
+        return Err(failure("Invalid restore mode"));
+    }
+    validate_references(library)?;
+    fs::create_dir_all(folder).map_err(failure)?;
+    let safety = folder.join(format!(
+        "{}{}.notabene-backup",
+        crate::storage::SAFETY_PREFIX,
+        chrono::Local::now().format("%Y-%m-%d-%H%M%S-%f")
+    ));
+    let (current, base) = export_versioned(store, env!("CARGO_PKG_VERSION"))?;
+    write_archive(&current, assets, &safety, job)?;
+    drop(current);
+    // Only verified content-addressed files can remain after a stop.
+    restore_assets(path, fingerprint, assets, job)?;
+    import_checked(store, library, mode, Some(base), || job.check())?;
+    Ok(safety.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -639,6 +687,156 @@ mod tests {
     use super::*;
     use crate::db::{assets, model::Asset};
     use std::sync::{atomic::AtomicBool, Arc};
+
+    #[test]
+    fn backup_crash_matrix() {
+        if let Some(dir) = std::env::var_os("NB_BACKUP_CRASH_DIR") {
+            let dir = std::path::PathBuf::from(dir);
+            let stop = std::env::var("NB_BACKUP_CRASH_PHASE").unwrap();
+            let store = Store::open(&dir.join("empty.sqlite3"), Default::default()).unwrap();
+            let mut library = transfer::export_library(&store).unwrap();
+            let target = dir.join("managed.notabene-backup");
+            let root = dir.join("assets");
+            library.app_version = "prior".into();
+            assert!(!target.exists());
+            write_archive(&library, &root, &target, &Job::silent()).unwrap();
+            library.app_version = "next".into();
+            let bytes = b"content to check after reopening";
+            let id = digest(bytes);
+            let source = root.join(asset_path(&id).unwrap());
+            fs::create_dir_all(source.parent().unwrap()).unwrap();
+            fs::write(source, bytes).unwrap();
+            library.assets.push(Asset {
+                id,
+                mime: "text/plain".into(),
+                bytes: bytes.len() as i64,
+                width: None,
+                height: None,
+                created_at: "2026-07-27T00:00:00.000Z".into(),
+            });
+            let job = Job {
+                report: Box::new(move |phase, done, total| {
+                    let point = match (phase, done == total) {
+                        ("writing", false) => "metadata",
+                        ("writing", true) => "asset",
+                        ("verifying", true) => "verified",
+                        _ => return,
+                    };
+                    if point == stop {
+                        std::process::exit(74)
+                    }
+                }),
+                ..Job::silent()
+            };
+            write_archive(&library, &root, &target, &job).unwrap();
+            std::process::exit(75);
+        }
+        for phase in ["metadata", "asset", "verified", "published"] {
+            let temp = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "backup::tests::backup_crash_matrix"])
+                .env("NB_BACKUP_CRASH_DIR", temp.path())
+                .env("NB_BACKUP_CRASH_PHASE", phase)
+                .status()
+                .unwrap();
+            let published = phase == "published";
+            assert_eq!(
+                status.code(),
+                Some(if published { 75 } else { 74 }),
+                "{phase}"
+            );
+            let target = temp.path().join("managed.notabene-backup");
+            let mut archive = open_archive(File::open(target).unwrap()).unwrap();
+            let (manifest, inspection) = inspect_metadata(&mut archive).unwrap();
+            let library: Library = serde_json::from_str(&inspection.library_json).unwrap();
+            assert_eq!(
+                library.app_version,
+                if published { "next" } else { "prior" }
+            );
+            assert_eq!(manifest.assets.len(), usize::from(published));
+            verify_assets(&mut archive, &manifest, &Job::silent(), "checking").unwrap();
+        }
+    }
+
+    #[test]
+    fn native_restore_requires_a_safety_copy_and_restores_legacy_archives() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open(&temp.path().join("db"), Default::default()).unwrap();
+        let root = temp.path().join("assets");
+        let folder = temp.path().join("backups");
+        let source = temp.path().join("source.notabene-backup");
+        let job = Job::silent();
+        let mut current = transfer::export_library(&store).unwrap();
+        current.tags.push(crate::db::model::Tag {
+            id: "live".into(),
+            namespace: None,
+            name: "Current".into(),
+            color: "#9b5c2f".into(),
+        });
+        transfer::import_library(&store, &current, "replace").unwrap();
+        for version in 1..=notabene_core::backup::SCHEMA_VERSION {
+            let mut old = serde_json::to_value(&current).unwrap();
+            old["schemaVersion"] = serde_json::json!(version);
+            old["tags"][0]["id"] = serde_json::json!(format!("old-{version}"));
+            old["tags"][0]["name"] = serde_json::json!("Previous");
+            if version < 3 {
+                old["tags"][0].as_object_mut().unwrap().remove("color");
+            }
+            if version < 6 {
+                for key in ["tasks", "taskNoteLinks"] {
+                    old.as_object_mut().unwrap().remove(key);
+                }
+            }
+            if version < 8 {
+                old.as_object_mut().unwrap().remove("courseTerms");
+            }
+            let mut writer = ZipWriter::new(File::create(&source).unwrap());
+            let options = SimpleFileOptions::default();
+            writer.start_file("library.json", options).unwrap();
+            serde_json::to_writer(&mut writer, &old).unwrap();
+            writer.start_file("manifest.json", options).unwrap();
+            serde_json::to_writer(&mut writer,&serde_json::json!({
+                "format":"notabene-backup","formatVersion":1,"createdAt":"2026-01-01T00:00:00Z",
+                "appVersion":"test","schemaVersion":version,"libraryPath":"library.json","assets":[],
+                "counts":{"courses":0,"notes":0,"assets":0,"snapshots":0}
+            })).unwrap();
+            writer.finish().unwrap();
+            let inspect = |path: &Path| {
+                inspect_metadata(&mut open_archive(File::open(path).unwrap()).unwrap())
+                    .unwrap()
+                    .1
+            };
+            let preview = inspect(&source);
+            let migrated = notabene_core::backup::migrate(
+                serde_json::from_str(&preview.library_json).unwrap(),
+            )
+            .unwrap();
+            let incoming: Library = serde_json::from_value(migrated).unwrap();
+            let restore = |dir: &Path, key: &str, mode: &str| {
+                restore_archive(&store, &root, dir, &source, key, &incoming, mode, &job)
+            };
+            if version == 1 {
+                assert!(restore(&source, &preview.fingerprint, "replace").is_err());
+                assert!(restore(&folder, "changed", "replace").is_err());
+                assert_eq!(transfer::export_library(&store).unwrap().tags[0].id, "live");
+            }
+            let mode = if version == 1 { "merge" } else { "replace" };
+            let prior = transfer::export_library(&store).unwrap();
+            let safety = restore(&folder, &preview.fingerprint, mode).unwrap();
+            let saved: Library =
+                serde_json::from_str(&inspect(Path::new(&safety)).library_json).unwrap();
+            assert_eq!(
+                serde_json::to_value(saved.tags).unwrap(),
+                serde_json::to_value(prior.tags).unwrap()
+            );
+            let after = transfer::export_library(&store).unwrap();
+            assert_eq!(after.tags.len(), if version == 1 { 2 } else { 1 });
+            assert!(after
+                .tags
+                .iter()
+                .any(|tag| tag.id == format!("old-{version}") && tag.color == "#9b5c2f"));
+        }
+    }
 
     #[test]
     fn verified_archive_round_trips_and_failed_replacement_preserves_it() {

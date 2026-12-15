@@ -44,12 +44,18 @@ import {
   buildNotesJson,
   noteSelectionPlanJson,
   lectureReviewPlanJson,
+  NoteUndo,
+  editorStepsJson,
+  journalDecisionJson,
   noteEditPlanJson,
   noteBatchPlanJson,
   taskPlanJson,
   organizationPlanJson,
 } from '@/lib/core';
 import type {
+  UndoRequest,
+  EditorChange,
+  EditorReceipt,
   ReviewCommand,
   NoteEdit,
   NoteBatch,
@@ -73,6 +79,7 @@ import {
 } from '@/lib/graph/mentions';
 import { bm25Rank, compileNoteText, type RankedFields } from './memoryRanking';
 import type {
+  HistoryResult,
   ImportedNoteRef,
   LibraryAdapter,
   NoteMatch,
@@ -179,9 +186,12 @@ function byDueDate(a: Task, b: Task): number {
   return a.order - b.order || a.createdAt.localeCompare(b.createdAt);
 }
 
+type EditPlan = { note: Note; cause: SnapshotCause | null; runId: string | null };
+
 class MemoryLibraryAdapter implements LibraryAdapter {
   private library: Library = emptyLibrary();
   private attachments: Attachment[] = [];
+  private history = new NoteUndo();
   private journal = new Map<string, JournalEntry>();
 
   async init(): Promise<void> {}
@@ -470,17 +480,85 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return this.library.notes.map((note) => ({ id: note.id, title: note.title }));
   }
 
+  private recordEdit(before: Note, after: Note, runId: string | null = null) {
+    this.history.record(JSON.stringify(before), JSON.stringify(after), runId);
+  }
+
+  async moveHistory(requests: UndoRequest[]): Promise<HistoryResult[]> {
+    const current = requests.map(
+      (r) => this.library.notes.find((n) => n.id === r.noteId) ?? null,
+    );
+    const results: HistoryResult[] = JSON.parse(
+      this.history.travel(
+        JSON.stringify(requests),
+        JSON.stringify(current),
+        new Date().toISOString(),
+      ),
+    );
+    for (const [index, result] of results.entries()) {
+      if (result.kind === 'applied')
+        this.commitEdit(
+          current[index]!,
+          { note: result.note, cause: 'restore', runId: null },
+          false,
+        );
+    }
+    return results;
+  }
+
+  async saveSteps(
+    change: EditorChange,
+    cause: 'session' | 'auto' | null,
+  ): Promise<EditorReceipt | null> {
+    const current = this.library.notes.find((n) => n.id === change.noteId);
+    if (!current) return null;
+    const result: [EditPlan, EditorReceipt] | null = JSON.parse(
+      editorStepsJson(
+        this.history,
+        JSON.stringify(change),
+        JSON.stringify(current),
+        false,
+        cause,
+        new Date().toISOString(),
+      ),
+    );
+    if (!result) return null;
+    this.commitEdit(current, result[0], false);
+    return result[1];
+  }
+
+  async journalSteps(change: EditorChange): Promise<boolean> {
+    const current = this.library.notes.find((n) => n.id === change.noteId);
+    if (!current) return false;
+    const entry: JournalEntry | null = JSON.parse(
+      editorStepsJson(
+        this.history,
+        JSON.stringify(change),
+        JSON.stringify(current),
+        true,
+        null,
+        new Date().toISOString(),
+      ),
+    );
+    if (!entry) return false;
+    this.journal.set(entry.noteId, entry);
+    return true;
+  }
+
   async editNote(edit: NoteEdit): Promise<Note | null> {
     const current = this.library.notes.find((entry) => entry.id === edit.noteId);
     if (!current) return null;
-    const plan: { note: Note; cause: SnapshotCause | null; runId: string | null } | null =
-      JSON.parse(
-        noteEditPlanJson(
-          JSON.stringify(edit),
-          JSON.stringify(current),
-          new Date().toISOString(),
-        ),
-      );
+    const plan: EditPlan | null = JSON.parse(
+      noteEditPlanJson(
+        JSON.stringify(edit),
+        JSON.stringify(current),
+        new Date().toISOString(),
+      ),
+    );
+    return this.commitEdit(current, plan);
+  }
+
+  private commitEdit(current: Note, plan: EditPlan | null, record = true) {
     if (!plan) return null;
     const snapshot = plan.cause && {
       id: newId(),
@@ -491,6 +569,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       runId: plan.runId,
       createdAt: plan.note.updatedAt,
     };
+    if (record) this.recordEdit(current, plan.note, plan.runId);
     this.storeNote(plan.note);
     if (snapshot) this.library.snapshots.push(snapshot);
     return plan.note;
@@ -551,7 +630,13 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       };
     });
     // No await between validation and publishing the complete change.
-    for (const note of plan.notes) this.storeNote(note);
+    for (const note of plan.notes) {
+      this.recordEdit(
+        notes.find((n) => n.id === note.id)!,
+        note,
+      );
+      this.storeNote(note);
+    }
     this.library.snapshots.push(...snapshots);
     for (const task of created) {
       this.library.tasks.push(task);
@@ -603,8 +688,15 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         })
       : [];
     if (created) this.storeNote(created);
-    for (const change of sources) Object.assign(current.get(change.id)!, change);
-    for (const note of updates) this.storeNote(note);
+    for (const change of sources) {
+      const before = current.get(change.id)!;
+      this.recordEdit(before, { ...before, ...change }, runId);
+      Object.assign(before, change);
+    }
+    for (const note of updates) {
+      this.recordEdit(current.get(note.id)!, note, runId);
+      this.storeNote(note);
+    }
     this.library.snapshots.push(...snapshots);
     return { Ok: created ?? updates.find((note) => note.id === editorId) ?? null };
   }
@@ -640,6 +732,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async purgeNote(noteId: string): Promise<void> {
+    this.history.forget(noteId);
     this.journal.delete(noteId);
     this.library.notes = this.library.notes.filter((entry) => entry.id !== noteId);
     this.library.snapshots = this.library.snapshots.filter(
@@ -796,8 +889,32 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return pending.sort((a, b) => b.writtenAt.localeCompare(a.writtenAt));
   }
 
-  async discardJournal(noteId: string): Promise<void> {
-    this.journal.delete(noteId);
+  async recoverJournal(offer: PendingRecovery): Promise<Note | null> {
+    const note = this.library.notes.find((n) => n.id === offer.noteId);
+    const draft = this.journal.get(offer.noteId);
+    if (!note || !draft) return null;
+    return this.commitEdit(
+      note,
+      JSON.parse(
+        journalDecisionJson(
+          JSON.stringify([offer, note, draft]),
+          false,
+          new Date().toISOString(),
+        ),
+      ),
+    );
+  }
+
+  async discardJournal(offer: PendingRecovery): Promise<boolean> {
+    const note = this.library.notes.find((n) => n.id === offer.noteId);
+    const draft = this.journal.get(offer.noteId);
+    if (
+      !note ||
+      !draft ||
+      !JSON.parse(journalDecisionJson(JSON.stringify([offer, note, draft]), true, ''))
+    )
+      return false;
+    return this.journal.delete(offer.noteId);
   }
 
   // -- tags ----------------------------------------------------------------
@@ -1229,8 +1346,10 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async importLibrary(library: Library, mode: 'replace' | 'merge'): Promise<void> {
+    this.history.clear();
     if (mode === 'replace') {
       this.library = clone(library);
+      this.journal.clear();
       this.attachments = clone(library.attachments);
       return;
     }
@@ -1264,6 +1383,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
 
   /** Test seam: wipe everything between test cases. */
   reset(): void {
+    this.history.clear();
     this.library = emptyLibrary();
     this.attachments = [];
     this.journal.clear();

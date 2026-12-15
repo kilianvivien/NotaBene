@@ -104,6 +104,7 @@
     "moveDown": "Déplacer « {{title}} » vers le bas"
   },
   "editor": {
+    "historyError": "Impossible d’appliquer cette modification. Vérifiez la dernière version de la note.",
     "titlePlaceholder": "Titre de la note",
     "bodyPlaceholder": "Commencez à écrire, ou tapez / pour insérer un bloc",
     "noSelection": "Sélectionnez une note",

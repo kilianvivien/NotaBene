@@ -82,6 +82,7 @@ pub enum LibraryChange {
 
 #[derive(Clone)]
 pub struct Store {
+    history: Arc<Mutex<notabene_core::note::undo::UndoHistory>>,
     connection: Arc<Mutex<Connection>>,
     notify: Option<Arc<dyn Fn(LibraryChange) + Send + Sync>>,
     read_only: Arc<AtomicBool>,
@@ -125,6 +126,7 @@ impl Store {
             connection: Arc::new(Mutex::new(connection)),
             read_only,
             notify: None,
+            history: Default::default(),
         };
         if is_read_only {
             migrations::validate_readable(&store)?;
@@ -203,6 +205,23 @@ impl Store {
     fn with<T>(&self, body: impl FnOnce(&Connection) -> DbResult<T>) -> DbResult<T> {
         let guard = self.connection.lock().expect("store mutex poisoned");
         normalize_read_only(body(&guard))
+    }
+
+    /// Stage cursor changes alongside the SQL write. Frames share immutable
+    /// pre-images, so a failed transaction can discard the staged cursors.
+    fn tracked<T>(
+        &self,
+        domain: LibraryChange,
+        body: impl FnOnce(
+            &rusqlite::Transaction<'_>,
+            &mut notabene_core::note::undo::UndoHistory,
+        ) -> DbResult<T>,
+    ) -> DbResult<T> {
+        let mut history = self.history.lock().expect("history mutex poisoned");
+        let mut next = history.clone();
+        let result = self.write(domain, |tx| body(tx, &mut next))?;
+        *history = next;
+        Ok(result)
     }
 
     /// Run `body` inside a transaction, rolling back on error.

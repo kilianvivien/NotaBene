@@ -19,6 +19,16 @@ export class MentionIndex {
     constructor(titles: string[]);
 }
 
+export class NoteUndo {
+    free(): void;
+    [Symbol.dispose](): void;
+    clear(): void;
+    forget(id: string): void;
+    constructor();
+    record(before: string, after: string, run?: string | null): void;
+    travel(request: string, note: string, now: string): string;
+}
+
 export class PdfBackfill {
     free(): void;
     [Symbol.dispose](): void;
@@ -66,6 +76,8 @@ export function docToMarkdown(json: string): string;
 export function editMeeting(input: string, weekly?: boolean | null): string;
 
 export function editTaskLinks(input: string, note_id: string, linked: boolean): string;
+
+export function editorSteps(history: NoteUndo, change: string, note: string, journal: boolean, cause: string | null | undefined, now: string): string;
 
 export function exportFiles(request: string, assets: any): any;
 
@@ -131,6 +143,8 @@ export function isMentionableTitle(title: string): boolean;
  */
 export function isVocabularyWordCharacter(character: string): boolean;
 
+export function journalDecision(input: string, discard: boolean, now: string): string;
+
 export function lectureReviewPlan(command: string, notes: string, tasks: string, now: string): string;
 
 /**
@@ -152,6 +166,8 @@ export function mentionKey(title: string): string;
 export function mentionSnippet(text: string, start: number): string;
 
 export function mergeAnnotations(input: string, now: string, mint: Function): string;
+
+export function migrateLibrary(input: string): string;
 
 export function nextOccurrence(from: string, rule: string, now?: string | null): string;
 
@@ -224,6 +240,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_mentionindex_free: (a: number, b: number) => void;
+    readonly __wbg_noteundo_free: (a: number, b: number) => void;
     readonly __wbg_pdfbackfill_free: (a: number, b: number) => void;
     readonly adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
     readonly anchorRecurrence: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
@@ -240,6 +257,7 @@ export interface InitOutput {
     readonly docToMarkdown: (a: number, b: number) => [number, number, number, number];
     readonly editMeeting: (a: number, b: number, c: number) => [number, number, number, number];
     readonly editTaskLinks: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly editorSteps: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly exportFiles: (a: number, b: number, c: any) => [number, number, number];
     readonly findMention: (a: number, b: number, c: number, d: number) => [number, number];
     readonly flattenDoc: (a: number, b: number) => [number, number, number, number];
@@ -260,6 +278,7 @@ export interface InitOutput {
     readonly isLowerCase: (a: number, b: number) => number;
     readonly isMentionableTitle: (a: number, b: number) => number;
     readonly isVocabularyWordCharacter: (a: number, b: number) => number;
+    readonly journalDecision: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly lectureReviewPlan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly markdownToDoc: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly meetingsOn: (a: number, b: number, c: number, d: number) => [number, number, number, number];
@@ -269,11 +288,17 @@ export interface InitOutput {
     readonly mentionindex_mentionsIn: (a: number, b: number, c: number) => [number, number];
     readonly mentionindex_new: (a: number, b: number) => number;
     readonly mergeAnnotations: (a: number, b: number, c: number, d: number, e: any) => [number, number, number, number];
+    readonly migrateLibrary: (a: number, b: number) => [number, number, number, number];
     readonly nextOccurrence: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly normalizeTerm: (a: number, b: number) => [number, number];
     readonly noteBatchPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly noteEditPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly noteSelectionPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly noteundo_clear: (a: number) => void;
+    readonly noteundo_forget: (a: number, b: number, c: number) => void;
+    readonly noteundo_new: () => number;
+    readonly noteundo_record: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly noteundo_travel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly parseDocNode: (a: number, b: number) => [number, number];
     readonly parseFrontmatter: (a: number, b: number) => [number, number, number, number];

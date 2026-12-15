@@ -836,6 +836,93 @@ pub fn task_reminders(input: &str, now: &str, claim: bool) -> Result<String, JsE
     to_json(&task::reminders(from_json(input)?, now, claim))
 }
 
+#[wasm_bindgen(js_name = migrateLibrary)]
+pub fn migrate_library(input: &str) -> Result<String, JsError> {
+    let value = notabene_core::doc::parse_json(input).map_err(js_error)?;
+    to_json(&notabene_core::backup::migrate(value).map_err(js_error)?)
+}
+
+#[wasm_bindgen(js_name = journalDecision)]
+pub fn journal_decision(input: &str, discard: bool, now: &str) -> Result<String, JsError> {
+    use notabene_core::note::recovery::{JournalEntry, PendingRecovery};
+    let (offer, note, entry): (PendingRecovery, notabene_core::library::Note, JournalEntry) =
+        serde_json::from_value(notabene_core::doc::parse_json(input).map_err(js_error)?)
+            .map_err(js_error)?;
+    if discard {
+        return to_json(&offer.matches(&note, &entry));
+    }
+    to_json(&offer.plan(note, entry, now).map_err(js_error)?)
+}
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct NoteUndo(notabene_core::note::undo::UndoHistory);
+
+#[wasm_bindgen]
+impl NoteUndo {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn forget(&mut self, id: &str) {
+        self.0.forget(id);
+    }
+    pub fn clear(&mut self) {
+        self.0 = Default::default();
+    }
+    pub fn record(
+        &mut self,
+        before: &str,
+        after: &str,
+        run: Option<String>,
+    ) -> Result<(), JsError> {
+        let read = |s: &str| {
+            serde_json::from_value(notabene_core::doc::parse_json(s).map_err(js_error)?)
+                .map_err(js_error)
+        };
+        self.0.record(&read(before)?, &read(after)?, run.as_deref());
+        Ok(())
+    }
+    pub fn travel(&mut self, request: &str, note: &str, now: &str) -> Result<String, JsError> {
+        let note = serde_json::from_value(notabene_core::doc::parse_json(note).map_err(js_error)?)
+            .map_err(js_error)?;
+        to_json(
+            &self
+                .0
+                .travel_batch(
+                    serde_json::from_value(
+                        notabene_core::doc::parse_json(request).map_err(js_error)?,
+                    )
+                    .map_err(js_error)?,
+                    note,
+                    now,
+                )
+                .map_err(js_error)?,
+        )
+    }
+}
+
+#[wasm_bindgen(js_name = editorSteps)]
+pub fn editor_steps(
+    history: &mut NoteUndo,
+    change: &str,
+    note: &str,
+    journal: bool,
+    cause: Option<String>,
+    now: &str,
+) -> Result<String, JsError> {
+    let change: notabene_core::note::steps::EditorChange =
+        serde_json::from_value(notabene_core::doc::parse_json(change).map_err(js_error)?)
+            .map_err(js_error)?;
+    let note = serde_json::from_value(notabene_core::doc::parse_json(note).map_err(js_error)?)
+        .map_err(js_error)?;
+    if journal {
+        to_json(&change.journal(note, now).map_err(js_error)?)
+    } else {
+        to_json(&change.save(&mut history.0, note, cause, now).map_err(js_error)?)
+    }
+}
+
 #[wasm_bindgen(js_name = noteEditPlan)]
 pub fn note_edit_plan(edit: &str, note: &str, now: &str) -> Result<String, JsError> {
     let edit: notabene_core::note::NoteEdit =

@@ -1,6 +1,9 @@
 //! A note edit is based on one durable revision. The host commits the plan
 //! together with its pre-edit snapshot, links, search index and journal removal.
 pub mod batch;
+pub mod recovery;
+pub mod steps;
+pub mod undo;
 use crate::{doc::NoteDoc, doc_text::flatten_doc, library::Note, present};
 use chrono::{DateTime, SecondsFormat};
 use serde::{Deserialize, Serialize};

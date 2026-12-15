@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { undoNoteCommand, redoNoteCommand } from './historyCommands';
+import { executeToolHandler } from '@/lib/mcp/toolHandlers';
+import { useEditorStore } from '@/lib/state/editorStore';
 import { library } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import {
@@ -303,6 +306,96 @@ describe('agent command boundary', () => {
     expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
     expect((await library.getNote(first.value.id))?.tagIds).toEqual([]);
     expect((await library.getNote(second.value.id))?.tagIds).toEqual([]);
+  });
+
+  it('shares one ordered history across typing, AI, a grouped run and MCP', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Original' });
+    const id = note.id;
+    const editor = useEditorStore.getState();
+    await editor.openNote(id);
+    try {
+      editor.setTitle('Typed');
+      expect(
+        (await updateNoteCommand({ noteId: id, title: 'AI' }, { source: 'ai' })).ok,
+      ).toBe(true);
+      const record = run({ kind: 'library' });
+      for (const title of ['First tool', 'Last tool']) {
+        const current = (await library.getNote(id))!;
+        expect(
+          (
+            await executeAgentTool(
+              record,
+              'update_note',
+              { noteId: id, title, baseUpdatedAt: current.updatedAt },
+              new AbortController().signal,
+            )
+          ).ok,
+        ).toBe(true);
+      }
+      useAgentStore.getState().putRun({ ...record, status: 'completed' });
+      const last = (await library.getNote(id))!;
+      const external = await executeToolHandler(
+        'update_note',
+        {
+          noteId: id,
+          title: 'MCP',
+          markdown: 'External body',
+          baseUpdatedAt: last.updatedAt,
+        },
+        { source: 'agent', agentName: 'test' },
+      );
+      expect(external.ok).toBe(true);
+      expect(await undoAgentRunCommand(record.id)).toMatchObject({
+        ok: false,
+        code: 'conflict',
+      });
+      expect((await library.getNote(id))?.title).toBe('MCP');
+      let revision = useEditorStore.getState().note!.updatedAt;
+      for (const title of ['Last tool', 'AI', 'Typed', 'Original']) {
+        expect((await undoNoteCommand(id)).ok).toBe(true);
+        const current = (await library.getNote(id))!;
+        expect(current.title).toBe(title);
+        expect(current.updatedAt > revision).toBe(true);
+        expect(useEditorStore.getState().note).toEqual(current);
+        revision = current.updatedAt;
+      }
+      for (const title of ['Typed', 'AI', 'Last tool', 'MCP']) {
+        expect((await redoNoteCommand(id)).ok).toBe(true);
+        expect(useEditorStore.getState().note?.title).toBe(title);
+      }
+      expect(useEditorStore.getState().note?.plainText).toBe('External body');
+      await undoNoteCommand(id);
+      expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
+      expect(useEditorStore.getState().note?.title).toBe('AI');
+      expect((await undoNoteCommand(id)).ok).toBe(true);
+      expect(useEditorStore.getState().note?.title).toBe('Typed');
+      editor.setTitle('New branch');
+      expect(await redoNoteCommand(id)).toMatchObject({
+        ok: true,
+        value: { changed: [] },
+      });
+      expect((await library.getNote(id))?.title).toBe('New branch');
+    } finally {
+      await editor.closeNote();
+    }
+  });
+
+  it('uses the linked version after reopening and can redo that undo', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Before' });
+    const record = run({ kind: 'library' });
+    const result = await executeAgentTool(
+      record,
+      'update_note',
+      { noteId: note.id, title: 'Run', baseUpdatedAt: note.updatedAt },
+      new AbortController().signal,
+    );
+    expect(result.ok).toBe(true);
+    useAgentStore.getState().putRun({ ...record, status: 'completed' });
+    await library.importLibrary(await library.exportLibrary(), 'replace');
+    expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
+    expect((await library.getNote(note.id))?.title).toBe('Before');
+    expect((await redoNoteCommand(note.id)).ok).toBe(true);
+    expect((await library.getNote(note.id))?.title).toBe('Run');
   });
 
   it('links the first pre-edit snapshot to the run and restores it as one undo', async () => {

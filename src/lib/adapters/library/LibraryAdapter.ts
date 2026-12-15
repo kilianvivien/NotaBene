@@ -10,6 +10,10 @@
  * synchronously, so swapping in a slower backend is never a signature change.
  */
 import type {
+  UndoRequest,
+  UndoOutcome,
+  EditorChange,
+  EditorReceipt,
   NoteEdit,
   ReviewCommand,
   ReviewError,
@@ -150,6 +154,10 @@ export interface SnapshotRetentionPolicy {
   forever?: boolean;
 }
 
+export type HistoryResult =
+  | Exclude<UndoOutcome, { kind: 'applied' }>
+  | { kind: 'applied'; note: Note; runId: string | null };
+
 export type LectureReviewReceipt = Omit<ReviewReceipt, 'notes'> & {
   notes: { noteId: string; updatedAt: string; before: NoteDoc }[];
 };
@@ -229,7 +237,13 @@ export interface LibraryAdapter {
   /** Every note's title, trashed included, as `resolveWikiTitle` sees them. */
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
+  moveHistory(requests: UndoRequest[]): Promise<HistoryResult[]>;
   editNote(edit: NoteEdit): Promise<Note | null>;
+  saveSteps(
+    change: EditorChange,
+    cause: 'session' | 'auto' | null,
+  ): Promise<EditorReceipt | null>;
+  journalSteps(change: EditorChange): Promise<boolean>;
   reviewCommand(command: ReviewCommand): Promise<ReviewOutcome>;
   applyNoteBatch(
     command: NoteBatch,
@@ -261,7 +275,8 @@ export interface LibraryAdapter {
   writeJournal(entry: JournalEntry): Promise<void>;
   /** Journal rows newer than the note they belong to — offered back at launch. */
   pendingRecoveries(): Promise<PendingRecovery[]>;
-  discardJournal(noteId: string): Promise<void>;
+  recoverJournal(offer: PendingRecovery): Promise<Note | null>;
+  discardJournal(offer: PendingRecovery): Promise<boolean>;
 
   listTags(): Promise<Tag[]>;
   upsertTag(tag: Tag): Promise<void>;

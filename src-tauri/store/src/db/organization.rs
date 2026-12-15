@@ -65,7 +65,7 @@ pub fn list_courses(store: &Store) -> DbResult<Vec<Course>> {
     store.with(|connection| list_courses_in(connection))
 }
 
-fn list_courses_in(connection: &Connection) -> DbResult<Vec<Course>> {
+pub(crate) fn list_courses_in(connection: &Connection) -> DbResult<Vec<Course>> {
     let mut statement = connection.prepare(
         "SELECT id, name, color, icon, professor, semester, credits, schedule, \
              \"order\", archived, created_at, updated_at, meetings_json, \
@@ -218,24 +218,22 @@ fn list_sections_in(connection: &Connection, course_id: &str) -> DbResult<Vec<Se
     Ok(rows)
 }
 
-pub(crate) fn list_all_sections(store: &Store) -> DbResult<Vec<Section>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, course_id, name, \"order\" FROM sections
+pub(crate) fn list_all_sections_in(connection: &Connection) -> DbResult<Vec<Section>> {
+    let mut statement = connection.prepare(
+        "SELECT id, course_id, name, \"order\" FROM sections
              ORDER BY course_id, \"order\"",
-        )?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok(Section {
-                    id: row.get(0)?,
-                    course_id: row.get(1)?,
-                    name: row.get(2)?,
-                    order: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    })
+    )?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(Section {
+                id: row.get(0)?,
+                course_id: row.get(1)?,
+                name: row.get(2)?,
+                order: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 pub fn upsert_section(store: &Store, section: &Section) -> DbResult<()> {
@@ -266,7 +264,7 @@ pub fn list_tags(store: &Store) -> DbResult<Vec<Tag>> {
     store.with(|connection| list_tags_in(connection))
 }
 
-fn list_tags_in(connection: &Connection) -> DbResult<Vec<Tag>> {
+pub(crate) fn list_tags_in(connection: &Connection) -> DbResult<Vec<Tag>> {
     let mut statement =
         connection.prepare("SELECT id, namespace, name, color FROM tags ORDER BY name")?;
     let rows = statement
@@ -376,6 +374,7 @@ mod tests {
         let connection = Connection::open_in_memory().expect("failed to open database");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };

@@ -433,7 +433,7 @@ pub fn get(store: &Store, note_id: &str) -> DbResult<Option<Note>> {
     store.with(|connection| get_in(connection, note_id))
 }
 
-fn get_in(connection: &Connection, note_id: &str) -> DbResult<Option<Note>> {
+pub(super) fn get_in(connection: &Connection, note_id: &str) -> DbResult<Option<Note>> {
     let mut statement = connection.prepare(
         "SELECT id, course_id, section_id, title, doc_json, plain_text, pinned, archived, \
              trashed_at, created_at, updated_at, \"order\", import_key, imported_at, \
@@ -619,31 +619,109 @@ pub fn edit(
     snapshot_id: &str,
     now: &str,
 ) -> DbResult<Option<Note>> {
-    store.write(crate::db::LibraryChange::Notes, |tx| {
+    store.tracked(crate::db::LibraryChange::Notes, |tx, history| {
         let Some(current) = get_in(tx, &edit.note_id)? else {
             return Ok(None);
         };
         let base = current.updated_at.clone();
-        let Some(plan) = edit.plan(current, now).map_err(DbError::Other)? else {
+        let plan = edit.plan(current.clone(), now).map_err(DbError::Other)?;
+        if let Some(plan) = &plan {
+            history.record(&current, &plan.note, plan.run_id.as_deref());
+        }
+        commit_edit(tx, plan, snapshot_id, &base)
+    })
+}
+
+/// Read, validate and persist against one SQLite revision. The document
+/// and derived indexes stay in the store, only the receipt crosses IPC.
+pub fn save_steps(
+    store: &Store,
+    change: notabene_core::note::steps::EditorChange,
+    cause: Option<String>,
+    snapshot_id: &str,
+    now: &str,
+) -> DbResult<Option<notabene_core::note::steps::EditorReceipt>> {
+    store.tracked(crate::db::LibraryChange::Notes, |tx, history| {
+        let Some(current) = get_in(tx, &change.note_id)? else {
             return Ok(None);
         };
-        if let Some(cause) = plan.cause {
-            snapshot_in(
-                tx,
-                snapshot_id,
-                &plan.note.id,
-                &cause,
-                plan.run_id.as_deref(),
-                &plan.note.updated_at,
-            )?;
-        }
-        if !replace_in(tx, &plan.note, &base)? {
-            return Err(DbError::Other(
-                "note changed inside edit transaction".into(),
-            ));
-        }
-        Ok(Some(plan.note))
+        let base = current.updated_at.clone();
+        let Some((plan, receipt)) = change
+            .save(history, current, cause, now)
+            .map_err(DbError::Other)?
+        else {
+            return Ok(None);
+        };
+        commit_edit(tx, Some(plan), snapshot_id, &base)?;
+        Ok(Some(receipt))
     })
+}
+
+pub fn move_history(
+    store: &Store,
+    requests: Vec<notabene_core::note::undo::UndoRequest>,
+    now: &str,
+    mut snapshot_id: impl FnMut() -> String,
+) -> DbResult<Vec<notabene_core::note::undo::UndoOutcome>> {
+    use notabene_core::note::undo::UndoOutcome;
+    store.tracked(crate::db::LibraryChange::Notes, |tx, history| {
+        let notes = requests
+            .iter()
+            .map(|r| get_in(tx, &r.note_id))
+            .collect::<DbResult<Vec<_>>>()?;
+        let bases: Vec<_> = requests.iter().map(|r| r.base_updated_at.clone()).collect();
+        let results = history
+            .travel_batch(requests, notes, now)
+            .map_err(DbError::Other)?;
+        let mut changed = Vec::new();
+        for (result, base) in results.iter().zip(bases) {
+            if let UndoOutcome::Applied { note, .. } = result {
+                snapshot_in(
+                    tx,
+                    &snapshot_id(),
+                    &note.id,
+                    "restore",
+                    None,
+                    &note.updated_at,
+                )?;
+                if !replace_in(tx, note, &base)? {
+                    return Err(DbError::Other("note changed during undo".into()));
+                }
+                changed.push(note.clone());
+            }
+        }
+        if !changed.is_empty() {
+            resolve_id_links_in(tx, &changed)?;
+        }
+        Ok(results)
+    })
+}
+
+pub(super) fn commit_edit(
+    tx: &Connection,
+    plan: Option<notabene_core::note::EditPlan>,
+    snapshot_id: &str,
+    base: &str,
+) -> DbResult<Option<Note>> {
+    let Some(plan) = plan else { return Ok(None) };
+    if let Some(cause) = plan.cause {
+        snapshot_in(
+            tx,
+            snapshot_id,
+            &plan.note.id,
+            &cause,
+            plan.run_id.as_deref(),
+            &plan.note.updated_at,
+        )?;
+    }
+    #[cfg(test)]
+    tests::stop_writer("snapshot");
+    if !replace_in(tx, &plan.note, base)? {
+        return Err(DbError::Other(
+            "note changed inside edit transaction".into(),
+        ));
+    }
+    Ok(Some(plan.note))
 }
 
 fn snapshot_in(
@@ -675,7 +753,7 @@ pub fn apply_batch(
     now: &str,
     mut snapshot_id: impl FnMut() -> String,
 ) -> DbResult<Result<Option<Note>, NoteBatchError>> {
-    store.write(crate::db::LibraryChange::Notes, |tx| {
+    store.tracked(crate::db::LibraryChange::Notes, |tx, history| {
         let rows = command
             .ids()
             .into_iter()
@@ -694,6 +772,12 @@ pub fn apply_batch(
             insert_new_in(tx, std::slice::from_ref(created))?;
         }
         for source in &plan.sources {
+            if let Some(before) = get_in(tx, &source.id)? {
+                let mut after = before.clone();
+                after.archived = source.archived;
+                after.updated_at = source.updated_at.clone();
+                history.record(&before, &after, run_id);
+            }
             if let Some(cause) = plan.cause {
                 snapshot_in(
                     tx,
@@ -716,6 +800,9 @@ pub fn apply_batch(
             )?;
         }
         for (note, base) in plan.updates.iter().zip(bases) {
+            if let Some(before) = get_in(tx, &note.id)? {
+                history.record(&before, note, run_id);
+            }
             snapshot_in(
                 tx,
                 &snapshot_id(),
@@ -752,7 +839,7 @@ pub fn review(
     use super::tasks;
     use notabene_core::review::ReviewCommand;
     let undo = matches!(command, ReviewCommand::Undo { .. });
-    store.write(crate::db::LibraryChange::Review, |tx| {
+    store.tracked(crate::db::LibraryChange::Review, |tx, history| {
         let mut notes = Vec::new();
         let mut bases = std::collections::HashMap::new();
         for id in command.note_ids() {
@@ -783,6 +870,9 @@ pub fn review(
             Err(error) => return Ok(Err(error)),
         };
         for note in &plan.notes {
+            if let Some(before) = get_in(tx, &note.id)? {
+                history.record(&before, note, None);
+            }
             snapshot_in(
                 tx,
                 &snapshot_id(),
@@ -866,6 +956,8 @@ fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> D
         return Ok(false);
     }
 
+    #[cfg(test)]
+    tests::stop_writer("document");
     transaction.execute("DELETE FROM note_tags WHERE note_id = ?", [&note.id])?;
     for tag_id in &note.tag_ids {
         transaction.execute(
@@ -883,7 +975,11 @@ fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> D
         reindex_note(transaction, &note.id)?;
     }
     super::tasks::rebuild_mentions_in(transaction, &note.id, &note.doc)?;
+    #[cfg(test)]
+    tests::stop_writer("indexes");
     transaction.execute("DELETE FROM editor_journal WHERE note_id = ?", [&note.id])?;
+    #[cfg(test)]
+    tests::stop_writer("retired");
     Ok(true)
 }
 
@@ -1285,7 +1381,8 @@ pub fn apply_selection(
 }
 
 pub fn purge(store: &Store, note_id: &str) -> DbResult<()> {
-    store.write(crate::db::LibraryChange::Notes, |transaction| {
+    store.tracked(crate::db::LibraryChange::Notes, |transaction, history| {
+        history.forget(note_id);
         transaction.execute(
             "DELETE FROM notes_fts WHERE rowid = (SELECT rowid FROM notes WHERE id = ?)",
             [note_id],
@@ -1473,7 +1570,12 @@ pub fn prune_snapshots(
 }
 
 pub fn purge_trash(store: &Store, trashed_before: &str) -> DbResult<usize> {
-    store.write(crate::db::LibraryChange::Notes, |transaction| {
+    store.tracked(crate::db::LibraryChange::Notes, |transaction, history| {
+        let mut removed_ids = transaction
+            .prepare("SELECT id FROM notes WHERE trashed_at IS NOT NULL AND trashed_at <= ?")?;
+        for id in removed_ids.query_map([trashed_before], |r| r.get::<_, String>(0))? {
+            history.forget(&id?);
+        }
         // `notes_fts` stopped being an external-content table in v2, so nothing
         // clears it on our behalf. Dropping the index rows first — while the
         // notes still exist to join against — is what `purge` does for a single
@@ -2084,6 +2186,165 @@ mod tests {
             assert_eq!(saved.doc, first.doc);
         }
         assert_eq!(crate::db::journal::pending(store).unwrap().len(), 1);
+    }
+
+    // Only the child arms this hook. exit skips destructors, so neither
+    // Transaction::drop nor a graceful SQLite close can mask lost writes.
+    thread_local! {
+        static STOP: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+    }
+    pub(super) fn stop_writer(phase: &str) {
+        if STOP.get() == phase {
+            std::process::exit(73)
+        }
+    }
+
+    #[test]
+    fn editor_crash_matrix() {
+        use crate::db::journal;
+        let phases = [
+            "journal", "snapshot", "document", "indexes", "retired", "commit",
+        ];
+        let change = || {
+            serde_json::from_value(serde_json::json!({
+            "noteId":"n","baseUpdatedAt":"2026-07-27T00:00:00.000Z","title":"After",
+            "steps":[
+                {"kind":"attrs","path":[],"attrs":{"target":300}},
+                {"kind":"text","path":[0,0],"from":0,"to":6,"insert":"recovered"},
+                {"kind":"content","path":[0],"from":1,"to":1,"insert":[{"type":"wikiLink","attrs":{"title":"Topology","noteId":null}}]}
+            ]
+        })).unwrap()
+        };
+        let now = "2026-07-27T00:00:01.000Z";
+        if let Some(dir) = std::env::var_os("NB_STEP_CRASH_DIR") {
+            let phase = std::env::var("NB_STEP_CRASH_PHASE").unwrap();
+            let store = Store::open(
+                &std::path::PathBuf::from(dir).join("writer.sqlite3"),
+                Default::default(),
+            )
+            .unwrap();
+            upsert(&store, &note_with("n", "Before", "before")).unwrap();
+            upsert(&store, &note_with("target", "Topology", "text")).unwrap();
+            STOP.set(phases.into_iter().find(|p| *p == phase).unwrap());
+            assert!(journal::write_steps(&store, change(), now).unwrap());
+            stop_writer("journal");
+            save_steps(&store, change(), Some("session".into()), "history", now)
+                .unwrap()
+                .unwrap();
+            stop_writer("commit");
+            panic!("missed crash point");
+        }
+
+        for phase in phases {
+            let tmp = temp_store();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "db::notes::tests::editor_crash_matrix"])
+                .env("NB_STEP_CRASH_DIR", &tmp.directory)
+                .env("NB_STEP_CRASH_PHASE", phase)
+                .status()
+                .unwrap();
+            assert_eq!(status.code(), Some(73), "{phase}");
+            let store =
+                Store::open(&tmp.directory.join("writer.sqlite3"), Default::default()).unwrap();
+            assert!(store.integrity_problems(false).unwrap().is_empty());
+            let saved = get(&store, "n").unwrap().unwrap();
+            let drafts = journal::pending(&store).unwrap();
+            let versions = list_snapshots(&store, "n").unwrap();
+            if phase == "commit" {
+                assert!(drafts.is_empty());
+                assert_eq!(saved.plain_text, "recovered");
+                assert_eq!(saved.doc["attrs"]["target"], 300);
+                assert_eq!(link_target(&store, "n").as_deref(), Some("target"));
+                assert_eq!(versions.len(), 1);
+                assert_eq!(
+                    get_snapshot(&store, "history").unwrap().unwrap().title,
+                    "Before"
+                );
+                assert!(!journal::write_steps(&store, change(), now).unwrap());
+                assert!(
+                    save_steps(&store, change(), Some("auto".into()), "stale", now)
+                        .unwrap()
+                        .is_none()
+                );
+                assert_eq!(list_snapshots(&store, "n").unwrap().len(), 1);
+            } else {
+                assert_eq!(saved.plain_text, "before", "{phase}");
+                assert!(versions.is_empty());
+                assert!(link_target(&store, "n").is_none());
+                assert_eq!(drafts.len(), 1);
+                assert_eq!(
+                    drafts[0].doc["content"][0]["content"][0]["text"],
+                    "recovered"
+                );
+                assert_eq!(
+                    journal::recover(&store, &drafts[0], "rescue", now)
+                        .unwrap()
+                        .unwrap()
+                        .plain_text,
+                    "recovered"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn history_rolls_back_cursors_and_notes_together_and_rebuilds_links() {
+        use notabene_core::note::undo::{UndoOutcome, UndoRequest};
+        let tmp = temp_store();
+        let store = &tmp.store;
+        let now = "2026-07-28T00:00:00.000Z";
+        upsert(store, &note_with("target", "Topology", "text")).unwrap();
+        for id in ["a", "b"] {
+            let note = note_with(id, "Before", "original");
+            upsert(store, &note).unwrap();
+            let edit_request=serde_json::from_value(serde_json::json!({
+                "noteId":id,"baseUpdatedAt":note.updated_at,"patch":{"title":"After","doc":note_linking_to(id,"After","Topology").doc},
+                "history":{"source":"agent"},"runId":"batch"
+            })).unwrap();
+            edit(store, edit_request, id, now).unwrap().unwrap();
+        }
+        let requests = |redo: bool| {
+            ["a", "b"]
+                .into_iter()
+                .map(|id| UndoRequest {
+                    note_id: id.into(),
+                    base_updated_at: get(store, id).unwrap().unwrap().updated_at,
+                    redo,
+                    run_id: (!redo).then(|| "batch".into()),
+                    fallback: None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut stale = requests(false);
+        stale[1].base_updated_at = "stale".into();
+        assert!(matches!(
+            move_history(store, stale, now, || "unused".into()).unwrap()[0],
+            UndoOutcome::Conflict
+        ));
+        // A duplicate id fails the second snapshot after the first edit.
+        assert!(move_history(store, requests(false), now, || "duplicate".into()).is_err());
+        for id in ["a", "b"] {
+            assert_eq!(list_snapshots(store, id).unwrap().len(), 1);
+            assert_eq!(get(store, id).unwrap().unwrap().title, "After");
+            assert_eq!(link_target(store, id).as_deref(), Some("target"));
+        }
+        let mut counter = 0;
+        let mut snapshot = || {
+            counter += 1;
+            format!("move-{counter}")
+        };
+        for redo in [false, true] {
+            let result = move_history(store, requests(redo), now, &mut snapshot).unwrap();
+            assert!(result
+                .iter()
+                .all(|r| matches!(r, UndoOutcome::Applied { .. })));
+            for id in ["a", "b"] {
+                let note = get(store, id).unwrap().unwrap();
+                assert_eq!(note.title, if redo { "After" } else { "Before" });
+                assert_eq!(link_target(store, id).is_some(), redo);
+                assert!(note.updated_at.as_str() > now);
+            }
+        }
     }
 
     #[test]

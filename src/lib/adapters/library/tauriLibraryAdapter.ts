@@ -79,6 +79,9 @@ export const tauriLibraryAdapter: LibraryAdapter = {
   listImportedNotes: (prefix: string): Promise<ImportedNoteRef[]> =>
     invoke('library_list_imported_notes', { prefix }),
   listNoteTitles: (): Promise<NoteTitle[]> => invoke('library_list_note_titles'),
+  moveHistory: (requests) => invoke('library_move_history', { requests }),
+  saveSteps: (change, cause) => invoke('library_save_steps', { change, cause }),
+  journalSteps: (change) => invoke('journal_write_steps', { change }),
   editNote: (edit): Promise<Note | null> => invoke('library_edit_note', { edit }),
   reviewCommand: (command) => invoke('library_review_command', { command }),
   applyNoteBatch: (command, runId, editorId) =>
@@ -94,7 +97,8 @@ export const tauriLibraryAdapter: LibraryAdapter = {
 
   writeJournal: (entry: JournalEntry) => invoke('journal_write', { entry }),
   pendingRecoveries: (): Promise<PendingRecovery[]> => invoke('journal_pending'),
-  discardJournal: (noteId: string) => invoke('journal_discard', { noteId }),
+  recoverJournal: (offer): Promise<Note | null> => invoke('journal_recover', { offer }),
+  discardJournal: (offer) => invoke('journal_discard', { offer }),
 
   listTags: (): Promise<Tag[]> => invoke('library_list_tags'),
   upsertTag: (tag: Tag) => invoke('library_upsert_tag', { tag }),

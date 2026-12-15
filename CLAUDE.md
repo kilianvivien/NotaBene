@@ -715,8 +715,10 @@ Year-library notes (1.7, plan §6) worth knowing before touching it:
   and nowhere else. `assets_put` and `recording_append` take raw bodies.
 - A backup, check or restore is a `Job` (`backup.rs`): progress on
   `backup-progress`, stop through `backups_cancel`. A stop is `cancelled`,
-  never a recorded failure, and a restore checks again before
-  `library_import`.
+  never a recorded failure. Desktop `backups_restore` owns the verified
+  safety archive and checks cancellation before import and before commit.
+  The preview migrates legacy metadata through the Rust core before Zod
+  validation. Restore refuses a changed archive or a concurrent library edit.
 - The graph settles in `layout.worker.ts` from 200 notes up
   (`graph/settling.ts`); the same `layout.ts` runs on both sides, so there
   is still one layout.

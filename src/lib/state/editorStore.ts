@@ -22,6 +22,7 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
 import { library } from '@/lib/adapters';
+import { editorChange } from '@/lib/notes/editorSteps';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { finishDictationBeforeNavigation } from '@/lib/recording/dictationLifecycle';
 import type { Note, NoteDoc } from '@/lib/schema';
@@ -58,6 +59,7 @@ interface EditorState {
   /** Called by the editor on every transaction. Cheap: it only marks dirty and
    * arms the timers. */
   applyDoc(doc: NoteDoc): void;
+  breakHistory(): void;
   setTitle(title: string): void;
   /** Force a write now — window blur, app quit, before an AI action. */
   flush(): Promise<void>;
@@ -67,9 +69,22 @@ interface EditorState {
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let ceilingTimer: ReturnType<typeof setTimeout> | null = null;
 let journalTimer: ReturnType<typeof setTimeout> | null = null;
-/** The journal write currently in flight, so a save can wait for it rather
- * than race it and leave a stale row to be offered back at the next launch. */
-let journalInFlight: Promise<void> = Promise.resolve();
+// Immutable tree most recently acknowledged by the core. Never advance
+// it to the live buffer when typing continued during a write.
+let durable: Note | null = null;
+// Capture immutable references only. Diff at flush, never on a keystroke.
+let checkpoints: Note[] = [];
+let lastInput: 'title' | 'body' | null = null;
+function beginInput(
+  state: Pick<EditorState, 'note' | 'saveState'>,
+  input: 'title' | 'body',
+) {
+  if (state.note && state.saveState === 'dirty' && input !== lastInput) {
+    checkpoints.push(state.note);
+    if (checkpoints.length > 99) checkpoints.shift();
+  }
+  lastInput = input;
+}
 /** Serializes durable saves. Callers such as `openNote` must be able to wait
  * for the outgoing note even when an autosave was already on the wire. */
 let flushInFlight: Promise<void> | null = null;
@@ -125,8 +140,19 @@ export const useEditorStore = create<EditorState>()(
       if (get().note?.id !== noteId) await finishDictationBeforeNavigation();
       // Never lose the outgoing note's edits to a click on another one.
       await get().flush();
+      if (get().conflict || get().saveState === 'error') return;
       const note = await library.getNote(noteId);
       if (request !== navigation) return;
+      // A slow read or save may have overlapped the next edit. Do not
+      // replace that buffer or its base with a stale navigation result.
+      if (get().saveState === 'dirty' || get().saveState === 'saving') {
+        await get().flush();
+        if (request !== navigation || get().saveState !== 'saved') return;
+        if (get().note?.id === noteId) return;
+      }
+      if (get().conflict || get().saveState === 'error') return;
+      durable = note;
+      checkpoints = [];
       pendingOpen =
         note && get().note?.id !== noteId
           ? { id: noteId, started, restoring: options?.restoring === true }
@@ -150,13 +176,21 @@ export const useEditorStore = create<EditorState>()(
       if (request !== navigation) return;
       clearTimers();
       pendingOpen = null;
+      durable = null;
+      checkpoints = [];
       set((state) => {
         state.note = null;
+        state.conflict = null;
         state.saveState = 'idle';
       });
     },
 
+    breakHistory() {
+      lastInput = null;
+    },
+
     applyDoc(doc) {
+      beginInput(get(), 'body');
       set((state) => {
         if (!state.note) return;
         state.note.doc = doc;
@@ -166,6 +200,7 @@ export const useEditorStore = create<EditorState>()(
     },
 
     setTitle(title) {
+      beginInput(get(), 'title');
       set((state) => {
         if (!state.note) return;
         state.note.title = title;
@@ -186,11 +221,6 @@ export const useEditorStore = create<EditorState>()(
 
       const run = async () => {
         clearTimers();
-        // Let a journal write that is already on the wire land first: the store
-        // retires the row as part of the save, and re-creating it a moment later
-        // would look exactly like unsaved work at the next launch.
-        await journalInFlight;
-
         const { note, saveState, lastSnapshotAt } = get();
         if (!note || saveState !== 'dirty') return;
         const started = performance.now();
@@ -206,14 +236,23 @@ export const useEditorStore = create<EditorState>()(
               : now - lastSnapshotAt >= SNAPSHOT_INTERVAL_MS
                 ? 'auto'
                 : null;
-          const saved = await saveEditorNoteCommand(note, snapshotCause, note.updatedAt);
+          if (!durable || durable.id !== note.id || durable.updatedAt !== note.updatedAt)
+            throw new Error('editor revision unavailable');
+          const pending = checkpoints;
+          checkpoints = [];
+          const saved = await saveEditorNoteCommand(
+            note,
+            snapshotCause,
+            durable,
+            pending,
+          );
           if (!saved.ok) {
             if (saved.code === 'conflict') {
               const theirs = await library.getNote(note.id);
               if (theirs) {
                 set((state) => {
                   if (state.note?.id !== note.id) return;
-                  state.conflict = { mine: note, theirs };
+                  state.conflict = { mine: state.note, theirs };
                   state.saveState = 'error';
                   state.error = saved.message;
                 });
@@ -223,6 +262,7 @@ export const useEditorStore = create<EditorState>()(
             throw new Error(saved.message);
           }
           const updated = saved.value;
+          durable = updated;
           if (snapshotCause) {
             set((state) => {
               if (state.note?.id === note.id) state.lastSnapshotAt = now;
@@ -267,6 +307,8 @@ export const useEditorStore = create<EditorState>()(
         const latest = await library.getNote(conflict.theirs.id);
         if (get().conflict !== conflict) return;
         if (!latest) throw new Error('note unavailable');
+        durable = latest;
+        checkpoints = [];
         set((state) => {
           state.note = latest;
           state.saveState = 'saved';
@@ -276,10 +318,7 @@ export const useEditorStore = create<EditorState>()(
         });
         return;
       }
-      const result = await keepEditorVersionCommand(
-        conflict.mine,
-        conflict.theirs.updatedAt,
-      );
+      const result = await keepEditorVersionCommand(conflict.mine, conflict.theirs);
       if (!result.ok) {
         if (result.code === 'conflict') {
           const latest = await library.getNote(conflict.mine.id);
@@ -290,6 +329,8 @@ export const useEditorStore = create<EditorState>()(
         throw new Error(result.message);
       }
       if (get().conflict !== conflict) return;
+      durable = result.value;
+      checkpoints = [];
       set((state) => {
         state.note = result.value;
         state.saveState = 'saved';
@@ -321,6 +362,7 @@ export function syncEditorNote(previous: Note, updated: Note): void {
       state.error = 'this note changed elsewhere';
       return;
     }
+    durable = updated;
     state.note = {
       ...updated,
       doc: docEdited ? current.doc : updated.doc,
@@ -341,8 +383,8 @@ function scheduleFlush(): void {
     ceilingTimer = setTimeout(flush, AUTOSAVE_MAX_MS);
   }
 
-  if (journalTimer) clearTimeout(journalTimer);
-  journalTimer = setTimeout(writeJournal, JOURNAL_MS);
+  // Continuous typing must not keep pushing the recovery checkpoint out.
+  if (!journalTimer) journalTimer = setTimeout(writeJournal, JOURNAL_MS);
 }
 
 /**
@@ -357,14 +399,26 @@ function writeJournal(): void {
   const { note, saveState } = useEditorStore.getState();
   if (!note || saveState !== 'dirty') return;
 
-  journalInFlight = library
-    .writeJournal({
-      noteId: note.id,
-      doc: note.doc,
-      title: note.title,
-      // Same clock and same format as `note.updatedAt`, which is what the
-      // "is this row newer than its note?" comparison rests on.
-      writtenAt: new Date().toISOString(),
-    })
-    .catch(() => {});
+  // The same per-note queue orders journal writes, autosave and external
+  // commands. Read the base inside it, after any earlier save has landed.
+  void withNoteWrite(note.id, async () => {
+    const current = useEditorStore.getState();
+    if (
+      current.saveState !== 'dirty' ||
+      current.note?.id !== note.id ||
+      durable?.id !== note.id ||
+      durable.updatedAt !== current.note.updatedAt
+    )
+      return;
+    if (await library.journalSteps(editorChange(durable, current.note))) return;
+    // A competing edit invalidates every path in this batch. The current
+    // buffer may already include keystrokes made while IPC was in flight.
+    const theirs = await library.getNote(note.id);
+    useEditorStore.setState((state) => {
+      if (state.note?.id !== note.id || state.conflict) return;
+      if (theirs) state.conflict = { mine: state.note, theirs };
+      state.saveState = 'error';
+      state.error = 'this note changed elsewhere';
+    });
+  }).catch(() => {});
 }

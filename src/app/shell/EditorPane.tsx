@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { undoNoteCommand, redoNoteCommand } from '@/lib/commands/historyCommands';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { RichTextEditor } from '@/editor/RichTextEditor';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
@@ -30,6 +31,45 @@ export function EditorPane() {
 
   // Which PDFs could be shown beside this note: the markers and ⌥⌘Y both ask.
   const noteId = note?.id;
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [historyError, setHistoryError] = useState(false);
+  useEffect(() => {
+    const page = pageRef.current;
+    setHistoryError(false);
+    if (!page || !noteId || readOnly) return;
+    const move = (event: Event, redo: boolean) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (
+        target !== titleRef.current &&
+        (!target.closest('.nb-prosemirror') ||
+          target.closest('input,textarea,[contenteditable="false"]'))
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      const command = redo ? redoNoteCommand : undoNoteCommand;
+      void command(noteId).then((result) => {
+        if (useEditorStore.getState().note?.id === noteId) setHistoryError(!result.ok);
+      });
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+      if (event.key.toLowerCase() === 'z') move(event, event.shiftKey);
+      else if (event.ctrlKey && event.key.toLowerCase() === 'y') move(event, true);
+    };
+    // Native Edit menu and accessibility actions arrive as beforeinput.
+    const input = (event: InputEvent) => {
+      if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo')
+        move(event, event.inputType === 'historyRedo');
+    };
+    page.addEventListener('keydown', key, true);
+    page.addEventListener('beforeinput', input, true);
+    return () => {
+      page.removeEventListener('keydown', key, true);
+      page.removeEventListener('beforeinput', input, true);
+    };
+  }, [noteId, readOnly]);
   const revision = useAttachmentStore((state) => state.revision);
   useEffect(() => {
     if (noteId)
@@ -55,9 +95,15 @@ export function EditorPane() {
           <DocumentMap doc={note.doc} editable={!readOnly} onChange={applyDoc} />
         )}
         <div
+          ref={pageRef}
           className="nb-editor-page min-w-0 flex-1 px-10 pb-28 pt-9"
           style={{ maxWidth: 'calc(var(--nb-editor-measure) + 5rem)' }}
         >
+          {historyError && (
+            <p role="alert" className="text-sm text-[var(--nb-danger)]">
+              {t('editor.historyError')}
+            </p>
+          )}
           <textarea
             ref={titleRef}
             rows={1}
@@ -79,6 +125,7 @@ export function EditorPane() {
             }}
           />
           <RichTextEditor
+            sharedHistory
             key={note.id}
             doc={note.doc}
             editable={!readOnly}

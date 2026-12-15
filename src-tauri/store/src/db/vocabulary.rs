@@ -149,6 +149,7 @@ mod tests {
             .expect("failed to enable foreign keys");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };

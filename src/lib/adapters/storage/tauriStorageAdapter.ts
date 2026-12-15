@@ -24,9 +24,7 @@ const CANCELLED = 'Backup cancelled';
  * refusal ("Backup cancelled") becomes an `AbortError`, which is what the
  * command layer reads as the student stopping it.
  */
-async function runJob<
-  K extends 'backups_write' | 'backups_inspect' | 'backups_restore_assets',
->(
+async function runJob<K extends 'backups_write' | 'backups_inspect' | 'backups_restore'>(
   command: K,
   args: Ipc[K]['args'],
   job: BackupJob | undefined,
@@ -70,8 +68,8 @@ export const tauriStorageAdapter: StorageAdapter = {
     }),
   writeBackup: (destination, job) => runJob('backups_write', { destination }, job),
   inspectBackup: (path, job) => runJob('backups_inspect', { path }, job),
-  restoreBackupAssets: (path, fingerprint, job) =>
-    runJob('backups_restore_assets', { path, fingerprint }, job),
+  restoreBackup: (path, fingerprint, library, mode, job) =>
+    runJob('backups_restore', { path, fingerprint, library, mode }, job),
   pruneBackups: (keep: number) => invoke('backups_prune', { keep }),
   listRecordings: async () =>
     RecordingUsageSchema.array().parse(await invoke('library_list_recordings')),

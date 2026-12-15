@@ -26,56 +26,70 @@ use super::{
 };
 use super::{ASSETS_DIR, DATABASE_FILE, LOCK_FILE};
 
+// Detect local writes and commits from another connection while the safety
+// archive is being streamed. Never hold the writer lock across file I/O.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BackupRevision(u64, i64);
+
+fn revision(connection: &rusqlite::Connection) -> DbResult<BackupRevision> {
+    Ok(BackupRevision(
+        connection.total_changes(),
+        connection.query_row("PRAGMA data_version", [], |row| row.get(0))?,
+    ))
+}
+
 pub fn export_library(store: &Store, app_version: &str) -> DbResult<Library> {
-    let courses = organization::list_courses(store)?;
-    let sections = organization::list_all_sections(store)?;
+    export_versioned(store, app_version).map(|(library, _)| library)
+}
 
-    // The daily backup path must stay proportional to the library, not to the
-    // number of notes and versions. Read each table once (plus one tag join)
-    // under the same connection instead of issuing three queries per note.
-    let (exported_notes, attachments, snapshots, exported_assets) = store.with(|connection| {
-        Ok((
-            notes::list_all_in(connection)?,
-            assets::list_all_attachments_in(connection)?,
-            notes::list_all_snapshots_in(connection)?,
-            assets::list_assets_in(connection)?,
-        ))
-    })?;
-
-    Ok(Library {
-        schema_version: SCHEMA_VERSION,
-        exported_at: chrono::Utc::now().to_rfc3339(),
-        app_version: app_version.into(),
-        courses,
-        sections,
-        notes: exported_notes,
-        tags: organization::list_tags(store)?,
-        assets: exported_assets,
-        attachments,
-        snapshots,
-        saved_searches: collections::list_saved_searches(store)?,
-        templates: collections::list_templates(store)?,
-        // `all` scope: a backup that quietly dropped Trash would turn "restore"
-        // into a second, silent purge.
-        tasks: tasks::list(
-            store,
-            &TaskQuery {
-                scope: Some("all".into()),
-                ..TaskQuery::default()
-            },
-        )?,
-        task_note_links: tasks::list_note_links(store)?,
-        course_terms: store.with(vocabulary::list_all_course_terms_in)?,
+pub fn export_versioned(store: &Store, app_version: &str) -> DbResult<(Library, BackupRevision)> {
+    store.with(|connection| {
+        let tx = connection.unchecked_transaction()?;
+        let base = revision(&tx)?;
+        let library = Library {
+            schema_version: SCHEMA_VERSION,
+            exported_at: chrono::Utc::now().to_rfc3339(),
+            app_version: app_version.into(),
+            courses: organization::list_courses_in(&tx)?,
+            sections: organization::list_all_sections_in(&tx)?,
+            notes: notes::list_all_in(&tx)?,
+            tags: organization::list_tags_in(&tx)?,
+            assets: assets::list_assets_in(&tx)?,
+            attachments: assets::list_all_attachments_in(&tx)?,
+            snapshots: notes::list_all_snapshots_in(&tx)?,
+            saved_searches: collections::list_saved_searches_in(&tx)?,
+            templates: collections::list_templates_in(&tx)?,
+            // A backup must include Trash as well.
+            tasks: tasks::list_in(
+                &tx,
+                &TaskQuery {
+                    scope: Some("all".into()),
+                    ..TaskQuery::default()
+                },
+            )?,
+            task_note_links: tasks::list_note_links_in(&tx)?,
+            course_terms: vocabulary::list_all_course_terms_in(&tx)?,
+        };
+        tx.commit()?;
+        Ok((library, base))
     })
 }
 
 pub fn import_library(store: &Store, library: &Library, mode: &str) -> DbResult<()> {
+    import_checked(store, library, mode, None, || Ok(()))
+}
+
+pub fn import_checked(
+    store: &Store,
+    library: &Library,
+    mode: &str,
+    base: Option<BackupRevision>,
+    check: impl Fn() -> DbResult<()>,
+) -> DbResult<()> {
     if mode != "replace" && mode != "merge" {
         return Err(DbError::Other(format!("invalid import mode {mode}")));
     }
-    // Migration is the TypeScript layer's job — `safeImportLibrary` walks the
-    // ladder before anything reaches here — so an unmigrated library is a bug
-    // upstream and gets refused rather than guessed at.
+    // The preview has already migrated and validated the envelope.
     if library.schema_version != SCHEMA_VERSION {
         return Err(DbError::Other(format!(
             "library schema v{} was not migrated to v{}",
@@ -83,7 +97,16 @@ pub fn import_library(store: &Store, library: &Library, mode: &str) -> DbResult<
         )));
     }
 
-    store.write(crate::db::LibraryChange::Library, |transaction| {
+    store.tracked(crate::db::LibraryChange::Library, |transaction, history| {
+        *history = Default::default();
+        check()?;
+        if let Some(expected) = base {
+            if revision(transaction)? != expected {
+                return Err(DbError::Other(
+                    "Library changed during restore. Please retry.".into(),
+                ));
+            }
+        }
         if mode == "replace" {
             transaction.execute_batch(
                 "DELETE FROM editor_journal;
@@ -153,7 +176,7 @@ pub fn import_library(store: &Store, library: &Library, mode: &str) -> DbResult<
         for term in &library.course_terms {
             vocabulary::upsert_course_term_in(transaction, term)?;
         }
-        Ok(())
+        check()
     })
 }
 
@@ -473,6 +496,65 @@ mod tests {
             task_note_links: Vec::new(),
             course_terms: Vec::new(),
         }
+    }
+
+    #[test]
+    fn safety_revision_and_last_cancellation_check_protect_replace() {
+        let tmp = temp_store("restore-revision");
+        let store = &tmp.store;
+        let (_, base) = export_versioned(store, "test").unwrap();
+        notes::upsert(store, &note("typed", None)).unwrap();
+        let incoming = library_of(vec![note("restored", None)]);
+        assert!(import_checked(store, &incoming, "replace", Some(base), || Ok(())).is_err());
+        let (_, base) = export_versioned(store, "test").unwrap();
+        let calls = std::cell::Cell::new(0);
+        let stopped = import_checked(store, &incoming, "replace", Some(base), || {
+            calls.set(calls.get() + 1);
+            if calls.get() == 2 {
+                return Err(DbError::Other("cancelled".into()));
+            }
+            Ok(())
+        });
+        assert!(stopped.is_err());
+        assert_eq!(calls.get(), 2);
+        assert!(notes::get(store, "typed").unwrap().is_some());
+        assert!(notes::get(store, "restored").unwrap().is_none());
+    }
+
+    #[test]
+    fn journal_offer_is_conditional_and_a_late_failure_preserves_the_draft() {
+        use crate::db::journal;
+        let tmp = temp_store("recover");
+        let store = &tmp.store;
+        notes::upsert(store, &note("saved", None)).unwrap();
+        let mut draft = journal::JournalEntry {
+            note_id: "saved".into(),
+            title: "draft".into(),
+            written_at: "2026-02-01T00:00:00.000Z".into(),
+            doc: serde_json::json!({"type":"doc","content":[]}),
+        };
+        journal::write(store, &draft).unwrap();
+        let old = journal::pending(store).unwrap().pop().unwrap();
+        draft.doc = serde_json::json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"recovered"}]}]});
+        journal::write(store, &draft).unwrap();
+        let recover = |offer: &journal::PendingRecovery| {
+            journal::recover(store, offer, "version", "2026-02-02T00:00:00.000Z")
+        };
+        assert!(!journal::discard(store, &old).unwrap());
+        assert!(recover(&old).unwrap().is_none());
+        let offer = journal::pending(store).unwrap().pop().unwrap();
+        store.with(|conn|Ok(conn.execute_batch("CREATE TEMP TRIGGER fail_retire BEFORE DELETE ON editor_journal BEGIN SELECT RAISE(ABORT,'fail'); END;")?)).unwrap();
+        assert!(recover(&offer).is_err());
+        assert_eq!(journal::pending(store).unwrap().len(), 1);
+        assert!(notes::list_snapshots(store, "saved").unwrap().is_empty());
+        assert_eq!(notes::get(store, "saved").unwrap().unwrap().title, "saved");
+        store
+            .with(|conn| Ok(conn.execute_batch("DROP TRIGGER fail_retire")?))
+            .unwrap();
+        assert_eq!(recover(&offer).unwrap().unwrap().plain_text, "recovered");
+        assert_eq!(notes::list_snapshots(store, "saved").unwrap().len(), 1);
+        assert!(journal::pending(store).unwrap().is_empty());
+        assert!(recover(&offer).unwrap().is_none());
     }
 
     /// The regression that matters most in this file. A replace-mode import

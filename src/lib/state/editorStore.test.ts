@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { undoNoteCommand, redoNoteCommand } from '@/lib/commands/historyCommands';
 import { library } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createNoteCommand, updateNoteCommand } from '@/lib/commands/noteCommands';
@@ -41,6 +42,35 @@ afterEach(async () => {
 });
 
 describe('editor synchronization with note commands', () => {
+  it('keeps discrete title, typing and completion edits in one durable save', async () => {
+    const note = memoryLibraryAdapter.seedNote({
+      title: 'Initial',
+      doc: docOf('Before'),
+    });
+    const editor = useEditorStore.getState();
+    await editor.openNote(note.id);
+    const save = vi.spyOn(library, 'saveSteps');
+    editor.setTitle('Title');
+    editor.applyDoc(docOf('Typed'));
+    editor.breakHistory();
+    editor.applyDoc(docOf('Typed suggestion'));
+    await editor.flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]![0].checkpoints).toHaveLength(2);
+    for (const [title, plainText] of [
+      ['Title', 'Typed'],
+      ['Title', 'Before'],
+      ['Initial', 'Before'],
+    ]) {
+      expect((await undoNoteCommand(note.id)).ok).toBe(true);
+      expect(await library.getNote(note.id)).toMatchObject({ title, plainText });
+    }
+    for (const plainText of ['Before', 'Typed', 'Typed suggestion']) {
+      expect((await redoNoteCommand(note.id)).ok).toBe(true);
+      expect(useEditorStore.getState().note).toMatchObject({ title: 'Title', plainText });
+    }
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-04T12:00:00.000Z'));
@@ -266,6 +296,111 @@ describe('editor synchronization with note commands', () => {
 });
 
 describe('editor autosave serialization', () => {
+  it('journals and saves only a nested text change, then uses the acknowledged revision', async () => {
+    vi.useFakeTimers();
+    const paragraph = docOf('unchanged '.repeat(80)).content[0]!;
+    const doc: NoteDoc = {
+      type: 'doc',
+      content: [
+        ...Array.from({ length: 500 }, () => paragraph),
+        { type: 'blockquote', content: docOf('A🙂B').content },
+      ],
+    };
+    const note = memoryLibraryAdapter.seedNote({ doc });
+    await useEditorStore.getState().openNote(note.id);
+    const journal = vi.spyOn(library, 'journalSteps');
+    const save = vi.spyOn(library, 'saveSteps');
+    const next = {
+      ...doc,
+      content: [
+        ...doc.content.slice(0, -1),
+        { type: 'blockquote', content: docOf('A🙃B').content },
+      ],
+    };
+    useEditorStore.getState().applyDoc(next);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(journal).toHaveBeenCalledTimes(1);
+    expect((await library.pendingRecoveries())[0]?.doc).toEqual(next);
+    expect((await library.getNote(note.id))?.doc).toEqual(doc);
+    await useEditorStore.getState().flush();
+    const change = save.mock.calls[0]![0];
+    expect(change).toEqual(journal.mock.calls[0]![0]);
+    expect(change.steps).toEqual([
+      { kind: 'text', path: [500, 0, 0], from: 1, to: 3, insert: '🙃' },
+    ]);
+    const receipt = await save.mock.results[0]!.value;
+    expect(JSON.stringify([change, receipt]).length).toBeLessThan(500);
+    expect(await library.pendingRecoveries()).toEqual([]);
+    const stored = (await library.getNote(note.id))!;
+    expect(stored.doc).toEqual(next);
+    expect(useEditorStore.getState().note?.plainText).toEqual(stored.plainText);
+    useEditorStore.getState().setTitle('Changed title');
+    await useEditorStore.getState().flush();
+    expect(save.mock.calls[1]![0]).toMatchObject({
+      baseUpdatedAt: stored.updatedAt,
+      steps: [],
+      title: 'Changed title',
+    });
+    expect(await library.listSnapshots(note.id)).toHaveLength(1);
+  });
+
+  it('checkpoints continuous typing and shows conflicts before autosave', async () => {
+    vi.useFakeTimers();
+    const note = memoryLibraryAdapter.seedNote({ doc: docOf('base') });
+    await useEditorStore.getState().openNote(note.id);
+    for (const text of ['a', 'ab', 'abc']) {
+      useEditorStore.getState().applyDoc(docOf(text));
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect((await library.pendingRecoveries())[0]?.doc).toEqual(docOf('abc'));
+    const other = memoryLibraryAdapter.seedNote({ title: 'elsewhere' });
+    await library.upsertNote({
+      ...note,
+      doc: docOf('theirs'),
+      updatedAt: new Date(Date.parse(note.updatedAt) + 1000).toISOString(),
+    });
+    useEditorStore.getState().applyDoc(docOf('abcd'));
+    await vi.advanceTimersByTimeAsync(300);
+    await useEditorStore.getState().openNote(other.id);
+    expect(useEditorStore.getState().conflict).toMatchObject({
+      mine: { doc: docOf('abcd') },
+      theirs: { doc: docOf('theirs') },
+    });
+    expect(await library.pendingRecoveries()).toEqual([]);
+    await useEditorStore.getState().resolveConflict('mine');
+    expect((await library.getNote(note.id))?.doc).toEqual(docOf('abcd'));
+  });
+
+  it('rejects stale batches and invalid ranges without disturbing a newer journal', async () => {
+    const note = memoryLibraryAdapter.seedNote({ doc: docOf('first') });
+    const change = {
+      noteId: note.id,
+      baseUpdatedAt: note.updatedAt,
+      title: 'first edit',
+      steps: [],
+    };
+    const saved = await library.saveSteps(change, 'session');
+    const fresh = { ...change, baseUpdatedAt: saved!.updatedAt, title: 'second edit' };
+    expect(await library.journalSteps(fresh)).toBe(true);
+    expect(await library.journalSteps(change)).toBe(false);
+    expect(await library.saveSteps(change, 'auto')).toBeNull();
+    await expect(
+      library.saveSteps(
+        {
+          ...fresh,
+          steps: [
+            { kind: 'attrs', path: [], attrs: { target: 10 } },
+            { kind: 'content', path: [0], from: 0, to: 50, insert: [] },
+          ],
+        },
+        'auto',
+      ),
+    ).rejects.toThrow();
+    expect((await library.pendingRecoveries())[0]?.title).toBe('second edit');
+    expect((await library.getNote(note.id))?.doc).toEqual(note.doc);
+    expect(await library.listSnapshots(note.id)).toHaveLength(1);
+  });
+
   it('keeps and subsequently writes edits made while a save is in flight', async () => {
     const created = await createNoteCommand({ title: 'Race', doc: docOf('first') });
     if (!created.ok) throw new Error(created.message);
@@ -273,12 +408,12 @@ describe('editor autosave serialization', () => {
     useEditorStore.getState().applyDoc(docOf('before save'));
 
     const gate = deferred();
-    const realUpsert = library.editNote.bind(library);
+    const realUpsert = library.saveSteps.bind(library);
     let writes = 0;
-    vi.spyOn(library, 'editNote').mockImplementation(async (note) => {
+    vi.spyOn(library, 'saveSteps').mockImplementation(async (...args) => {
       writes += 1;
       if (writes === 1) await gate.promise;
-      return realUpsert(note);
+      return realUpsert(...args);
     });
 
     const firstFlush = useEditorStore.getState().flush();
@@ -304,10 +439,10 @@ describe('editor autosave serialization', () => {
     useEditorStore.getState().applyDoc(docOf('A edited'));
 
     const gate = deferred();
-    const realUpsert = library.editNote.bind(library);
-    vi.spyOn(library, 'editNote').mockImplementationOnce(async (note) => {
+    const realUpsert = library.saveSteps.bind(library);
+    vi.spyOn(library, 'saveSteps').mockImplementationOnce(async (...args) => {
       await gate.promise;
-      return realUpsert(note);
+      return realUpsert(...args);
     });
 
     const saving = useEditorStore.getState().flush();

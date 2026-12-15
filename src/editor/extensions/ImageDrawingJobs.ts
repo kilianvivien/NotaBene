@@ -16,7 +16,7 @@
 import { Extension } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory } from '@/editor/historyBoundary';
 import { Plugin, PluginKey, Selection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { locateImageTarget, type ImageDrawingTarget } from '@/lib/notes/imageTargets';

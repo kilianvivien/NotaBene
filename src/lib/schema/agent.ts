@@ -177,6 +177,8 @@ export const AgentToolCallRecordSchema = z.object({
 export type AgentToolCallRecord = z.infer<typeof AgentToolCallRecordSchema>;
 
 export const AgentTouchedNoteSchema = z.object({
+  /** Last revision written by this run, for snapshot fallback after restart. */
+  updatedAt: z.string().optional(),
   noteId: z.string().min(1),
   title: z.string(),
   snapshotId: z.string().nullable(),

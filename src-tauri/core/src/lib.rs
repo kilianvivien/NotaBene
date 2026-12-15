@@ -24,6 +24,7 @@ pub mod library;
 pub mod organization;
 pub mod task;
 
+pub mod backup;
 pub mod note;
 pub mod review;
 

@@ -8,7 +8,7 @@
 use super::{DbResult, Store};
 
 /// Must match `SCHEMA_VERSION` in `src/lib/schema/schema.ts`.
-pub const SCHEMA_VERSION: i64 = 12;
+pub use notabene_core::backup::SCHEMA_VERSION;
 
 const V1: &str = include_str!("schema.sql");
 const V2: &str = r#"
@@ -360,6 +360,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -389,6 +390,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -430,6 +432,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -465,6 +468,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -528,6 +532,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -568,6 +573,7 @@ mod tests {
             .expect("failed to enable foreign keys");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -613,6 +619,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -654,6 +661,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -705,6 +713,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };
@@ -760,6 +769,7 @@ mod tests {
             .expect("failed to set schema version");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };

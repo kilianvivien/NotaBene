@@ -71,7 +71,7 @@ import { useImageDrawingStore } from '@/lib/state/imageDrawingStore';
 import { useSlidesStore, visibleSlide } from '@/lib/state/slidesStore';
 import { useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
 import { inlineText } from '@/lib/review/lecture';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory } from '@/editor/historyBoundary';
 import {
   OPEN_REFRESH_MS,
   completionIndexFor,
@@ -117,6 +117,7 @@ import { countAssetImages, watchNoteImages } from './imageTiming';
 import './editor.css';
 
 interface RichTextEditorProps {
+  sharedHistory?: boolean;
   doc: NoteDoc;
   editable?: boolean;
   onChange(doc: NoteDoc): void;
@@ -126,12 +127,20 @@ function looksLikeMarkdown(text: string): boolean {
   return /(^|\n)(#{1,6}\s|[-*+]\s|>\s|```|\$\$\s*$|\d+[.)]\s|\|.+\|)/m.test(text);
 }
 
-export function RichTextEditor({ doc, editable = true, onChange }: RichTextEditorProps) {
+export function RichTextEditor({
+  doc,
+  editable = true,
+  onChange,
+  sharedHistory = false,
+}: RichTextEditorProps) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const docRef = useRef(doc);
   docRef.current = doc;
+  // ProseMirror nodes are immutable. Reuse unchanged blocks, including
+  // their original JSON when the editor adds default attributes on load.
+  const blocks = useRef(new WeakMap<ProseMirrorNode, DocNode>());
   const lastEmitted = useRef<{ json: NoteDoc; node: ProseMirrorNode } | null>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [wikiLink, setWikiLink] = useState<WikiLinkState | null>(null);
@@ -226,8 +235,16 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
         resolveConcentration,
         completion,
         lectureAnchors,
+        sharedHistory,
       ),
-    [resolveAbbreviations, resolveConcentration, completion, lectureAnchors, t],
+    [
+      resolveAbbreviations,
+      resolveConcentration,
+      completion,
+      lectureAnchors,
+      sharedHistory,
+      t,
+    ],
   );
   const noteId = useEditorStore((state) => state.note?.id);
   const noteCourseId = useEditorStore((state) => state.note?.courseId);
@@ -405,15 +422,25 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
           size: current.state.doc.content.size,
         }),
       );
-      const next = current.getJSON() as NoteDoc;
-      const externalAttrs = docRef.current.attrs;
-      const json = externalAttrs
-        ? { ...next, attrs: { ...(next.attrs ?? {}), ...externalAttrs } }
-        : next;
+      const root = current.state.doc;
+      const content: DocNode[] = [];
+      root.forEach((child) => {
+        let block = blocks.current.get(child);
+        if (!block) {
+          block = child.toJSON() as DocNode;
+          blocks.current.set(child, block);
+        }
+        content.push(block);
+      });
+      const attrs = { ...root.attrs, ...docRef.current.attrs };
+      const json: NoteDoc = { type: 'doc', content };
+      if (Object.keys(attrs).length) json.attrs = attrs;
       lastEmitted.current = { json, node: current.state.doc };
       onChange(json);
     },
-    onTransaction() {
+    onTransaction({ transaction }) {
+      if (sharedHistory && transaction.getMeta('nbHistoryBoundary'))
+        useEditorStore.getState().breakHistory();
       refresh((value) => value + 1);
     },
   });
@@ -457,6 +484,13 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
     const current = JSON.stringify(editor.getJSON());
     const incoming = JSON.stringify(doc);
     if (current !== incoming) editor.commands.setContent(doc, { emitUpdate: false });
+    const root = editor.state.doc;
+    if (root.childCount === doc.content.length) {
+      root.forEach((child, _offset, index) => {
+        const original = doc.content[index]!;
+        if (child.type.name === original.type) blocks.current.set(child, original);
+      });
+    }
   }, [doc, editor]);
 
   /**

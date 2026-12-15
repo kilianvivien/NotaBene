@@ -6,6 +6,7 @@
 
 use base64::Engine;
 use notabene_core::note::batch::{NoteBatch, NoteBatchError};
+use notabene_core::note::steps::{EditorChange, EditorReceipt};
 use notabene_core::note::{NewNote, NoteEdit, NoteSelection, SelectionPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -229,6 +230,34 @@ pub fn library_list_note_titles(store: State<'_, Store>) -> DbResult<Vec<NoteTit
 }
 
 #[tauri::command]
+pub fn library_move_history(
+    store: State<'_, Store>,
+    requests: Vec<notabene_core::note::undo::UndoRequest>,
+) -> DbResult<Vec<notabene_core::note::undo::UndoOutcome>> {
+    notes::move_history(&store, requests, &now(), || format!("snap_{}", uuid_like()))
+}
+
+#[tauri::command]
+pub fn library_save_steps(
+    store: State<'_, Store>,
+    change: EditorChange,
+    cause: Option<String>,
+) -> DbResult<Option<EditorReceipt>> {
+    notes::save_steps(
+        &store,
+        change,
+        cause,
+        &format!("snap_{}", uuid_like()),
+        &now(),
+    )
+}
+
+#[tauri::command]
+pub fn journal_write_steps(store: State<'_, Store>, change: EditorChange) -> DbResult<bool> {
+    journal::write_steps(&store, change, &now())
+}
+
+#[tauri::command]
 pub fn library_edit_note(store: State<'_, Store>, edit: NoteEdit) -> DbResult<Option<Note>> {
     notes::edit(&store, edit, &format!("snap_{}", uuid_like()), &now())
 }
@@ -396,8 +425,13 @@ pub fn journal_pending(store: State<'_, Store>) -> DbResult<Vec<PendingRecovery>
 }
 
 #[tauri::command]
-pub fn journal_discard(store: State<'_, Store>, note_id: String) -> DbResult<()> {
-    journal::discard(&store, &note_id)
+pub fn journal_recover(store: State<'_, Store>, offer: PendingRecovery) -> DbResult<Option<Note>> {
+    journal::recover(&store, &offer, &format!("snap_{}", uuid_like()), &now())
+}
+
+#[tauri::command]
+pub fn journal_discard(store: State<'_, Store>, offer: PendingRecovery) -> DbResult<bool> {
+    journal::discard(&store, &offer)
 }
 
 // -- assets & attachments ----------------------------------------------------

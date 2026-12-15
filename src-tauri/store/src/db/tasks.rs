@@ -176,7 +176,7 @@ pub fn list(store: &Store, query: &TaskQuery) -> DbResult<Vec<Task>> {
     store.with(|connection| list_in(connection, query))
 }
 
-fn list_in(connection: &Connection, query: &TaskQuery) -> DbResult<Vec<Task>> {
+pub(crate) fn list_in(connection: &Connection, query: &TaskQuery) -> DbResult<Vec<Task>> {
     let (sql, binds) = build_task_query(query);
     let mut statement = connection.prepare(&sql)?;
     let rows = statement
@@ -521,20 +521,22 @@ pub fn purge_trashed(store: &Store, cutoff: &str) -> DbResult<i64> {
 }
 
 pub fn list_note_links(store: &Store) -> DbResult<Vec<TaskNoteLink>> {
-    store.with(|connection| {
-        let mut statement = connection
-            .prepare("SELECT task_id, note_id, origin FROM task_notes ORDER BY task_id, note_id")?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok(TaskNoteLink {
-                    task_id: row.get(0)?,
-                    note_id: row.get(1)?,
-                    origin: row.get(2)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    })
+    store.with(list_note_links_in)
+}
+
+pub(crate) fn list_note_links_in(connection: &Connection) -> DbResult<Vec<TaskNoteLink>> {
+    let mut statement = connection
+        .prepare("SELECT task_id, note_id, origin FROM task_notes ORDER BY task_id, note_id")?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(TaskNoteLink {
+                task_id: row.get(0)?,
+                note_id: row.get(1)?,
+                origin: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 pub fn edit_link(
@@ -666,6 +668,7 @@ mod tests {
             .expect("failed to enable foreign keys");
         let store = Store {
             notify: None,
+            history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
             read_only: Arc::new(AtomicBool::new(false)),
         };

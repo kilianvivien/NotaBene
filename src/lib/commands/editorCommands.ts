@@ -1,6 +1,7 @@
 import { library } from '@/lib/adapters';
 import { SNAPSHOT_RETENTION_POLICIES } from '@/lib/history/retention';
-import { NoteSchema, type Note, type SnapshotCause } from '@/lib/schema';
+import { editorChange } from '@/lib/notes/editorSteps';
+import type { Note } from '@/lib/schema';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { fail, ok, type CommandResult } from './types';
 
@@ -13,24 +14,27 @@ import { fail, ok, type CommandResult } from './types';
  */
 export async function saveEditorNoteCommand(
   note: Note,
-  snapshotCause: SnapshotCause | null,
-  baseUpdatedAt: string,
+  snapshotCause: 'session' | 'auto' | null,
+  base: Note,
+  checkpoints: Note[] = [],
 ): Promise<CommandResult<Note>> {
-  const parsed = NoteSchema.safeParse(note);
-  if (!parsed.success) {
-    return fail('invalid_input', 'invalid editor note', parsed.error.issues);
-  }
+  if (note.id !== base.id) return fail('invalid_input', 'mismatched editor base');
   try {
-    const saved = await library.editNote({
-      noteId: note.id,
-      baseUpdatedAt,
-      patch: { doc: parsed.data.doc, title: parsed.data.title },
-      history: { source: 'editor', cause: snapshotCause },
-      runId: null,
-    });
-    if (!saved) {
-      return fail('conflict', 'this note changed elsewhere');
+    const change = editorChange(base, note);
+    if (checkpoints.length) {
+      change.checkpoints = checkpoints.map((target) => {
+        const { title, steps } = editorChange(base, target);
+        return { title, steps };
+      });
     }
+    const receipt = await library.saveSteps(change, snapshotCause);
+    if (!receipt) return fail('conflict', 'this note changed elsewhere');
+    const { from, to, insert, updatedAt } = receipt;
+    const saved = {
+      ...note,
+      updatedAt,
+      plainText: base.plainText.slice(0, from) + insert + base.plainText.slice(to),
+    };
     const retention = useSettingsStore.getState().settings.snapshotRetention;
     void library
       .pruneSnapshots(note.id, SNAPSHOT_RETENTION_POLICIES[retention])
@@ -46,7 +50,11 @@ export async function saveEditorNoteCommand(
 /** Only replace the revision the student saw in the conflict dialog. */
 export function keepEditorVersionCommand(
   note: Note,
-  baseUpdatedAt: string,
+  theirs: Note,
 ): Promise<CommandResult<Note>> {
-  return saveEditorNoteCommand(note, 'session', baseUpdatedAt);
+  return saveEditorNoteCommand(
+    { ...theirs, doc: note.doc, title: note.title },
+    'session',
+    theirs,
+  );
 }

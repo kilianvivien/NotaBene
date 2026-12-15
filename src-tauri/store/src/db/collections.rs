@@ -6,22 +6,24 @@ use super::model::{NoteTemplate, SavedSearch};
 use super::{DbResult, Store};
 
 pub fn list_saved_searches(store: &Store) -> DbResult<Vec<SavedSearch>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, name, query, created_at FROM saved_searches ORDER BY name COLLATE NOCASE",
-        )?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok(SavedSearch {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    query: row.get(2)?,
-                    created_at: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    })
+    store.with(list_saved_searches_in)
+}
+
+pub(crate) fn list_saved_searches_in(connection: &Connection) -> DbResult<Vec<SavedSearch>> {
+    let mut statement = connection.prepare(
+        "SELECT id, name, query, created_at FROM saved_searches ORDER BY name COLLATE NOCASE",
+    )?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(SavedSearch {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                query: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 pub fn upsert_saved_search(store: &Store, search: &SavedSearch) -> DbResult<()> {
@@ -51,40 +53,42 @@ pub fn delete_saved_search(store: &Store, search_id: &str) -> DbResult<()> {
 }
 
 pub fn list_templates(store: &Store) -> DbResult<Vec<NoteTemplate>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, name, course_id, title_pattern, doc_json
-             FROM templates ORDER BY name COLLATE NOCASE",
-        )?;
-        let mut templates = statement
-            .query_map([], |row| {
-                let doc_json: String = row.get(4)?;
-                Ok(NoteTemplate {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    course_id: row.get(2)?,
-                    title_pattern: row.get(3)?,
-                    doc: serde_json::from_str(&doc_json).map_err(|error| {
-                        rusqlite::Error::FromSqlConversionFailure(
-                            4,
-                            rusqlite::types::Type::Text,
-                            Box::new(error),
-                        )
-                    })?,
-                    tag_ids: Vec::new(),
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+    store.with(list_templates_in)
+}
 
-        let mut tags = connection
-            .prepare("SELECT tag_id FROM template_tags WHERE template_id = ? ORDER BY tag_id")?;
-        for template in &mut templates {
-            template.tag_ids = tags
-                .query_map([&template.id], |row| row.get(0))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-        }
-        Ok(templates)
-    })
+pub(crate) fn list_templates_in(connection: &Connection) -> DbResult<Vec<NoteTemplate>> {
+    let mut statement = connection.prepare(
+        "SELECT id, name, course_id, title_pattern, doc_json
+             FROM templates ORDER BY name COLLATE NOCASE",
+    )?;
+    let mut templates = statement
+        .query_map([], |row| {
+            let doc_json: String = row.get(4)?;
+            Ok(NoteTemplate {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                course_id: row.get(2)?,
+                title_pattern: row.get(3)?,
+                doc: serde_json::from_str(&doc_json).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        4,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?,
+                tag_ids: Vec::new(),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let mut tags = connection
+        .prepare("SELECT tag_id FROM template_tags WHERE template_id = ? ORDER BY tag_id")?;
+    for template in &mut templates {
+        template.tag_ids = tags
+            .query_map([&template.id], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+    }
+    Ok(templates)
 }
 
 pub fn upsert_template(store: &Store, template: &NoteTemplate) -> DbResult<()> {

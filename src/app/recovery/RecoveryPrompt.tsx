@@ -31,6 +31,7 @@ import {
   resumeLiveTranscriptsCommand,
   recoverRecordingCommand,
   type InterruptedRecording,
+  type PendingRecovery,
 } from '@/lib/commands';
 import type { RecordingHealth } from '@/lib/adapters';
 import { formatBytes } from '@/lib/utils/formatBytes';
@@ -96,18 +97,18 @@ export function RecoveryPrompt() {
     setRecordings((current) => current.filter((entry) => entry.id !== recording.id));
   }
 
-  async function onRecover(noteId: string) {
-    const result = await recoverJournalCommand(noteId);
+  async function onRecover(entry: PendingRecovery) {
+    const result = await recoverJournalCommand(entry);
     await refreshPending();
     if (!result.ok) return;
     // Land the user in the recovered note: they were mid-sentence in it when
     // the app died, and that is where they want to be.
-    selectNote(noteId);
-    await openNote(noteId);
+    selectNote(entry.noteId);
+    await openNote(entry.noteId);
   }
 
-  async function onDiscard(noteId: string) {
-    await discardJournalCommand(noteId);
+  async function onDiscard(entry: PendingRecovery) {
+    await discardJournalCommand(entry);
     await refreshPending();
   }
 
@@ -209,7 +210,7 @@ export function RecoveryPrompt() {
               </p>
             </div>
             <div className="ml-auto flex shrink-0 gap-2">
-              <GlassButton size="sm" onClick={() => void onDiscard(entry.noteId)}>
+              <GlassButton size="sm" onClick={() => void onDiscard(entry)}>
                 {t('recovery.discard')}
               </GlassButton>
               <GlassButton
@@ -221,7 +222,7 @@ export function RecoveryPrompt() {
                 // Discard drops is the one copy of it that exists, and this
                 // dialog greets someone whose app just died.
                 data-autofocus
-                onClick={() => void onRecover(entry.noteId)}
+                onClick={() => void onRecover(entry)}
               >
                 {t('recovery.restore')}
               </GlassButton>

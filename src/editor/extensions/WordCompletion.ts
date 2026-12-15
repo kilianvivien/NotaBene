@@ -35,7 +35,7 @@
  * Option-Tab steps through them.
  */
 import { Extension } from '@tiptap/core';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory } from '@/editor/historyBoundary';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
@@ -529,6 +529,7 @@ function accept(view: EditorView, suggestion: CompletionSuggestion): void {
       to: end,
     } satisfies CompletionMeta);
   view.dispatch(tr);
+  view.dispatch(closeHistory(view.state.tr));
   window.setTimeout(() => {
     if (view.isDestroyed) return;
     view.dispatch(

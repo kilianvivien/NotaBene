@@ -9,6 +9,7 @@ export * from './assetCommands';
 export * from './backupCommands';
 export * from './exportCommands';
 export * from './editorCommands';
+export { undoNoteCommand, redoNoteCommand } from './historyCommands';
 export * from './aiCommands';
 export * from './studyCommands';
 export * from './readCommands';

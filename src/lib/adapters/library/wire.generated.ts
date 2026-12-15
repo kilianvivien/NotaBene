@@ -18,6 +18,20 @@ export type SelectionPlan = { "kind": "apply", changes: Array<NotePosition>, } |
 export type History = { "source": "editor", cause: string | null, } | { "source": "user", cause: string | null, } | { "source": "ai", cause: string | null, } | { "source": "agent", cause: string | null, };
 export type NotePatch = { title?: string, doc?: unknown, courseId?: string | null, sectionId?: string | null, tagIds?: Array<string>, pinned?: boolean, archived?: boolean, };
 export type NoteEdit = { noteId: string, baseUpdatedAt: string, patch: NotePatch, history: History, runId: string | null, };
+export type DocumentStep = { "kind": "text", path: Array<number>, from: number, to: number, insert: string, } | { "kind": "content", path: Array<number>, from: number, to: number, insert: unknown[], } | { "kind": "attrs", path: Array<number>, attrs: Record<string, unknown> | null, };
+export type EditorCheckpoint = { title: string | null, steps: Array<DocumentStep>, };
+export type EditorChange = { noteId: string, baseUpdatedAt: string, title: string | null, steps: Array<DocumentStep>, checkpoints?: Array<EditorCheckpoint>, };
+export type EditorReceipt = { updatedAt: string, from: number, to: number, insert: string, };
+export type UndoRequest = { noteId: string, baseUpdatedAt: string, redo: boolean,
+/**
+ * Whole-run undo may consume only that run's own entry.
+ */
+runId: string | null,
+/**
+ * Supplied only when the run outlived its in-memory cursor.
+ */
+fallback?: NotePatch, };
+export type UndoOutcome = { "kind": "empty" } | { "kind": "conflict" } | { "kind": "alreadyUndone" } | { "kind": "needsSnapshots", noteIds: Array<string>, } | { "kind": "applied", note: Note, runId: string | null, };
 export type LibraryChange = "notes" | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
 export type OrganizationCommand = { "kind": "createCourse", course: Course, palette: Array<string>, } | { "kind": "updateCourse", course: Course, } | { "kind": "reorderCourses", ids: Array<string>, } | { "kind": "createSection", section: Section, } | { "kind": "reorderSections", courseId: string, ids: Array<string>, } | { "kind": "ensureTags", tags: Array<Tag>, };
 export type OrganizationPlan = { courses: Array<Course>, sections: Array<Section>, tags: Array<Tag>,

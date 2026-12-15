@@ -73,6 +73,10 @@ test('suggests a course term as ghost text and accepts it with Tab', async ({ pa
   // Tab stayed in the editor: typing carries on where the word ended.
   await page.keyboard.type(' produit');
   await expect(body).toHaveText('La mitochondrie produit');
+  await page.keyboard.press('Control+z');
+  await expect(body).toHaveText('La mitochondrie');
+  await page.keyboard.press('Control+z');
+  await expect(body).toHaveText('La mito');
 });
 
 test('Escape dismisses the suggestion and nothing is written', async ({ page }) => {

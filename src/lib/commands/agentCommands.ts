@@ -76,6 +76,7 @@ import {
   refersToNewSection,
   updateTagCommand,
 } from './organizationCommands';
+import { undoRunNotes } from './historyCommands';
 import { updateNoteCommand } from './noteCommands';
 import { estimateReviewForToolCommand } from './reviewCommands';
 import {
@@ -722,8 +723,10 @@ export async function undoAgentRunCommand(
   // deciding against them.
   if (record.changeset?.state === 'pending') record.changeset.state = 'discarded';
 
-  // Restore pre-existing notes from the exact pre-run snapshot plus the
-  // metadata snapshots do not carry. Created notes are archived, never purged.
+  const moved = await undoRunNotes(record);
+  if (!moved.ok) return moved;
+  // Created notes are archived, never purged. Trash and task changes
+  // have separate lifecycles from the note revision.
   for (const touched of [...record.touchedNotes].reverse()) {
     if (touched.created) {
       const note = await library.getNote(touched.noteId);
@@ -739,40 +742,13 @@ export async function undoAgentRunCommand(
     const metadata = record.undoJournal.notesBefore.find(
       (entry) => entry.noteId === touched.noteId,
     );
-    let current = await library.getNote(touched.noteId);
+    const current = await library.getNote(touched.noteId);
     if (!current) continue;
 
-    // Trash is recoverable but is not part of a content snapshot. Restore a
-    // live pre-run note before applying its snapshot, and put an originally
-    // trashed note back only after all metadata/content restoration is done.
     if (metadata?.trashedAt === null && current.trashedAt !== null) {
       const restoredFromTrash = await restoreNotesCommand([current.id]);
       if (!restoredFromTrash.ok) return restoredFromTrash;
-      current = (await library.getNote(current.id)) ?? current;
     }
-
-    if (touched.snapshotId) {
-      const snapshot = await library.getSnapshot(touched.snapshotId);
-      if (snapshot) {
-        const restored = await updateNoteCommand(
-          {
-            noteId: current.id,
-            baseUpdatedAt: current.updatedAt,
-            title: snapshot.title,
-            doc: snapshot.doc,
-            courseId: metadata?.courseId,
-            sectionId: metadata?.sectionId,
-            tagIds: metadata?.tagIds,
-            pinned: metadata?.pinned,
-            archived: metadata?.archived,
-          },
-          { source: 'user', snapshotCause: 'restore' },
-        );
-        if (!restored.ok) return restored;
-        current = restored.value;
-      }
-    }
-
     if (metadata?.trashedAt && current.trashedAt === null) {
       const returnedToTrash = await trashNotesCommand([current.id]);
       if (!returnedToTrash.ok) return returnedToTrash;
@@ -1363,7 +1339,7 @@ async function journalAfter(
     isNote(value)
   ) {
     addUnique(record.undoJournal.createdNoteIds, value.id);
-    upsertTouched(record, value.id, value.title, null, true);
+    upsertTouched(record, value.id, value.title, null, true, value.updatedAt);
   }
   if (tool === 'create_course') {
     const beforeIds = new Set(before.courses.map((course) => course.id));
@@ -1413,7 +1389,14 @@ async function journalAfter(
     const firstInRun = snapshots
       .filter((snapshot) => snapshot.runId === record.id)
       .at(-1);
-    upsertTouched(record, note.id, note.title, firstInRun?.id ?? null, false);
+    upsertTouched(
+      record,
+      note.id,
+      note.title,
+      firstInRun?.id ?? null,
+      false,
+      note.updatedAt,
+    );
   }
 }
 
@@ -1856,15 +1839,17 @@ function upsertTouched(
   title: string,
   snapshotId: string | null,
   created: boolean,
+  updatedAt: string,
 ): void {
   const existing = record.touchedNotes.find((entry) => entry.noteId === noteId);
   if (existing) {
     existing.title = title;
+    existing.updatedAt = updatedAt;
     existing.created ||= created;
     existing.snapshotId ??= snapshotId;
     return;
   }
-  record.touchedNotes.push({ noteId, title, snapshotId, created });
+  record.touchedNotes.push({ noteId, title, snapshotId, created, updatedAt });
 }
 
 function put(record: AgentRunRecord): void {
