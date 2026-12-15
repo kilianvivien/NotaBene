@@ -2,6 +2,7 @@
 //! the webview uses to control it and to answer forwarded requests.
 
 pub mod bridge;
+mod native;
 pub mod server;
 pub mod setup;
 pub mod tools;

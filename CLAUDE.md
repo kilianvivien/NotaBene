@@ -71,9 +71,10 @@ Four rules carry most of the weight:
    backup, an MCP payload, an LLM's JSON — is parsed through it first. Its Rust
    counterparts are `src-tauri/store/src/db/model.rs` and `db/schema.sql`; **all three
    move together**, in the same commit, with a `SCHEMA_VERSION` bump.
-4. **MCP writes travel Rust → webview → command layer.** The Rust server is an
-   authenticated gateway only. That is what makes an agent edit get the same
-   validation, autosave, and version history as a keystroke.
+4. **MCP writes travel Rust → webview → command layer.** This keeps editor
+   coordination, autosave and version history shared with the UI. The
+   authenticated server reads courses and tags directly from the store
+   and sends the webview a completion notice for the activity log.
 
 SQLite lives in the native-only `notabene-store` crate (`src-tauri/store`).
 Keep all SQL and transactions there. The app's `src-tauri/src/db/` owns

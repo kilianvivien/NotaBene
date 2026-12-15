@@ -4,7 +4,8 @@ import type { ReviewCommand, ReviewError, ReviewPlan, NoteBatch, NoteBatchError,
 export type AiStreamFrame = { streamId: string, kind: string, data?: string, };
 export type Progress = { jobId: string, phase: string, done: number, total: number, };
 export type InstallProgress = { locale: string, fraction: number, };
-export type BridgeRequestPayload = { id: string, method: string, args: unknown, client?: ClientInfo, };
+export type NativeOutcome = { ok: boolean, error?: string, };
+export type BridgeRequestPayload = { id: string, method: string, args: unknown, client?: ClientInfo, nativeOutcome?: NativeOutcome, };
 export type ClientInfo = { name: string, version?: string, };
 export type AiAudioBody = {
 /**

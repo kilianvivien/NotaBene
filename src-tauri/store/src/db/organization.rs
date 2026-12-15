@@ -69,6 +69,17 @@ pub fn list_courses(store: &Store) -> DbResult<Vec<Course>> {
     store.with(|connection| list_courses_in(connection))
 }
 
+/// Read both ordered lists from one SQLite snapshot, even during an external write.
+pub fn list_courses_and_sections(store: &Store) -> DbResult<(Vec<Course>, Vec<Section>)> {
+    store.with(|connection| {
+        let tx = connection.unchecked_transaction()?;
+        let courses = list_courses_in(&tx)?;
+        let sections = list_all_sections_in(&tx)?;
+        tx.commit()?;
+        Ok((courses, sections))
+    })
+}
+
 pub(crate) fn list_courses_in(connection: &Connection) -> DbResult<Vec<Course>> {
     let mut statement = connection.prepare(
         "SELECT id, name, color, icon, professor, semester, credits, schedule, \

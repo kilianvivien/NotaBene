@@ -1,12 +1,8 @@
 /**
  * Webview half of the MCP bridge.
  *
- * The Rust server is an authenticated gateway and nothing more: it forwards
- * every tool call here as a `notabene-mcp-request` event, and this module runs
- * it through the same command layer the UI uses before answering. That is what
- * makes the PRD's promise literal — an agent write gets the same validation,
- * the same autosave, and the same version snapshot as a keystroke, because it
- * *is* the same code.
+ * Native reads arrive as completed activities. Forwarded tools run through
+ * the same command layer as the UI before the bridge answers.
  *
  * Handlers live in `toolHandlers.ts`; this file owns transport and error shape.
  */
@@ -38,6 +34,10 @@ export async function startAgentBridge(): Promise<() => void> {
 
 async function handleRequest(request: McpBridgeRequest): Promise<void> {
   const activityId = useMcpStore.getState().beginActivity(request);
+  if (request.nativeOutcome) {
+    useMcpStore.getState().finishActivity(activityId, request.nativeOutcome);
+    return;
+  }
   let outcome: { ok: boolean; result?: unknown; error?: string } = {
     ok: false,
     error: 'request did not complete',

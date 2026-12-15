@@ -137,6 +137,7 @@ fn generated_ipc() {
         crate::ai::AiStreamFrame::decl(&config),
         crate::backup::Progress::decl(&config),
         crate::asr::InstallProgress::decl(&config),
+        crate::mcp::bridge::NativeOutcome::decl(&config),
         crate::mcp::bridge::BridgeRequestPayload::decl(&config),
         crate::mcp::bridge::ClientInfo::decl(&config),
         crate::ai::AiAudioBody::decl(&config),

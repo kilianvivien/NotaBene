@@ -1,9 +1,7 @@
 //! The MCP tool surface exposed to local coding agents.
 //!
-//! Every handler is a thin forward into the webview executor (see `bridge.rs`);
-//! nothing here touches the database directly. That is deliberate — it is what
-//! guarantees an agent write is validated, versioned, and autosaved exactly
-//! like a keystroke.
+//! Course and tag reads run against the native store. Writes still use the
+//! webview bridge for editor coordination, validation and version history.
 //!
 //! Note what is missing: there is no permanent-delete or empty-Trash tool.
 //! Agents may use recoverable Trash, but no amount of model confusion can purge
@@ -20,7 +18,7 @@ use serde_json::{json, Value};
 
 use super::bridge::{BridgeCallError, ClientInfo, McpBridge};
 
-/// Reads are answered from live app state.
+/// Time budget for reads, including those that need live app state.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// Writes may wait on an autosave flush or a busy editor.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -566,6 +564,7 @@ pub struct VisualizeNoteParams {
 #[derive(Clone)]
 pub struct NotaBeneMcpServer {
     bridge: Arc<McpBridge>,
+    store: crate::db::Store,
     can_write: bool,
 }
 
@@ -584,7 +583,28 @@ fn timeout_error() -> Value {
     })
 }
 
-/// Bridge outcome → client-visible tool result.
+impl NotaBeneMcpServer {
+    async fn read_native(
+        &self,
+        read: super::native::Read,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let result = tokio::time::timeout(READ_TIMEOUT, read.run(self.store.clone()))
+            .await
+            .unwrap_or_else(|_| {
+                Err(json!({
+                    "code": "APP_NOT_READY",
+                    "message": "The library read timed out. Try again.",
+                    "recoverable": true
+                }))
+            });
+        self.bridge
+            .report_read(read.method(), client_of(&ctx), &result);
+        to_tool_result(result.map_err(BridgeCallError::Tool))
+    }
+}
+
+/// Tool outcome → client-visible tool result.
 fn to_tool_result(outcome: Result<Value, BridgeCallError>) -> Result<CallToolResult, ErrorData> {
     match outcome {
         Ok(value) => Ok(CallToolResult::success(vec![ContentBlock::text(
@@ -610,8 +630,12 @@ fn to_args<T: serde::Serialize>(params: &T) -> Result<Value, ErrorData> {
 
 #[tool_router]
 impl NotaBeneMcpServer {
-    pub fn new(bridge: Arc<McpBridge>, can_write: bool) -> Self {
-        Self { bridge, can_write }
+    pub fn new(bridge: Arc<McpBridge>, store: crate::db::Store, can_write: bool) -> Self {
+        Self {
+            bridge,
+            store,
+            can_write,
+        }
     }
 
     fn refuse_write(&self) -> Option<Result<CallToolResult, ErrorData>> {
@@ -652,11 +676,7 @@ impl NotaBeneMcpServer {
         &self,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        to_tool_result(
-            self.bridge
-                .call("list_courses", Value::Null, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Courses, ctx).await
     }
 
     #[tool(
@@ -667,11 +687,7 @@ impl NotaBeneMcpServer {
         &self,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        to_tool_result(
-            self.bridge
-                .call("list_tags", Value::Null, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Tags, ctx).await
     }
 
     #[tool(

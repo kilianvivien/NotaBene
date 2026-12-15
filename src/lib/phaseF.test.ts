@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import pkg from '../../package.json';
-import { exporter, library, storage } from '@/lib/adapters';
+import { startAgentBridge } from '@/lib/mcp/agentBridge';
+import { exporter, library, mcp, storage } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createCourseCommand, createSectionCommand } from '@/lib/commands';
 import { TOOL_HANDLERS } from '@/lib/mcp/toolHandlers';
@@ -586,6 +587,27 @@ describe('Phase F MCP tool contracts', () => {
 });
 
 describe('Phase F activity accounting', () => {
+  it('logs native reads without executing or answering them again', async () => {
+    const execute = vi.spyOn(TOOL_HANDLERS, 'list_tags');
+    const respond = vi.spyOn(mcp, 'respond');
+    vi.spyOn(mcp, 'onRequest').mockImplementation(async (receive) => {
+      const request = { method: 'list_tags', args: null, client: { name: 'agent' } };
+      receive({ ...request, id: 'one', nativeOutcome: { ok: true } });
+      receive({ ...request, id: 'two', nativeOutcome: { ok: false, error: 'failed' } });
+      return () => {};
+    });
+    const stop = await startAgentBridge();
+    stop();
+    expect(execute).not.toHaveBeenCalled();
+    expect(respond).not.toHaveBeenCalled();
+    expect(useMcpStore.getState().activities).toMatchObject([
+      { agentName: 'agent', status: 'failed', error: 'failed' },
+      { agentName: 'agent', status: 'succeeded' },
+    ]);
+    expect(useMcpStore.getState().activeRequests).toBe(0);
+    expect(useUiStore.getState().agentBusy).toBe(false);
+  });
+
   it('keeps the busy indicator on until concurrent requests have all finished', () => {
     const store = useMcpStore.getState();
     store.beginActivity({ id: 'one', method: 'read_note', args: {} });

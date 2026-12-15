@@ -1,10 +1,7 @@
 //! Request/response bridge between the embedded MCP server and the webview.
 //!
-//! The Rust side is a thin authenticated gateway: every tool call is forwarded
-//! to the React app as a `notabene-mcp-request` event and answered through the
-//! `mcp_bridge_respond` command. Validation, versioning, and mutation all
-//! happen in TypeScript so an agent edit takes the exact command path a
-//! keystroke does (PRD §4, principle 6).
+//! Forwarded calls await a webview answer. Native reads only send a completion
+//! notification for the activity log and never enter the pending map.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -33,6 +30,16 @@ pub(crate) struct BridgeRequestPayload {
     args: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     client: Option<ClientInfo>,
+    #[serde(rename = "nativeOutcome", skip_serializing_if = "Option::is_none")]
+    native_outcome: Option<NativeOutcome>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct NativeOutcome {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 /// Webview answer to one bridge request.
@@ -70,6 +77,30 @@ impl McpBridge {
         }
     }
 
+    pub fn report_read(
+        &self,
+        method: &'static str,
+        client: Option<ClientInfo>,
+        result: &Result<Value, Value>,
+    ) {
+        let error = result
+            .as_ref()
+            .err()
+            .and_then(|payload| payload["message"].as_str())
+            .map(String::from);
+        let payload = BridgeRequestPayload {
+            id: format!("mcp_{}", self.counter.fetch_add(1, Ordering::Relaxed)),
+            method,
+            args: Value::Null,
+            client,
+            native_outcome: Some(NativeOutcome {
+                ok: result.is_ok(),
+                error,
+            }),
+        };
+        let _ = self.app.emit_to("main", "notabene-mcp-request", payload);
+    }
+
     /// Forward one MCP call to the webview and await its answer.
     pub async fn call(
         &self,
@@ -90,6 +121,7 @@ impl McpBridge {
             method,
             args,
             client,
+            native_outcome: None,
         };
         if let Err(err) = self.app.emit_to("main", "notabene-mcp-request", payload) {
             self.forget(&id);
