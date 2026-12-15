@@ -65,7 +65,7 @@ it('isolates private addresses, checks on launch and refuses to replay stale pla
 });
 
 it('requires review before moving or cancelling a session and preserves lecture notes', async () => {
-  await library.upsertCourse(createCourse({ id: 'c', name: 'Seminar' }));
+  await memoryLibraryAdapter.upsertCourse(createCourse({ id: 'c', name: 'Seminar' }));
   const note = memoryLibraryAdapter.seedNote({ title: 'Original', courseId: 'c' });
   const review = await subscribeCalendarCommand(url, 'timetable', 'c');
   expect((await applyCalendarFeedCommand(review)).ok).toBe(true);
@@ -111,7 +111,7 @@ it('filters a mixed school feed and refuses to overwrite a task edited during re
   );
   const update = await refreshCalendarFeedCommand(empty.feed);
   const [task] = await library.listTasks({ scope: 'all' });
-  await library.upsertTask({ ...task!, title: 'Edited by hand' });
+  await memoryLibraryAdapter.upsertTask({ ...task!, title: 'Edited by hand' });
   await expect(applyCalendarFeedCommand(update)).rejects.toThrow('refresh required');
   expect((await library.getTask(task!.id))?.title).toBe('Edited by hand');
 });

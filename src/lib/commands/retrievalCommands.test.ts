@@ -5,7 +5,7 @@
  * exactly as the Ask panel did before retrieval existed — one source, no search.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { library } from '@/lib/adapters';
+import { memoryLibraryAdapter as library } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createCourse, createNote, type Note } from '@/lib/schema';
 import { gatherAskSourcesCommand } from './retrievalCommands';
 

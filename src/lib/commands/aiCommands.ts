@@ -212,7 +212,10 @@ export async function applyRewriteCommand(
     parsed.data.proposal,
     new Set(parsed.data.accepted),
   );
-  const result = await updateNoteCommand({ noteId: note.id, doc }, AI);
+  const result = await updateNoteCommand(
+    { noteId: note.id, baseUpdatedAt: note.updatedAt, doc },
+    AI,
+  );
   if (result.ok) await useEditorStore.getState().openNote(note.id);
   return result;
 }

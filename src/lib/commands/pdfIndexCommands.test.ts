@@ -43,7 +43,7 @@ it('opens the full reader for a note that was not already open', async () => {
   const note = memoryLibraryAdapter.seedNote({ title: 'Lecture' });
   useEditorStore.setState({ note: null });
   useUiStore.getState().selectNote(note.id);
-  await library.upsertAttachment({
+  await memoryLibraryAdapter.upsertAttachment({
     id: 'deck',
     assetId: 'd'.repeat(64),
     noteId: note.id,

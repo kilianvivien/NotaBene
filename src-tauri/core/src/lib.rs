@@ -25,6 +25,7 @@ pub mod organization;
 pub mod task;
 
 pub mod backup;
+pub mod command;
 pub mod note;
 pub mod review;
 

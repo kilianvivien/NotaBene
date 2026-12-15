@@ -755,28 +755,17 @@ export async function undoAgentRunCommand(
     }
   }
 
-  // Tasks go back whole. `upsertTask` rather than `updateTaskCommand` because
-  // the journalled row *is* the answer, including its `updatedAt` — running it
-  // through the patching command would stamp a new one and defeat the point.
-  for (const task of record.undoJournal.tasksBefore ?? []) {
-    await library.upsertTask(task);
-  }
-  for (const links of record.undoJournal.taskLinksBefore ?? []) {
-    await library.setTaskNoteLinks(links.taskId, links.noteIds);
-  }
-  // Created tasks go to recoverable Trash, never purged — the same rule that
-  // archives an agent-created note rather than destroying it.
-  const createdTaskIds = record.undoJournal.createdTaskIds ?? [];
-  if (createdTaskIds.length) {
-    const live = [];
-    for (const taskId of createdTaskIds) {
-      const task = await library.getTask(taskId);
-      if (task && !task.trashedAt) live.push(taskId);
+  // Journal rows, manual links and created tasks move in one transaction.
+  const before = record.undoJournal.tasksBefore ?? [];
+  const links = record.undoJournal.taskLinksBefore ?? [];
+  const created = record.undoJournal.createdTaskIds ?? [];
+  if (before.length || links.length || created.length) {
+    try {
+      await library.taskBatch({ kind: 'undoRun', before, links, created });
+      await useLibraryStore.getState().refreshTasks();
+    } catch (error) {
+      return fail('storage_failed', String(error));
     }
-    if (live.length) await library.trashTasks(live);
-  }
-  if (createdTaskIds.length || (record.undoJournal.tasksBefore ?? []).length) {
-    await useLibraryStore.getState().refreshTasks();
   }
 
   for (const tag of record.undoJournal.tagsBeforeRename) {

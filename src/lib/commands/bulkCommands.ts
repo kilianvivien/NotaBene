@@ -18,6 +18,8 @@
  * Merge lives here too: it is the one bulk action that produces a note instead
  * of changing the ones it was given.
  */
+import { filingPatchJson } from '@/lib/core';
+import type { Filing } from '@/lib/adapters/library/wire.generated';
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { library } from '@/lib/adapters';
 import i18n from '@/lib/i18n';
@@ -94,7 +96,7 @@ async function loadNotes(noteIds: string[]): Promise<Note[]> {
  */
 async function patchEach(
   noteIds: string[],
-  patch: (note: Note) => Parameters<typeof applyNoteUpdate>[0] | null,
+  filing: Filing,
   context: CommandContext,
 ): Promise<CommandResult<BulkResult>> {
   if (!noteIds.length) return fail('invalid_input', 'nothing selected');
@@ -104,14 +106,23 @@ async function patchEach(
   const notes = await loadNotes(noteIds);
   if (!notes.length) return fail('not_found', 'none of those notes exist');
 
+  const command = JSON.stringify(filing);
   const failed: BulkResult['failed'] = [];
   let changed = 0;
   for (const note of notes) {
-    const input = patch(note);
+    const input = JSON.parse(
+      filingPatchJson(
+        command,
+        JSON.stringify([note.courseId, note.sectionId, note.tagIds, note.archived]),
+      ),
+    );
     // `null` means "already in that state" — re-tagging a note that carries
     // the tag should not bump `updatedAt` and reshuffle a date-sorted list.
     if (!input) continue;
-    const result = await applyNoteUpdate(input, context);
+    const result = await applyNoteUpdate(
+      { ...input, noteId: note.id, baseUpdatedAt: note.updatedAt },
+      context,
+    );
     if (result.ok) changed += 1;
     else failed.push({ noteId: note.id, message: result.message });
   }
@@ -129,21 +140,7 @@ export async function fileNotesCommand(
   location: { courseId: string | null; sectionId?: string | null },
   context: CommandContext = USER,
 ): Promise<CommandResult<BulkResult>> {
-  return patchEach(
-    noteIds,
-    (note) => {
-      const sectionId =
-        location.sectionId !== undefined
-          ? location.sectionId
-          : location.courseId === note.courseId
-            ? note.sectionId
-            : null;
-      if (note.courseId === location.courseId && note.sectionId === sectionId)
-        return null;
-      return { noteId: note.id, courseId: location.courseId, sectionId };
-    },
-    context,
-  );
+  return patchEach(noteIds, { kind: 'file', ...location }, context);
 }
 
 export async function tagNotesCommand(
@@ -152,21 +149,7 @@ export async function tagNotesCommand(
   mode: 'add' | 'remove',
   context: CommandContext = USER,
 ): Promise<CommandResult<BulkResult>> {
-  return patchEach(
-    noteIds,
-    (note) => {
-      const has = note.tagIds.includes(tagId);
-      if (mode === 'add' ? has : !has) return null;
-      return {
-        noteId: note.id,
-        tagIds:
-          mode === 'add'
-            ? [...note.tagIds, tagId]
-            : note.tagIds.filter((id) => id !== tagId),
-      };
-    },
-    context,
-  );
+  return patchEach(noteIds, { kind: 'tag', tagId, add: mode === 'add' }, context);
 }
 
 export async function archiveNotesCommand(
@@ -174,11 +157,7 @@ export async function archiveNotesCommand(
   archived: boolean,
   context: CommandContext = USER,
 ): Promise<CommandResult<BulkResult>> {
-  const result = await patchEach(
-    noteIds,
-    (note) => (note.archived === archived ? null : { noteId: note.id, archived }),
-    context,
-  );
+  const result = await patchEach(noteIds, { kind: 'archive', archived }, context);
   if (result.ok && archived) await closeAndDeselect(noteIds);
   return result;
 }

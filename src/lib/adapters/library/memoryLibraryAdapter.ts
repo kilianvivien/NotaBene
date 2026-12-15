@@ -11,6 +11,9 @@
 import {
   createNote,
   TaskSchema,
+  AttachmentSchema,
+  NoteTemplateSchema,
+  CourseTermSchema,
   CourseSchema,
   SectionSchema,
   TagSchema,
@@ -39,6 +42,8 @@ import {
   type UnlinkedMention,
 } from '@/lib/schema';
 import {
+  recordPlanJson,
+  taskBatchPlanJson,
   taskRemindersJson,
   editTaskLinksJson,
   buildNotesJson,
@@ -63,6 +68,10 @@ import type {
   NewNote,
   NoteSelection,
   SelectionPlan,
+  RecordCommand,
+  RecordResult,
+  TaskBatch,
+  TaskBatchPlan,
   TaskCommand,
   OrganizationCommand,
   OrganizationPlan,
@@ -206,8 +215,8 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         new Date().toISOString(),
       ),
     );
-    for (const course of plan.courses)
-      await this.upsertCourse(CourseSchema.parse(course));
+    const coursesToSave = plan.courses.map((course) => CourseSchema.parse(course));
+    for (const course of coursesToSave) this.putCourse(course);
     for (const section of plan.sections)
       await this.upsertSection(SectionSchema.parse(section));
     for (const tag of plan.tags) await this.upsertTag(TagSchema.parse(tag));
@@ -219,6 +228,10 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async upsertCourse(course: Course): Promise<void> {
+    this.putCourse(course);
+  }
+
+  private putCourse(course: Course) {
     const index = this.library.courses.findIndex((entry) => entry.id === course.id);
     if (index >= 0) this.library.courses[index] = clone(course);
     else this.library.courses.push(clone(course));
@@ -1128,6 +1141,62 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         .sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0))
         .slice(0, limit),
     );
+  }
+
+  async recordCommand(command: RecordCommand): Promise<RecordResult> {
+    const terms =
+      command.kind === 'setTerm'
+        ? this.library.courseTerms.filter((row) => row.courseId === command.courseId)
+        : [];
+    const current =
+      command.kind === 'refreshLink'
+        ? this.attachments.find((file) => file.id === command.id)
+        : null;
+    const result: RecordResult = JSON.parse(
+      recordPlanJson(JSON.stringify([command, terms, current]), new Date().toISOString()),
+    );
+    switch (result.kind) {
+      case 'search':
+        await this.upsertSavedSearch(result.value);
+        break;
+      case 'template':
+        await this.upsertTemplate(NoteTemplateSchema.parse(result.value));
+        break;
+      case 'attachment':
+        await this.upsertAttachment(AttachmentSchema.parse(result.value));
+        break;
+      case 'term':
+        await this.upsertCourseTerm(CourseTermSchema.parse(result.value));
+        break;
+      case 'unchanged':
+        break;
+    }
+    return result;
+  }
+
+  async taskBatch(command: TaskBatch) {
+    const now = new Date().toISOString();
+    const plan: TaskBatchPlan = JSON.parse(
+      taskBatchPlanJson(JSON.stringify(command), JSON.stringify(this.library.tasks), now),
+    );
+    const tasks = plan.tasks.map((row) => TaskSchema.parse(row));
+    const ids = new Set([...this.library.tasks, ...tasks].map((t) => t.id));
+    const notes = new Set(this.library.notes.map((n) => n.id));
+    for (const link of plan.links) {
+      if (!ids.has(link.taskId) || link.noteIds.some((id) => !notes.has(id)))
+        throw new Error('unknown task link');
+    }
+    // Validate before applying any rows, then publish without an await.
+    const changed = new Map(tasks.map((t) => [t.id, t]));
+    this.library.tasks = this.library.tasks.map((task) => {
+      const row = changed.get(task.id);
+      changed.delete(task.id);
+      return row ?? task;
+    });
+    this.library.tasks.push(...changed.values());
+    for (const link of plan.links) this.setManualLinks(link.taskId, link.noteIds);
+    this.trashTaskRows(plan.trash, now);
+    return plan.summary;
   }
 
   async taskCommand(command: TaskCommand): Promise<TaskOutcome> {

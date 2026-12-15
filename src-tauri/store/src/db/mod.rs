@@ -11,6 +11,7 @@ pub const LOCK_FILE: &str = ".notabene-library.lock";
 
 pub mod assets;
 pub mod collections;
+pub mod command;
 pub mod graph;
 pub mod journal;
 pub mod migrations;

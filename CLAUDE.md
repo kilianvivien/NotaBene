@@ -56,9 +56,14 @@ rusqlite + FTS5, and an embedded rmcp/axum MCP server. Package manager: pnpm.
 
 Four rules carry most of the weight:
 
-1. **`src/lib/commands/` is the only mutation path.** The editor, the AI panel,
-   and the MCP server all call the same command functions. Never call
-   `library.upsertNote` from a component or an MCP handler.
+1. **Rust commands own library mutations.** Put write decisions in
+   `src-tauri/core/src/command.rs` or the matching domain module. Keep
+   SQLite reads, revision checks and writes together in a transaction in
+   `src-tauri/store/src/db/`. The memory adapter runs the same plans via
+   WASM. Use `src/lib/commands/` for input validation, user choices, editor
+   coordination and refreshing views. Components and MCP handlers call
+   those wrappers. Keep raw row upserts out of the public adapter and IPC.
+   Tests can seed the memory adapter directly.
 2. **`src/lib/adapters/` is the platform boundary.** No file outside it may
    import `@tauri-apps/*`. `adapters/index.ts` picks implementations by runtime;
    a future web build changes that one file.

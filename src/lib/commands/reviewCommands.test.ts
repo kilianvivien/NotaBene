@@ -58,7 +58,7 @@ async function lecture(
     fetchedAt: null,
     importedAnnotationKeys: [],
   };
-  await library.upsertAttachment(attachment);
+  await memoryLibraryAdapter.upsertAttachment(attachment);
   const engine: AsrEngine = {
     id: 'mistral-api',
     capabilities: () => ({

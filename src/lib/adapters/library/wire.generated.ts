@@ -33,8 +33,11 @@ runId: string | null,
 fallback?: NotePatch, };
 export type UndoOutcome = { "kind": "empty" } | { "kind": "conflict" } | { "kind": "alreadyUndone" } | { "kind": "needsSnapshots", noteIds: Array<string>, } | { "kind": "applied", note: Note, runId: string | null, };
 export type LibraryChange = "notes" | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
-export type OrganizationCommand = { "kind": "createCourse", course: Course, palette: Array<string>, } | { "kind": "updateCourse", course: Course, } | { "kind": "reorderCourses", ids: Array<string>, } | { "kind": "createSection", section: Section, } | { "kind": "reorderSections", courseId: string, ids: Array<string>, } | { "kind": "ensureTags", tags: Array<Tag>, };
-export type OrganizationPlan = { courses: Array<Course>, sections: Array<Section>, tags: Array<Tag>,
+export type MeetingChange = { courseId: string | null, meetingId: string | null, status: string, meeting: CourseMeeting, };
+export type MeetingGroup = { target: string | null, create: Course | null, sessions: Array<MeetingChange>, };
+export type TimetableSummary = { added: number, updated: number, removed: number, coursesCreated: number, };
+export type OrganizationCommand = { "kind": "updateSection", section: Section, } | { "kind": "updateTag", tag: Tag, } | { "kind": "timetable", groups: Array<MeetingGroup>, palette: Array<string>, } | { "kind": "createCourse", course: Course, palette: Array<string>, } | { "kind": "updateCourse", course: Course, } | { "kind": "reorderCourses", ids: Array<string>, } | { "kind": "createSection", section: Section, } | { "kind": "reorderSections", courseId: string, ids: Array<string>, } | { "kind": "ensureTags", tags: Array<Tag>, };
+export type OrganizationPlan = { timetable: TimetableSummary, courses: Array<Course>, sections: Array<Section>, tags: Array<Tag>,
 /**
  * One resolved tag per candidate, including existing matches.
  */
@@ -151,6 +154,14 @@ export type Task = { id: string, title: string, details: string, status: string,
  */
 importKey: string | null, };
 export type TaskPatch = { title?: string, details?: string, priority?: string, status?: string, tagIds?: Array<string>, order?: number, courseId?: string | null, parentId?: string | null, dueAt?: string | null, remindAt?: string | null, remindedAt?: string | null, recurrence?: Recurrence | null, };
+export type CalendarRow = { id: string, existingId: string | null, unchanged: boolean, completed: boolean, importKey: string, title: string, details: string, dueAt: string, remindAt: string | null, recurrence: Recurrence | null, };
+export type ManualLinks = { taskId: string, noteIds: Array<string>, };
+export type TaskBatch = { "kind": "calendar", rows: Array<CalendarRow>, courseId: string | null, } | { "kind": "undoRun", before: Array<Task>, links: Array<ManualLinks>, created: Array<string>, };
+export type CalendarSummary = { created: number, updated: number, unchanged: number, };
+export type TaskBatchPlan = { tasks: Array<Task>, links: Array<ManualLinks>, trash: Array<string>, summary: CalendarSummary, };
+export type RecordCommand = { "kind": "saveSearch", id: string, name: string, query: string, } | { "kind": "saveTemplate", id: string, name: string, courseId: string | null, titlePattern: string | null, doc: unknown, tagIds: Array<string> | null, } | { "kind": "setTerm", id: string, courseId: string, term: string, status: string, source: string, } | { "kind": "attach", id: string, noteId: string, assetId: string, name: string, source: Attachment | null, url: string | null, fetched: boolean, } | { "kind": "refreshLink", id: string, previousAsset: string, assetId: string, name: string, url: string, };
+export type RecordResult = { "kind": "search", "value": SavedSearch } | { "kind": "template", "value": NoteTemplate } | { "kind": "term", "value": CourseTerm } | { "kind": "unchanged", "value": CourseTerm } | { "kind": "attachment", "value": Attachment };
+export type Filing = { "kind": "file", courseId: string | null, sectionId?: string | null, } | { "kind": "tag", tagId: string, add: boolean, } | { "kind": "archive", archived: boolean, };
 export type TaskCommand = { "kind": "create", task: Task, noteIds: Array<string>, } | { "kind": "update", taskId: string, baseUpdatedAt: string | null, patch: TaskPatch, } | { "kind": "complete", taskId: string, baseUpdatedAt: string | null, done: boolean, };
 export type TaskError = { "code": "not_found", message: string, } | { "code": "invalid_input", message: string, } | { "code": "conflict", expected: string, actual: string, };
 export type TaskPlan = { task: Task, children: Array<Task>, };

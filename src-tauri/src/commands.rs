@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
-use crate::db::journal::{JournalEntry, PendingRecovery};
+use crate::db::journal::PendingRecovery;
 use crate::db::location::LibraryAccess;
 use crate::db::model::{
     Asset, Attachment, Backlink, Course, CourseTerm, ImportedNote, Library, LibraryGraph, Note,
@@ -127,11 +127,6 @@ pub fn library_list_courses(store: State<'_, Store>) -> DbResult<Vec<Course>> {
 }
 
 #[tauri::command]
-pub fn library_upsert_course(store: State<'_, Store>, course: Course) -> DbResult<()> {
-    organization::upsert_course(&store, &course)
-}
-
-#[tauri::command]
 pub fn library_delete_course(store: State<'_, Store>, course_id: String) -> DbResult<()> {
     organization::delete_course(&store, &course_id)
 }
@@ -139,11 +134,6 @@ pub fn library_delete_course(store: State<'_, Store>, course_id: String) -> DbRe
 #[tauri::command]
 pub fn library_list_sections(store: State<'_, Store>, course_id: String) -> DbResult<Vec<Section>> {
     organization::list_sections(&store, &course_id)
-}
-
-#[tauri::command]
-pub fn library_upsert_section(store: State<'_, Store>, section: Section) -> DbResult<()> {
-    organization::upsert_section(&store, &section)
 }
 
 #[tauri::command]
@@ -184,16 +174,6 @@ pub fn library_create_notes(store: State<'_, Store>, inputs: Vec<NewNote>) -> Db
         inputs,
         &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
     )
-}
-
-/// Write a batch of notes in one transaction.
-///
-/// The webview chunks large imports before calling this; the whole point is
-/// that each chunk is atomic and resolves its own cross-references, so the
-/// chunk size is a payload decision rather than a correctness one.
-#[tauri::command]
-pub fn library_upsert_notes(store: State<'_, Store>, notes: Vec<Note>) -> DbResult<()> {
-    notes::upsert_many(&store, &notes)
 }
 
 /// The note a bare `[[Title]]` points at. Shares its query with the backlink
@@ -351,11 +331,6 @@ pub fn library_list_tags(store: State<'_, Store>) -> DbResult<Vec<Tag>> {
 }
 
 #[tauri::command]
-pub fn library_upsert_tag(store: State<'_, Store>, tag: Tag) -> DbResult<()> {
-    organization::upsert_tag(&store, &tag)
-}
-
-#[tauri::command]
 pub fn library_delete_tag(store: State<'_, Store>, tag_id: String) -> DbResult<()> {
     organization::delete_tag(&store, &tag_id)
 }
@@ -415,11 +390,6 @@ pub fn library_purge_trash(store: State<'_, Store>, trashed_before: String) -> D
 // -- crash recovery ----------------------------------------------------------
 
 #[tauri::command]
-pub fn journal_write(store: State<'_, Store>, entry: JournalEntry) -> DbResult<()> {
-    journal::write(&store, &entry)
-}
-
-#[tauri::command]
 pub fn journal_pending(store: State<'_, Store>) -> DbResult<Vec<PendingRecovery>> {
     journal::pending(&store)
 }
@@ -442,11 +412,6 @@ pub fn library_list_attachments(
     note_id: String,
 ) -> DbResult<Vec<Attachment>> {
     assets::list_attachments(&store, &note_id)
-}
-
-#[tauri::command]
-pub fn library_upsert_attachment(store: State<'_, Store>, attachment: Attachment) -> DbResult<()> {
-    assets::upsert_attachment(&store, &attachment)
 }
 
 #[tauri::command]
@@ -656,11 +621,6 @@ pub fn library_list_saved_searches(store: State<'_, Store>) -> DbResult<Vec<Save
 }
 
 #[tauri::command]
-pub fn library_upsert_saved_search(store: State<'_, Store>, search: SavedSearch) -> DbResult<()> {
-    collections::upsert_saved_search(&store, &search)
-}
-
-#[tauri::command]
 pub fn library_delete_saved_search(store: State<'_, Store>, search_id: String) -> DbResult<()> {
     collections::delete_saved_search(&store, &search_id)
 }
@@ -684,16 +644,35 @@ pub fn library_list_course_terms(
 }
 
 #[tauri::command]
-pub fn library_upsert_course_term(store: State<'_, Store>, term: CourseTerm) -> DbResult<()> {
-    vocabulary::upsert_course_term(&store, &term)
-}
-
-#[tauri::command]
 pub fn library_delete_course_term(store: State<'_, Store>, term_id: String) -> DbResult<()> {
     vocabulary::delete_course_term(&store, &term_id)
 }
 
 // -- tasks -------------------------------------------------------------------
+
+#[tauri::command]
+pub fn library_record_command(
+    store: State<'_, Store>,
+    command: notabene_core::command::RecordCommand,
+) -> DbResult<notabene_core::command::RecordResult> {
+    notabene_store::db::command::execute(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
+
+#[tauri::command]
+pub fn library_task_batch(
+    store: State<'_, Store>,
+    command: notabene_core::command::TaskBatch,
+) -> DbResult<notabene_core::command::CalendarSummary> {
+    tasks::execute_batch(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
 
 #[tauri::command]
 pub fn library_task_command(
@@ -735,20 +714,6 @@ pub fn library_search_tasks(
 }
 
 #[tauri::command]
-pub fn library_upsert_task(store: State<'_, Store>, task: Task) -> DbResult<()> {
-    tasks::upsert(&store, &task)
-}
-
-#[tauri::command]
-pub fn library_upsert_task_if_unchanged(
-    store: State<'_, Store>,
-    task: Task,
-    base_updated_at: String,
-) -> DbResult<bool> {
-    tasks::upsert_if_unchanged(&store, &task, &base_updated_at)
-}
-
-#[tauri::command]
 pub fn library_trash_tasks(store: State<'_, Store>, task_ids: Vec<String>) -> DbResult<()> {
     tasks::trash(&store, &task_ids, &now())
 }
@@ -777,22 +742,8 @@ pub fn library_list_task_note_links(store: State<'_, Store>) -> DbResult<Vec<Tas
 }
 
 #[tauri::command]
-pub fn library_set_task_note_links(
-    store: State<'_, Store>,
-    task_id: String,
-    note_ids: Vec<String>,
-) -> DbResult<()> {
-    tasks::set_manual_note_links(&store, &task_id, &note_ids)
-}
-
-#[tauri::command]
 pub fn library_list_templates(store: State<'_, Store>) -> DbResult<Vec<NoteTemplate>> {
     collections::list_templates(&store)
-}
-
-#[tauri::command]
-pub fn library_upsert_template(store: State<'_, Store>, template: NoteTemplate) -> DbResult<()> {
-    collections::upsert_template(&store, &template)
 }
 
 #[tauri::command]

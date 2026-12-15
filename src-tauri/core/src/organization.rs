@@ -14,6 +14,16 @@ use unicode_normalization::UnicodeNormalization;
 )]
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 pub enum OrganizationCommand {
+    UpdateSection {
+        section: Section,
+    },
+    UpdateTag {
+        tag: Tag,
+    },
+    Timetable {
+        groups: Vec<MeetingGroup>,
+        palette: Vec<String>,
+    },
     CreateCourse {
         course: Course,
         palette: Vec<String>,
@@ -36,9 +46,39 @@ pub enum OrganizationCommand {
     },
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+pub struct MeetingGroup {
+    target: Option<String>,
+    create: Option<Course>,
+    sessions: Vec<MeetingChange>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+pub struct MeetingChange {
+    course_id: Option<String>,
+    meeting_id: Option<String>,
+    status: String,
+    meeting: CourseMeeting,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+pub struct TimetableSummary {
+    added: usize,
+    updated: usize,
+    removed: usize,
+    courses_created: usize,
+}
+
 #[derive(Default, Serialize)]
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 pub struct OrganizationPlan {
+    pub timetable: TimetableSummary,
     pub courses: Vec<Course>,
     pub sections: Vec<Section>,
     pub tags: Vec<Tag>,
@@ -59,9 +99,82 @@ pub fn plan(
     sections: Vec<Section>,
     tags: Vec<Tag>,
     now: &str,
-) -> OrganizationPlan {
+) -> Result<OrganizationPlan, String> {
     let mut result = OrganizationPlan::default();
     match command {
+        OrganizationCommand::UpdateSection { section } => result.sections.push(section),
+        OrganizationCommand::UpdateTag { tag } => result.tags.push(tag),
+        OrganizationCommand::Timetable { groups, palette } => {
+            let mut rows: HashMap<_, _> = courses.into_iter().map(|c| (c.id.clone(), c)).collect();
+            let mut touched = std::collections::BTreeSet::new();
+            for group in groups {
+                let mut target = group.target;
+                if let Some(mut course) = group
+                    .create
+                    .filter(|_| group.sessions.iter().any(|s| s.meeting_id.is_none()))
+                {
+                    if rows.contains_key(&course.id) || course.name.trim().is_empty() {
+                        return Err("invalid timetable course".into());
+                    }
+                    course.order = rows.len() as i64;
+                    if !palette.is_empty() {
+                        course.color = palette[rows.len() % palette.len()].clone();
+                    }
+                    target = Some(course.id.clone());
+                    rows.insert(course.id.clone(), course);
+                    result.timetable.courses_created += 1;
+                }
+                for change in group.sessions {
+                    if change.status == "unchanged" {
+                        continue;
+                    }
+                    // Existing sessions stay in their course even when new ones
+                    // in the same category were skipped or mapped elsewhere.
+                    let Some(id) = change.course_id.as_ref().or(target.as_ref()) else {
+                        continue;
+                    };
+                    let list = &mut rows.get_mut(id).ok_or("missing timetable course")?.meetings;
+                    if let Some(old) = change.meeting_id {
+                        let at = list
+                            .iter()
+                            .position(|m| m.id == old)
+                            .ok_or("missing timetable session")?;
+                        match change.status.as_str() {
+                            "cancelled" => {
+                                list.remove(at);
+                                result.timetable.removed += 1;
+                            }
+                            "changed" if change.meeting.id == old => {
+                                list[at] = edit_meeting(change.meeting, None);
+                                result.timetable.updated += 1;
+                            }
+                            _ => return Err("invalid timetable update".into()),
+                        }
+                    } else {
+                        if change.status != "new"
+                            || list.iter().any(|m| {
+                                m.id == change.meeting.id
+                                    || (m.import_key.is_some()
+                                        && m.import_key == change.meeting.import_key)
+                            })
+                        {
+                            return Err("duplicate or invalid timetable session".into());
+                        }
+                        list.push(edit_meeting(change.meeting, None));
+                        result.timetable.added += 1;
+                    }
+                    touched.insert(id.clone());
+                }
+            }
+            for id in touched {
+                let mut course = rows.remove(&id).ok_or("missing timetable course")?;
+                if course.meetings.len() > 400 {
+                    return Err("too many course meetings".into());
+                }
+                course.updated_at = now.into();
+                result.courses.push(course);
+            }
+        }
         OrganizationCommand::CreateCourse {
             mut course,
             palette,
@@ -120,7 +233,7 @@ pub fn plan(
             }
         }
     }
-    result
+    Ok(result)
 }
 
 fn day(date: &str) -> Option<NaiveDate> {

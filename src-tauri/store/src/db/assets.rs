@@ -157,16 +157,34 @@ pub fn list_recordings(store: &Store) -> DbResult<Vec<RecordingUsage>> {
     })
 }
 
+pub(crate) fn attachment_in(connection: &Connection, id: &str) -> DbResult<Option<Attachment>> {
+    Ok(connection
+        .query_row(
+            "SELECT id, note_id, asset_id, name, created_at, annotations_json, url,
+         fetched_at, imported_annotation_keys_json FROM attachments WHERE id=?1",
+            [id],
+            attachment_from_row,
+        )
+        .optional()?)
+}
+
 /// A late PDF read must not undo an edit, replacement or deletion.
 pub fn save_annotations(
     store: &Store,
     expected: &Attachment,
     updated: &Attachment,
 ) -> DbResult<bool> {
-    store.write(super::LibraryChange::Attachments,|tx|{
-        let current=tx.query_row("SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at, imported_annotation_keys_json FROM attachments WHERE id=?1",[&expected.id],attachment_from_row).optional()?;
-        if current.as_ref()!=Some(expected) || expected.id!=updated.id || expected.note_id!=updated.note_id { return Ok(false); }
-        if expected!=updated {upsert_attachment_in(tx,updated)?;}
+    store.write(super::LibraryChange::Attachments, |tx| {
+        let current = attachment_in(tx, &expected.id)?;
+        if current.as_ref() != Some(expected)
+            || expected.id != updated.id
+            || expected.note_id != updated.note_id
+        {
+            return Ok(false);
+        }
+        if expected != updated {
+            upsert_attachment_in(tx, updated)?;
+        }
         Ok(true)
     })
 }

@@ -1,5 +1,4 @@
-/** Smart folders and templates. Mutations stay in the command layer even
- * though both entities are small: MCP and UI callers must share validation. */
+/** Shared input validation for the UI and MCP. Rust constructs the saved rows. */
 import { z } from 'zod';
 import { library } from '@/lib/adapters';
 import {
@@ -16,7 +15,7 @@ import { fail, ok, USER, type CommandContext, type CommandResult } from './types
 import { createNoteCommand } from './noteCommands';
 
 const SavedSearchInput = z.object({
-  id: z.string().optional(),
+  id: z.string().min(1).optional(),
   name: z.string().trim().min(1).max(200),
   query: z.string().max(1_000),
 });
@@ -29,12 +28,14 @@ export async function saveSearchCommand(
   if (!parsed.success) {
     return fail('invalid_input', 'invalid saved search', parsed.error.issues);
   }
-  const search = SavedSearchSchema.parse({
+  const result = await library.recordCommand({
+    kind: 'saveSearch',
     ...parsed.data,
     id: parsed.data.id ?? newId(),
-    createdAt: new Date().toISOString(),
   });
-  await library.upsertSavedSearch(search);
+  if (result.kind !== 'search')
+    return fail('storage_failed', 'unexpected saved search response');
+  const search = SavedSearchSchema.parse(result.value);
   await useLibraryStore.getState().refreshSavedSearches();
   return ok(search);
 }
@@ -49,12 +50,12 @@ export async function deleteSavedSearchCommand(
 }
 
 const TemplateInput = z.object({
-  id: z.string().optional(),
+  id: z.string().min(1).optional(),
   name: z.string().trim().min(1).max(200),
-  courseId: z.string().nullable().optional(),
+  courseId: z.string().min(1).nullable().optional(),
   titlePattern: z.string().max(500).optional(),
   doc: NoteDocSchema,
-  tagIds: z.array(z.string()).optional(),
+  tagIds: z.array(z.string().min(1)).optional(),
 });
 
 export async function saveTemplateCommand(
@@ -65,14 +66,17 @@ export async function saveTemplateCommand(
   if (!parsed.success) {
     return fail('invalid_input', 'invalid template', parsed.error.issues);
   }
-  const template = NoteTemplateSchema.parse({
+  const result = await library.recordCommand({
+    kind: 'saveTemplate',
     ...parsed.data,
     id: parsed.data.id ?? newId(),
     courseId: parsed.data.courseId ?? null,
-    titlePattern: parsed.data.titlePattern ?? '',
-    tagIds: parsed.data.tagIds ?? [],
+    titlePattern: parsed.data.titlePattern ?? null,
+    tagIds: parsed.data.tagIds ?? null,
   });
-  await library.upsertTemplate(template);
+  if (result.kind !== 'template')
+    return fail('storage_failed', 'unexpected template response');
+  const template = NoteTemplateSchema.parse(result.value);
   await useLibraryStore.getState().refreshTemplates();
   return ok(template);
 }

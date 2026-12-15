@@ -16,7 +16,7 @@ function docOf(text: string): NoteDoc {
  * after the note was last saved, which is what a crash leaves behind. */
 async function journalAfterSave(note: Note, text: string): Promise<void> {
   const writtenAt = new Date(Date.parse(note.updatedAt) + 60_000).toISOString();
-  await library.writeJournal({
+  await memoryLibraryAdapter.writeJournal({
     noteId: note.id,
     doc: docOf(text),
     title: note.title,
@@ -43,7 +43,7 @@ describe('crash recovery', () => {
     const created = await createNoteCommand({ doc: docOf('saved text') });
     if (!created.ok) throw new Error(created.message);
 
-    await library.writeJournal({
+    await memoryLibraryAdapter.writeJournal({
       noteId: created.value.id,
       doc: docOf('older in-flight text'),
       title: created.value.title,
@@ -108,7 +108,10 @@ describe('crash recovery', () => {
     if (!created.ok) throw new Error(created.message);
     await journalAfterSave(created.value, 'in flight');
 
-    await library.upsertNote({ ...created.value, updatedAt: new Date().toISOString() });
+    await memoryLibraryAdapter.upsertNote({
+      ...created.value,
+      updatedAt: new Date().toISOString(),
+    });
 
     expect(await library.pendingRecoveries()).toHaveLength(0);
   });

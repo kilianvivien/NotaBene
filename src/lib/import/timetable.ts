@@ -23,7 +23,7 @@
  */
 import type { IcsEvent, IcsParse } from './ics';
 import { looksLikeDeadline } from './ics';
-import { coreTimetableSessions } from '@/lib/core';
+import { coreTimetableSessions, organizationPlanJson } from '@/lib/core';
 import { fold } from '@/lib/search/fold';
 import {
   ICS_READ_BOUNDS,
@@ -33,7 +33,17 @@ import {
   type CourseMeeting,
 } from '@/lib/schema';
 import { localDay } from '@/lib/utils/calendar';
-import { newId } from '@/lib/schema';
+import {
+  newId,
+  createCourse,
+  COURSE_COLORS,
+  CourseMeetingSchema,
+  CourseSchema,
+} from '@/lib/schema';
+import type {
+  OrganizationCommand,
+  OrganizationPlan,
+} from '@/lib/adapters/library/wire.generated';
 
 export type TimetableSkipReason =
   'allDay' | 'noEnd' | 'multiDay' | 'deadline' | 'unsupportedRepeat' | 'override';
@@ -224,55 +234,49 @@ export function planTimetableImport(
 export type GroupChoice =
   { kind: 'course'; courseId: string } | { kind: 'new'; name: string } | { kind: 'skip' };
 
-/**
- * The courses' new timetables, given the student's choices — still pure, so
- * the command only creates the new courses and writes what this returns.
- *
- * A session already in a course stays in that course whatever the group's
- * choice: moving lectures between courses is the course editor's job, and a
- * re-import must not do it silently. A new course is addressed by a
- * placeholder id the command replaces.
- */
+/** Preserve the preview's ids. Rust resolves them against the courses
+ * present when the transaction begins. */
+export function timetableCommand(
+  plan: TimetablePlan,
+  choices: ReadonlyMap<string, GroupChoice>,
+): OrganizationCommand {
+  return {
+    kind: 'timetable',
+    palette: [...COURSE_COLORS],
+    groups: plan.groups.map((group) => {
+      const choice = choices.get(group.key);
+      return {
+        target: choice?.kind === 'course' ? choice.courseId : null,
+        create:
+          choice?.kind === 'new'
+            ? CourseSchema.parse(createCourse({ name: choice.name.trim().slice(0, 200) }))
+            : null,
+        sessions: group.sessions.map((session) => ({
+          courseId: session.existing?.courseId ?? null,
+          meetingId: session.existing?.meetingId ?? null,
+          status: session.status,
+          meeting: CourseMeetingSchema.parse(session.meeting),
+        })),
+      };
+    }),
+  };
+}
+
+/** Run the same command without writing for a timetable preview. */
 export function applyTimetableChoices(
   plan: TimetablePlan,
   courses: readonly Course[],
   choices: ReadonlyMap<string, GroupChoice>,
-): {
-  meetings: Map<string, CourseMeeting[]>;
-  added: number;
-  updated: number;
-  removed: number;
-} {
-  const meetings = new Map(courses.map((course) => [course.id, [...course.meetings]]));
-  let added = 0;
-  let updated = 0;
-  let removed = 0;
-  for (const group of plan.groups) {
-    const choice = choices.get(group.key) ?? { kind: 'skip' };
-    for (const session of group.sessions) {
-      if (session.existing) {
-        const list = meetings.get(session.existing.courseId);
-        if (!list) continue;
-        const index = list.findIndex(
-          (meeting) => meeting.id === session.existing!.meetingId,
-        );
-        if (index < 0) continue;
-        if (session.status === 'cancelled') {
-          list.splice(index, 1);
-          removed += 1;
-        } else if (session.status === 'changed') {
-          list[index] = session.meeting;
-          updated += 1;
-        }
-        continue;
-      }
-      if (choice.kind === 'skip') continue;
-      const target = choice.kind === 'course' ? choice.courseId : `new:${group.key}`;
-      const list = meetings.get(target) ?? [];
-      list.push(session.meeting);
-      meetings.set(target, list);
-      added += 1;
-    }
-  }
-  return { meetings, added, updated, removed };
+) {
+  const command = timetableCommand(plan, choices);
+  const result: OrganizationPlan = JSON.parse(
+    organizationPlanJson(
+      JSON.stringify([command, courses, [], []]),
+      new Date().toISOString(),
+    ),
+  );
+  const meetings = new Map(courses.map((c) => [c.id, c.meetings]));
+  for (const course of result.courses)
+    meetings.set(course.id, CourseSchema.parse(course).meetings);
+  return { meetings, ...result.timetable };
 }

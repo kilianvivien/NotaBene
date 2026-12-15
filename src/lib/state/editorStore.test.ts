@@ -264,7 +264,7 @@ describe('editor synchronization with note commands', () => {
 
   it('still reports a genuine competing content write', async () => {
     const note = await openFixture();
-    await library.upsertNote({
+    await memoryLibraryAdapter.upsertNote({
       ...note,
       doc: docOf('another writer'),
       updatedAt: new Date().toISOString(),
@@ -284,7 +284,7 @@ describe('editor synchronization with note commands', () => {
       doc: docOf('third writer'),
       updatedAt: new Date(Date.now() + 1).toISOString(),
     };
-    await library.upsertNote(latest);
+    await memoryLibraryAdapter.upsertNote(latest);
     await expect(useEditorStore.getState().resolveConflict('mine')).rejects.toThrow();
     expect(useEditorStore.getState().conflict?.theirs.doc).toEqual(latest.doc);
     expect(await library.listSnapshots(note.id)).toHaveLength(0);
@@ -354,7 +354,7 @@ describe('editor autosave serialization', () => {
     }
     expect((await library.pendingRecoveries())[0]?.doc).toEqual(docOf('abc'));
     const other = memoryLibraryAdapter.seedNote({ title: 'elsewhere' });
-    await library.upsertNote({
+    await memoryLibraryAdapter.upsertNote({
       ...note,
       doc: docOf('theirs'),
       updatedAt: new Date(Date.parse(note.updatedAt) + 1000).toISOString(),

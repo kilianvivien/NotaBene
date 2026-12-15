@@ -15,7 +15,7 @@ async function add(
   fields: Partial<Note> = {},
 ): Promise<void> {
   const doc = markdownToDoc(markdown);
-  await library.upsertNote(
+  await memoryLibraryAdapter.upsertNote(
     createNote({ id, title, doc, plainText: flattenDoc(doc), ...fields }),
   );
 }
@@ -162,7 +162,7 @@ describe('what is left out', () => {
       type: 'doc' as const,
       content: [p('Essay due Friday.'), heading, p('3:00 · English'), said(text)],
     };
-    await library.upsertNote(
+    await memoryLibraryAdapter.upsertNote(
       createNote({
         id: 'appended',
         title: 'Seminar',
@@ -183,7 +183,7 @@ describe('what is left out', () => {
         said(text),
       ],
     };
-    await library.upsertNote(
+    await memoryLibraryAdapter.upsertNote(
       createNote({
         id: 'whole',
         title: 'Transcript — Seminar',

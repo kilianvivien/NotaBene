@@ -250,6 +250,30 @@ fn list_due_reminders_in(connection: &Connection, now: &str) -> DbResult<Vec<Tas
 
 /// Keep the guard, hierarchy check, parent, children and manual links under
 /// one lock. A missing note must roll back the task it was to be linked to.
+pub fn execute_batch(
+    store: &Store,
+    batch: notabene_core::command::TaskBatch,
+    now: &str,
+) -> DbResult<notabene_core::command::CalendarSummary> {
+    store.write(super::LibraryChange::Tasks, |tx| {
+        let mut tasks = Vec::new();
+        for id in batch.inputs() {
+            if let Some(task) = get_in(tx, id)? {
+                tasks.push(task);
+            }
+        }
+        let plan = batch.plan(tasks, now).map_err(super::DbError::Other)?;
+        for task in &plan.tasks {
+            upsert_in(tx, task)?;
+        }
+        for links in &plan.links {
+            set_manual_note_links_in(tx, &links.task_id, &links.note_ids)?;
+        }
+        trash_in(tx, &plan.trash, now)?;
+        Ok(plan.summary)
+    })
+}
+
 pub fn execute(
     store: &Store,
     command: TaskCommand,
@@ -698,6 +722,72 @@ mod tests {
             order: 0,
             import_key: None,
         }
+    }
+
+    #[test]
+    fn calendar_batch_preserves_local_work_and_rolls_back_a_late_failure() {
+        let store = store();
+        let now = "2026-09-10T12:00:00.000Z";
+        let mut original = task("existing", "Before");
+        original.priority = "high".into();
+        original.status = "done".into();
+        original.reminded_at = Some(now.into());
+        upsert(&store, &original).unwrap();
+        let row = |id: &str, existing: Option<&str>| {
+            json!({
+                "id":id,"existingId":existing,"unchanged":false,"completed":false,
+                "title":"New schedule","details":"","dueAt":"2026-10-10T12:00:00.000Z",
+                "remindAt":"2026-10-10T11:00:00.000Z","importKey":format!("ics:{id}")
+            })
+        };
+        let batch = |course: Option<&str>| {
+            serde_json::from_value(json!({
+            "kind":"calendar","courseId":course,"rows":[row("old",Some("existing")),row("new",None)]
+        })).unwrap()
+        };
+        // The second row references a missing course after the first was saved.
+        assert!(execute_batch(&store, batch(Some("missing")), now).is_err());
+        assert_eq!(get(&store, "existing").unwrap().unwrap().title, "Before");
+        assert!(get(&store, "new").unwrap().is_none());
+        let summary = execute_batch(&store, batch(None), now).unwrap();
+        assert_eq!((summary.updated, summary.created), (1, 1));
+        let updated = get(&store, "existing").unwrap().unwrap();
+        assert_eq!(updated.status, "done");
+        assert_eq!(updated.priority, "high");
+        assert!(updated.reminded_at.is_none());
+        assert_eq!(updated.import_key.as_deref(), Some("ics:old"));
+    }
+
+    #[test]
+    fn agent_rollback_includes_links_and_created_tasks() {
+        let store = store();
+        let now = "2026-09-10T12:00:00.000Z";
+        upsert(&store, &task("existing", "After")).unwrap();
+        upsert(&store, &task("created", "New")).unwrap();
+        let undo = |links: Vec<&str>| {
+            serde_json::from_value(json!({
+                "kind":"undoRun","before":[task("existing","Before")],"created":["created"],
+                "links":[{"taskId":"existing","noteIds":links}]
+            }))
+            .unwrap()
+        };
+        assert!(execute_batch(&store, undo(vec!["missing"]), now).is_err());
+        assert_eq!(get(&store, "existing").unwrap().unwrap().title, "After");
+        assert!(get(&store, "created")
+            .unwrap()
+            .unwrap()
+            .trashed_at
+            .is_none());
+        execute_batch(&store, undo(vec![]), now).unwrap();
+        assert_eq!(get(&store, "existing").unwrap().unwrap().title, "Before");
+        assert_eq!(
+            get(&store, "created")
+                .unwrap()
+                .unwrap()
+                .trashed_at
+                .as_deref(),
+            Some(now)
+        );
     }
 
     #[test]

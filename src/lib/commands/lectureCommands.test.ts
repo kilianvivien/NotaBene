@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 async function withCourse(course: Course) {
-  await library.upsertCourse(course);
+  await memoryLibraryAdapter.upsertCourse(course);
   await useLibraryStore.getState().refreshCourses();
   return currentMeeting([course], during);
 }
@@ -66,14 +66,14 @@ describe('startLectureCommand', () => {
     expect(note?.courseId).toBe('c-1');
 
     // Renamed, it is still today's lecture.
-    await library.upsertNote({ ...note!, title: 'Mes notes' });
+    await memoryLibraryAdapter.upsertNote({ ...note!, title: 'Mes notes' });
     const again = await startLectureCommand(occurrence);
     if (!again.ok) throw new Error(again.message);
     expect(again.value).toMatchObject({ noteId: first.value.noteId, created: false });
   });
 
   it('titles a session after itself, and starts from the course’s template', async () => {
-    await library.upsertTemplate({
+    await memoryLibraryAdapter.upsertTemplate({
       id: 't-1',
       name: 'Cours',
       courseId: 'c-1',

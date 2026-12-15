@@ -26,6 +26,7 @@ import {
   type ProofreadCorrection,
 } from '@/lib/ai';
 import {
+  CourseTermSchema,
   CourseTermStatusSchema,
   MAX_COURSE_TERM_LENGTH,
   newId,
@@ -83,27 +84,22 @@ async function requireCourse(courseId: string): Promise<boolean> {
  * replace the old under the same id.
  */
 async function writeTerm(
-  existing: CourseTerm[],
   courseId: string,
   term: string,
   status: CourseTermStatus,
   context: CommandContext,
 ): Promise<CourseTerm> {
-  const key = foldKey(term);
-  const match = existing.find((entry) => foldKey(entry.term) === key);
-  if (match && match.term === term && match.status === status) return match;
-  const row: CourseTerm = {
-    id: match?.id ?? newId(),
+  const result = await library.recordCommand({
+    kind: 'setTerm',
+    id: newId(),
     courseId,
     term,
     status,
     source: sourceOf(context),
-    createdAt: match?.createdAt ?? new Date().toISOString(),
-  };
-  await library.upsertCourseTerm(row);
-  if (match) Object.assign(match, row);
-  else existing.push(row);
-  return row;
+  });
+  if (result.kind !== 'term' && result.kind !== 'unchanged')
+    throw new Error('unexpected vocabulary response');
+  return CourseTermSchema.parse(result.value);
 }
 
 /** Add a word to a course's vocabulary, or tell it never to suggest one. */
@@ -118,8 +114,7 @@ export async function setCourseTermCommand(
   const { courseId, term, status } = parsed.data;
   try {
     if (!(await requireCourse(courseId))) return fail('not_found', 'course not found');
-    const existing = await library.listCourseTerms(courseId);
-    const row = await writeTerm(existing, courseId, term, status, context);
+    const row = await writeTerm(courseId, term, status, context);
     invalidateVocabulary(courseId);
     return ok(row);
   } catch (error) {
@@ -302,7 +297,6 @@ export async function applyVocabularyReviewCommand(
 ): Promise<CommandResult<{ terms: number; abbreviations: number }>> {
   try {
     if (!(await requireCourse(courseId))) return fail('not_found', 'course not found');
-    const existing = await library.listCourseTerms(courseId);
     let written = 0;
 
     for (const correction of choices.corrections) {
@@ -314,16 +308,16 @@ export async function applyVocabularyReviewCommand(
         foldKey(from) !== foldKey(to) &&
         from.length <= MAX_COURSE_TERM_LENGTH
       ) {
-        await writeTerm(existing, courseId, from, 'rejected', context);
+        await writeTerm(courseId, from, 'rejected', context);
         written += 1;
       }
-      await writeTerm(existing, courseId, to, 'accepted', context);
+      await writeTerm(courseId, to, 'accepted', context);
       written += 1;
     }
     for (const raw of choices.terms) {
       const term = normalizeTerm(raw);
       if (!term || term.length > MAX_COURSE_TERM_LENGTH || !/\p{L}/u.test(term)) continue;
-      await writeTerm(existing, courseId, term, 'accepted', context);
+      await writeTerm(courseId, term, 'accepted', context);
       written += 1;
     }
 

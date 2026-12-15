@@ -33,7 +33,7 @@ import { RELATED_FIXTURES, type RelatedFixture } from './fixtures';
 async function seed(): Promise<void> {
   for (const { id, course, title, markdown } of RELATED_FIXTURES) {
     const doc = markdownToDoc(markdown);
-    await library.upsertNote(
+    await memoryLibraryAdapter.upsertNote(
       createNote({ id, title, doc, plainText: flattenDoc(doc), courseId: course }),
     );
   }

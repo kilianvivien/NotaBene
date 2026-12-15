@@ -830,6 +830,35 @@ mod tests {
         eprintln!("Restored {count} managed backups");
     }
 
+    #[test]
+    fn restores_anonymized_managed_backups() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/backups/managed");
+        for (version, schema) in [
+            ("1.4.12", 9),
+            ("1.5.0", 10),
+            ("1.6.0", 11),
+            ("1.7.0", 11),
+            ("1.8.0", 11),
+            ("1.9.0", 12),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let source = fixtures.join(format!("v{version}.notabene-backup"));
+            let (_, restored) = restore_and_reopen(&source, temp.path(), Some((version, schema)));
+            assert!(!restored.notes.is_empty());
+            assert!(!restored.snapshots.is_empty());
+            assert!(!restored.attachments.is_empty());
+            validate_references(&restored).unwrap();
+            for asset in restored.assets {
+                let path = temp
+                    .path()
+                    .join("assets")
+                    .join(asset_path(&asset.id).unwrap());
+                let bytes = fs::read(path).unwrap();
+                assert_eq!(digest(&bytes), asset.id);
+            }
+        }
+    }
+
     // Frozen createBackupArchive output from the tagged writers, using
     // synthetic data and a memory asset. Do not regenerate with today's writer.
     fn restore_writer_fixture(version: &str, schema: i64) -> Library {

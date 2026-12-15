@@ -59,7 +59,7 @@ async function lecture(transcribed = true): Promise<Note> {
       content: [p('Définition du contrat', 1_000), p('Exemple', 50_000)],
     },
   });
-  await library.upsertAttachment(recording(seeded.id));
+  await memoryLibraryAdapter.upsertAttachment(recording(seeded.id));
   if (!transcribed) return seeded;
   const engine: AsrEngine = {
     id: 'mistral-api',

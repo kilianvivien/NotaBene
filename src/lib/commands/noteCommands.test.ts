@@ -341,7 +341,7 @@ describe('reorderNotesCommand', () => {
     ]);
     if (!created.ok) throw new Error(created.message);
     const original = created.value[0]!;
-    await library.writeJournal({
+    await memoryLibraryAdapter.writeJournal({
       noteId: 'a',
       doc: docOf('unsaved'),
       title: 'Draft',

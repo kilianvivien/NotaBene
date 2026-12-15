@@ -699,6 +699,12 @@ use notabene_core::{
     task,
 };
 
+#[wasm_bindgen(js_name = taskBatchPlan)]
+pub fn task_batch_plan(command: &str, tasks: &str, now: &str) -> Result<String, JsError> {
+    let batch: notabene_core::command::TaskBatch = from_json(command)?;
+    to_json(&batch.plan(from_json(tasks)?, now).map_err(js_error)?)
+}
+
 #[wasm_bindgen(js_name = taskPlan)]
 pub fn task_plan(command: &str, tasks: &str, now: &str) -> Result<String, JsError> {
     let command: task::TaskCommand = serde_json::from_str(command).map_err(js_error)?;
@@ -746,7 +752,7 @@ pub fn organization_plan(input: &str, now: &str) -> Result<String, JsError> {
     let (command, courses, sections, tags) = serde_json::from_str(input).map_err(js_error)?;
     to_json(&notabene_core::organization::plan(
         command, courses, sections, tags, now,
-    ))
+    ).map_err(js_error)?)
 }
 
 #[wasm_bindgen(js_name = editMeeting)]
@@ -800,12 +806,24 @@ pub fn current_meeting(input: &str, now: f64, lead: f64) -> Result<Option<usize>
     ))
 }
 
-#[wasm_bindgen(js_name = attachFile)]
-pub fn attach_file(input: &str) -> Result<String, JsError> {
-    let (id, note_id, asset_id, name, now, source) = from_json(input)?;
-    to_json(&notabene_core::attachments::attach(
-        id, note_id, asset_id, name, now, source,
-    ))
+#[wasm_bindgen(js_name = filingPatch)]
+pub fn filing_patch(command:&str, metadata:&str)->Result<String,JsError>{
+    let command:notabene_core::command::Filing=from_json(command)?;
+    let (course,section,tags,archived)=from_json(metadata)?;
+    to_json(&command.patch(course,section,tags,archived))
+}
+
+#[wasm_bindgen(js_name = applyRewrite)]
+pub fn apply_rewrite(input:&str)->Result<String,JsError>{
+    let (doc,blocks,accepted)=serde_json::from_value(notabene_core::doc::parse_json(input).map_err(js_error)?).map_err(js_error)?;
+    to_json(&notabene_core::command::rewrite(doc,blocks,accepted).map_err(js_error)?)
+}
+
+#[wasm_bindgen(js_name = recordPlan)]
+pub fn record_plan(input: &str, now: &str) -> Result<String, JsError> {
+    let (command, terms, current): (notabene_core::command::RecordCommand, _, _) =
+      serde_json::from_value(notabene_core::doc::parse_json(input).map_err(js_error)?).map_err(js_error)?;
+    to_json(&command.plan(terms, current, now).map_err(js_error)?)
 }
 
 #[wasm_bindgen]

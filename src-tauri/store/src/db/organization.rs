@@ -21,9 +21,11 @@ pub fn execute(
 ) -> DbResult<OrganizationPlan> {
     use OrganizationCommand::*;
     let domain = match &command {
-        CreateSection { section } => LibraryChange::Sections(section.course_id.clone()),
+        UpdateSection { section } | CreateSection { section } => {
+            LibraryChange::Sections(section.course_id.clone())
+        }
         ReorderSections { course_id, .. } => LibraryChange::Sections(course_id.clone()),
-        EnsureTags { .. } => LibraryChange::Tags,
+        UpdateTag { .. } | EnsureTags { .. } => LibraryChange::Tags,
         _ => LibraryChange::Courses,
     };
     store.write(domain, |tx| {
@@ -31,14 +33,16 @@ pub fn execute(
         let mut sections = Vec::new();
         let mut tags = Vec::new();
         match &command {
-            CreateCourse { .. } | ReorderCourses { .. } => courses = list_courses_in(tx)?,
-            UpdateCourse { .. } => {}
+            Timetable { .. } | CreateCourse { .. } | ReorderCourses { .. } => {
+                courses = list_courses_in(tx)?
+            }
+            UpdateSection { .. } | UpdateTag { .. } | UpdateCourse { .. } => {}
             CreateSection { section } => sections = list_sections_in(tx, &section.course_id)?,
             ReorderSections { course_id, .. } => sections = list_sections_in(tx, course_id)?,
             EnsureTags { .. } => tags = list_tags_in(tx)?,
         }
         let ordering = matches!(command, ReorderCourses { .. });
-        let result = plan(command, courses, sections, tags, now);
+        let result = plan(command, courses, sections, tags, now).map_err(super::DbError::Other)?;
         for course in &result.courses {
             if ordering {
                 // A sidebar drag cannot change a search token. Avoid rebuilding
@@ -400,6 +404,76 @@ mod tests {
             lecture_recording: "always".into(),
             lecture_notify: true,
         }
+    }
+
+    #[test]
+    fn timetable_import_is_atomic_and_uses_the_durable_course_order() {
+        use serde_json::json;
+        let store = store();
+        let now = "2026-09-10T12:00:00.000Z";
+        upsert_course(&store, &course(vec![])).unwrap();
+        let session = |id: &str| {
+            json!({"status":"new","meeting":{
+                "id":id,"weekdays":[3,1,1],"start":600,"end":690,
+                "from":"2026-09-07","until":"2026-12-18","location":" Room 3 "
+            }})
+        };
+        let new_course = Course {
+            id: "new".into(),
+            ..course(vec![])
+        };
+        let import = |target: &str| {
+            serde_json::from_value(json!({
+                "kind":"timetable","palette":["red","blue"],"groups":[
+                    {"create":new_course,"sessions":[session("a")]},
+                    {"target":target,"sessions":[session("b")]}
+                ]
+            }))
+            .unwrap()
+        };
+        assert!(execute(&store, import("missing"), now).is_err());
+        assert_eq!(list_courses(&store).unwrap().len(), 1);
+        execute(&store, import("droit"), now).unwrap();
+        let rows = list_courses(&store).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].color, "blue");
+        assert_eq!(rows[1].meetings[0].weekdays, [1, 3]);
+        assert_eq!(rows[0].meetings[0].location.as_deref(), Some("Room 3"));
+        assert!(rows[0].lecture_notify);
+    }
+
+    #[test]
+    fn vocabulary_command_resolves_spelling_and_keeps_creation_identity() {
+        use notabene_core::command::{RecordCommand, RecordResult};
+        let store = store();
+        upsert_course(&store, &course(vec![])).unwrap();
+        let write = |id: &str, spelling: &str, now: &str| {
+            crate::db::command::execute(
+                &store,
+                RecordCommand::SetTerm {
+                    id: id.into(),
+                    course_id: "droit".into(),
+                    term: spelling.into(),
+                    status: "accepted".into(),
+                    source: "user".into(),
+                },
+                now,
+            )
+            .unwrap()
+        };
+        let first = "2026-09-01T10:00:00.000Z";
+        let later = "2026-09-02T10:00:00.000Z";
+        write("first", "Ecole", first);
+        write("second", "École", later);
+        assert!(matches!(
+            write("third", "École", later),
+            RecordResult::Unchanged(_)
+        ));
+        let rows = crate::db::vocabulary::list_course_terms(&store, Some("droit")).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "first");
+        assert_eq!(rows[0].term, "École");
+        assert_eq!(rows[0].created_at, first);
     }
 
     #[test]

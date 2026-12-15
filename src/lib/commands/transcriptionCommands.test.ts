@@ -68,7 +68,7 @@ async function lecture(): Promise<{ input: TranscribeInput; attachment: Attachme
     fetchedAt: null,
     importedAnnotationKeys: [],
   };
-  await library.upsertAttachment(attachment);
+  await memoryLibraryAdapter.upsertAttachment(attachment);
   return {
     attachment,
     input: {
@@ -273,7 +273,7 @@ describe('the lecture vocabulary', () => {
     const { input } = await lecture();
     const note = (await library.getNote(input.noteId))!;
     const typed = 'Les réactions ont lieu dans les thylakoïdes du chloroplaste.';
-    await library.upsertNote({
+    await memoryLibraryAdapter.upsertNote({
       ...note,
       doc: {
         type: 'doc',

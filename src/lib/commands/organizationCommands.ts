@@ -124,7 +124,7 @@ export async function updateSectionCommand(
   if (!parsed.success) {
     return fail('invalid_input', 'invalid section input', parsed.error.issues);
   }
-  await library.upsertSection(parsed.data);
+  await library.organizationCommand({ kind: 'updateSection', section: parsed.data });
   await syncLibrary({ sections: parsed.data.courseId });
   return ok(parsed.data);
 }
@@ -254,7 +254,7 @@ export async function updateTagCommand(
     return fail('invalid_input', 'invalid tag input', parsed.error.issues);
   }
   try {
-    await library.upsertTag(parsed.data);
+    await library.organizationCommand({ kind: 'updateTag', tag: parsed.data });
   } catch (error) {
     return fail('storage_failed', String(error));
   }

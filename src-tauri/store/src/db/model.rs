@@ -111,28 +111,9 @@ pub struct RecordingUsage {
     pub bytes: i64,
 }
 
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SavedSearch {
-    pub id: String,
-    pub name: String,
-    pub query: String,
-    pub created_at: String,
-}
+pub use notabene_core::library::SavedSearch;
 
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NoteTemplate {
-    pub id: String,
-    pub name: String,
-    pub course_id: Option<String>,
-    pub title_pattern: String,
-    #[cfg_attr(test, ts(type = "unknown"))]
-    pub doc: Value,
-    pub tag_ids: Vec<String>,
-}
+pub use notabene_core::library::NoteTemplate;
 
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -228,19 +209,7 @@ pub struct TaskQuery {
 
 /// A word a student has told NotaBene about, for one course: one to suggest
 /// while they type, or one never to suggest again.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CourseTerm {
-    pub id: String,
-    pub course_id: String,
-    pub term: String,
-    /// `accepted` or `rejected`.
-    pub status: String,
-    /// `user` or `ai` — who put it on the list, never who typed it.
-    pub source: String,
-    pub created_at: String,
-}
+pub use notabene_core::library::CourseTerm;
 
 /// The text of one note, for building a course's vocabulary. Deliberately not
 /// a `Note`: the document JSON is the expensive half of a row and the harvest

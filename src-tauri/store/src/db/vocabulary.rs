@@ -61,13 +61,17 @@ pub fn list_note_texts(store: &Store, course_id: Option<&str>) -> DbResult<Vec<N
 /// One course's terms, or every course's when `course_id` is `None`.
 pub fn list_course_terms(store: &Store, course_id: Option<&str>) -> DbResult<Vec<CourseTerm>> {
     store.with(|connection| match course_id {
-        Some(id) => list_where(connection, "WHERE course_id = ?1", Some(id)),
+        Some(id) => terms_in(connection, id),
         None => list_where(connection, "", None),
     })
 }
 
 pub(crate) fn list_all_course_terms_in(connection: &Connection) -> DbResult<Vec<CourseTerm>> {
     list_where(connection, "", None)
+}
+
+pub(crate) fn terms_in(connection: &Connection, course_id: &str) -> DbResult<Vec<CourseTerm>> {
+    list_where(connection, "WHERE course_id = ?1", Some(course_id))
 }
 
 fn list_where(

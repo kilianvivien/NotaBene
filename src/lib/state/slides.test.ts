@@ -25,7 +25,7 @@ async function attach(id: string, name: string, createdAt: string): Promise<Atta
     fetchedAt: null,
     importedAnnotationKeys: [],
   };
-  await library.upsertAttachment(attachment);
+  await memoryLibraryAdapter.upsertAttachment(attachment);
   return attachment;
 }
 

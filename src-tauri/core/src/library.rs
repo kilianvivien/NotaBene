@@ -225,3 +225,40 @@ pub struct Note {
     #[serde(default)]
     pub lecture_key: Option<String>,
 }
+
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedSearch {
+    pub id: String,
+    pub name: String,
+    pub query: String,
+    pub created_at: String,
+}
+
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteTemplate {
+    pub id: String,
+    pub name: String,
+    pub course_id: Option<String>,
+    pub title_pattern: String,
+    #[cfg_attr(feature = "bindings", ts(type = "unknown"))]
+    pub doc: serde_json::Value,
+    pub tag_ids: Vec<String>,
+}
+
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseTerm {
+    pub id: String,
+    pub course_id: String,
+    pub term: String,
+    /// `accepted` or `rejected`.
+    pub status: String,
+    /// `user` or `ai` — who put it on the list, never who typed it.
+    pub source: String,
+    pub created_at: String,
+}

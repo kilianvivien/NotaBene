@@ -43,7 +43,7 @@ export function anchorRecurrence(rule: string, due: string | null | undefined, r
 
 export function ankiFileName(deck: string): string;
 
-export function attachFile(input: string): string;
+export function applyRewrite(input: string): string;
 
 export function buildNotes(inputs: string, now: string): string;
 
@@ -80,6 +80,8 @@ export function editTaskLinks(input: string, note_id: string, linked: boolean): 
 export function editorSteps(history: NoteUndo, change: string, note: string, journal: boolean, cause: string | null | undefined, now: string): string;
 
 export function exportFiles(request: string, assets: any): any;
+
+export function filingPatch(command: string, metadata: string): string;
 
 /**
  * `[start, end]` in UTF-16 code units, or `undefined`.
@@ -208,6 +210,8 @@ export function planSourceImport(scan: string, context: string, new_id: Function
  */
 export function readFolder(flavour_name: string, files: string, texts: any, compare: Function, host: Function): string;
 
+export function recordPlan(input: string, now: string): string;
+
 export function searchFold(value: string): string;
 
 export function shiftReminder(at: string | null | undefined, old: string | null | undefined, due: string): string | undefined;
@@ -216,6 +220,8 @@ export function shiftReminder(at: string | null | undefined, old: string | null 
  * `WindowTranscript[]` in, `TranscriptSegment[]` out, as JSON.
  */
 export function stitchWindows(windows: string): string;
+
+export function taskBatchPlan(command: string, tasks: string, now: string): string;
 
 export function taskPlan(command: string, tasks: string, now: string): string;
 
@@ -245,7 +251,7 @@ export interface InitOutput {
     readonly adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
     readonly anchorRecurrence: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly ankiFileName: (a: number, b: number) => [number, number, number, number];
-    readonly attachFile: (a: number, b: number) => [number, number, number, number];
+    readonly applyRewrite: (a: number, b: number) => [number, number, number, number];
     readonly buildNotes: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly convertMarkdownNote: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any, i: any) => [number, number, number, number];
     readonly coreVersion: () => [number, number];
@@ -259,6 +265,7 @@ export interface InitOutput {
     readonly editTaskLinks: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly editorSteps: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly exportFiles: (a: number, b: number, c: any) => [number, number, number];
+    readonly filingPatch: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly findMention: (a: number, b: number, c: number, d: number) => [number, number];
     readonly flattenDoc: (a: number, b: number) => [number, number, number, number];
     readonly foldKey: (a: number, b: number) => [number, number];
@@ -308,9 +315,11 @@ export interface InitOutput {
     readonly pdfbackfill_request: (a: number) => number;
     readonly planSourceImport: (a: number, b: number, c: number, d: number, e: any, f: any) => [number, number, number, number];
     readonly readFolder: (a: number, b: number, c: number, d: number, e: any, f: any, g: any) => [number, number, number, number];
+    readonly recordPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly searchFold: (a: number, b: number) => [number, number];
     readonly shiftReminder: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly stitchWindows: (a: number, b: number) => [number, number, number, number];
+    readonly taskBatchPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly taskPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly taskReminders: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly transcriptBlocks: (a: number, b: number, c: number, d: number) => [number, number, number, number];

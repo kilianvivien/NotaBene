@@ -1,4 +1,4 @@
-import { attachFileJson } from '@/lib/core';
+import type { RecordCommand } from '@/lib/adapters/library/wire.generated';
 import { assets, dialog, exporter, library } from '@/lib/adapters';
 import { canPreviewAttachment } from '@/lib/attachments/previewSupport';
 import { documentImportSupported } from '@/lib/import/documentImport';
@@ -60,22 +60,38 @@ async function attach(
   name: string,
   source?: Attachment,
 ): Promise<CommandResult<Attachment>> {
-  let candidate: unknown;
+  return saveAttachment({
+    kind: 'attach',
+    id,
+    noteId,
+    assetId,
+    name,
+    source: source ?? null,
+    url: null,
+    fetched: false,
+  });
+}
+
+export async function saveAttachment(
+  command: Extract<RecordCommand, { kind: 'attach' | 'refreshLink' }>,
+): Promise<CommandResult<Attachment>> {
+  if (
+    !command.id ||
+    !command.assetId ||
+    !command.name ||
+    !AttachmentSchema.shape.url.safeParse(command.url).success ||
+    (command.kind === 'attach' &&
+      (!command.noteId ||
+        (command.source !== null && !AttachmentSchema.safeParse(command.source).success)))
+  )
+    return fail('invalid_input', 'invalid attachment');
   try {
-    candidate = JSON.parse(
-      attachFileJson(
-        JSON.stringify([id, noteId, assetId, name, new Date().toISOString(), source]),
-      ),
-    );
-  } catch (error) {
-    return fail('invalid_input', String(error));
-  }
-  const parsed = AttachmentSchema.safeParse(candidate);
-  if (!parsed.success) {
-    return fail('invalid_input', 'invalid attachment', parsed.error.issues);
-  }
-  try {
-    await library.upsertAttachment(parsed.data);
+    const result = await library.recordCommand(command);
+    if (result.kind !== 'attachment')
+      return fail('storage_failed', 'unexpected attachment response');
+    const parsed = AttachmentSchema.safeParse(result.value);
+    if (!parsed.success)
+      return fail('storage_failed', 'invalid attachment response', parsed.error.issues);
     invalidateAttachments();
     return ok(parsed.data);
   } catch (error) {
