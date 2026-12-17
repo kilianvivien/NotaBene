@@ -8,6 +8,14 @@ const pending = new Set<LibraryChange>();
 let draining: Promise<void> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let subscribed = false;
+let notesChanged: (() => void) | undefined;
+
+/** The editor registers here to adopt changes made to its note outside the
+ * webview (a native MCP write). It is told, never awaited: a save holds the
+ * note's write queue while it waits for this reconciliation. */
+export function onNotesChanged(listener: () => void) {
+  notesChanged = listener;
+}
 
 async function reconcile(changes: Set<LibraryChange>) {
   const state = useLibraryStore.getState();
@@ -17,6 +25,7 @@ async function reconcile(changes: Set<LibraryChange>) {
   if (changed('courseDeleted', 'vocabulary')) invalidateVocabulary();
   if (changed('attachments')) attachmentsChanged();
   if (changed('courses', 'courseDeleted')) reads.push(state.refreshCourses());
+  if (changed('notes')) notesChanged?.();
   const sections = new Set<string>();
   const edits = new Set<string>();
   for (const change of changes) {

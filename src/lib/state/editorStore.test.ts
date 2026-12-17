@@ -6,7 +6,14 @@ import { createNoteCommand, updateNoteCommand } from '@/lib/commands/noteCommand
 import { tagNotesCommand } from '@/lib/commands/bulkCommands';
 import type { NoteDoc } from '@/lib/schema';
 import * as perf from '@/lib/perf';
-import { noteOpenStartedAt, useEditorStore, watchNotePaint } from './editorStore';
+import {
+  JOURNAL_MS,
+  noteOpenStartedAt,
+  reconcileOpenNote,
+  useEditorStore,
+  watchNotePaint,
+} from './editorStore';
+import { useUiStore } from './uiStore';
 
 function docOf(text: string): NoteDoc {
   return {
@@ -292,6 +299,146 @@ describe('editor synchronization with note commands', () => {
     expect((await library.getNote(note.id))?.doc).toEqual(docOf('my edits'));
     const [version] = await library.listSnapshots(note.id);
     expect((await library.getSnapshot(version!.id))?.doc).toEqual(latest.doc);
+  });
+});
+
+describe('changes made to the open note outside the webview', () => {
+  // A native MCP write commits in Rust; the editor hears of it only through
+  // a library change and must not take a moved revision for a competing edit.
+  async function openOutside() {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Lecture', doc: docOf('first') });
+    await useEditorStore.getState().openNote(note.id);
+    useUiStore.getState().selectNote(note.id);
+    return (await library.getNote(note.id))!;
+  }
+  const later = () => new Date(Date.now() + 1_000).toISOString();
+
+  it('saves typing over a tag an agent added since the note was read', async () => {
+    const note = await openOutside();
+    useEditorStore.getState().applyDoc(docOf('typed'));
+    await memoryLibraryAdapter.upsertNote({
+      ...note,
+      tagIds: ['exam'],
+      updatedAt: later(),
+    });
+    await useEditorStore.getState().flush();
+
+    expect(useEditorStore.getState()).toMatchObject({
+      conflict: null,
+      saveState: 'saved',
+    });
+    expect(useEditorStore.getState().note?.tagIds).toEqual(['exam']);
+    expect(await library.getNote(note.id)).toMatchObject({
+      tagIds: ['exam'],
+      doc: docOf('typed'),
+    });
+  });
+
+  it('lets the crash journal adopt a tag added while the student types', async () => {
+    vi.useFakeTimers();
+    const note = await openOutside();
+    useEditorStore.getState().applyDoc(docOf('typed'));
+    await memoryLibraryAdapter.upsertNote({
+      ...note,
+      tagIds: ['exam'],
+      updatedAt: later(),
+    });
+    await vi.advanceTimersByTimeAsync(JOURNAL_MS);
+
+    expect(useEditorStore.getState().conflict).toBeNull();
+    expect(useEditorStore.getState().note?.tagIds).toEqual(['exam']);
+    await useEditorStore.getState().flush();
+    expect(await library.getNote(note.id)).toMatchObject({
+      tagIds: ['exam'],
+      doc: docOf('typed'),
+    });
+  });
+
+  it('keeps the editor its own document when only metadata moved', async () => {
+    const note = await openOutside();
+    const shown = useEditorStore.getState().note!.doc;
+    await memoryLibraryAdapter.upsertNote({
+      ...note,
+      doc: structuredClone(note.doc),
+      pinned: true,
+      updatedAt: later(),
+    });
+    await reconcileOpenNote();
+
+    expect(useEditorStore.getState().note?.pinned).toBe(true);
+    expect(useEditorStore.getState().note?.doc).toBe(shown);
+  });
+
+  it('adopts outside metadata on a library change and keeps unsaved typing', async () => {
+    const note = await openOutside();
+    useEditorStore.getState().applyDoc(docOf('typed'));
+    await memoryLibraryAdapter.upsertNote({ ...note, pinned: true, updatedAt: later() });
+    await reconcileOpenNote();
+
+    expect(useEditorStore.getState().note).toMatchObject({
+      pinned: true,
+      doc: docOf('typed'),
+    });
+    expect(useEditorStore.getState().saveState).toBe('dirty');
+    await useEditorStore.getState().flush();
+    expect(await library.getNote(note.id)).toMatchObject({
+      pinned: true,
+      doc: docOf('typed'),
+    });
+  });
+
+  it('writes the last words and closes a note an agent archived', async () => {
+    const note = await openOutside();
+    useEditorStore.getState().applyDoc(docOf('last words'));
+    await memoryLibraryAdapter.upsertNote({
+      ...note,
+      archived: true,
+      updatedAt: later(),
+    });
+    await reconcileOpenNote();
+
+    expect(useEditorStore.getState().note).toBeNull();
+    expect(useUiStore.getState().selectedNoteId).toBeNull();
+    expect(await library.getNote(note.id)).toMatchObject({
+      archived: true,
+      doc: docOf('last words'),
+    });
+  });
+
+  it('writes the last words and closes a note an agent moved to Trash', async () => {
+    const note = await openOutside();
+    useEditorStore.getState().applyDoc(docOf('last words'));
+    await library.applyNoteSelection({
+      kind: 'trash',
+      ids: [note.id],
+      trashed: true,
+      bases: { [note.id]: note.updatedAt },
+    });
+    await reconcileOpenNote();
+
+    expect(useEditorStore.getState().note).toBeNull();
+    expect(await library.getNote(note.id)).toMatchObject({
+      trashedAt: expect.any(String),
+      doc: docOf('last words'),
+    });
+  });
+
+  it('keeps the note open and asks when the text itself changed', async () => {
+    const note = await openOutside();
+    useEditorStore.getState().applyDoc(docOf('mine'));
+    await memoryLibraryAdapter.upsertNote({
+      ...note,
+      doc: docOf('theirs'),
+      trashedAt: later(),
+      updatedAt: later(),
+    });
+    await reconcileOpenNote();
+
+    expect(useEditorStore.getState().note?.id).toBe(note.id);
+    expect(useEditorStore.getState().conflict).toMatchObject({
+      mine: { doc: docOf('mine') },
+      theirs: { doc: docOf('theirs') },
+    });
   });
 });
 

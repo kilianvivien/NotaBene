@@ -18,6 +18,16 @@ function equal(a: unknown, b: unknown): boolean {
   );
 }
 
+/** Whether two revisions hold the same title and text, whatever else (tags,
+ * course, archive) moved between them. Key order is not content. */
+export function sameContent(a: Note, b: Note): boolean {
+  return a.title === b.title && sameDoc(a.doc, b.doc);
+}
+
+export function sameDoc(a: Note['doc'], b: Note['doc']): boolean {
+  return equal(a, b);
+}
+
 function textStep(path: number[], before: string, after: string): DocumentStep {
   let from = 0;
   while (from < before.length && before[from] === after[from]) from++;

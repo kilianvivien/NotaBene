@@ -1375,7 +1375,7 @@
     "searchEmpty": "Aucun réglage ne correspond à « {{query}} ».",
     "backupsActions": "Sauvegarder et restaurer",
     "menuBarIcon": "Afficher dans la barre des menus",
-    "menuBarIconHint": "Des actions rapides depuis une icône en haut de l’écran. Tant qu’elle est affichée, fermer la fenêtre laisse NotaBene ouvert, et les rappels arrivent toujours ; choisissez Quitter dans son menu pour fermer NotaBene."
+    "menuBarIconHint": "Des actions rapides depuis une icône en haut de l’écran. Tant qu’elle est affichée, fermer la fenêtre laisse NotaBene ouvert, et les rappels arrivent toujours ; choisissez Quitter dans son menu pour fermer NotaBene. Les agents connectés continuent aussi de fonctionner : ils peuvent lire, rechercher et modifier votre bibliothèque, mais ne voient pas quelle note était ouverte."
   },
   "abbreviations": {
     "trigger": "Vous tapez",

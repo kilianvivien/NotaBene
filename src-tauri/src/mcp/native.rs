@@ -7,10 +7,14 @@
 //! on-device sentence model.
 mod arguments;
 mod attachments;
+mod filing;
 mod read_note;
 mod related;
+mod task_time;
+mod task_writes;
 mod tasks;
 mod versions;
+mod writes;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -24,11 +28,52 @@ use super::tools::{
 use crate::db::{graph, model::NoteQuery, notes, organization, DbError, Store};
 use arguments::{Issues, Min};
 pub(super) use attachments::Documents;
+pub(crate) use writes::Write;
+
+/// `get_app_state` with the window closed: the webview handler's shape
+/// (`toolHandlers.ts`), with nothing open, nothing selected and no view.
+/// `APP_STATE_FIELDS` is the shape both sides are held to.
+pub(super) fn closed_window_state(app_version: &str) -> Value {
+    json!({
+        "appVersion": app_version,
+        "windowOpen": false,
+        "openNoteId": null,
+        "openNoteTitle": null,
+        "saveState": null,
+        "view": null,
+        "selection": [],
+        "openTaskId": null,
+        "openTaskTitle": null,
+        // Read by the agent and passed on to the student, so it says what
+        // works and what does not, not only that the window is closed.
+        "notice": CLOSED_WINDOW_NOTICE,
+    })
+}
+
+const CLOSED_WINDOW_NOTICE: &str = "NotaBene's window is closed, so nothing is open or selected: requests about \"this note\", \"the open task\" or \"the selection\" cannot be answered until the user reopens it. Reading, searching and changing notes, courses and tasks still work; ask which note the user means, or search for it.";
+
+/// The fields of `get_app_state`, in order; `phaseF.test.ts` holds the
+/// webview handler to the same list.
+#[cfg(test)]
+pub(super) const APP_STATE_FIELDS: [&str; 10] = [
+    "appVersion",
+    "windowOpen",
+    "openNoteId",
+    "openNoteTitle",
+    "saveState",
+    "view",
+    "selection",
+    "openTaskId",
+    "openTaskTitle",
+    "notice",
+];
 
 /// Time budget for a read of the library.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// Reading a long attachment may convert it first.
 const CONVERSION_TIMEOUT: Duration = Duration::from_secs(300);
+/// A write commits in one transaction; the bound is for a busy store.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What a native read may use besides the store.
 #[derive(Clone)]
@@ -293,6 +338,16 @@ fn mentions(store: &Store, params: FindMentionsParams) -> Result<Value, Value> {
     let total = found.len();
     let limit = params.limit.unwrap_or(100) as usize;
     Ok(json!({ "mentions": found.into_iter().take(limit).collect::<Vec<_>>(), "total": total }))
+}
+
+/// What the activity log shows for a call, read from its arguments exactly
+/// as `requestTarget` in `mcpStore.ts` reads a forwarded call's.
+pub(crate) fn request_target(args: &Value) -> Value {
+    let note_id = args["noteId"]
+        .as_str()
+        .or_else(|| args["noteIds"][0].as_str())
+        .or_else(|| args["moves"][0]["noteId"].as_str());
+    json!({"noteId": note_id, "title": args["title"].as_str()})
 }
 
 fn storage_error(err: DbError) -> Value {

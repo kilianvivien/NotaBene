@@ -1375,7 +1375,7 @@
     "searchEmpty": "No setting matches “{{query}}”.",
     "backupsActions": "Back up and restore",
     "menuBarIcon": "Show in the menu bar",
-    "menuBarIconHint": "Quick actions from an icon at the top of the screen. While it is shown, closing the window keeps NotaBene running there, so reminders still arrive; choose Quit from its menu to close NotaBene."
+    "menuBarIconHint": "Quick actions from an icon at the top of the screen. While it is shown, closing the window keeps NotaBene running there, so reminders still arrive; choose Quit from its menu to close NotaBene. Connected agents keep working too: they can read, search and change your library, but cannot see which note was open."
   },
   "abbreviations": {
     "trigger": "Type this",

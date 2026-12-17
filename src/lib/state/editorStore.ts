@@ -17,12 +17,14 @@
  * A fourth cadence takes version snapshots. Save state is exposed so the status
  * bar can show it — a student who sees "Saved" never goes looking for Cmd-S.
  */
-import { syncLibrary } from '@/lib/state/libraryChanges';
+import { onNotesChanged, syncLibrary } from '@/lib/state/libraryChanges';
+import { useLibraryStore } from '@/lib/state/libraryStore';
+import { useUiStore } from '@/lib/state/uiStore';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
 import { library } from '@/lib/adapters';
-import { editorChange } from '@/lib/notes/editorSteps';
+import { editorChange, sameContent, sameDoc } from '@/lib/notes/editorSteps';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { finishDictationBeforeNavigation } from '@/lib/recording/dictationLifecycle';
 import type { Note, NoteDoc } from '@/lib/schema';
@@ -240,12 +242,27 @@ export const useEditorStore = create<EditorState>()(
             throw new Error('editor revision unavailable');
           const pending = checkpoints;
           checkpoints = [];
-          const saved = await saveEditorNoteCommand(
-            note,
-            snapshotCause,
-            durable,
-            pending,
-          );
+          let saving = note;
+          let base = durable;
+          let saved = await saveEditorNoteCommand(saving, snapshotCause, base, pending);
+          // An agent may have tagged, filed or archived the note since it was
+          // read. That moves the revision but not the text being saved, so
+          // adopt it and save the same edit again rather than ask the student.
+          for (
+            let retry = 0;
+            !saved.ok && saved.code === 'conflict' && retry < 2;
+            retry++
+          ) {
+            const theirs = await library.getNote(note.id);
+            if (!theirs || !sameContent(theirs, base)) break;
+            durable = base = theirs;
+            saving = { ...theirs, doc: saving.doc, title: saving.title };
+            set((state) => {
+              if (state.note?.id !== note.id) return;
+              state.note = { ...theirs, doc: state.note.doc, title: state.note.title };
+            });
+            saved = await saveEditorNoteCommand(saving, snapshotCause, base, pending);
+          }
           if (!saved.ok) {
             if (saved.code === 'conflict') {
               const theirs = await library.getNote(note.id);
@@ -351,9 +368,9 @@ export function syncEditorNote(previous: Note, updated: Note): void {
     if (current?.id !== previous.id || current.updatedAt !== previous.updatedAt) return;
     if (state.conflict) return;
 
-    const docEdited = JSON.stringify(current.doc) !== JSON.stringify(previous.doc);
+    const docEdited = !sameDoc(current.doc, previous.doc);
     const titleEdited = current.title !== previous.title;
-    const docChanged = JSON.stringify(updated.doc) !== JSON.stringify(previous.doc);
+    const docChanged = !sameDoc(updated.doc, previous.doc);
     const titleChanged = updated.title !== previous.title;
     // Concurrent edits to the same content still require the student's choice.
     if ((docEdited && docChanged) || (titleEdited && titleChanged)) {
@@ -365,11 +382,57 @@ export function syncEditorNote(previous: Note, updated: Note): void {
     durable = updated;
     state.note = {
       ...updated,
-      doc: docEdited ? current.doc : updated.doc,
+      // Keep the editor's own object when the text did not move: the editor
+      // compares serialised trees, and a re-read differs in key order.
+      doc: docEdited || !docChanged ? current.doc : updated.doc,
       title: titleEdited ? current.title : updated.title,
     };
   });
 }
+
+/**
+ * Adopt what changed on the open note outside the webview — a connected
+ * agent filing, tagging, archiving or trashing it through the native MCP
+ * server. Its text is the editor's while it is open, so a change to the text
+ * itself still goes through `syncEditorNote`'s conflict rule. A note that
+ * left the view closes as it does when the student archives or trashes it,
+ * after its unsaved words are written (it stays recoverable).
+ */
+export async function reconcileOpenNote(): Promise<void> {
+  const open = useEditorStore.getState().note;
+  if (!open) return;
+  const left = await withNoteWrite(open.id, async () => {
+    const state = useEditorStore.getState();
+    const base = durable;
+    if (state.note?.id !== open.id || state.conflict || base?.id !== open.id)
+      return false;
+    const latest = await library.getNote(open.id);
+    // Trash moves a note without a new revision, so it is compared apart.
+    if (
+      !latest ||
+      (latest.updatedAt === base.updatedAt && latest.trashedAt === base.trashedAt)
+    )
+      return false;
+    if (durable !== base || useEditorStore.getState().note?.id !== open.id) return false;
+    syncEditorNote(base, latest);
+    const wasShown = !base.archived && !base.trashedAt;
+    return wasShown && (latest.archived || !!latest.trashedAt);
+  });
+  if (!left || useEditorStore.getState().note?.id !== open.id) return;
+  // Never close over words that could not be written.
+  await useEditorStore.getState().flush();
+  const after = useEditorStore.getState();
+  if (after.note?.id !== open.id || after.conflict || after.saveState === 'error') return;
+  await after.closeNote();
+  const ui = useUiStore.getState();
+  if (ui.selectedNoteId === open.id) ui.selectNote(null);
+}
+
+onNotesChanged(() => {
+  void reconcileOpenNote().catch((error: unknown) => {
+    useLibraryStore.setState({ error: String(error) });
+  });
+});
 
 function scheduleFlush(): void {
   const flush = () => void useEditorStore.getState().flush();
@@ -414,6 +477,12 @@ function writeJournal(): void {
     // A competing edit invalidates every path in this batch. The current
     // buffer may already include keystrokes made while IPC was in flight.
     const theirs = await library.getNote(note.id);
+    // Only metadata moved (an agent tagged or filed the note): adopt it, and
+    // the next journal write or save lands on the new revision.
+    if (theirs && durable?.id === note.id && sameContent(theirs, durable)) {
+      syncEditorNote(durable, theirs);
+      return;
+    }
     useEditorStore.setState((state) => {
       if (state.note?.id !== note.id || state.conflict) return;
       if (theirs) state.conflict = { mine: state.note, theirs };

@@ -71,12 +71,19 @@ Four rules carry most of the weight:
    backup, an MCP payload, an LLM's JSON — is parsed through it first. Its Rust
    counterparts are `src-tauri/store/src/db/model.rs` and `db/schema.sql`; **all three
    move together**, in the same commit, with a `SCHEMA_VERSION` bump.
-4. **MCP writes travel Rust → webview → command layer.** This keeps editor
-   coordination, autosave and version history shared with the UI. The
-   authenticated server answers every read but `get_app_state` directly
-   from the store (`src-tauri/src/mcp/native/`), refusing arguments in
-   the words of the handler's Zod schema (`tool-arguments.json`). Native
-   reads send a completion notice for the activity log. `read_note` renders each
+4. **MCP writes that touch a note's text travel Rust → webview → command
+   layer.** This keeps editor coordination, autosave and version history
+   shared with the UI. The authenticated server answers every read but
+   `get_app_state` directly from the store (`src-tauri/src/mcp/native/`);
+   `get_app_state` asks the webview, or answers `windowOpen: false` itself
+   while the window is hidden. The task tools and the six that file, tag,
+   archive, trash, restore notes or create a course also commit natively
+   (`native/writes.rs`), calling the plans the app's commands call; the
+   open note adopts what they change through `reconcileOpenNote` in
+   `editorStore.ts`, and an autosave refused only because metadata moved
+   saves again. Native tools refuse and parse arguments as the handler's
+   Zod schema does (`tool-arguments.json` holds both). Native calls send a
+   completion notice for the activity log. `read_note` renders each
    top-level block separately so patch indexes include empty paragraphs.
    The search box and MCP share the Rust query parser in `core/src/search.rs`
    through WASM and native builds.

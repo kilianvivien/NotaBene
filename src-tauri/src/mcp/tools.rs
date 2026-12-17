@@ -1,8 +1,9 @@
 //! The MCP tool surface exposed to local coding agents.
 //!
 //! Every read except `get_app_state` runs natively, against the store
-//! (`native.rs`). `get_app_state` and the writes still use the webview bridge
-//! for live window state, editor coordination and version history.
+//! (`native.rs`). `get_app_state` asks the webview while the window is open
+//! and answers an empty state itself while it is closed. The writes still use
+//! the webview bridge for editor coordination and version history.
 //!
 //! Note what is missing: there is no permanent-delete or empty-Trash tool.
 //! Agents may use recoverable Trash, but no amount of model confusion can purge
@@ -640,6 +641,32 @@ fn timeout_error() -> Value {
 }
 
 impl NotaBeneMcpServer {
+    /// A write the server commits itself. Refused on a read-only pairing
+    /// before its arguments are read, as a forwarded write is.
+    async fn write_native(
+        &self,
+        write: super::native::Write,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        if let Some(refusal) = self.refuse_write() {
+            return refusal;
+        }
+        let method = write.method();
+        let target = super::native::request_target(&write.arguments()?);
+        let result = tokio::time::timeout(write.timeout(), write.run(self.reader.store.clone()))
+            .await
+            .unwrap_or_else(|_| {
+                Err(json!({
+                    "code": "APP_NOT_READY",
+                    "message": "The library write timed out; it may not have been saved. Read the item again before retrying.",
+                    "recoverable": true
+                }))
+            });
+        self.bridge
+            .report_native(method, client_of(&ctx), target, &result);
+        to_tool_result(result.map_err(BridgeCallError::Tool))
+    }
+
     async fn read_native(
         &self,
         read: super::native::Read,
@@ -717,12 +744,23 @@ impl NotaBeneMcpServer {
 
     #[tool(
         name = "notabene_get_app_state",
-        description = "Live NotaBene state: the note currently open, the task selected in the Tasks view, the active view, the current selection, and the app version. Call this first so you can act on what the user is looking at."
+        description = "Live NotaBene state: the note currently open, the task selected in the Tasks view, the active view, the current selection, and the app version. Call this first so you can act on what the user is looking at. `windowOpen: false` means NotaBene's window is closed and nothing is open or selected; `notice` then says what still works, in words to pass on to the user. Never guess which note they mean."
     )]
     pub async fn get_app_state(
         &self,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
+        // With the window closed nobody is looking at anything, so the state
+        // is empty rather than whatever the hidden webview last showed, and
+        // no answer is needed from it (owner, 2026-12-17).
+        if !self.bridge.window_visible() {
+            let result = Ok(super::native::closed_window_state(
+                &self.bridge.app_version(),
+            ));
+            self.bridge
+                .report_read("get_app_state", client_of(&ctx), None, &result);
+            return to_tool_result(result.map_err(BridgeCallError::Tool));
+        }
         to_tool_result(
             self.bridge
                 .call("get_app_state", Value::Null, client_of(&ctx), READ_TIMEOUT)
@@ -813,15 +851,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<CreateTaskParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("create_task", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::CreateTask(params), ctx)
+            .await
     }
 
     #[tool(
@@ -833,15 +864,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<UpdateTaskParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("update_task", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::UpdateTask(params), ctx)
+            .await
     }
 
     #[tool(
@@ -853,15 +877,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<CompleteTaskParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("complete_task", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::CompleteTask(params), ctx)
+            .await
     }
 
     #[tool(
@@ -873,15 +890,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<LinkTaskNoteParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("link_task_note", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::LinkTaskNote(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1084,15 +1094,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<VersionedNotesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("trash_notes", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::TrashNotes(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1104,15 +1107,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<VersionedNotesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("restore_notes", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::RestoreNotes(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1124,15 +1120,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ArchiveNotesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("archive_notes", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::ArchiveNotes(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1210,15 +1199,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ManageTagsParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("manage_tags", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::ManageTags(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1230,15 +1212,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<CreateCourseParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("create_course", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::CreateCourse(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1270,15 +1245,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<OrganizeParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("organize", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::Organize(params), ctx)
+            .await
     }
 }
 

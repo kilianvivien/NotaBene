@@ -205,6 +205,23 @@ async fn tags_include_nullable_namespaces_without_a_window() {
 /// `toolArguments.test.ts` from the TypeScript handlers.
 #[test]
 fn arguments_are_refused_as_the_handlers_refuse_them() {
+    // Task times without an offset are the student's local time, and the
+    // fixture was written in Paris: run the comparison there, whatever the
+    // machine's zone, so both daylight-saving changes are held.
+    const ZONE: &str = "Europe/Paris";
+    if std::env::var("TZ").as_deref() != Ok(ZONE) {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "mcp::native::tests::arguments_are_refused_as_the_handlers_refuse_them",
+                "--test-threads=1",
+            ])
+            .env("TZ", ZONE)
+            .status()
+            .unwrap();
+        assert!(status.success(), "the comparison failed in {ZONE}");
+        return;
+    }
     let cases: Vec<Value> = serde_json::from_str(include_str!(
         "../../../../src/lib/mcp/fixtures/tool-arguments.json"
     ))
@@ -215,6 +232,29 @@ fn arguments_are_refused_as_the_handlers_refuse_them() {
     }
     for case in cases {
         let args = &case["args"];
+        let write = match case["tool"].as_str().unwrap() {
+            "create_task" => Some(Write::CreateTask(decode(args))),
+            "update_task" => Some(Write::UpdateTask(decode(args))),
+            "complete_task" => Some(Write::CompleteTask(decode(args))),
+            "link_task_note" => Some(Write::LinkTaskNote(decode(args))),
+            "trash_notes" => Some(Write::TrashNotes(decode(args))),
+            "restore_notes" => Some(Write::RestoreNotes(decode(args))),
+            "archive_notes" => Some(Write::ArchiveNotes(decode(args))),
+            "manage_tags" => Some(Write::ManageTags(decode(args))),
+            "create_course" => Some(Write::CreateCourse(decode(args))),
+            "organize" => Some(Write::Organize(decode(args))),
+            _ => None,
+        };
+        if let Some(write) = write {
+            match write.parse() {
+                Ok(value) => {
+                    assert_eq!(Value::Null, case["error"], "{} {args}", case["tool"]);
+                    assert_eq!(value, case["value"], "{} {args}", case["tool"]);
+                }
+                Err(error) => assert_eq!(error, case["error"], "{} {args}", case["tool"]),
+            }
+            continue;
+        }
         let read = match case["tool"].as_str().unwrap() {
             "list_notes" => Read::ListNotes(decode(args)),
             "search_notes" => Read::SearchNotes(decode(args)),
@@ -654,4 +694,337 @@ async fn attachments_are_read_through_the_helper_and_paged_in_utf16() {
         .unwrap();
     assert_eq!(annotations.as_array().unwrap().len(), 2);
     assert_eq!(annotations[0]["attachmentId"], "a");
+}
+
+#[test]
+fn a_closed_window_reports_nothing_open() {
+    let state = closed_window_state("2.0.0");
+    let fields: Vec<&str> = state
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(fields, APP_STATE_FIELDS);
+    assert_eq!(state["windowOpen"], false);
+    assert_eq!(state["appVersion"], "2.0.0");
+    assert_eq!(state["selection"], json!([]));
+    assert!(state["notice"].as_str().unwrap().contains("still work"));
+}
+
+fn write(tool: &str, args: Value) -> Write {
+    match tool {
+        "create_task" => Write::CreateTask(serde_json::from_value(args).unwrap()),
+        "update_task" => Write::UpdateTask(serde_json::from_value(args).unwrap()),
+        "complete_task" => Write::CompleteTask(serde_json::from_value(args).unwrap()),
+        "link_task_note" => Write::LinkTaskNote(serde_json::from_value(args).unwrap()),
+        "trash_notes" => Write::TrashNotes(serde_json::from_value(args).unwrap()),
+        "restore_notes" => Write::RestoreNotes(serde_json::from_value(args).unwrap()),
+        "archive_notes" => Write::ArchiveNotes(serde_json::from_value(args).unwrap()),
+        "manage_tags" => Write::ManageTags(serde_json::from_value(args).unwrap()),
+        "create_course" => Write::CreateCourse(serde_json::from_value(args).unwrap()),
+        "organize" => Write::Organize(serde_json::from_value(args).unwrap()),
+        tool => panic!("no native write {tool}"),
+    }
+}
+
+#[tokio::test]
+async fn task_writes_commit_the_apps_plan_without_a_window() {
+    let (_dir, store) = store();
+    course(&store, "c");
+    notes::upsert(&store, &note(json!({"id":"n","title":"Lecture"}))).unwrap();
+    let run = |tool: &str, args: Value| write(tool, args).run(store.clone());
+
+    let created = run(
+        "create_task",
+        json!({"title":"  Essay  ","courseId":"c","noteIds":["n"],
+            "dueAt":"2026-10-05T10:00:00+02:00","recurrence":{"freq":"monthly"}}),
+    )
+    .await
+    .unwrap();
+    let id = created["id"].as_str().unwrap().to_owned();
+    assert_eq!(id.len(), 12);
+    assert_eq!(created["title"], "Essay");
+    assert_eq!(created["dueAt"], "2026-10-05T08:00:00.000Z");
+    assert_eq!(created["courseId"], "c");
+    assert_eq!(created["status"], "todo");
+    let linked = read(
+        &store,
+        Read::Tasks(serde_json::from_value(json!({"noteId":"n"})).unwrap()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ids(&linked), [id.as_str()]);
+
+    // Details kept, both ends added, without resending them.
+    run("update_task", json!({"taskId":id,"appendDetails":"one"}))
+        .await
+        .unwrap();
+    let updated = run(
+        "update_task",
+        json!({"taskId":id,"prependDetails":"zero","appendDetails":"two","courseId":null}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(updated["details"], "zero\n\none\n\ntwo");
+    assert_eq!(updated["courseId"], Value::Null);
+
+    let stale = run(
+        "update_task",
+        json!({"taskId":id,"baseUpdatedAt":"2020-01-01T00:00:00.000Z","title":"x"}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        (&stale["code"], &stale["recoverable"]),
+        (&json!("conflict"), &json!(true))
+    );
+    assert_eq!(
+        stale["details"]["expectedUpdatedAt"],
+        "2020-01-01T00:00:00.000Z"
+    );
+    assert_eq!(stale["details"]["actualUpdatedAt"], updated["updatedAt"]);
+
+    // Trash is recoverable and takes the subtask with it.
+    let sub = run("create_task", json!({"title":"Outline","parentId":id}))
+        .await
+        .unwrap();
+    let trashed = run("update_task", json!({"taskId":id,"trashed":true}))
+        .await
+        .unwrap();
+    assert!(trashed["trashedAt"].is_string());
+    let sub_id = sub["id"].as_str().unwrap();
+    let in_trash = crate::db::tasks::get(&store, sub_id).unwrap().unwrap();
+    assert!(in_trash.trashed_at.is_some());
+    let restored = run("update_task", json!({"taskId":id,"trashed":false}))
+        .await
+        .unwrap();
+    assert_eq!(restored["trashedAt"], Value::Null);
+    let nested = run("create_task", json!({"title":"Too deep","parentId":sub_id}))
+        .await
+        .unwrap_err();
+    assert_eq!(nested["code"], "invalid_input");
+
+    // A repeating task rolls forward instead of closing.
+    let done = run("complete_task", json!({"taskId":id})).await.unwrap();
+    assert_eq!(done["status"], "todo");
+    // To the next fifth after today, at the same local time.
+    let due = done["dueAt"].as_str().unwrap();
+    assert!(due > "2026-11-01" && due.get(8..10) == Some("05"), "{due}");
+    assert!(done["lastCompletedAt"].is_string());
+    let missing = run("complete_task", json!({"taskId":"nope"}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (&missing["code"], &missing["message"]),
+        (&json!("not_found"), &json!("no task nope"))
+    );
+
+    let unlinked = run(
+        "link_task_note",
+        json!({"taskId":id,"noteId":"n","linked":false}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(unlinked, json!([]));
+    let relinked = run("link_task_note", json!({"taskId":id,"noteId":"n"}))
+        .await
+        .unwrap();
+    assert_eq!(relinked, json!(["n"]));
+    let no_note = run("link_task_note", json!({"taskId":id,"noteId":"x"}))
+        .await
+        .unwrap_err();
+    assert_eq!(no_note["message"], "no note x");
+    let refused = run("create_task", json!({"title":"  "})).await.unwrap_err();
+    assert_eq!(refused["code"], "invalid_input");
+}
+
+#[test]
+fn the_activity_log_target_is_read_as_the_webview_reads_it() {
+    assert_eq!(
+        request_target(&json!({"title":"Essay","noteIds":["n","m"]})),
+        json!({"noteId":"n","title":"Essay"})
+    );
+    assert_eq!(
+        request_target(&json!({"taskId":"t"})),
+        json!({"noteId":null,"title":null})
+    );
+    assert_eq!(
+        request_target(&json!({"moves":[{"noteId":"m"}]}))["noteId"],
+        "m"
+    );
+}
+
+#[test]
+fn the_palette_and_namespaces_are_the_schemas() {
+    let defaults = include_str!("../../../../src/lib/schema/defaults.ts");
+    let palette = defaults.split("COURSE_COLORS = [").nth(1).unwrap();
+    let palette: Vec<&str> = palette
+        .split(']')
+        .next()
+        .unwrap()
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .collect();
+    assert_eq!(palette, super::filing::COURSE_COLORS);
+    let schema = include_str!("../../../../src/lib/schema/schema.ts");
+    let namespaces = schema.split("TAG_NAMESPACES = [").nth(1).unwrap();
+    let namespaces: Vec<&str> = namespaces
+        .split(']')
+        .next()
+        .unwrap()
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .collect();
+    assert_eq!(namespaces, super::filing::TAG_NAMESPACES);
+}
+
+#[tokio::test]
+async fn organisation_writes_commit_without_a_window() {
+    let (_dir, store) = store();
+    course(&store, "c");
+    for id in ["n1", "n2"] {
+        notes::upsert(&store, &note(json!({"id":id,"title":id}))).unwrap();
+    }
+    let run = |tool: &str, args: Value| write(tool, args).run(store.clone());
+    let base = |id: &str| notes::get(&store, id).unwrap().unwrap().updated_at;
+
+    let created = run("create_course", json!({"name":"Calculus","professor":"Dr"}))
+        .await
+        .unwrap();
+    assert_eq!(created["color"], super::filing::COURSE_COLORS[1]);
+    assert_eq!(created["professor"], "Dr");
+    assert_eq!(created["order"], 1);
+
+    // A move may name the section the same call creates, by "new" or its name.
+    let filed = run(
+        "organize",
+        json!({"createSection":{"courseId":"c","name":" Week 1 "},"moves":[
+            {"noteId":"n1","baseUpdatedAt":base("n1"),"courseId":"c","sectionId":"week 1"},
+            {"noteId":"n2","baseUpdatedAt":base("n2"),"courseId":"c","sectionId":null}]}),
+    )
+    .await
+    .unwrap();
+    let section = filed["createdSection"]["id"].as_str().unwrap();
+    assert_eq!(filed["createdSection"]["name"], "Week 1");
+    assert_eq!(filed["movedNotes"][0]["sectionId"], section);
+    assert_eq!(filed["movedNotes"][1]["courseId"], "c");
+    assert_eq!(filed["movedNotes"][1]["sectionId"], Value::Null);
+    let snapshots = notes::list_snapshots(&store, "n1").unwrap();
+    assert!(snapshots.iter().any(|snapshot| snapshot.cause == "agent"));
+
+    let refused = |args: Value| run("organize", args);
+    let error = refused(json!({"moves":[{"noteId":"n1","baseUpdatedAt":base("n1"),"courseId":"c","sectionId":"s9"}]}))
+        .await
+        .unwrap_err();
+    assert!(error["message"]
+        .as_str()
+        .unwrap()
+        .contains("use sectionId \"new\""));
+    let error = refused(json!({"moves":[{"noteId":"n1","baseUpdatedAt":base("n1"),"courseId":null,"sectionId":section}]}))
+        .await
+        .unwrap_err();
+    assert_eq!(error["message"], "a section requires a course");
+    let error = refused(json!({"moves":[{"noteId":"n1","baseUpdatedAt":"2020-01-01T00:00:00.000Z","courseId":null,"sectionId":null}]}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (&error["code"], &error["details"]["noteId"]),
+        (&json!("conflict"), &json!("n1"))
+    );
+    let error = refused(json!({"createSection":{"courseId":"zz","name":"x"}}))
+        .await
+        .unwrap_err();
+    assert_eq!(error["message"], "no course zz");
+
+    // One note answers with the note; tags are made once and matched by case.
+    let tagged = run(
+        "manage_tags",
+        json!({"noteId":"n1","baseUpdatedAt":base("n1"),"add":["topic:Limits","exam"]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(tagged["id"], "n1");
+    assert_eq!(tagged["tagIds"].as_array().unwrap().len(), 2);
+    let tags = organization::list_tags(&store).unwrap();
+    let limits = tags.iter().find(|tag| tag.name == "Limits").unwrap();
+    assert_eq!(limits.namespace.as_deref(), Some("topic"));
+    let many = run(
+        "manage_tags",
+        json!({"notes":[{"noteId":"n1","baseUpdatedAt":base("n1")},{"noteId":"n2","baseUpdatedAt":base("n2")}],
+            "add":["topic:limits"],"remove":[limits.id],
+            "rename":[{"tagId":limits.id,"name":"topic:Limits and continuity","namespace":"topic"}]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(many, json!({"changed":2}));
+    // Removal wins over an add naming the same tag, as in the handler.
+    assert!(!notes::get(&store, "n2")
+        .unwrap()
+        .unwrap()
+        .tag_ids
+        .contains(&limits.id));
+    let renamed = organization::list_tags(&store).unwrap();
+    assert!(renamed
+        .iter()
+        .any(|tag| tag.id == limits.id && tag.name == "Limits and continuity"));
+    let error = run(
+        "manage_tags",
+        json!({"noteId":"n1","baseUpdatedAt":base("n1"),"add":["bogus:x"]}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error["message"], "invalid tag input");
+    let error = run(
+        "manage_tags",
+        json!({"rename":[{"tagId":"zz","name":"x","namespace":null}]}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error["message"], "no tag zz");
+    let twice = json!({"noteId":"n1","baseUpdatedAt":base("n1")});
+    let error = run("manage_tags", json!({"notes":[twice, twice],"add":["x"]}))
+        .await
+        .unwrap_err();
+    assert_eq!(error["message"], "each note may appear only once");
+
+    let archive = |archived: bool| json!({"notes":[{"noteId":"n1","baseUpdatedAt":base("n1")}],"archived":archived});
+    let archived = run("archive_notes", archive(true)).await.unwrap();
+    assert_eq!(archived, json!({"changed":1,"failed":[]}));
+    assert!(notes::get(&store, "n1").unwrap().unwrap().archived);
+    // Already archived: nothing written, no new revision.
+    let before = base("n1");
+    assert_eq!(
+        run("archive_notes", archive(true)).await.unwrap()["changed"],
+        0
+    );
+    assert_eq!(base("n1"), before);
+
+    let pair = || json!({"notes":[{"noteId":"n2","baseUpdatedAt":base("n2")}]});
+    assert_eq!(
+        run("trash_notes", pair()).await.unwrap(),
+        json!({"changed":1,"failed":[]})
+    );
+    assert!(notes::get(&store, "n2")
+        .unwrap()
+        .unwrap()
+        .trashed_at
+        .is_some());
+    let error = run("trash_notes", pair()).await.unwrap_err();
+    assert_eq!(error["message"], "a note is already in Trash");
+    assert_eq!(run("restore_notes", pair()).await.unwrap()["changed"], 1);
+    let error = run("restore_notes", pair()).await.unwrap_err();
+    assert_eq!(error["message"], "a note is not in Trash");
+    let error = run(
+        "trash_notes",
+        json!({"notes":[{"noteId":"gone","baseUpdatedAt":before}]}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        (&error["code"], &error["message"]),
+        (&json!("not_found"), &json!("no note gone"))
+    );
 }

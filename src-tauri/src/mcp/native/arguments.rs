@@ -12,11 +12,18 @@ use serde_json::{json, Value};
 /// an issue. Compiled ASCII-only: Rust's `\d` is Unicode, JavaScript's is not.
 pub(super) const DATETIME_PATTERN: &str = r"/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/";
 
+/// `z.string().datetime()`, which takes only `Z`: the concurrency tokens'.
+pub(super) const UTC_DATETIME_PATTERN: &str = r"/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/";
+
 /// `TOOL_CALL_BOUNDS.items`: the longest list `overBounds` lets through.
 pub(super) const MAX_LIST_ITEMS: usize = 20_000;
 
+/// Zod's issues for one call, in the order it finds them. `aborted` is
+/// Zod 4's own distinction: a type-level failure (an enum, a union, a
+/// transform's issue) stops the object's refinements from running, while a
+/// failed check (a length, a format, a bound) does not.
 #[derive(Default)]
-pub(super) struct Issues(Vec<Value>);
+pub(super) struct Issues(Vec<Value>, bool);
 
 fn path(field: &str, index: Option<usize>) -> Value {
     match index {
@@ -49,12 +56,93 @@ impl Issues {
     }
 
     fn non_empty_at(&mut self, field: &str, index: Option<usize>, value: &str) {
-        if value.is_empty() {
+        self.length(path(field, index), value, 1, None);
+    }
+
+    /// `z.string().min(min).max(max)`, counted in UTF-16 units as
+    /// JavaScript counts them. A `.trim()` before it is the caller's.
+    pub fn length(&mut self, path: Value, value: &str, min: usize, max: Option<usize>) {
+        let length = value.encode_utf16().count();
+        if length < min {
             self.0.push(json!({
-                "origin":"string", "code":"too_small", "minimum":1, "inclusive":true,
-                "path":path(field, index), "message":"Too small: expected string to have >=1 characters"
+                "origin":"string", "code":"too_small", "minimum":min, "inclusive":true,
+                "path":path, "message":format!("Too small: expected string to have >={min} characters")
+            }));
+        } else if let Some(max) = max.filter(|max| length > *max) {
+            self.0.push(json!({
+                "origin":"string", "code":"too_big", "maximum":max, "inclusive":true,
+                "path":path, "message":format!("Too big: expected string to have <={max} characters")
             }));
         }
+    }
+
+    /// `z.array(…).max(max)`. Zod reports nothing about the entries of a list
+    /// that is too long, so the caller checks them only on `true`.
+    pub fn items(&mut self, path: Value, count: usize, max: usize) -> bool {
+        if count > max {
+            self.0.push(json!({
+                "origin":"array", "code":"too_big", "maximum":max, "inclusive":true,
+                "path":path, "message":format!("Too big: expected array to have <={max} items")
+            }));
+            return false;
+        }
+        true
+    }
+
+    /// `z.array(…).min(min).max(max)`, as `items` for the upper bound.
+    pub fn items_between(&mut self, path: Value, count: usize, min: usize, max: usize) -> bool {
+        if !self.items(path.clone(), count, max) {
+            return false;
+        }
+        if count < min {
+            self.0.push(json!({
+                "origin":"array", "code":"too_small", "minimum":min, "inclusive":true,
+                "path":path, "message":format!("Too small: expected array to have >={min} items")
+            }));
+        }
+        true
+    }
+
+    /// `z.string().nullable()` over whatever JSON the client sent.
+    pub fn string_or_null(&mut self, path: Value, value: &Value) {
+        let received = match value {
+            Value::Null | Value::String(_) => return,
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "number",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        };
+        self.1 = true;
+        self.0.push(json!({
+            "expected":"string", "code":"invalid_type", "path":path,
+            "message":format!("Invalid input: expected string, received {received}")
+        }));
+    }
+
+    /// `z.enum(values).nullable()` over whatever JSON the client sent.
+    pub fn choice_or_null(&mut self, path: Value, value: &Value, values: &[&str]) {
+        match value {
+            Value::Null => {}
+            Value::String(text) => self.choice(path, text, values),
+            _ => self.invalid_choice(path, values),
+        }
+    }
+
+    /// A `superRefine` or `transform` issue.
+    pub fn custom(&mut self, path: Value, message: String) {
+        self.0
+            .push(json!({"code":"custom", "message":message, "path":path}));
+    }
+
+    /// An issue that stops refinements: a union's or a transform's.
+    pub fn abort(&mut self, issue: Value) {
+        self.0.push(issue);
+        self.1 = true;
+    }
+
+    /// Whether the object's refinements still run.
+    pub fn refinable(&self) -> bool {
+        !self.1
     }
 
     /// An optional `z.string().min(1)`.
@@ -68,11 +156,7 @@ impl Issues {
     /// and reports nothing else about a list that is too long.
     pub fn ids(&mut self, field: &str, values: Option<&[String]>, max: usize) {
         let Some(values) = values else { return };
-        if values.len() > max {
-            self.0.push(json!({
-                "origin":"array", "code":"too_big", "maximum":max, "inclusive":true,
-                "path":[field], "message":format!("Too big: expected array to have <={max} items")
-            }));
+        if !self.items(json!([field]), values.len(), max) {
             return;
         }
         for (index, value) in values.iter().enumerate() {
@@ -99,31 +183,49 @@ impl Issues {
         value: Option<&str>,
         values: &[&str],
     ) {
-        if value.is_some_and(|value| !values.contains(&value)) {
-            self.0.push(json!({
-                "code":"invalid_value", "values":values, "path":path(field, index),
-                "message":format!("Invalid option: expected one of {}", quoted(values))
-            }));
+        if let Some(value) = value {
+            self.choice(path(field, index), value, values);
         }
+    }
+
+    /// `z.enum(values)` at any path.
+    pub fn choice(&mut self, path: Value, value: &str, values: &[&str]) {
+        if !values.contains(&value) {
+            self.invalid_choice(path, values);
+        }
+    }
+
+    fn invalid_choice(&mut self, path: Value, values: &[&str]) {
+        self.1 = true;
+        self.0.push(json!({
+            "code":"invalid_value", "values":values, "path":path,
+            "message":format!("Invalid option: expected one of {}", quoted(values))
+        }));
     }
 
     /// `z.number().int()` with its bounds, optional.
     pub fn int(&mut self, field: &str, value: Option<i64>, min: Min, max: Option<i64>) {
-        let Some(value) = value else { return };
+        if let Some(value) = value {
+            self.number(json!([field]), value, min, max);
+        }
+    }
+
+    /// `z.number().int()` with its bounds, at any path.
+    pub fn number(&mut self, path: Value, value: i64, min: Min, max: Option<i64>) {
         match min {
             Min::Positive if value <= 0 => self.0.push(json!({
                 "origin":"number", "code":"too_small", "minimum":0, "inclusive":false,
-                "path":[field], "message":"Too small: expected number to be >0"
+                "path":path, "message":"Too small: expected number to be >0"
             })),
             Min::AtLeast(minimum) if value < minimum => self.0.push(json!({
                 "origin":"number", "code":"too_small", "minimum":minimum, "inclusive":true,
-                "path":[field], "message":format!("Too small: expected number to be >={minimum}")
+                "path":path, "message":format!("Too small: expected number to be >={minimum}")
             })),
             _ => {
                 if let Some(maximum) = max.filter(|maximum| value > *maximum) {
                     self.0.push(json!({
                         "origin":"number", "code":"too_big", "maximum":maximum, "inclusive":true,
-                        "path":[field], "message":format!("Too big: expected number to be <={maximum}")
+                        "path":path, "message":format!("Too big: expected number to be <={maximum}")
                     }));
                 }
             }
@@ -132,12 +234,30 @@ impl Issues {
 
     /// `z.string().datetime({ offset: true })`, optional.
     pub fn datetime(&mut self, field: &str, value: Option<&str>) {
-        if value.is_some_and(|value| !is_datetime(value)) {
-            self.0.push(json!({
-                "origin":"string", "code":"invalid_format", "format":"datetime",
-                "pattern":DATETIME_PATTERN, "path":[field], "message":"Invalid ISO datetime"
-            }));
+        if let Some(value) = value {
+            self.datetime_at(json!([field]), value);
         }
+    }
+
+    /// `z.string().datetime({ offset: true })` at any path.
+    pub fn datetime_at(&mut self, path: Value, value: &str) {
+        if !is_datetime(value) {
+            self.invalid_datetime(path, DATETIME_PATTERN);
+        }
+    }
+
+    /// `z.string().datetime()`, `Z` only, at any path.
+    pub fn utc_datetime_at(&mut self, path: Value, value: &str) {
+        if !is_utc_datetime(value) {
+            self.invalid_datetime(path, UTC_DATETIME_PATTERN);
+        }
+    }
+
+    fn invalid_datetime(&mut self, path: Value, pattern: &str) {
+        self.0.push(json!({
+            "origin":"string", "code":"invalid_format", "format":"datetime",
+            "pattern":pattern, "path":path, "message":"Invalid ISO datetime"
+        }));
     }
 
     pub fn finish(self) -> Result<(), Value> {
@@ -165,7 +285,11 @@ impl Issues {
                     Some("attachmentId") => " — call list_annotations on the note for its attachments’ ids",
                     _ => "",
                 };
-                format!("{place}: {message}{hint}")
+                if place.is_empty() {
+                    format!("{message}{hint}")
+                } else {
+                    format!("{place}: {message}{hint}")
+                }
             })
             .collect::<Vec<_>>()
             .join("; ");
@@ -184,14 +308,23 @@ pub(super) fn too_many(count: usize) -> Value {
     })
 }
 
-fn is_datetime(value: &str) -> bool {
-    static PATTERN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        let source = DATETIME_PATTERN
-            .strip_prefix('/')
-            .and_then(|source| source.strip_suffix('/'))
-            .expect("a JavaScript regular expression literal");
-        regex::Regex::new(&format!("(?-u){source}")).expect("Zod's datetime pattern compiles")
-    });
+fn compile(literal: &str) -> regex::Regex {
+    let source = literal
+        .strip_prefix('/')
+        .and_then(|source| source.strip_suffix('/'))
+        .expect("a JavaScript regular expression literal");
+    regex::Regex::new(&format!("(?-u){source}")).expect("Zod's datetime pattern compiles")
+}
+
+pub(super) fn is_datetime(value: &str) -> bool {
+    static PATTERN: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| compile(DATETIME_PATTERN));
+    PATTERN.is_match(value)
+}
+
+fn is_utc_datetime(value: &str) -> bool {
+    static PATTERN: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| compile(UTC_DATETIME_PATTERN));
     PATTERN.is_match(value)
 }
 

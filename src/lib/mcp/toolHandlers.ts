@@ -404,7 +404,9 @@ const TaskTimeArg = z
     'A date (2026-10-05, all day) or a local time without offset (2026-10-05T14:00), both in the student’s time zone; or an instant with an explicit offset.',
   )
   .transform((value, context) => {
-    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(value)) return value;
+    // Stored as UTC so due dates compare as instants when compared as text
+    // (`list_tasks`'s `dueBefore`, the reminder sweep, sorting).
+    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(value)) return new Date(value).toISOString();
     const [day, time = '00:00'] = value.split('T');
     const [year, month, date] = day!.split('-').map(Number);
     const [hours, minutes, seconds = 0] = time.split(':').map(Number);
@@ -1426,8 +1428,11 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
             .getState()
             .tasks.find((task) => task.id === ui.selectedTaskId) ?? null)
         : null;
+    // With the window closed the server answers for itself, with
+    // `windowOpen: false` and nothing open (`closed_window_state` in Rust).
     return ok({
       appVersion: __APP_VERSION__,
+      windowOpen: true,
       openNoteId: editor.note?.id ?? null,
       openNoteTitle: editor.note?.title ?? null,
       saveState: editor.saveState,
@@ -1435,6 +1440,8 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
       selection: ui.multiSelection,
       openTaskId: openTask?.id ?? null,
       openTaskTitle: openTask?.title ?? null,
+      // Only the closed window has something to explain.
+      notice: null,
     });
   },
 };

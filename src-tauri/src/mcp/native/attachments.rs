@@ -21,6 +21,8 @@ const CACHED_DOCUMENTS: usize = 6;
 
 /// An asset id and the file name it was attached under.
 type DocumentKey = (String, String);
+/// Converted text, most recently read last.
+type DocumentCache = Arc<Mutex<VecDeque<(DocumentKey, Arc<str>)>>>;
 
 /// What `read_attachment` needs beyond the store.
 #[derive(Clone)]
@@ -30,7 +32,7 @@ pub(crate) struct Documents {
     /// Text by asset and file name, most recently read last. An asset is
     /// content-addressed and immutable, so an entry cannot go stale; the name
     /// is in the key because it decides which reader converts the bytes.
-    cache: Arc<Mutex<VecDeque<(DocumentKey, Arc<str>)>>>,
+    cache: DocumentCache,
 }
 
 impl Documents {

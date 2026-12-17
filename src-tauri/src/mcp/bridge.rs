@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 
 /// MCP client identity from the protocol `initialize` handshake, forwarded so
@@ -84,6 +84,25 @@ impl McpBridge {
         note_id: Option<String>,
         result: &Result<Value, Value>,
     ) {
+        // The activity log needs a navigation target, never the document.
+        let target = note_id.map_or(Value::Null, |id| {
+            serde_json::json!({
+                "noteId": id,
+                "title": result.as_ref().ok().and_then(|row| row.get("title")),
+            })
+        });
+        self.report_native(method, client, target, result);
+    }
+
+    /// Log a call the server answered itself. `target` is what
+    /// `requestTarget` reads (a note id and a title), never a document.
+    pub fn report_native(
+        &self,
+        method: &'static str,
+        client: Option<ClientInfo>,
+        target: Value,
+        result: &Result<Value, Value>,
+    ) {
         let error = result
             .as_ref()
             .err()
@@ -92,13 +111,7 @@ impl McpBridge {
         let payload = BridgeRequestPayload {
             id: format!("mcp_{}", self.counter.fetch_add(1, Ordering::Relaxed)),
             method,
-            // The activity log needs a navigation target, never the document.
-            args: note_id.map_or(Value::Null, |id| {
-                serde_json::json!({
-                    "noteId": id,
-                    "title": result.as_ref().ok().and_then(|row| row.get("title")),
-                })
-            }),
+            args: target,
             client,
             native_outcome: Some(NativeOutcome {
                 ok: result.is_ok(),
@@ -106,6 +119,23 @@ impl McpBridge {
             }),
         };
         let _ = self.app.emit_to("main", "notabene-mcp-request", payload);
+    }
+
+    /// Whether the student can see the main window. Closing it with the
+    /// menu-bar icon shown only hides it: the webview still holds the note it
+    /// had open, but nobody is looking at it. A minimised window counts as
+    /// open.
+    pub fn window_visible(&self) -> bool {
+        self.app
+            .get_webview_window("main")
+            .and_then(|window| window.is_visible().ok())
+            .unwrap_or(false)
+    }
+
+    /// The version `get_app_state` reports, as the webview's `__APP_VERSION__`
+    /// does (both come from the same release bump).
+    pub fn app_version(&self) -> String {
+        self.app.package_info().version.to_string()
     }
 
     /// Forward one MCP call to the webview and await its answer.

@@ -25,7 +25,7 @@ use crate::db::{
     DbResult, Store,
 };
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 

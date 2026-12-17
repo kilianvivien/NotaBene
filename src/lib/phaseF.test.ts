@@ -62,7 +62,23 @@ describe('Phase F MCP tool contracts', () => {
     expect(result.ok).toBe(true);
     // Read the version rather than pinning it, so a release bump does not
     // fail a test about the tool contract.
-    if (result.ok) expect(result.value).toMatchObject({ appVersion: pkg.version });
+    if (result.ok)
+      expect(result.value).toMatchObject({ appVersion: pkg.version, windowOpen: true });
+    // The same fields, in order, as the server's own answer with the window
+    // closed (`APP_STATE_FIELDS` in `src-tauri/src/mcp/native.rs`).
+    if (result.ok)
+      expect(Object.keys(result.value as object)).toEqual([
+        'appVersion',
+        'windowOpen',
+        'openNoteId',
+        'openNoteTitle',
+        'saveState',
+        'view',
+        'selection',
+        'openTaskId',
+        'openTaskTitle',
+        'notice',
+      ]);
   });
 
   it('lists courses with their sections', async () => {
