@@ -34,7 +34,7 @@ pub(super) const COURSE_COLORS: [&str; 8] = [
 pub(super) const TAG_NAMESPACES: [&str; 7] = [
     "topic", "prof", "semester", "exam", "type", "author", "source",
 ];
-const DEFAULT_TAG_COLOR: &str = "#9b5c2f";
+pub(super) const DEFAULT_TAG_COLOR: &str = "#9b5c2f";
 
 fn bounded(lists: &[usize]) -> Result<(), Value> {
     match lists.iter().find(|count| **count > MAX_LIST_ITEMS) {
@@ -196,7 +196,7 @@ pub(super) fn parse_organize(params: &OrganizeParams) -> Result<Value, Value> {
     Ok(Value::Object(out))
 }
 
-fn fail(code: &str, message: impl Into<String>, details: Value) -> Value {
+pub(super) fn fail(code: &str, message: impl Into<String>, details: Value) -> Value {
     json!({"code": code, "message": message.into(), "recoverable": true, "details": details})
 }
 
@@ -252,7 +252,7 @@ fn checked(
 }
 
 /// One agent version per note, as `updateNoteCommand` writes it.
-fn edit(store: &Store, note_id: &str, base: &str, patch: Value) -> Result<Note, Value> {
+pub(super) fn edit(store: &Store, note_id: &str, base: &str, patch: Value) -> Result<Note, Value> {
     let patch = serde_json::from_value(patch).map_err(|error| invalid(error.to_string()))?;
     let edited = notes::edit(
         store,
@@ -336,7 +336,7 @@ pub(super) fn archive(store: &Store, parsed: Value) -> Result<Value, Value> {
     Ok(json!({"changed": changed, "failed": failed}))
 }
 
-fn organize_command(
+pub(super) fn organize_command(
     store: &Store,
     command: Value,
 ) -> Result<notabene_core::organization::OrganizationPlan, Value> {
@@ -346,7 +346,7 @@ fn organize_command(
 }
 
 /// `ensureTagCommand`'s input: `namespace:name`, or a plain name.
-fn tag_input(raw: &str) -> Result<(Option<&str>, &str), Value> {
+pub(super) fn tag_input(raw: &str) -> Result<(Option<&str>, &str), Value> {
     let (namespace, name) = match raw.split_once(':') {
         Some((namespace, name)) => (Some(namespace), name),
         None => (None, raw),

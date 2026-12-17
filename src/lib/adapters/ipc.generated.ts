@@ -397,6 +397,7 @@ export interface Ipc {
   library_task_command: {args: { command: TaskCommand }, result: {Ok: TaskPlan} | {Err: TaskError}};
   library_trash_tasks: {args: { taskIds: Array<string> }, result: void};
   mcp_bridge_respond: {args: { id: string, response: BridgeResponse }, result: void};
+  mcp_editor_lease: {args: { noteId?: string | null }, result: void};
   mcp_server_status: {args: void, result: McpServerStatus};
   mcp_start_server: {args: { token: string, preferredPort: number, scope: string }, result: number};
   mcp_stop_server: {args: void, result: void};

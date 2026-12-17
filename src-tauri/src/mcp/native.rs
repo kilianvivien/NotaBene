@@ -8,6 +8,7 @@
 mod arguments;
 mod attachments;
 mod filing;
+mod note_writes;
 mod read_note;
 mod related;
 mod task_time;

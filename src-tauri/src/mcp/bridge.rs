@@ -62,10 +62,21 @@ pub enum BridgeCallError {
     Tool(Value),
 }
 
+/// The note the editor holds, if any (`docs/m3-coediting.md` §3, piece 1).
+/// A native write to a note's text checks it and commits under one lock,
+/// which `mcp_editor_lease` also takes before the editor reads a note to open.
+pub type Lease = std::sync::Arc<std::sync::Mutex<Option<String>>>;
+
+/// How long a read waits for the editor to save what the student typed.
+/// Past it the read answers from the store: older by an autosave, but still a
+/// revision the editor knows.
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
+
 pub struct McpBridge {
     app: AppHandle,
     pending: Mutex<HashMap<String, oneshot::Sender<BridgeResponse>>>,
     counter: AtomicU64,
+    lease: Lease,
 }
 
 impl McpBridge {
@@ -74,6 +85,37 @@ impl McpBridge {
             app,
             pending: Mutex::new(HashMap::new()),
             counter: AtomicU64::new(0),
+            lease: Lease::default(),
+        }
+    }
+
+    pub fn lease(&self) -> Lease {
+        self.lease.clone()
+    }
+
+    /// Record which note the editor holds. Waits for a native write that is
+    /// committing under the lease, so the editor then reads that commit.
+    pub fn set_lease(&self, note_id: Option<String>) {
+        *self
+            .lease
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = note_id;
+    }
+
+    pub fn holds(&self, note_id: &str) -> bool {
+        self.lease
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_deref()
+            == Some(note_id)
+    }
+
+    /// Ask the editor to save the held note before it is read. Best effort:
+    /// a window that does not answer leaves the last autosave to be read.
+    pub async fn flush_editor(&self, note_id: &str) {
+        if self.holds(note_id) {
+            let args = serde_json::json!({ "noteId": note_id });
+            let _ = self.call("flush_editor", args, None, FLUSH_TIMEOUT).await;
         }
     }
 

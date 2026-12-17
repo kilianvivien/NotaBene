@@ -142,10 +142,20 @@ pub struct UpdateNoteParams {
     /// response. Prefer this to replacing an otherwise unchanged long body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub patches: Option<Vec<NoteBlockPatchParams>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub course_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub section_id: Option<String>,
+    /// Course id, or `null` to move the note to the Inbox.
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub course_id: Option<Option<String>>,
+    /// Section id, or `null` for the course root.
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub section_id: Option<Option<String>>,
     /// Archive without putting the note in Trash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
@@ -651,17 +661,38 @@ impl NotaBeneMcpServer {
         if let Some(refusal) = self.refuse_write() {
             return refusal;
         }
+        if let Some(note_id) = write.reads_text_of() {
+            self.bridge.flush_editor(note_id).await;
+        }
         let method = write.method();
-        let target = super::native::request_target(&write.arguments()?);
-        let result = tokio::time::timeout(write.timeout(), write.run(self.reader.store.clone()))
-            .await
-            .unwrap_or_else(|_| {
-                Err(json!({
-                    "code": "APP_NOT_READY",
-                    "message": "The library write timed out; it may not have been saved. Read the item again before retrying.",
-                    "recoverable": true
-                }))
-            });
+        let arguments = write.arguments()?;
+        let target = super::native::request_target(&arguments);
+        let timeout = write.timeout();
+        let running = write.run_leased(self.reader.store.clone(), self.bridge.lease());
+        let result = match tokio::time::timeout(timeout, running).await {
+            Ok(Some(result)) => result,
+            // The editor holds this note's text: the window applies the edit
+            // beside the student's typing, and logs the call itself.
+            Ok(None) => {
+                let forwarded = self
+                    .bridge
+                    .call(method, arguments, client_of(&ctx), WRITE_TIMEOUT)
+                    .await;
+                return to_tool_result(forwarded.map_err(|error| match error {
+                    BridgeCallError::Timeout => BridgeCallError::Tool(json!({
+                        "code": "APP_NOT_READY",
+                        "message": "The note is open in NotaBene and its editor did not answer in time; the change may still be applied. Read the note again before retrying.",
+                        "recoverable": true
+                    })),
+                    other => other,
+                }));
+            }
+            Err(_) => Err(json!({
+                "code": "APP_NOT_READY",
+                "message": "The library write timed out; it may not have been saved. Read the item again before retrying.",
+                "recoverable": true
+            })),
+        };
         self.bridge
             .report_native(method, client_of(&ctx), target, &result);
         to_tool_result(result.map_err(BridgeCallError::Tool))
@@ -825,6 +856,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ReadNoteParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
+        // What the student typed since the last autosave is part of the note.
+        self.bridge.flush_editor(&params.note_id).await;
         self.read_native(super::native::Read::Note(params), ctx)
             .await
     }
@@ -1034,15 +1067,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<CreateNoteParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("create_note", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::CreateNote(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1054,15 +1080,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<UpdateNoteParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("update_note", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::UpdateNote(params), ctx)
+            .await
     }
 
     #[tool(

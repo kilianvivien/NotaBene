@@ -4924,6 +4924,471 @@
   }
  },
  {
+  "tool": "update_note",
+  "args": {
+   "noteId": "",
+   "baseUpdatedAt": "x"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00+01:00",
+   "appendMarkdown": "x"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "markdown": "# A",
+   "appendMarkdown": "b",
+   "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — title: Too big: expected string to have <=500 characters; delta body edits cannot be combined with markdown or doc",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too big: expected string to have <=500 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "delta body edits cannot be combined with markdown or doc"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "markdown": "# A",
+   "doc": {
+    "type": "doc",
+    "content": [
+     {
+      "type": "paragraph"
+     }
+    ]
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — supply markdown or doc, not both",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "supply markdown or doc, not both"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — patches: Too small: expected array to have >=1 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "patches"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 0,
+     "action": "replace",
+     "markdown": "  "
+    },
+    {
+     "index": 1,
+     "action": "insert"
+    },
+    {
+     "index": 2,
+     "action": "remove"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — patches.0.markdown: replace requires markdown; patches.1.markdown: insert requires markdown",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [
+      "patches",
+      0,
+      "markdown"
+     ],
+     "message": "replace requires markdown"
+    },
+    {
+     "code": "custom",
+     "path": [
+      "patches",
+      1,
+      "markdown"
+     ],
+     "message": "insert requires markdown"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 0,
+     "action": "move"
+    }
+   ],
+   "markdown": "x"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — patches.0.action: Invalid option: expected one of \"insert\"|\"replace\"|\"remove\"",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "insert",
+      "replace",
+      "remove"
+     ],
+     "path": [
+      "patches",
+      0,
+      "action"
+     ],
+     "message": "Invalid option: expected one of \"insert\"|\"replace\"|\"remove\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 3,
+     "action": "insert",
+     "markdown": "New."
+    }
+   ],
+   "courseId": null,
+   "sectionId": "s",
+   "archived": false
+  },
+  "error": null,
+  "value": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 3,
+     "action": "insert",
+     "markdown": "New."
+    }
+   ],
+   "courseId": null,
+   "sectionId": "s",
+   "archived": false
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "doc": {
+    "type": "doc",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "a"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "error": null,
+  "value": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "doc": {
+    "type": "doc",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "a"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {},
+  "error": null,
+  "value": {}
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "markdown": "a",
+   "doc": {
+    "type": "doc",
+    "content": []
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — title: Too big: expected string to have <=500 characters; supply markdown or doc, not both",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too big: expected string to have <=500 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "supply markdown or doc, not both"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "appendMarkdown": "x",
+   "tags": [
+    "topic:a"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — prependMarkdown and appendMarkdown require copyFrom",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "prependMarkdown and appendMarkdown require copyFrom"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "copyFrom": {
+    "noteId": "",
+    "baseUpdatedAt": "x"
+   },
+   "markdown": "a",
+   "prependMarkdown": "p"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — copyFrom.noteId: Too small: expected string to have >=1 characters; copyFrom.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; copyFrom cannot be combined with markdown or doc",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "copyFrom",
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "copyFrom",
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "copyFrom cannot be combined with markdown or doc"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "title": "Copy",
+   "courseId": "c",
+   "copyFrom": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   },
+   "prependMarkdown": "## Summary"
+  },
+  "error": null,
+  "value": {
+   "title": "Copy",
+   "courseId": "c",
+   "copyFrom": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   },
+   "prependMarkdown": "## Summary"
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "title": "Plain",
+   "markdown": "# Hello",
+   "sectionId": "s",
+   "tags": []
+  },
+  "error": null,
+  "value": {
+   "title": "Plain",
+   "sectionId": "s",
+   "markdown": "# Hello",
+   "tags": []
+  }
+ },
+ {
   "tool": "create_course",
   "args": {
    "name": ""

@@ -7,6 +7,7 @@
  * Handlers live in `toolHandlers.ts`; this file owns transport and error shape.
  */
 import { mcp, type McpBridgeRequest } from '@/lib/adapters';
+import { useEditorStore } from '@/lib/state/editorStore';
 import { useMcpStore } from '@/lib/state/mcpStore';
 import { executeToolHandler, TOOL_HANDLERS, type ToolMethod } from './toolHandlers';
 
@@ -33,6 +34,13 @@ export async function startAgentBridge(): Promise<() => void> {
 }
 
 async function handleRequest(request: McpBridgeRequest): Promise<void> {
+  // Not a tool: the server asks for the held note's typing before an agent
+  // reads it, so the read is what the student sees. Nothing to log.
+  if (request.method === 'flush_editor') {
+    await flushHeldNote(request.args);
+    await mcp.respond(request.id, { ok: true, result: null });
+    return;
+  }
   const activityId = useMcpStore.getState().beginActivity(request);
   if (request.nativeOutcome) {
     useMcpStore.getState().finishActivity(activityId, request.nativeOutcome);
@@ -87,6 +95,12 @@ async function handleRequest(request: McpBridgeRequest): Promise<void> {
   } finally {
     useMcpStore.getState().finishActivity(activityId, outcome);
   }
+}
+
+async function flushHeldNote(args: unknown): Promise<void> {
+  const noteId = (args as { noteId?: unknown } | null)?.noteId;
+  const editor = useEditorStore.getState();
+  if (typeof noteId === 'string' && editor.note?.id === noteId) await editor.flush();
 }
 
 async function respondError(id: string, error: McpErrorPayload): Promise<void> {

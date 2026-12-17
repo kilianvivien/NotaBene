@@ -77,6 +77,13 @@ export interface McpAdapter {
   onStatus(handler: (status: McpStatus) => void): Promise<() => void>;
   /** Subscribe to calls and native completions. Resolves to an unsubscribe function. */
   onRequest(handler: (request: McpBridgeRequest) => void): Promise<() => void>;
+  /**
+   * Tell the server which note the editor holds, or none. Agents' edits to
+   * that note's text then come to the window instead of the store
+   * (`docs/m3-coediting.md`). Resolves once the server has it, after any
+   * native write already committing to the note.
+   */
+  setEditorLease(noteId: string | null): Promise<void>;
   /** Answer one forwarded tool call. Called by the agent bridge only. */
   respond(
     id: string,

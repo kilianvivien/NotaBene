@@ -17,6 +17,7 @@ export const tauriMcpAdapter: McpAdapter = {
     ),
 
   respond: (id, response) => invoke('mcp_bridge_respond', { id, response }),
+  setEditorLease: (noteId) => invoke('mcp_editor_lease', { noteId }),
   writeClientConfig: (client: McpClientId, port: number, token: string) =>
     invoke('mcp_write_client_config', { client, port, token }),
 };
@@ -37,6 +38,7 @@ export const unavailableMcpAdapter: McpAdapter = {
     return () => {};
   },
   async respond() {},
+  async setEditorLease() {},
   async writeClientConfig() {
     throw new Error('the MCP server requires the desktop app');
   },

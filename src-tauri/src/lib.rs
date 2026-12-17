@@ -355,6 +355,7 @@ pub fn run() {
             mcp::mcp_stop_server,
             mcp::mcp_server_status,
             mcp::mcp_bridge_respond,
+            mcp::mcp_editor_lease,
             mcp::mcp_write_client_config,
         ])
         .build(tauri::generate_context!())

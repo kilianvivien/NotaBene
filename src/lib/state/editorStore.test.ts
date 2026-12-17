@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { undoNoteCommand, redoNoteCommand } from '@/lib/commands/historyCommands';
-import { library } from '@/lib/adapters';
+import { library, mcp } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createNoteCommand, updateNoteCommand } from '@/lib/commands/noteCommands';
 import { tagNotesCommand } from '@/lib/commands/bulkCommands';
@@ -299,6 +299,24 @@ describe('editor synchronization with note commands', () => {
     expect((await library.getNote(note.id))?.doc).toEqual(docOf('my edits'));
     const [version] = await library.listSnapshots(note.id);
     expect((await library.getSnapshot(version!.id))?.doc).toEqual(latest.doc);
+  });
+});
+
+describe('the lease on the open note', () => {
+  it('is taken before the note is read and given back on close', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Lecture', doc: docOf('first') });
+    const order: string[] = [];
+    vi.spyOn(mcp, 'setEditorLease').mockImplementation(async (id) => {
+      order.push(`lease ${id}`);
+    });
+    const read = library.getNote.bind(library);
+    vi.spyOn(library, 'getNote').mockImplementation(async (id) => {
+      order.push(`read ${id}`);
+      return read(id);
+    });
+    await useEditorStore.getState().openNote(note.id);
+    await useEditorStore.getState().closeNote();
+    expect(order).toEqual([`lease ${note.id}`, `read ${note.id}`, 'lease null']);
   });
 });
 

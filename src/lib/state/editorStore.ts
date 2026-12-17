@@ -23,7 +23,7 @@ import { useUiStore } from '@/lib/state/uiStore';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
-import { library } from '@/lib/adapters';
+import { library, mcp } from '@/lib/adapters';
 import { editorChange, sameContent, sameDoc } from '@/lib/notes/editorSteps';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { finishDictationBeforeNavigation } from '@/lib/recording/dictationLifecycle';
@@ -87,6 +87,24 @@ function beginInput(
   }
   lastInput = input;
 }
+/**
+ * The server's record of which note the editor holds (`docs/m3-coediting.md`
+ * §3, piece 1): while it names a note, agents' edits to that note's text come
+ * here instead of the store. Calls are chained so they land in order. A
+ * failure leaves the server's record stale, which fails safe — a native write
+ * the editor did not expect reaches it as a conflict, never as lost text.
+ */
+let lease: Promise<void> = Promise.resolve();
+let leased: string | null | undefined;
+function holdLease(noteId: string | null): Promise<void> {
+  if (leased === noteId) return lease;
+  leased = noteId;
+  lease = lease.then(() => mcp.setEditorLease(noteId)).catch(() => {});
+  return lease;
+}
+// A reloaded webview holds nothing, whatever the server last heard.
+void holdLease(null);
+
 /** Serializes durable saves. Callers such as `openNote` must be able to wait
  * for the outgoing note even when an autosave was already on the wire. */
 let flushInFlight: Promise<void> | null = null;
@@ -137,22 +155,27 @@ export const useEditorStore = create<EditorState>()(
       const request = ++navigation;
       // Clicking back to the visible row cancels a slower open without
       // replacing an active editing session or resetting its undo history.
-      if (options?.keepCurrent && get().note?.id === noteId) return;
+      if (options?.keepCurrent && get().note?.id === noteId)
+        return void holdLease(noteId);
       const started = performance.now();
       if (get().note?.id !== noteId) await finishDictationBeforeNavigation();
       // Never lose the outgoing note's edits to a click on another one.
       await get().flush();
       if (get().conflict || get().saveState === 'error') return;
+      // Before the read, so an agent's edit to this note either landed in
+      // the store first or comes to the editor.
+      await holdLease(noteId);
       const note = await library.getNote(noteId);
+      const keep = () => holdLease(get().note?.id ?? null);
       if (request !== navigation) return;
       // A slow read or save may have overlapped the next edit. Do not
       // replace that buffer or its base with a stale navigation result.
       if (get().saveState === 'dirty' || get().saveState === 'saving') {
         await get().flush();
-        if (request !== navigation || get().saveState !== 'saved') return;
-        if (get().note?.id === noteId) return;
+        if (request !== navigation) return;
+        if (get().saveState !== 'saved' || get().note?.id === noteId) return void keep();
       }
-      if (get().conflict || get().saveState === 'error') return;
+      if (get().conflict || get().saveState === 'error') return void keep();
       durable = note;
       checkpoints = [];
       pendingOpen =
@@ -168,6 +191,7 @@ export const useEditorStore = create<EditorState>()(
         // opened, so history exists immediately rather than after ten minutes.
         state.lastSnapshotAt = null;
       });
+      if (!note) void holdLease(null);
       measureSince('notabene-note-open', started, { noteId });
     },
 
@@ -185,6 +209,7 @@ export const useEditorStore = create<EditorState>()(
         state.conflict = null;
         state.saveState = 'idle';
       });
+      await holdLease(null);
     },
 
     breakHistory() {

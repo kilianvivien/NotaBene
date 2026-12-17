@@ -1,6 +1,7 @@
 //! A note edit is based on one durable revision. The host commits the plan
 //! together with its pre-edit snapshot, links, search index and journal removal.
 pub mod batch;
+pub mod blocks;
 pub mod recovery;
 pub mod steps;
 pub mod undo;

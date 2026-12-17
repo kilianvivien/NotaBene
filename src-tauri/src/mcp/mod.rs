@@ -110,6 +110,20 @@ pub fn mcp_bridge_respond(
     Ok(())
 }
 
+/// Which note the editor holds (`docs/m3-coediting.md` §3, piece 1), sent
+/// before it reads a note to open and when it closes one. Off the main thread:
+/// it waits for a native write committing under the lease.
+#[tauri::command]
+pub async fn mcp_editor_lease(
+    state: State<'_, McpShared>,
+    note_id: Option<String>,
+) -> Result<(), String> {
+    let bridge = state.bridge.clone();
+    tauri::async_runtime::spawn_blocking(move || bridge.set_lease(note_id))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub fn mcp_write_client_config(client: String, port: u16, token: String) -> Result<String, String> {
     setup::write_client_config(&client, port, &token)

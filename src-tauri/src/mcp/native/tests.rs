@@ -243,6 +243,8 @@ fn arguments_are_refused_as_the_handlers_refuse_them() {
             "manage_tags" => Some(Write::ManageTags(decode(args))),
             "create_course" => Some(Write::CreateCourse(decode(args))),
             "organize" => Some(Write::Organize(decode(args))),
+            "update_note" => Some(Write::UpdateNote(decode(args))),
+            "create_note" => Some(Write::CreateNote(decode(args))),
             _ => None,
         };
         if let Some(write) = write {
@@ -724,6 +726,8 @@ fn write(tool: &str, args: Value) -> Write {
         "manage_tags" => Write::ManageTags(serde_json::from_value(args).unwrap()),
         "create_course" => Write::CreateCourse(serde_json::from_value(args).unwrap()),
         "organize" => Write::Organize(serde_json::from_value(args).unwrap()),
+        "update_note" => Write::UpdateNote(serde_json::from_value(args).unwrap()),
+        "create_note" => Write::CreateNote(serde_json::from_value(args).unwrap()),
         tool => panic!("no native write {tool}"),
     }
 }
@@ -1027,4 +1031,136 @@ async fn organisation_writes_commit_without_a_window() {
         (&error["code"], &error["message"]),
         (&json!("not_found"), &json!("no note gone"))
     );
+}
+
+#[tokio::test]
+async fn note_writes_commit_natively_unless_the_editor_holds_the_text() {
+    let (_dir, store) = store();
+    course(&store, "c");
+    notes::upsert(
+        &store,
+        &note(json!({"id":"n","title":"Limits","courseId":"c","doc":paragraph("first")})),
+    )
+    .unwrap();
+    let run = |tool: &str, args: Value| write(tool, args).run(store.clone());
+    let base = || notes::get(&store, "n").unwrap().unwrap().updated_at;
+    let texts = |id: &str| -> Vec<String> {
+        notes::get(&store, id).unwrap().unwrap().doc["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|block| {
+                block["content"][0]["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect()
+    };
+
+    let appended = run(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":base(),"appendMarkdown":"last","prependMarkdown":"top"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(appended["id"], "n");
+    assert_eq!(texts("n"), ["top", "first", "last"]);
+    let snapshots = notes::list_snapshots(&store, "n").unwrap();
+    assert!(snapshots.iter().any(|snapshot| snapshot.cause == "agent"));
+
+    run(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":base(),
+            "patches":[{"index":1,"action":"replace","markdown":"middle"},{"index":0,"action":"remove"}]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(texts("n"), ["middle", "last"]);
+    let error = run(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":base(),"patches":[{"index":9,"action":"insert","markdown":"x"}]}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error["message"], "block patch index 9 is outside the note");
+    let error = run(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":"2020-01-01T00:00:00.000Z","markdown":"x"}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error["code"], "conflict");
+    let error = run(
+        "update_note",
+        json!({"noteId":"gone","baseUpdatedAt":base(),"markdown":"x"}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error["message"], "no note gone");
+
+    // An explicit null moves the note to the Inbox; it used to be dropped.
+    let moved = run(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":base(),"courseId":null,"markdown":"# Whole"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(moved["courseId"], Value::Null);
+    assert_eq!(moved["doc"]["content"][0]["type"], "heading");
+
+    // The editor holds the note: its text goes to the window, its filing not.
+    let lease = crate::mcp::bridge::Lease::default();
+    *lease.lock().unwrap() = Some("n".into());
+    let held = write(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":base(),"appendMarkdown":"x"}),
+    )
+    .run_leased(store.clone(), lease.clone())
+    .await;
+    assert!(held.is_none());
+    let filed = write(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":base(),"archived":true}),
+    )
+    .run_leased(store.clone(), lease.clone())
+    .await;
+    assert_eq!(filed.unwrap().unwrap()["archived"], true);
+    // A refused argument is answered whoever holds the note.
+    let refused = write(
+        "update_note",
+        json!({"noteId":"n","baseUpdatedAt":"x","title":"t"}),
+    )
+    .run_leased(store.clone(), lease)
+    .await;
+    assert_eq!(refused.unwrap().unwrap_err()["code"], "invalid_input");
+
+    let created = run(
+        "create_note",
+        json!({"title":"Fresh","markdown":"hello","courseId":"c","tags":["topic:limits"]}),
+    )
+    .await
+    .unwrap();
+    let fresh = created["id"].as_str().unwrap();
+    assert_eq!(fresh.len(), 12);
+    assert_eq!(created["courseId"], "c");
+    assert_eq!(created["tagIds"].as_array().unwrap().len(), 1);
+    assert_eq!(texts(fresh), ["hello"]);
+
+    let copy = run(
+        "create_note",
+        json!({"copyFrom":{"noteId":fresh,"baseUpdatedAt":created["updatedAt"]},"prependMarkdown":"summary"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(copy["title"], "Fresh");
+    assert_eq!(copy["tagIds"], created["tagIds"]);
+    assert_eq!(texts(copy["id"].as_str().unwrap()), ["summary", "hello"]);
+    let error = run(
+        "create_note",
+        json!({"copyFrom":{"noteId":fresh,"baseUpdatedAt":"2020-01-01T00:00:00.000Z"}}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error["message"], "the note changed after it was read");
 }

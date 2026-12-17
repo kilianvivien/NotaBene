@@ -172,6 +172,95 @@ const CASES: [string, Record<string, unknown>][] = [
     { add: ['x'], rename: [{ tagId: 't', name: 'n', namespace: 'bogus' }] },
   ],
   ['manage_tags', { add: ['x'], rename: [{ tagId: '', name: 'n', namespace: null }] }],
+  ['update_note', { noteId: '', baseUpdatedAt: 'x' }],
+  ['update_note', { noteId: 'n', baseUpdatedAt: '2026-12-15T12:00:00Z' }],
+  [
+    'update_note',
+    { noteId: 'n', baseUpdatedAt: '2026-12-15T12:00:00+01:00', appendMarkdown: 'x' },
+  ],
+  [
+    'update_note',
+    {
+      noteId: 'n',
+      baseUpdatedAt: '2026-12-15T12:00:00Z',
+      markdown: '# A',
+      appendMarkdown: 'b',
+      title: 't'.repeat(501),
+    },
+  ],
+  [
+    'update_note',
+    {
+      noteId: 'n',
+      baseUpdatedAt: '2026-12-15T12:00:00Z',
+      markdown: '# A',
+      doc: { type: 'doc', content: [{ type: 'paragraph' }] },
+    },
+  ],
+  ['update_note', { noteId: 'n', baseUpdatedAt: '2026-12-15T12:00:00Z', patches: [] }],
+  [
+    'update_note',
+    {
+      noteId: 'n',
+      baseUpdatedAt: '2026-12-15T12:00:00Z',
+      patches: [
+        { index: 0, action: 'replace', markdown: '  ' },
+        { index: 1, action: 'insert' },
+        { index: 2, action: 'remove' },
+      ],
+    },
+  ],
+  [
+    'update_note',
+    {
+      noteId: 'n',
+      baseUpdatedAt: '2026-12-15T12:00:00Z',
+      patches: [{ index: 0, action: 'move' }],
+      markdown: 'x',
+    },
+  ],
+  [
+    'update_note',
+    {
+      noteId: 'n',
+      baseUpdatedAt: '2026-12-15T12:00:00Z',
+      patches: [{ index: 3, action: 'insert', markdown: 'New.' }],
+      courseId: null,
+      sectionId: 's',
+      archived: false,
+    },
+  ],
+  [
+    'update_note',
+    {
+      noteId: 'n',
+      baseUpdatedAt: '2026-12-15T12:00:00Z',
+      doc: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }],
+      },
+    },
+  ],
+  ['create_note', {}],
+  [
+    'create_note',
+    { title: 't'.repeat(501), markdown: 'a', doc: { type: 'doc', content: [] } },
+  ],
+  ['create_note', { appendMarkdown: 'x', tags: ['topic:a'] }],
+  [
+    'create_note',
+    { copyFrom: { noteId: '', baseUpdatedAt: 'x' }, markdown: 'a', prependMarkdown: 'p' },
+  ],
+  [
+    'create_note',
+    {
+      title: 'Copy',
+      courseId: 'c',
+      copyFrom: { noteId: 'n', baseUpdatedAt: '2026-12-15T12:00:00Z' },
+      prependMarkdown: '## Summary',
+    },
+  ],
+  ['create_note', { title: 'Plain', markdown: '# Hello', sectionId: 's', tags: [] }],
   ['create_course', { name: '' }],
   ['create_course', { name: 'Calculus', professor: 'p'.repeat(201), semester: '' }],
   ['create_course', { name: ' Calculus ', semester: 'Fall' }],

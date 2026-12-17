@@ -6,6 +6,7 @@ import { exporter, library, mcp, storage } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createCourseCommand, createSectionCommand } from '@/lib/commands';
 import { TOOL_HANDLERS } from '@/lib/mcp/toolHandlers';
+import { useEditorStore } from '@/lib/state/editorStore';
 import { useMcpStore } from '@/lib/state/mcpStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import type { CommandContext, CommandResult } from '@/lib/commands';
@@ -676,6 +677,31 @@ describe('Phase F activity accounting', () => {
     }
     expect(useMcpStore.getState().activeRequests).toBe(0);
     expect(useUiStore.getState().agentBusy).toBe(false);
+  });
+
+  it('saves the held note for the server without logging a call', async () => {
+    const { note } = await createFixture();
+    await useEditorStore.getState().openNote(note.id);
+    useEditorStore.getState().applyDoc({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'typed' }] }],
+    });
+    const respond = vi.spyOn(mcp, 'respond').mockResolvedValue();
+    let receive!: (request: Parameters<Parameters<typeof mcp.onRequest>[0]>[0]) => void;
+    vi.spyOn(mcp, 'onRequest').mockImplementation(async (handler) => {
+      receive = handler;
+      return () => {};
+    });
+    const stop = await startAgentBridge();
+    receive({ id: 'f', method: 'flush_editor', args: { noteId: note.id } });
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith('f', { ok: true, result: null }),
+    );
+    stop();
+    expect(useEditorStore.getState().saveState).toBe('saved');
+    expect((await library.getNote(note.id))?.plainText).toBe('typed');
+    expect(useMcpStore.getState().activities).toHaveLength(0);
+    await useEditorStore.getState().closeNote();
   });
 
   it('keeps the busy indicator on until concurrent requests have all finished', () => {

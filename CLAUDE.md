@@ -76,9 +76,14 @@ Four rules carry most of the weight:
    shared with the UI. The authenticated server answers every read but
    `get_app_state` directly from the store (`src-tauri/src/mcp/native/`);
    `get_app_state` asks the webview, or answers `windowOpen: false` itself
-   while the window is hidden. The task tools and the six that file, tag,
-   archive, trash, restore notes or create a course also commit natively
-   (`native/writes.rs`), calling the plans the app's commands call; the
+   while the window is hidden. The task tools, the six that file, tag,
+   archive, trash, restore notes or create a course, `create_note` and
+   `update_note` also commit natively (`native/writes.rs`), calling the
+   plans the app's commands call — except an edit to the title or text of
+   the note the editor holds: the editor's lease (`mcp_editor_lease`,
+   taken before `openNote` reads) routes that to the window, under the
+   lock a native commit holds, and reads of that note ask it to save
+   first (`flush_editor`). The
    open note adopts what they change through `reconcileOpenNote` in
    `editorStore.ts`, and an autosave refused only because metadata moved
    saves again. Native tools refuse and parse arguments as the handler's

@@ -850,26 +850,12 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
       parsed.data.patches !== undefined;
     const existing = hasDeltaBodyEdit ? await readNoteCommand(parsed.data.noteId) : null;
     if (existing && !existing.ok) return existing;
-    const prefix = parsed.data.prependMarkdown
-      ? markdownToDoc(parsed.data.prependMarkdown)
+    const delta = existing?.ok
+      ? applyDeltaContent(existing.value.doc.content, parsed.data)
       : null;
-    const suffix = parsed.data.appendMarkdown
-      ? markdownToDoc(parsed.data.appendMarkdown)
-      : null;
-    const patched =
-      existing?.ok && parsed.data.patches
-        ? applyNoteBlockPatches(existing.value.doc.content, parsed.data.patches)
-        : null;
-    if (patched && !patched.ok) return patched;
-    const deltaDoc = existing?.ok
-      ? {
-          type: 'doc' as const,
-          content: [
-            ...(prefix?.content ?? []),
-            ...(patched?.ok ? patched.value : existing.value.doc.content),
-            ...(suffix?.content ?? []),
-          ],
-        }
+    if (delta && !delta.ok) return delta;
+    const deltaDoc = delta?.ok
+      ? { type: 'doc' as const, content: delta.value }
       : undefined;
 
     return updateNoteCommand(
@@ -1501,6 +1487,28 @@ async function readTask(taskId: string): Promise<CommandResult<Task>> {
   if (!tasks.ok) return tasks;
   const task = tasks.value.find((entry) => entry.id === taskId);
   return task ? ok(task) : fail('not_found', `no task ${taskId}`);
+}
+
+/**
+ * `update_note`'s body edit without resending the body: Markdown before, the
+ * patched blocks, Markdown after. `notabene_core::note::blocks` is the native
+ * copy, held to this one by `fixtures/block-patches.json`.
+ */
+export function applyDeltaContent(
+  original: Note['doc']['content'],
+  edit: {
+    prependMarkdown?: string;
+    appendMarkdown?: string;
+    patches?: z.infer<typeof NoteBlockPatchArgs>[];
+  },
+): CommandResult<Note['doc']['content']> {
+  const prefix = edit.prependMarkdown ? markdownToDoc(edit.prependMarkdown).content : [];
+  const suffix = edit.appendMarkdown ? markdownToDoc(edit.appendMarkdown).content : [];
+  const patched = edit.patches
+    ? applyNoteBlockPatches(original, edit.patches)
+    : ok(original);
+  if (!patched.ok) return patched;
+  return ok([...prefix, ...patched.value, ...suffix]);
 }
 
 function applyNoteBlockPatches(
