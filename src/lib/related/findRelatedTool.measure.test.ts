@@ -26,9 +26,11 @@ import { markdownToDoc } from '@/editor/markdown';
 import { library } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { findRelatedForToolCommand } from '@/lib/commands/relatedCommands';
+import { TOOL_HANDLERS } from '@/lib/mcp/toolHandlers';
 import { flattenDoc } from '@/lib/notes/docText';
 import { createNote } from '@/lib/schema';
 import { RELATED_FIXTURES, type RelatedFixture } from './fixtures';
+import { EXTRA } from './fixtures/extra';
 
 async function seed(): Promise<void> {
   for (const { id, course, title, markdown } of RELATED_FIXTURES) {
@@ -181,3 +183,49 @@ it.skipIf(!process.env.NB_RELATED_NATIVE)(
   },
   180000,
 );
+
+/**
+ * What the two tools answer on the corpus, for the native reads in
+ * `src-tauri/src/mcp/native/tests.rs` to match: every note's `find_related`,
+ * the scoped forms, and `find_mentions`. Regenerate with
+ * `NB_GENERATE_PARITY=1` after a deliberate change.
+ */
+it('records the tools’ answers for the native reads', async () => {
+  // The instant the Rust test seeds with, so revision tokens agree.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T12:00:00.000Z'));
+  try {
+    await seed();
+    for (const { noteId, title, courseId, doc } of EXTRA) {
+      await memoryLibraryAdapter.upsertNote(
+        createNote({ id: noteId, title, doc, plainText: flattenDoc(doc), courseId }),
+      );
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+  const calls: [string, Record<string, unknown>][] = [
+    ...RELATED_FIXTURES.map(({ id }): [string, Record<string, unknown>] => [
+      'find_related',
+      { noteId: id },
+    ]),
+    ['find_related', { noteId: 'transcript' }],
+    ['find_related', { noteId: 'appended' }],
+    ['find_related', { noteId: 'respiration', limit: 1 }],
+    ['find_related', { noteId: 'respiration', courseId: 'biology' }],
+    ['find_related', { noteId: 'respiration', noteIds: ['chemiosmosis'] }],
+    ['find_mentions', {}],
+    ['find_mentions', { noteIds: ['magna-carta'] }],
+    ['find_mentions', { courseId: 'biology' }],
+    ['find_mentions', { limit: 1 }],
+  ];
+  const answers = [];
+  for (const [tool, args] of calls) {
+    const result = await TOOL_HANDLERS[tool as 'find_related'](args, { source: 'agent' });
+    answers.push({ tool, args, result: result.ok ? result.value : result });
+  }
+  const path = join(process.cwd(), 'src/lib/related/fixtures/tools.json');
+  const text = `${JSON.stringify(answers, null, 1)}\n`;
+  if (process.env.NB_GENERATE_PARITY) writeFileSync(path, text);
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(JSON.parse(text));
+});

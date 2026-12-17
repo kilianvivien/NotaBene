@@ -16,7 +16,7 @@
 //! parser to fall back to.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use notabene_docparse_client::protocol::{
@@ -30,12 +30,13 @@ const HELPER: &str = "notabene-docparse";
 
 /// The conversions in flight, by the id the webview chose for each, so
 /// `document_import_cancel` and quitting can kill them.
-#[derive(Default)]
+/// Cloned into the MCP server, which converts attachments without the webview.
+#[derive(Default, Clone)]
 pub struct DocumentJobs(
-    Mutex<HashMap<String, Slot>>,
+    Arc<Mutex<HashMap<String, Slot>>>,
     /// Cancels that named no running job: the job may be about to start (its
     /// document is still crossing IPC) or have just finished. Bounded.
-    Mutex<VecDeque<String>>,
+    Arc<Mutex<VecDeque<String>>>,
 );
 
 const REMEMBERED_CANCELS: usize = 32;
@@ -247,17 +248,7 @@ pub async fn document_pdf_page_text(
     let helper = helper();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let helper = helper?;
-        let size = std::fs::metadata(&path)
-            .map_err(|error| format!("read_failed:the attachment's file: {error}"))?
-            .len();
-        if size > MAX_INPUT_BYTES {
-            return Err(format!(
-                "too_large:the document is larger than {} MB",
-                MAX_INPUT_BYTES / (1024 * 1024)
-            ));
-        }
-        let bytes = std::fs::read(&path)
-            .map_err(|error| format!("read_failed:the attachment's file: {error}"))?;
+        let bytes = read_bounded(&path)?;
         let request = Request::PdfPageText {
             length: bytes.len() as u64,
             pages,
@@ -270,6 +261,61 @@ pub async fn document_pdf_page_text(
         jobs.finish(id);
     }
     result?
+}
+
+/// Read a stored file and convert it, for a caller in Rust: MCP's
+/// `read_attachment`. Registered like a webview job, so quitting kills it,
+/// and dropping the future (a timeout) kills it too.
+pub(crate) async fn convert_stored(
+    jobs: &DocumentJobs,
+    path: std::path::PathBuf,
+    filename: String,
+) -> Result<ImportedDocument, String> {
+    struct Running<'a> {
+        jobs: &'a DocumentJobs,
+        id: String,
+        slot: Slot,
+    }
+    impl Drop for Running<'_> {
+        fn drop(&mut self) {
+            // After a finished run there is no child left to kill.
+            self.slot.cancel();
+            self.jobs.finish(&self.id);
+        }
+    }
+    let id = format!("mcp-{}", rand::random::<u64>());
+    let running = Running {
+        slot: jobs.register(&id)?,
+        jobs,
+        id,
+    };
+    let helper = helper();
+    let slot = running.slot.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let helper = helper?;
+        let bytes = read_bounded(&path)?;
+        let request = Request::Convert {
+            filename,
+            length: bytes.len() as u64,
+        };
+        supervisor::run(&helper, &request, &bytes, &Limits::default(), &slot)
+    })
+    .await
+    .map_err(|error| format!("conversion_failed:{error}"))?
+}
+
+/// A stored file, refused before it is read when the helper would refuse it.
+fn read_bounded(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let size = std::fs::metadata(path)
+        .map_err(|error| format!("read_failed:the attachment's file: {error}"))?
+        .len();
+    if size > MAX_INPUT_BYTES {
+        return Err(format!(
+            "too_large:the document is larger than {} MB",
+            MAX_INPUT_BYTES / (1024 * 1024)
+        ));
+    }
+    std::fs::read(path).map_err(|error| format!("read_failed:the attachment's file: {error}"))
 }
 
 /// Kill a conversion the student walked away from. Unknown ids are fine: the

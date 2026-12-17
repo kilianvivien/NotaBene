@@ -19,6 +19,7 @@ pub mod model;
 pub mod notes;
 pub mod organization;
 pub mod pdf_index;
+pub mod related;
 pub mod tasks;
 pub mod transfer;
 pub mod vocabulary;

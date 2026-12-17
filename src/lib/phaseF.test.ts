@@ -602,6 +602,17 @@ describe('Phase F activity accounting', () => {
     const execute = vi.spyOn(TOOL_HANDLERS, 'list_tags');
     const read = vi.spyOn(TOOL_HANDLERS, 'read_note');
     const respond = vi.spyOn(mcp, 'respond');
+    // Every read the server answers itself (M3 steps 1–3).
+    const natives = [
+      'list_tasks',
+      'list_versions',
+      'read_version',
+      'list_annotations',
+      'read_attachment',
+      'find_mentions',
+      'find_related',
+    ] as const;
+    const others = natives.map((method) => vi.spyOn(TOOL_HANDLERS, method));
     vi.spyOn(mcp, 'onRequest').mockImplementation(async (receive) => {
       const request = { method: 'list_tags', args: null, client: { name: 'agent' } };
       receive({
@@ -611,6 +622,15 @@ describe('Phase F activity accounting', () => {
         args: { noteId: 'n', title: 'Lecture one' },
         nativeOutcome: { ok: true },
       });
+      for (const method of natives) {
+        receive({
+          ...request,
+          id: method,
+          method,
+          args: null,
+          nativeOutcome: { ok: true },
+        });
+      }
       receive({ ...request, id: 'two', nativeOutcome: { ok: false, error: 'failed' } });
       return () => {};
     });
@@ -618,11 +638,26 @@ describe('Phase F activity accounting', () => {
     stop();
     expect(execute).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
+    for (const other of others) expect(other).not.toHaveBeenCalled();
     expect(respond).not.toHaveBeenCalled();
-    expect(useMcpStore.getState().activities).toMatchObject([
-      { agentName: 'agent', status: 'failed', error: 'failed' },
-      { agentName: 'agent', status: 'succeeded', noteId: 'n', noteTitle: 'Lecture one' },
-    ]);
+    const activities = useMcpStore.getState().activities;
+    expect(activities).toHaveLength(natives.length + 2);
+    expect(activities[0]).toMatchObject({
+      agentName: 'agent',
+      status: 'failed',
+      error: 'failed',
+    });
+    expect(activities.at(-1)).toMatchObject({
+      agentName: 'agent',
+      status: 'succeeded',
+      noteId: 'n',
+      noteTitle: 'Lecture one',
+    });
+    for (const method of natives) {
+      expect(activities.find((entry) => entry.method === method)).toMatchObject({
+        status: 'succeeded',
+      });
+    }
     expect(useMcpStore.getState().activeRequests).toBe(0);
     expect(useUiStore.getState().agentBusy).toBe(false);
   });

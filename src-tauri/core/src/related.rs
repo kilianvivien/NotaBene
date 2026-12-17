@@ -1,0 +1,465 @@
+//! Which notes are about the same thing as this one.
+//!
+//! The native half of `src/lib/related/related.ts`, which the inspector and
+//! the in-app agent still run. No model and no index of its own: the words that
+//! set a note apart, looked for in the notes the search index already brought
+//! back, and a row is only ever shown with the words that put it there.
+//! `src/lib/related/fixtures/parity.json` holds the two copies together.
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+
+use crate::fold::search_fold;
+use crate::review::document::{children, sections, text};
+use crate::unicode::{byte_offset, collapse_whitespace, is_letter, is_mention_word, utf16_len};
+
+/// Rows shown, and the most a similarity pass is ever asked about.
+pub const MAX_RELATED: usize = 5;
+/// Enough to describe a note; FTS prefix terms cost more than they find past it.
+const MAX_KEY_TERMS: usize = 14;
+const TITLE_WEIGHT: f64 = 4.0;
+const HEADING_WEIGHT: f64 = 2.0;
+const TERMS_SHOWN: usize = 3;
+/// One shared word is a coincidence.
+const MIN_SHARED: usize = 2;
+/// Less than this much of what sets the note apart is not being about it.
+const MIN_SHARE: f64 = 0.12;
+/// A row far below the best one is there because the list had room.
+const MIN_OF_BEST: f64 = 0.35;
+const SAME_COURSE: f64 = 1.1;
+/// On the training split, weaker alternatives include many near-duplicate
+/// distractors, especially in French. Prefer fewer, high-confidence results.
+const MIN_RELATIVE_SIMILARITY: f64 = 0.98;
+const EXCERPT_UNITS: usize = 800;
+
+/// `transcription.heading` and `transcription.provenanceOf` in both locales,
+/// whatever the app is in now. A test reads the locale files.
+const TRANSCRIPT_HEADINGS: [&str; 2] = ["Transcript", "Transcription"];
+const TRANSCRIPT_PREFIXES: [&str; 2] = ["Transcript of", "Transcription de"];
+
+/// `STOPWORDS` in `src/lib/search/keywords.ts`. A test reads that file.
+#[rustfmt::skip]
+const STOPWORDS: &[&str] = &[
+    // English
+    "a", "about", "after", "again", "all", "also", "am", "an", "and", "any", "are", "as", "at",
+    "be", "because", "been", "before", "being", "between", "both", "but", "by", "can", "could",
+    "did", "do", "does", "doing", "done", "down", "during", "each", "explain", "few", "for",
+    "from", "further", "give", "had", "has", "have", "having", "he", "her", "here", "hers", "him",
+    "his", "how", "i", "if", "in", "into", "is", "it", "its", "just", "know", "like", "me",
+    "mean", "means", "more", "most", "much", "my", "no", "nor", "not", "of", "off", "on", "once",
+    "only", "or", "other", "our", "out", "over", "own", "said", "same", "say", "says", "she",
+    "should", "so", "some", "som", "such", "tell", "than", "that", "the", "their", "them", "then",
+    "there", "these", "they", "this", "those", "through", "to", "too", "under", "until", "up",
+    "very", "was", "we", "were", "what", "when", "where", "which", "while", "who", "whom",
+    "whose", "why", "will", "with", "would", "you", "your",
+    // French
+    "alors", "au", "aux", "aussi", "autre", "avait", "avec", "avoir", "bien", "ca", "car", "ce",
+    "cela", "ces", "cet", "cette", "ceux", "chaque", "comme", "comment", "dans", "de", "des",
+    "donc", "dont", "du", "elle", "elles", "en", "encore", "est", "et", "etait", "etaient",
+    "etre", "eux", "explique", "expliquer", "fait", "faire", "ici", "il", "ils", "je", "la", "le",
+    "les", "leur", "leurs", "lui", "ma", "mais", "me", "meme", "mes", "moi", "mon", "ne", "ni",
+    "nos", "notre", "nous", "on", "ont", "ou", "par", "parce", "pas", "peut", "plus", "pour",
+    "pourquoi", "quand", "que", "quel", "quelle", "quelles", "quels", "qui", "quoi", "sa", "sans",
+    "se", "ses", "si", "son", "sont", "sous", "sur", "ta", "te", "tes", "toi", "ton", "tous",
+    "tout", "toute", "toutes", "tu", "un", "une", "vos", "votre", "vous", "y",
+];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeyTerm {
+    /// What is searched for: folded and without a plural ending, because the
+    /// index matches prefixes.
+    pub key: String,
+    /// As the student wrote it.
+    pub text: String,
+    pub weight: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Candidate {
+    pub note_id: String,
+    pub title: String,
+    pub course_id: Option<String>,
+    pub doc: Value,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Related {
+    pub note_id: String,
+    pub title: String,
+    pub course_id: Option<String>,
+    /// The shared words, the most telling first.
+    pub terms: Vec<String>,
+    /// The note both are linked with, where that is the reason.
+    pub via: Option<String>,
+}
+
+/// A transcript in a note of its own, rather than one appended to a lecture.
+pub fn is_transcript_note(doc: &Value) -> bool {
+    let Some(first) = children(doc)
+        .first()
+        .filter(|node| node["type"] == "paragraph")
+    else {
+        return false;
+    };
+    let line = text(first);
+    TRANSCRIPT_PREFIXES.iter().any(|prefix| {
+        line.strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with(' '))
+    }) && children(first)
+        .iter()
+        .any(|node| node["type"] == "wikiLink")
+}
+
+/// The notes a document links to, in reading order, repeats included.
+pub fn outgoing_link_ids(doc: &Value) -> Vec<String> {
+    fn visit(node: &Value, ids: &mut Vec<String>) {
+        if node["type"] == "wikiLink" {
+            if let Some(id) = node["attrs"]["noteId"].as_str() {
+                ids.push(id.to_owned());
+            }
+        }
+        for child in children(node) {
+            visit(child, ids);
+        }
+    }
+    let mut ids = Vec::new();
+    for node in children(doc) {
+        visit(node, &mut ids);
+    }
+    ids
+}
+
+/// `/[\p{L}\p{N}]+/gu`. The mention class is that plus the underscore.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c == '_' || !is_mention_word(c))
+        .filter(|word| !word.is_empty())
+}
+
+/// Short tokens survive when they carry a digit or were written in capitals:
+/// `SN2`, `pH` and `TP` are exactly the terms a student searches for.
+fn is_content_word(word: &str, folded: &str) -> bool {
+    !folded.is_empty()
+        && !STOPWORDS.contains(&folded)
+        && (utf16_len(folded) >= 3
+            || word.bytes().any(|b| b.is_ascii_digit())
+            // `\p{Lu}`: Rust's property also holds Roman numerals, which are
+            // numbers rather than letters.
+            || word.chars().any(|c| is_letter(c) && c.is_uppercase()))
+}
+
+/// A plural and its singular are one word. Crude on purpose: a stem is only
+/// ever used as a prefix, so cutting too little is harmless.
+fn stem(folded: &str) -> &str {
+    let mut tail = folded.chars().rev();
+    let plural =
+        matches!(tail.next(), Some('s' | 'x')) && tail.next().is_some_and(|before| before != 's');
+    if plural && utf16_len(folded) > 4 {
+        &folded[..folded.len() - 1]
+    } else {
+        folded
+    }
+}
+
+struct Block {
+    text: String,
+    heading: bool,
+}
+
+/// The note's own blocks: what was said in the room is not what it is about.
+fn own_blocks(doc: &Value) -> Vec<Block> {
+    fn visit(node: &Value, blocks: &mut Vec<Block>) {
+        match node["type"].as_str() {
+            Some("codeBlock") => {}
+            Some(kind @ ("paragraph" | "heading")) => blocks.push(Block {
+                text: text(node),
+                heading: kind == "heading",
+            }),
+            _ => {
+                for child in children(node) {
+                    visit(child, blocks);
+                }
+            }
+        }
+    }
+    let headings = TRANSCRIPT_HEADINGS.map(String::from);
+    let said = sections(doc, &headings);
+    let mut blocks = Vec::new();
+    for (index, node) in children(doc).iter().enumerate() {
+        if !said.iter().any(|(range, _)| range.contains(&index)) {
+            visit(node, &mut blocks);
+        }
+    }
+    blocks
+}
+
+/// What the on-device sentence model is shown of a note.
+pub fn excerpt(title: &str, doc: &Value) -> String {
+    let mut parts = vec![title.to_owned()];
+    parts.extend(own_blocks(doc).into_iter().map(|block| block.text));
+    let mut line = collapse_whitespace(&parts.join(" "), " ");
+    // A cut inside a surrogate pair moves back to before it, where
+    // JavaScript's `slice` would leave half a character.
+    if let Some(end) = byte_offset(&line, EXCERPT_UNITS) {
+        line.truncate(end);
+    }
+    line
+}
+
+pub fn key_terms(title: &str, doc: &Value) -> Vec<KeyTerm> {
+    struct Seen {
+        text: String,
+        place: f64,
+        count: f64,
+    }
+    let mut order: Vec<String> = Vec::new();
+    let mut found: HashMap<String, Seen> = HashMap::new();
+    let mut add = |line: &str, place: f64| {
+        for word in words(line) {
+            let folded = search_fold(word);
+            if !is_content_word(word, &folded) {
+                continue;
+            }
+            let key = stem(&folded);
+            if let Some(seen) = found.get_mut(key) {
+                seen.count += 1.0;
+                seen.place = seen.place.max(place);
+            } else {
+                order.push(key.to_owned());
+                found.insert(
+                    key.to_owned(),
+                    Seen {
+                        text: word.to_owned(),
+                        place,
+                        count: 1.0,
+                    },
+                );
+            }
+        }
+    };
+    add(title, TITLE_WEIGHT);
+    for block in own_blocks(doc) {
+        add(
+            &block.text,
+            if block.heading { HEADING_WEIGHT } else { 1.0 },
+        );
+    }
+
+    let mut terms: Vec<KeyTerm> = order
+        .into_iter()
+        // A bare number (a year, a page, "Week 4") finds every other one.
+        .filter(|key| !key.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|key| {
+            let seen = found.remove(&key)?;
+            Some(KeyTerm {
+                // Short words are rarely what a note is about.
+                weight: seen.place
+                    * (1.0 + seen.count.ln())
+                    * (utf16_len(&key) as f64 / 6.0).min(1.0),
+                key,
+                text: seen.text,
+            })
+        })
+        .collect();
+    terms.sort_by(|left, right| right.weight.total_cmp(&left.weight));
+    terms.truncate(MAX_KEY_TERMS);
+    terms
+}
+
+/// Which of `terms` a candidate holds, in its title or in what was written.
+fn shared_terms<'a>(terms: &'a [KeyTerm], candidate: &Candidate) -> Vec<&'a KeyTerm> {
+    let mut tokens = std::collections::HashSet::new();
+    let mut read = |line: &str| {
+        let folded = search_fold(line);
+        tokens.extend(words(&folded).map(str::to_owned));
+    };
+    read(&candidate.title);
+    for block in own_blocks(&candidate.doc) {
+        read(&block.text);
+    }
+    terms
+        .iter()
+        .filter(|term| {
+            // A short key as a prefix is a different word: "cell" is not "cellist".
+            if utf16_len(&term.key) < 5 {
+                tokens.iter().any(|token| stem(token) == term.key)
+            } else {
+                tokens.iter().any(|token| token.starts_with(&term.key))
+            }
+        })
+        .collect()
+}
+
+pub fn rank(course_id: Option<&str>, terms: &[KeyTerm], candidates: &[Candidate]) -> Vec<Related> {
+    let shared: Vec<_> = candidates
+        .iter()
+        .map(|candidate| (candidate, shared_terms(terms, candidate)))
+        .collect();
+    let mut holders: HashMap<&str, f64> = HashMap::new();
+    for (_, terms) in &shared {
+        for term in terms {
+            *holders.entry(&term.key).or_default() += 1.0;
+        }
+    }
+    // A word half the candidates hold says little about any of them.
+    let value = |term: &KeyTerm| {
+        let held = holders.get(term.key.as_str()).copied().unwrap_or(1.0);
+        term.weight * (1.0 + candidates.len() as f64 / held).ln()
+    };
+    let total = match terms.iter().map(|term| term.weight).sum::<f64>() {
+        0.0 => 1.0,
+        sum => sum,
+    };
+
+    let mut scored: Vec<_> = shared
+        .into_iter()
+        .filter(|(_, terms)| {
+            terms.len() >= MIN_SHARED
+                && terms.iter().map(|term| term.weight).sum::<f64>() / total >= MIN_SHARE
+        })
+        .map(|(candidate, mut terms)| {
+            let course =
+                if candidate.course_id.is_some() && candidate.course_id.as_deref() == course_id {
+                    SAME_COURSE
+                } else {
+                    1.0
+                };
+            let score = terms.iter().map(|term| value(term)).sum::<f64>() * course;
+            terms.sort_by(|left, right| value(right).total_cmp(&value(left)));
+            (candidate, terms, score)
+        })
+        .collect();
+    scored.sort_by(|left, right| right.2.total_cmp(&left.2));
+    let best = scored.first().map_or(0.0, |row| row.2);
+    scored
+        .into_iter()
+        .filter(|(_, _, score)| *score >= best * MIN_OF_BEST)
+        .take(MAX_RELATED)
+        .map(|(candidate, terms, _)| Related {
+            note_id: candidate.note_id.clone(),
+            title: candidate.title.clone(),
+            course_id: candidate.course_id.clone(),
+            terms: terms
+                .into_iter()
+                .take(TERMS_SHOWN)
+                .map(|term| term.text.clone())
+                .collect(),
+            via: None,
+        })
+        .collect()
+}
+
+/// Let a local model drop weak alternatives from the lexical list. It never
+/// adds a row or a reason, and scores that are not one per row are ignored.
+pub fn prune(related: Vec<Related>, scores: &[f64]) -> Vec<Related> {
+    let usable = scores.len() == related.len()
+        && scores
+            .iter()
+            .all(|score| score.is_finite() && score.abs() <= 1.001);
+    let best = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if !usable || best <= 0.0 {
+        return related;
+    }
+    related
+        .into_iter()
+        .zip(scores)
+        .enumerate()
+        // Keep the strongest lexical match even if the language is ambiguous.
+        .filter(|(index, (_, score))| *index == 0 || **score >= best * MIN_RELATIVE_SIMILARITY)
+        .map(|(_, (row, _))| row)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn matches_the_typescript_rules_on_the_shared_corpus() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../src/lib/related/fixtures/parity.json"
+        ))
+        .unwrap();
+        let notes: Vec<Candidate> = fixture["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|note| Candidate {
+                note_id: note["id"].as_str().unwrap().into(),
+                title: note["title"].as_str().unwrap().into(),
+                course_id: note["courseId"].as_str().map(String::from),
+                doc: note["doc"].clone(),
+            })
+            .collect();
+        assert!(notes.len() > 20);
+        for (note, expected) in notes.iter().zip(fixture["notes"].as_array().unwrap()) {
+            let terms = key_terms(&note.title, &note.doc);
+            let wanted = expected["terms"].as_array().unwrap();
+            assert_eq!(terms.len(), wanted.len(), "{}", note.note_id);
+            for (term, wanted) in terms.iter().zip(wanted) {
+                assert_eq!(json!([term.key, term.text]), json!([wanted[0], wanted[1]]));
+                assert!((term.weight - wanted[2].as_f64().unwrap()).abs() < 1e-9);
+            }
+            assert_eq!(excerpt(&note.title, &note.doc), expected["excerpt"]);
+            assert_eq!(is_transcript_note(&note.doc), expected["transcript"]);
+            assert_eq!(json!(outgoing_link_ids(&note.doc)), expected["links"]);
+            let others: Vec<_> = notes
+                .iter()
+                .filter(|other| other.note_id != note.note_id)
+                .cloned()
+                .collect();
+            let rows: Vec<_> = rank(note.course_id.as_deref(), &terms, &others)
+                .into_iter()
+                .map(|row| json!([row.note_id, row.terms]))
+                .collect();
+            assert_eq!(json!(rows), expected["ranked"], "{}", note.note_id);
+        }
+    }
+
+    #[test]
+    fn word_lists_are_the_webviews() {
+        let keywords = include_str!("../../../src/lib/search/keywords.ts");
+        let list = keywords.split_once("new Set([").unwrap().1;
+        let list = list.split_once("]);").unwrap().0;
+        let words: Vec<_> = list.split('\'').skip(1).step_by(2).collect();
+        assert_eq!(words, STOPWORDS);
+        for (index, locale) in [
+            include_str!("../../../src/locales/en/common.json"),
+            include_str!("../../../src/locales/fr/common.json"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let strings: Value = serde_json::from_str(locale).unwrap();
+            let strings = &strings["transcription"];
+            assert_eq!(strings["heading"], TRANSCRIPT_HEADINGS[index]);
+            assert_eq!(strings["provenanceOf"], TRANSCRIPT_PREFIXES[index]);
+        }
+    }
+
+    #[test]
+    fn similarity_only_removes_rows_and_ignores_bad_scores() {
+        let rows: Vec<Related> = ["one", "two", "three"]
+            .map(|id| Related {
+                note_id: id.into(),
+                title: id.into(),
+                course_id: None,
+                terms: vec![],
+                via: None,
+            })
+            .into();
+        let kept = |scores: &[f64]| prune(rows.clone(), scores).len();
+        assert_eq!(kept(&[0.95, 0.94, 0.88]), 2);
+        assert_eq!(kept(&[0.5, 0.95, 0.95]), 3);
+        for bad in [
+            &[0.95, f64::NAN, 0.5][..],
+            &[0.9, 0.1],
+            &[],
+            &[2.0, 0.1, 0.1],
+            &[-0.2, -0.5, -0.9],
+        ] {
+            assert_eq!(kept(bad), 3, "{bad:?}");
+        }
+    }
+}

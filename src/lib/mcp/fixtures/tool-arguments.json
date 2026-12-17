@@ -1,0 +1,1275 @@
+[
+ {
+  "tool": "list_notes",
+  "args": {
+   "scope": "all",
+   "limit": 0
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — scope: Invalid option: expected one of \"live\"|\"archived\"|\"trashed\"; limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "live",
+      "archived",
+      "trashed"
+     ],
+     "path": [
+      "scope"
+     ],
+     "message": "Invalid option: expected one of \"live\"|\"archived\"|\"trashed\""
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_notes",
+  "args": {
+   "limit": 501
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — limit: Too big: expected number to be <=500",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=500"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "search_notes",
+  "args": {
+   "query": "",
+   "limit": 201
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — query: Too small: expected string to have >=1 characters; limit: Too big: expected number to be <=200",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "query"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 200,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=200"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_note",
+  "args": {
+   "noteId": "",
+   "format": "html"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; format: Invalid option: expected one of \"json\"|\"markdown\"|\"blocks\"|\"both\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "json",
+      "markdown",
+      "blocks",
+      "both"
+     ],
+     "path": [
+      "format"
+     ],
+     "message": "Invalid option: expected one of \"json\"|\"markdown\"|\"blocks\"|\"both\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {},
+  "error": null
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "status": [
+    "todo",
+    "bogus",
+    "x"
+   ],
+   "courseId": null,
+   "parentId": null
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — status.1: Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\"; status.2: Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\"",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "todo",
+      "inProgress",
+      "done"
+     ],
+     "path": [
+      "status",
+      1
+     ],
+     "message": "Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\""
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "todo",
+      "inProgress",
+      "done"
+     ],
+     "path": [
+      "status",
+      2
+     ],
+     "message": "Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "scope": "x",
+   "sort": "y",
+   "limit": 0,
+   "offset": -1
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — scope: Invalid option: expected one of \"live\"|\"trashed\"|\"all\"; sort: Invalid option: expected one of \"due\"|\"created\"|\"updated\"|\"priority\"|\"manual\"; limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "live",
+      "trashed",
+      "all"
+     ],
+     "path": [
+      "scope"
+     ],
+     "message": "Invalid option: expected one of \"live\"|\"trashed\"|\"all\""
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "due",
+      "created",
+      "updated",
+      "priority",
+      "manual"
+     ],
+     "path": [
+      "sort"
+     ],
+     "message": "Invalid option: expected one of \"due\"|\"created\"|\"updated\"|\"priority\"|\"manual\""
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": true,
+     "path": [
+      "offset"
+     ],
+     "message": "Too small: expected number to be >=0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "limit": 501,
+   "dueBefore": "soon"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime; limit: Too big: expected number to be <=500",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=500"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "limit": -3
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-10-05T10:00Z"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-02-30T10:00:00Z"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-10-05T10:00:00"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-10-05T10:00:00+02:00",
+   "scope": "all",
+   "sort": "manual"
+  },
+  "error": null
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2028-02-29T10:00:00.123456Z"
+  },
+  "error": null
+ },
+ {
+  "tool": "list_versions",
+  "args": {
+   "noteId": "",
+   "limit": 101
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; limit: Too big: expected number to be <=100",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 100,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_versions",
+  "args": {
+   "noteId": "n",
+   "limit": 0
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_version",
+  "args": {
+   "noteId": "",
+   "versionId": "",
+   "format": "json"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; versionId: Too small: expected string to have >=1 characters; format: Invalid option: expected one of \"markdown\"|\"blocks\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "versionId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "markdown",
+      "blocks"
+     ],
+     "path": [
+      "format"
+     ],
+     "message": "Invalid option: expected one of \"markdown\"|\"blocks\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_version",
+  "args": {
+   "noteId": "n",
+   "versionId": "v",
+   "format": "blocks"
+  },
+  "error": null
+ },
+ {
+  "tool": "list_annotations",
+  "args": {
+   "noteId": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "",
+   "attachmentId": "",
+   "maxChars": 5
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; attachmentId: Too small: expected string to have >=1 characters — call list_annotations on the note for its attachments’ ids; maxChars: Too small: expected number to be >=1000",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "attachmentId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1000,
+     "inclusive": true,
+     "path": [
+      "maxChars"
+     ],
+     "message": "Too small: expected number to be >=1000"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "a",
+   "attachmentId": "b",
+   "maxChars": 60001
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — maxChars: Too big: expected number to be <=60000",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 60000,
+     "inclusive": true,
+     "path": [
+      "maxChars"
+     ],
+     "message": "Too big: expected number to be <=60000"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "a",
+   "attachmentId": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — attachmentId: Too small: expected string to have >=1 characters — call list_annotations on the note for its attachments’ ids",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "attachmentId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "a",
+   "attachmentId": "b",
+   "offset": 12,
+   "maxChars": 1000
+  },
+  "error": null
+ },
+ {
+  "tool": "find_mentions",
+  "args": {},
+  "error": null
+ },
+ {
+  "tool": "find_mentions",
+  "args": {
+   "noteIds": [
+    "a",
+    ""
+   ],
+   "courseId": "",
+   "limit": 501
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds.1: Too small: expected string to have >=1 characters; courseId: Too small: expected string to have >=1 characters; limit: Too big: expected number to be <=500",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds",
+      1
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "courseId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=500"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {
+   "noteIds": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds: Too big: expected array to have <=500 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "noteIds"
+     ],
+     "message": "Too big: expected array to have <=500 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "",
+   "courseId": "",
+   "noteIds": [
+    ""
+   ],
+   "limit": 101
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; courseId: Too small: expected string to have >=1 characters; noteIds.0: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "courseId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds",
+      0
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 100,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "n",
+   "noteIds": [
+    "a"
+   ],
+   "limit": 100
+  },
+  "error": null
+ }
+]

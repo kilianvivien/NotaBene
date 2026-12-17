@@ -138,22 +138,24 @@ pub fn count(store: &Store, query: &NoteQuery) -> DbResult<i64> {
 /// on every new filter, both share [`build_note_query`] and differ only in the
 /// projection and the ordering.
 pub fn search(store: &Store, query: &NoteQuery) -> DbResult<Vec<NoteMatch>> {
-    store.with(|connection| {
-        let (sql, binds) = build_note_query(query, Projection::Ranked)?;
-        let mut statement = connection.prepare(&sql)?;
-        let rows = statement
-            .query_map(params_from_iter(binds.iter()), |row| {
-                Ok((row_to_summary(row)?, row.get::<_, f64>("score")?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+    store.with(|connection| search_in(connection, query))
+}
 
-        let (summaries, scores): (Vec<NoteSummary>, Vec<f64>) = rows.into_iter().unzip();
-        Ok(attach_tags(connection, summaries)?
-            .into_iter()
-            .zip(scores)
-            .map(|(note, score)| NoteMatch { note, score })
-            .collect())
-    })
+pub(crate) fn search_in(connection: &Connection, query: &NoteQuery) -> DbResult<Vec<NoteMatch>> {
+    let (sql, binds) = build_note_query(query, Projection::Ranked)?;
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement
+        .query_map(params_from_iter(binds.iter()), |row| {
+            Ok((row_to_summary(row)?, row.get::<_, f64>("score")?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let (summaries, scores): (Vec<NoteSummary>, Vec<f64>) = rows.into_iter().unzip();
+    Ok(attach_tags(connection, summaries)?
+        .into_iter()
+        .zip(scores)
+        .map(|(note, score)| NoteMatch { note, score })
+        .collect())
 }
 
 #[derive(PartialEq)]
@@ -512,7 +514,7 @@ pub fn get_details(store: &Store, note_id: &str) -> DbResult<Option<NoteDetails>
     })
 }
 
-pub(super) fn get_in(connection: &Connection, note_id: &str) -> DbResult<Option<Note>> {
+pub(crate) fn get_in(connection: &Connection, note_id: &str) -> DbResult<Option<Note>> {
     let mut statement = connection.prepare(
         "SELECT id, course_id, section_id, title, doc_json, plain_text, pinned, archived, \
              trashed_at, created_at, updated_at, \"order\", import_key, imported_at, \
@@ -1342,25 +1344,27 @@ pub(crate) fn resolve_id_links_in(connection: &Connection, notes: &[Note]) -> Db
 }
 
 pub fn list_backlinks(store: &Store, note_id: &str) -> DbResult<Vec<Backlink>> {
-    store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT n.id, n.title, substr(n.plain_text, 1, 200), n.updated_at
-             FROM note_links l JOIN notes n ON n.id = l.source_id
-             WHERE l.target_id = ? AND n.trashed_at IS NULL
-             ORDER BY n.updated_at DESC",
-        )?;
-        let rows = statement
-            .query_map([note_id], |row| {
-                Ok(Backlink {
-                    source_id: row.get(0)?,
-                    source_title: row.get(1)?,
-                    snippet: row.get(2)?,
-                    updated_at: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    })
+    store.with(|connection| list_backlinks_in(connection, note_id))
+}
+
+pub(crate) fn list_backlinks_in(connection: &Connection, note_id: &str) -> DbResult<Vec<Backlink>> {
+    let mut statement = connection.prepare(
+        "SELECT n.id, n.title, substr(n.plain_text, 1, 200), n.updated_at
+         FROM note_links l JOIN notes n ON n.id = l.source_id
+         WHERE l.target_id = ? AND n.trashed_at IS NULL
+         ORDER BY n.updated_at DESC",
+    )?;
+    let rows = statement
+        .query_map([note_id], |row| {
+            Ok(Backlink {
+                source_id: row.get(0)?,
+                source_title: row.get(1)?,
+                snippet: row.get(2)?,
+                updated_at: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 /// Walk the document once for the denormalised `has_*` flags.
@@ -1472,24 +1476,68 @@ pub fn purge(store: &Store, note_id: &str) -> DbResult<()> {
 }
 
 pub fn list_snapshots(store: &Store, note_id: &str) -> DbResult<Vec<SnapshotMeta>> {
+    store.with(|connection| list_snapshots_in(connection, note_id, -1))
+}
+
+/// Newest first. SQLite reads a negative limit as no limit.
+fn list_snapshots_in(
+    connection: &Connection,
+    note_id: &str,
+    limit: i64,
+) -> DbResult<Vec<SnapshotMeta>> {
+    let mut statement = connection.prepare(
+        "SELECT id, note_id, title, cause, run_id, created_at FROM snapshots \
+         WHERE note_id = ? ORDER BY created_at DESC LIMIT ?",
+    )?;
+    let rows = statement
+        .query_map(rusqlite::params![note_id, limit], |row| {
+            Ok(SnapshotMeta {
+                id: row.get(0)?,
+                note_id: row.get(1)?,
+                title: row.get(2)?,
+                cause: row.get(3)?,
+                run_id: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub struct NoteVersions {
+    pub updated_at: String,
+    pub versions: Vec<SnapshotMeta>,
+    /// Every version the note has, the returned page included.
+    pub total: i64,
+}
+
+/// The note's revision and its newest versions, from one snapshot: a token
+/// read apart from the list could name a save the list does not show.
+pub fn versions(store: &Store, note_id: &str, limit: i64) -> DbResult<Option<NoteVersions>> {
     store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, note_id, title, cause, run_id, created_at FROM snapshots \
-             WHERE note_id = ? ORDER BY created_at DESC",
+        let tx = connection.unchecked_transaction()?;
+        let updated_at: Option<String> = tx
+            .query_row(
+                "SELECT updated_at FROM notes WHERE id = ?",
+                [note_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(updated_at) = updated_at else {
+            return Ok(None);
+        };
+        let versions = list_snapshots_in(&tx, note_id, limit)?;
+        let total = tx.query_row(
+            "SELECT count(*) FROM snapshots WHERE note_id = ?",
+            [note_id],
+            |row| row.get(0),
         )?;
-        let rows = statement
-            .query_map([note_id], |row| {
-                Ok(SnapshotMeta {
-                    id: row.get(0)?,
-                    note_id: row.get(1)?,
-                    title: row.get(2)?,
-                    cause: row.get(3)?,
-                    run_id: row.get(4)?,
-                    created_at: row.get(5)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
+        tx.commit()?;
+        Ok(Some(NoteVersions {
+            updated_at,
+            versions,
+            total,
+        }))
     })
 }
 

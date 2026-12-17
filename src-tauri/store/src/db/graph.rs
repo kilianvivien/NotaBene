@@ -37,30 +37,32 @@ const TAG_SEPARATOR: char = '\u{1f}';
 /// `mentions` is opt-in because it is the expensive half: it reads every
 /// note's text, where the graph itself reads none.
 pub fn read(store: &Store, mentions: bool) -> DbResult<LibraryGraph> {
-    store.with(|connection| {
-        let index = if mentions {
-            title_index(connection)?
-        } else {
-            None
-        };
-        let (nodes, mut mentions) = nodes(connection, index.as_ref())?;
-        let edges = edges(connection)?;
-        if !mentions.is_empty() {
-            let live: HashSet<_> = nodes.iter().map(|note| note.id.as_str()).collect();
-            let linked: HashSet<_> = edges
-                .iter()
-                .map(|edge| (edge.source_id.as_str(), edge.target_id.as_str()))
-                .collect();
-            mentions.retain(|edge| {
-                live.contains(edge.target_id.as_str())
-                    && !linked.contains(&(edge.source_id.as_str(), edge.target_id.as_str()))
-            });
-        }
-        Ok(LibraryGraph {
-            nodes,
-            edges,
-            mentions,
-        })
+    store.with(|connection| read_in(connection, mentions))
+}
+
+pub(crate) fn read_in(connection: &Connection, mentions: bool) -> DbResult<LibraryGraph> {
+    let index = if mentions {
+        title_index(connection)?
+    } else {
+        None
+    };
+    let (nodes, mut mentions) = nodes(connection, index.as_ref())?;
+    let edges = edges(connection)?;
+    if !mentions.is_empty() {
+        let live: HashSet<_> = nodes.iter().map(|note| note.id.as_str()).collect();
+        let linked: HashSet<_> = edges
+            .iter()
+            .map(|edge| (edge.source_id.as_str(), edge.target_id.as_str()))
+            .collect();
+        mentions.retain(|edge| {
+            live.contains(edge.target_id.as_str())
+                && !linked.contains(&(edge.source_id.as_str(), edge.target_id.as_str()))
+        });
+    }
+    Ok(LibraryGraph {
+        nodes,
+        edges,
+        mentions,
     })
 }
 

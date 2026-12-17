@@ -1104,7 +1104,15 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     if (cancelled) return cancelled;
     const parsed = ListTasksArgs.safeParse(args ?? {});
     if (!parsed.success) return invalidArguments(parsed.error.issues);
-    return listTasksCommand(parsed.data, context);
+    // Due dates are stored as UTC and compared as text, so an offset has to
+    // become the same instant in that form first. The native read does too.
+    const { dueBefore } = parsed.data;
+    return listTasksCommand(
+      dueBefore === undefined
+        ? parsed.data
+        : { ...parsed.data, dueBefore: new Date(dueBefore).toISOString() },
+      context,
+    );
   },
 
   async create_task(args: unknown, context: CommandContext) {
@@ -1217,13 +1225,14 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     }
     const body = withoutImportedImages(text.value);
     const { offset, maxChars } = parsed.data;
-    const end = Math.min(body.length, offset + maxChars);
+    const start = Math.min(body.length, pairStart(body, offset));
+    const end = pairStart(body, Math.min(body.length, start + maxChars));
     return ok({
       attachmentId: attachment.value.id,
       name: attachment.value.name,
       totalChars: body.length,
       offset,
-      text: body.slice(offset, end),
+      text: body.slice(start, end),
       nextOffset: end < body.length ? end : null,
     });
   },
@@ -1448,6 +1457,17 @@ async function findAttachment(
 
 /** Imported images arrive as `nb-import-asset:` placeholders that mean
  * nothing outside an import; to a reader they are noise. */
+/**
+ * `at`, or one before it when it falls between the halves of a surrogate
+ * pair, so a page never carries half a character and the next page starts on
+ * it. The native read pages the same way.
+ */
+function pairStart(text: string, at: number): number {
+  const low = text.charCodeAt(at);
+  const high = text.charCodeAt(at - 1);
+  return low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff ? at - 1 : at;
+}
+
 function withoutImportedImages(markdown: string): string {
   return markdown.replaceAll(/!\[[^\]]*\]\(nb-import-asset:[^)]*\)\n?/g, '');
 }

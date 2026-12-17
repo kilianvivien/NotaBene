@@ -12,6 +12,7 @@ pub mod ics;
 pub mod js;
 pub mod markdown;
 pub mod mentions;
+pub mod related;
 pub mod search;
 pub mod sources;
 pub mod transcript;

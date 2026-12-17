@@ -1,0 +1,874 @@
+[
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "photosynthesis"
+  },
+  "result": {
+   "noteId": "photosynthesis",
+   "title": "Photosynthesis",
+   "related": [
+    {
+     "noteId": "respiration",
+     "title": "Cellular respiration",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "cycle",
+      "electron",
+      "transport"
+     ]
+    },
+    {
+     "noteId": "chemiosmosis",
+     "title": "Week 6 — chemiosmosis",
+     "courseId": "biochemistry",
+     "reason": "shares_terms",
+     "terms": [
+      "thylakoid",
+      "membrane",
+      "proton"
+     ]
+    }
+   ],
+   "total": 2
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "respiration"
+  },
+  "result": {
+   "noteId": "respiration",
+   "title": "Cellular respiration",
+   "related": [
+    {
+     "noteId": "appended",
+     "title": "Seminar — Pyruvate",
+     "courseId": "biology",
+     "reason": "linked_from"
+    },
+    {
+     "noteId": "photosynthesis",
+     "title": "Photosynthesis",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "electron",
+      "transport",
+      "cycle"
+     ]
+    },
+    {
+     "noteId": "chemiosmosis",
+     "title": "Week 6 — chemiosmosis",
+     "courseId": "biochemistry",
+     "reason": "shares_terms",
+     "terms": [
+      "protons",
+      "synthase",
+      "gradient"
+     ]
+    }
+   ],
+   "total": 3
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "chemiosmosis"
+  },
+  "result": {
+   "noteId": "chemiosmosis",
+   "title": "Week 6 — chemiosmosis",
+   "related": [
+    {
+     "noteId": "appended",
+     "title": "Seminar — Pyruvate",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "chemiosmosis",
+      "energy",
+      "mitochondria"
+     ]
+    },
+    {
+     "noteId": "photosynthesis",
+     "title": "Photosynthesis",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "proton",
+      "membrane",
+      "thylakoid"
+     ]
+    },
+    {
+     "noteId": "respiration",
+     "title": "Cellular respiration",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "proton",
+      "synthase",
+      "gradient"
+     ]
+    }
+   ],
+   "total": 3
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "mitosis"
+  },
+  "result": {
+   "noteId": "mitosis",
+   "title": "Mitosis",
+   "related": [
+    {
+     "noteId": "meiosis",
+     "title": "Meiosis and gametes",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "Prophase",
+      "anaphase",
+      "Chromosomes"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "meiosis"
+  },
+  "result": {
+   "noteId": "meiosis",
+   "title": "Meiosis and gametes",
+   "related": [
+    {
+     "noteId": "mitosis",
+     "title": "Mitosis",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "chromosomes",
+      "prophase",
+      "chromatids"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "elasticity"
+  },
+  "result": {
+   "noteId": "elasticity",
+   "title": "Price elasticity of demand",
+   "related": [
+    {
+     "noteId": "tax-incidence",
+     "title": "Who pays a tax",
+     "courseId": "economics",
+     "reason": "shares_terms",
+     "terms": [
+      "Price",
+      "demand",
+      "Inelastic"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "tax-incidence"
+  },
+  "result": {
+   "noteId": "tax-incidence",
+   "title": "Who pays a tax",
+   "related": [
+    {
+     "noteId": "elasticity",
+     "title": "Price elasticity of demand",
+     "courseId": "economics",
+     "reason": "shares_terms",
+     "terms": [
+      "elastic",
+      "inelastic",
+      "tobacco"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "keynes"
+  },
+  "result": {
+   "noteId": "keynes",
+   "title": "Keynes and effective demand",
+   "related": [
+    {
+     "noteId": "new-deal",
+     "title": "The New Deal",
+     "courseId": "history",
+     "reason": "shares_terms",
+     "terms": [
+      "Keynes",
+      "spending",
+      "employment"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "new-deal"
+  },
+  "result": {
+   "noteId": "new-deal",
+   "title": "The New Deal",
+   "related": [
+    {
+     "noteId": "keynes",
+     "title": "Keynes and effective demand",
+     "courseId": "economics",
+     "reason": "shares_terms",
+     "terms": [
+      "spending",
+      "employment",
+      "Depression"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "magna-carta"
+  },
+  "result": {
+   "noteId": "magna-carta",
+   "title": "Magna Carta",
+   "related": [
+    {
+     "noteId": "habeas",
+     "title": "Habeas corpus",
+     "courseId": "law",
+     "reason": "mentioned_by"
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "habeas"
+  },
+  "result": {
+   "noteId": "habeas",
+   "title": "Habeas corpus",
+   "related": [
+    {
+     "noteId": "magna-carta",
+     "title": "Magna Carta",
+     "courseId": "history",
+     "reason": "mentions"
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "consideration"
+  },
+  "result": {
+   "noteId": "consideration",
+   "title": "Consideration in contract",
+   "related": [],
+   "total": 0
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "reading-week"
+  },
+  "result": {
+   "noteId": "reading-week",
+   "title": "Reading list, week 3",
+   "related": [],
+   "total": 0
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "bloc-constitutionnalite"
+  },
+  "result": {
+   "noteId": "bloc-constitutionnalite",
+   "title": "Le bloc de constitutionnalité",
+   "related": [
+    {
+     "noteId": "qpc",
+     "title": "La QPC",
+     "courseId": "droit",
+     "reason": "shares_terms",
+     "terms": [
+      "constitutionnalité",
+      "bloc",
+      "Conseil"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "qpc"
+  },
+  "result": {
+   "noteId": "qpc",
+   "title": "La QPC",
+   "related": [
+    {
+     "noteId": "bloc-constitutionnalite",
+     "title": "Le bloc de constitutionnalité",
+     "courseId": "droit",
+     "reason": "shares_terms",
+     "terms": [
+      "constitutionnalité",
+      "Conseil",
+      "constitutionnel"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "service-public"
+  },
+  "result": {
+   "noteId": "service-public",
+   "title": "Le service public",
+   "related": [
+    {
+     "noteId": "responsabilite",
+     "title": "Responsabilité administrative",
+     "courseId": "droit",
+     "reason": "shares_terms",
+     "terms": [
+      "service",
+      "public",
+      "Blanco"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "responsabilite"
+  },
+  "result": {
+   "noteId": "responsabilite",
+   "title": "Responsabilité administrative",
+   "related": [
+    {
+     "noteId": "service-public",
+     "title": "Le service public",
+     "courseId": "droit",
+     "reason": "shares_terms",
+     "terms": [
+      "Blanco",
+      "service",
+      "Arrêt"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "fourier"
+  },
+  "result": {
+   "noteId": "fourier",
+   "title": "Fourier series",
+   "related": [
+    {
+     "noteId": "harmonics",
+     "title": "Timbre and harmonics",
+     "courseId": "music",
+     "reason": "shares_terms",
+     "terms": [
+      "Fourier",
+      "periodic",
+      "harmonic"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "harmonics"
+  },
+  "result": {
+   "noteId": "harmonics",
+   "title": "Timbre and harmonics",
+   "related": [
+    {
+     "noteId": "fourier",
+     "title": "Fourier series",
+     "courseId": "maths",
+     "reason": "shares_terms",
+     "terms": [
+      "harmonics",
+      "periodic",
+      "Fourier"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "linear-maps"
+  },
+  "result": {
+   "noteId": "linear-maps",
+   "title": "Linear maps",
+   "related": [
+    {
+     "noteId": "eigen",
+     "title": "Eigenvalues",
+     "courseId": "maths",
+     "reason": "shares_terms",
+     "terms": [
+      "Linear",
+      "Kernel",
+      "matrix"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "eigen"
+  },
+  "result": {
+   "noteId": "eigen",
+   "title": "Eigenvalues",
+   "related": [
+    {
+     "noteId": "linear-maps",
+     "title": "Linear maps",
+     "courseId": "maths",
+     "reason": "shares_terms",
+     "terms": [
+      "linear",
+      "kernel",
+      "matrix"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "milgram"
+  },
+  "result": {
+   "noteId": "milgram",
+   "title": "Milgram’s obedience experiment",
+   "related": [
+    {
+     "noteId": "research-ethics",
+     "title": "Ethics of experiments",
+     "courseId": "methods",
+     "reason": "shares_terms",
+     "terms": [
+      "experiment",
+      "Milgram",
+      "deception"
+     ]
+    },
+    {
+     "noteId": "arendt",
+     "title": "Arendt and the banality of evil",
+     "courseId": "philosophy",
+     "reason": "shares_terms",
+     "terms": [
+      "obedience",
+      "Milgram",
+      "authority"
+     ]
+    }
+   ],
+   "total": 2
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "research-ethics"
+  },
+  "result": {
+   "noteId": "research-ethics",
+   "title": "Ethics of experiments",
+   "related": [
+    {
+     "noteId": "milgram",
+     "title": "Milgram’s obedience experiment",
+     "courseId": "psychology",
+     "reason": "shares_terms",
+     "terms": [
+      "experiments",
+      "Ethics",
+      "Deception"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "arendt"
+  },
+  "result": {
+   "noteId": "arendt",
+   "title": "Arendt and the banality of evil",
+   "related": [
+    {
+     "noteId": "milgram",
+     "title": "Milgram’s obedience experiment",
+     "courseId": "psychology",
+     "reason": "shares_terms",
+     "terms": [
+      "Obedience",
+      "authority",
+      "Milgram"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "memory"
+  },
+  "result": {
+   "noteId": "memory",
+   "title": "Working memory",
+   "related": [],
+   "total": 0
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "revolution"
+  },
+  "result": {
+   "noteId": "revolution",
+   "title": "La nuit du 4 août 1789",
+   "related": [
+    {
+     "noteId": "cahiers",
+     "title": "Les cahiers de doléances",
+     "courseId": "histoire",
+     "reason": "shares_terms",
+     "terms": [
+      "droits",
+      "privilèges",
+      "féodaux"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "cahiers"
+  },
+  "result": {
+   "noteId": "cahiers",
+   "title": "Les cahiers de doléances",
+   "related": [
+    {
+     "noteId": "revolution",
+     "title": "La nuit du 4 août 1789",
+     "courseId": "histoire",
+     "reason": "shares_terms",
+     "terms": [
+      "privilèges",
+      "féodaux",
+      "droits"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "congres-vienne"
+  },
+  "result": {
+   "noteId": "congres-vienne",
+   "title": "Le congrès de Vienne",
+   "related": [],
+   "total": 0
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "transcript"
+  },
+  "result": {
+   "noteId": "transcript",
+   "title": "Transcription — Séminaire",
+   "related": [
+    {
+     "noteId": "appended",
+     "title": "Seminar — Pyruvate",
+     "courseId": "biology",
+     "reason": "links_to"
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "appended"
+  },
+  "result": {
+   "noteId": "appended",
+   "title": "Seminar — Pyruvate",
+   "related": [
+    {
+     "noteId": "respiration",
+     "title": "Cellular respiration",
+     "courseId": "biology",
+     "reason": "links_to"
+    },
+    {
+     "noteId": "transcript",
+     "title": "Transcription — Séminaire",
+     "courseId": "biology",
+     "reason": "linked_from"
+    },
+    {
+     "noteId": "chemiosmosis",
+     "title": "Week 6 — chemiosmosis",
+     "courseId": "biochemistry",
+     "reason": "shares_terms",
+     "terms": [
+      "Mitochondria",
+      "Energy",
+      "chemiosmosis"
+     ]
+    }
+   ],
+   "total": 3
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "respiration",
+   "limit": 1
+  },
+  "result": {
+   "noteId": "respiration",
+   "title": "Cellular respiration",
+   "related": [
+    {
+     "noteId": "appended",
+     "title": "Seminar — Pyruvate",
+     "courseId": "biology",
+     "reason": "linked_from"
+    }
+   ],
+   "total": 3
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "respiration",
+   "courseId": "biology"
+  },
+  "result": {
+   "noteId": "respiration",
+   "title": "Cellular respiration",
+   "related": [
+    {
+     "noteId": "appended",
+     "title": "Seminar — Pyruvate",
+     "courseId": "biology",
+     "reason": "linked_from"
+    },
+    {
+     "noteId": "photosynthesis",
+     "title": "Photosynthesis",
+     "courseId": "biology",
+     "reason": "shares_terms",
+     "terms": [
+      "electron",
+      "transport",
+      "cycle"
+     ]
+    }
+   ],
+   "total": 2
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "respiration",
+   "noteIds": [
+    "chemiosmosis"
+   ]
+  },
+  "result": {
+   "noteId": "respiration",
+   "title": "Cellular respiration",
+   "related": [
+    {
+     "noteId": "chemiosmosis",
+     "title": "Week 6 — chemiosmosis",
+     "courseId": "biochemistry",
+     "reason": "shares_terms",
+     "terms": [
+      "protons",
+      "synthase",
+      "gradient"
+     ]
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {},
+  "result": {
+   "mentions": [
+    {
+     "sourceId": "habeas",
+     "sourceTitle": "Habeas corpus",
+     "sourceUpdatedAt": "2026-12-15T12:00:00.000Z",
+     "targetId": "magna-carta",
+     "targetTitle": "Magna Carta"
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {
+   "noteIds": [
+    "magna-carta"
+   ]
+  },
+  "result": {
+   "mentions": [
+    {
+     "sourceId": "habeas",
+     "sourceTitle": "Habeas corpus",
+     "sourceUpdatedAt": "2026-12-15T12:00:00.000Z",
+     "targetId": "magna-carta",
+     "targetTitle": "Magna Carta"
+    }
+   ],
+   "total": 1
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {
+   "courseId": "biology"
+  },
+  "result": {
+   "mentions": [],
+   "total": 0
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {
+   "limit": 1
+  },
+  "result": {
+   "mentions": [
+    {
+     "sourceId": "habeas",
+     "sourceTitle": "Habeas corpus",
+     "sourceUpdatedAt": "2026-12-15T12:00:00.000Z",
+     "targetId": "magna-carta",
+     "targetTitle": "Magna Carta"
+    }
+   ],
+   "total": 1
+  }
+ }
+]

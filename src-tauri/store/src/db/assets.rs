@@ -117,15 +117,35 @@ pub(crate) fn list_all_attachments_in(connection: &Connection) -> DbResult<Vec<A
 }
 
 pub fn list_attachments(store: &Store, note_id: &str) -> DbResult<Vec<Attachment>> {
+    store.with(|connection| list_attachments_in(connection, note_id))
+}
+
+fn list_attachments_in(connection: &Connection, note_id: &str) -> DbResult<Vec<Attachment>> {
+    let mut statement = connection.prepare(
+        "SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at, imported_annotation_keys_json
+         FROM attachments WHERE note_id = ?1 ORDER BY created_at",
+    )?;
+    let rows = statement
+        .query_map([note_id], attachment_from_row)?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// The attachments of a note that exists; `None` when it does not.
+pub fn note_attachments(store: &Store, note_id: &str) -> DbResult<Option<Vec<Attachment>>> {
     store.with(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT id, note_id, asset_id, name, created_at, annotations_json, url, fetched_at, imported_annotation_keys_json
-             FROM attachments WHERE note_id = ?1 ORDER BY created_at",
+        let tx = connection.unchecked_transaction()?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM notes WHERE id = ?)",
+            [note_id],
+            |row| row.get(0),
         )?;
-        let rows = statement
-            .query_map([note_id], attachment_from_row)?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        if !exists {
+            return Ok(None);
+        }
+        let attachments = list_attachments_in(&tx, note_id)?;
+        tx.commit()?;
+        Ok(Some(attachments))
     })
 }
 

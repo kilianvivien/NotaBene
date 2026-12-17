@@ -7,8 +7,8 @@ mod source_benchmark;
 mod year_benchmark;
 
 pub use notabene_store::db::{
-    assets, collections, graph, journal, model, notes, organization, pdf_index, tasks, vocabulary,
-    DbError, DbResult, Store,
+    assets, collections, graph, journal, model, notes, organization, pdf_index, related, tasks,
+    vocabulary, DbError, DbResult, Store,
 };
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};

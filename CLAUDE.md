@@ -73,9 +73,10 @@ Four rules carry most of the weight:
    move together**, in the same commit, with a `SCHEMA_VERSION` bump.
 4. **MCP writes travel Rust → webview → command layer.** This keeps editor
    coordination, autosave and version history shared with the UI. The
-   authenticated server lists courses and tags, searches and lists notes,
-   and reads individual notes directly from the store. Native reads send
-   a completion notice for the activity log. `read_note` renders each
+   authenticated server answers every read but `get_app_state` directly
+   from the store (`src-tauri/src/mcp/native/`), refusing arguments in
+   the words of the handler's Zod schema (`tool-arguments.json`). Native
+   reads send a completion notice for the activity log. `read_note` renders each
    top-level block separately so patch indexes include empty paragraphs.
    The search box and MCP share the Rust query parser in `core/src/search.rs`
    through WASM and native builds.

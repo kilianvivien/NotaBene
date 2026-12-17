@@ -1,12 +1,46 @@
 //! Store-backed MCP reads that need no live editor state.
+//!
+//! Each read validates its arguments the way its webview handler's Zod schema
+//! does (`arguments.rs`), then queries the store from one SQLite snapshot on a
+//! blocking thread. A read that needs more than the store says so in its
+//! module: `attachments.rs` runs the document helper, `related.rs` the
+//! on-device sentence model.
+mod arguments;
+mod attachments;
 mod read_note;
+mod related;
+mod tasks;
+mod versions;
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::tools::{ListNotesParams, ReadNoteParams, SearchNotesParams};
-use crate::db::{model::NoteQuery, notes, organization, DbError, Store};
+use super::tools::{
+    FindMentionsParams, FindRelatedParams, ListNotesParams, ListTasksParams, ListVersionsParams,
+    NoteIdParams, ReadAttachmentParams, ReadNoteParams, ReadVersionParams, SearchNotesParams,
+};
+use crate::db::{graph, model::NoteQuery, notes, organization, DbError, Store};
+use arguments::{Issues, Min};
+pub(super) use attachments::Documents;
+
+/// Time budget for a read of the library.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// Reading a long attachment may convert it first.
+const CONVERSION_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// What a native read may use besides the store.
+#[derive(Clone)]
+pub(crate) struct Reader {
+    pub store: Store,
+    /// The document helper. `None` where there is none: tests, and a build
+    /// without the bundled binary answers `parser_unavailable` instead.
+    pub documents: Option<Documents>,
+    /// Let the on-device sentence model prune related notes, as the
+    /// inspector does when the speech helper is there.
+    pub similarity: bool,
+}
 
 pub(super) enum Read {
     Courses,
@@ -14,6 +48,13 @@ pub(super) enum Read {
     ListNotes(ListNotesParams),
     SearchNotes(SearchNotesParams),
     Note(ReadNoteParams),
+    Tasks(ListTasksParams),
+    Versions(ListVersionsParams),
+    Version(ReadVersionParams),
+    Annotations(NoteIdParams),
+    Attachment(ReadAttachmentParams),
+    Mentions(FindMentionsParams),
+    Related(FindRelatedParams),
 }
 
 impl Read {
@@ -24,30 +65,154 @@ impl Read {
             Self::ListNotes(_) => "list_notes",
             Self::SearchNotes(_) => "search_notes",
             Self::Note(_) => "read_note",
+            Self::Tasks(_) => "list_tasks",
+            Self::Versions(_) => "list_versions",
+            Self::Version(_) => "read_version",
+            Self::Annotations(_) => "list_annotations",
+            Self::Attachment(_) => "read_attachment",
+            Self::Mentions(_) => "find_mentions",
+            Self::Related(_) => "find_related",
         }
     }
 
+    /// The note the activity log opens, as `requestTarget` reads it from the
+    /// arguments of a forwarded call.
     pub fn note_id(&self) -> Option<&str> {
         match self {
-            Self::Note(params) => Some(&params.note_id),
+            Self::Note(params) => Some(params.note_id.as_str()),
+            Self::Tasks(params) => params.note_id.as_deref(),
+            Self::Versions(params) => Some(params.note_id.as_str()),
+            Self::Version(params) => Some(params.note_id.as_str()),
+            Self::Annotations(params) => Some(params.note_id.as_str()),
+            Self::Attachment(params) => Some(params.note_id.as_str()),
+            Self::Related(params) => Some(params.note_id.as_str()),
+            Self::Mentions(params) => params.note_ids.as_ref()?.first().map(String::as_str),
             _ => None,
+        }
+        .filter(|id| !id.is_empty())
+    }
+
+    pub fn timeout(&self) -> Duration {
+        match self {
+            Self::Attachment(_) => CONVERSION_TIMEOUT,
+            _ => READ_TIMEOUT,
         }
     }
 
-    pub async fn run(self, store: Store) -> Result<Value, Value> {
-        match &self {
-            Self::ListNotes(params) => validate(params.scope.as_deref(), None, params.limit, 500)?,
-            Self::SearchNotes(params) => validate(None, Some(&params.query), params.limit, 200)?,
-            _ => {}
+    pub async fn run(self, reader: Reader) -> Result<Value, Value> {
+        self.validate()?;
+        match self {
+            Self::Attachment(params) => attachments::read(&reader, params).await,
+            Self::Related(params) => related::find(&reader, params).await,
+            read => {
+                let store = reader.store;
+                tokio::task::spawn_blocking(move || read.query(&store))
+                    .await
+                    .map_err(|_| failure("internal_error", "Native read failed"))?
+            }
         }
-        tokio::task::spawn_blocking(move || self.query(&store))
-            .await
-            .map_err(|_| failure("internal_error", "Native read failed"))?
+    }
+
+    // Each check mirrors the handler's schema in `toolHandlers.ts`.
+    fn validate(&self) -> Result<(), Value> {
+        let mut issues = Issues::default();
+        match self {
+            Self::Courses | Self::Tags => {}
+            Self::ListNotes(params) => {
+                issues.one_of(
+                    "scope",
+                    params.scope.as_deref(),
+                    &["live", "archived", "trashed"],
+                );
+                issues.int(
+                    "limit",
+                    params.limit.map(i64::from),
+                    Min::Positive,
+                    Some(500),
+                );
+            }
+            Self::SearchNotes(params) => {
+                issues.non_empty("query", &params.query);
+                issues.int(
+                    "limit",
+                    params.limit.map(i64::from),
+                    Min::Positive,
+                    Some(200),
+                );
+            }
+            Self::Note(params) => {
+                issues.non_empty("noteId", &params.note_id);
+                issues.one_of(
+                    "format",
+                    params.format.as_deref(),
+                    &["json", "markdown", "blocks", "both"],
+                );
+            }
+            Self::Tasks(params) => return tasks::validate(params),
+            Self::Versions(params) => {
+                issues.non_empty("noteId", &params.note_id);
+                issues.int(
+                    "limit",
+                    params.limit.map(i64::from),
+                    Min::Positive,
+                    Some(100),
+                );
+            }
+            Self::Version(params) => {
+                issues.non_empty("noteId", &params.note_id);
+                issues.non_empty("versionId", &params.version_id);
+                issues.one_of("format", params.format.as_deref(), &["markdown", "blocks"]);
+            }
+            Self::Annotations(params) => issues.non_empty("noteId", &params.note_id),
+            Self::Attachment(params) => {
+                issues.non_empty("noteId", &params.note_id);
+                issues.non_empty("attachmentId", &params.attachment_id);
+                issues.int(
+                    "offset",
+                    params.offset.map(i64::from),
+                    Min::AtLeast(0),
+                    None,
+                );
+                issues.int(
+                    "maxChars",
+                    params.max_chars.map(i64::from),
+                    Min::AtLeast(1_000),
+                    Some(60_000),
+                );
+            }
+            Self::Mentions(params) => {
+                issues.ids("noteIds", params.note_ids.as_deref(), 500);
+                issues.non_empty_if_present("courseId", params.course_id.as_deref());
+                issues.int(
+                    "limit",
+                    params.limit.map(i64::from),
+                    Min::Positive,
+                    Some(500),
+                );
+            }
+            Self::Related(params) => {
+                issues.non_empty("noteId", &params.note_id);
+                issues.non_empty_if_present("courseId", params.course_id.as_deref());
+                issues.ids("noteIds", params.note_ids.as_deref(), 500);
+                issues.int(
+                    "limit",
+                    params.limit.map(i64::from),
+                    Min::Positive,
+                    Some(100),
+                );
+            }
+        }
+        issues.finish()
     }
 
     fn query(self, store: &Store) -> Result<Value, Value> {
         match self {
             Self::Note(params) => read_note::read(store, params),
+            Self::Tasks(params) => tasks::list(store, params),
+            Self::Versions(params) => versions::list(store, params),
+            Self::Version(params) => versions::read(store, params),
+            Self::Annotations(params) => attachments::annotations(store, &params.note_id),
+            Self::Mentions(params) => mentions(store, params),
             Self::ListNotes(params) => {
                 let query = NoteQuery {
                     course_id: params.course_id.map(Some),
@@ -87,64 +252,55 @@ impl Read {
                         .collect(),
                 ))
             }
+            Self::Attachment(_) | Self::Related(_) => unreachable!("run answers these itself"),
         }
     }
 }
 
-// Preserve the webview's recoverable invalid_input payload for MCP clients.
-fn validate(
-    scope: Option<&str>,
-    query: Option<&str>,
-    limit: Option<u32>,
-    max: u32,
-) -> Result<(), Value> {
-    let mut issues = Vec::new();
-    if !matches!(scope, None | Some("live" | "archived" | "trashed")) {
-        issues.push(json!({"code":"invalid_value", "values":["live","archived","trashed"],
-            "path":["scope"], "message":r#"Invalid option: expected one of "live"|"archived"|"trashed""#}));
-    }
-    if query == Some("") {
-        issues.push(
-            json!({"origin":"string","code":"too_small","minimum":1,"inclusive":true,
-            "path":["query"],"message":"Too small: expected string to have >=1 characters"}),
-        );
-    }
-    if limit == Some(0) {
-        issues.push(
-            json!({"origin":"number","code":"too_small","minimum":0,"inclusive":false,
-            "path":["limit"],"message":"Too small: expected number to be >0"}),
-        );
-    } else if limit.is_some_and(|n| n > max) {
-        issues.push(
-            json!({"origin":"number","code":"too_big","maximum":max,"inclusive":true,
-            "path":["limit"],"message":format!("Too big: expected number to be <={max}")}),
-        );
-    }
-    validate_issues(issues)
+/// `findMentionsCommand`: the graph's unlinked mentions with titles and the
+/// source's revision token, so a caller can link them without a read each.
+fn mentions(store: &Store, params: FindMentionsParams) -> Result<Value, Value> {
+    let graph = graph::read(store, true).map_err(storage_error)?;
+    let nodes: HashMap<_, _> = graph.nodes.iter().map(|node| (&node.id, node)).collect();
+    let wanted: Option<std::collections::HashSet<_>> =
+        params.note_ids.as_ref().map(|ids| ids.iter().collect());
+    let found: Vec<Value> = graph
+        .mentions
+        .iter()
+        .filter_map(|edge| {
+            let source = nodes.get(&edge.source_id)?;
+            let target = nodes.get(&edge.target_id)?;
+            if wanted
+                .as_ref()
+                .is_some_and(|wanted| !wanted.contains(&source.id) && !wanted.contains(&target.id))
+            {
+                return None;
+            }
+            if params
+                .course_id
+                .as_ref()
+                .is_some_and(|course| source.course_id.as_ref() != Some(course))
+            {
+                return None;
+            }
+            Some(json!({
+                "sourceId": source.id, "sourceTitle": source.title,
+                "sourceUpdatedAt": source.updated_at,
+                "targetId": target.id, "targetTitle": target.title,
+            }))
+        })
+        .collect();
+    let total = found.len();
+    let limit = params.limit.unwrap_or(100) as usize;
+    Ok(json!({ "mentions": found.into_iter().take(limit).collect::<Vec<_>>(), "total": total }))
 }
 
 fn storage_error(err: DbError) -> Value {
     failure("storage_failed", &err.to_string())
 }
 
-fn validate_issues(issues: Vec<Value>) -> Result<(), Value> {
-    if issues.is_empty() {
-        return Ok(());
-    }
-    let message = issues
-        .iter()
-        .map(|issue| {
-            format!(
-                "{}: {}",
-                issue["path"][0].as_str().unwrap(),
-                issue["message"].as_str().unwrap()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("; ");
-    Err(
-        json!({"code":"invalid_input","recoverable":true,"message":format!("invalid arguments — {message}"),"details":issues}),
-    )
+fn not_found(message: String) -> Value {
+    json!({"code":"not_found", "message":message, "recoverable":true})
 }
 
 fn failure(code: &str, message: &str) -> Value {
@@ -152,194 +308,4 @@ fn failure(code: &str, message: &str) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::db::model::{Course, Section, Tag};
-
-    fn list(args: Value) -> Read {
-        Read::ListNotes(serde_json::from_value(args).unwrap())
-    }
-
-    fn search(query: &str, limit: Option<u32>) -> Read {
-        Read::SearchNotes(SearchNotesParams {
-            query: query.into(),
-            limit,
-        })
-    }
-
-    #[tokio::test]
-    async fn invalid_note_parameters_are_recoverable_tool_errors() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("library.sqlite"), Default::default()).unwrap();
-        for (read, field) in [
-            (list(json!({"scope":"all"})), "scope"),
-            (list(json!({"limit":501})), "limit"),
-            (list(json!({"limit":0})), "limit"),
-            (search("", None), "query"),
-            (search("a", Some(201)), "limit"),
-            (search("a", Some(0)), "limit"),
-        ] {
-            let error = read.run(store.clone()).await.unwrap_err();
-            assert_eq!(error["code"], "invalid_input");
-            assert_eq!(error["recoverable"], true);
-            assert_eq!(error["details"][0]["path"], json!([field]));
-        }
-    }
-
-    #[tokio::test]
-    async fn note_pages_and_search_keep_summary_fields_scopes_and_filters() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("library.sqlite"), Default::default()).unwrap();
-        let now = "2026-12-15T12:00:00.000Z";
-        let course = serde_json::from_value(json!({
-            "id":"c", "name":"Linear Algebra", "color":"#123456", "icon":"book",
-            "order":0, "archived":false, "createdAt":now, "updatedAt":now
-        }))
-        .unwrap();
-        organization::upsert_course(&store, &course).unwrap();
-        organization::upsert_tag(
-            &store,
-            &Tag {
-                id: "t".into(),
-                namespace: Some("topic".into()),
-                name: "Basis".into(),
-                color: "#123456".into(),
-            },
-        )
-        .unwrap();
-        let mut rows = Vec::new();
-        for i in 0..103 {
-            let input: notabene_core::note::NewNote = serde_json::from_value(json!({
-                "id":format!("n{i}"), "title":"Résumé",
-                "updatedAt":format!("2026-12-15T12:00:00.{i:03}Z")
-            }))
-            .unwrap();
-            let mut note = input.build(now).unwrap();
-            note.archived = i == 101;
-            note.trashed_at = (i == 102).then(|| now.to_string());
-            if i >= 99 {
-                note.course_id = Some("c".into());
-                note.tag_ids = vec!["t".into()];
-            }
-            rows.push(note);
-        }
-        notes::upsert_many(&store, &rows).unwrap();
-        let live = list(json!({})).run(store.clone()).await.unwrap();
-        assert_eq!(live.as_array().unwrap().len(), 100);
-        assert_eq!(live[0]["id"], "n100");
-        assert_eq!(live[0]["updatedAt"], "2026-12-15T12:00:00.100Z");
-        assert!(live[0]["snippet"].is_string());
-        assert!(live[0].get("doc").is_none());
-        let page = list(json!({"courseId":"c","offset":1,"limit":1}))
-            .run(store.clone())
-            .await
-            .unwrap();
-        assert_eq!(page, json!([live[1]]));
-        assert_eq!(
-            list(json!({"courseId":"missing"}))
-                .run(store.clone())
-                .await
-                .unwrap(),
-            json!([])
-        );
-        assert_eq!(
-            search("resume", None)
-                .run(store.clone())
-                .await
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .len(),
-            50
-        );
-        let query = r#"course:"LINEAR algebra" topic:bASIS resume on:2026-12-15"#;
-        assert_eq!(
-            search(query, Some(1)).run(store.clone()).await.unwrap(),
-            json!([live[0]])
-        );
-        for (scope, id) in [("archived", "n101"), ("trashed", "n102")] {
-            let page = list(json!({"scope":scope}))
-                .run(store.clone())
-                .await
-                .unwrap();
-            assert_eq!(page[0]["id"], id);
-            assert_eq!(
-                search(&format!("{query} is:{scope}"), None)
-                    .run(store.clone())
-                    .await
-                    .unwrap(),
-                page
-            );
-        }
-        for query in ["course:typo", "tag:Basis", "topic:Basis topic:unknown"] {
-            assert_eq!(
-                search(query, None).run(store.clone()).await.unwrap(),
-                json!([])
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn courses_match_the_bridge_projection_without_a_window() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("library.sqlite"), Default::default()).unwrap();
-        for (id, order) in [("empty", 1), ("math", 0)] {
-            let course: Course = serde_json::from_value(json!({
-                "id": id, "name": id, "color": "#123456", "icon": "book",
-                "order": order, "archived": order == 1, "professor": "Noether",
-                "createdAt": "2026-12-15T12:00:00Z", "updatedAt": "2026-12-15T12:00:00Z",
-                "meetings": [{"id":"lecture", "weekdays":[2], "start":600, "end":660,
-                    "from":"2026-09-01", "until":"2026-12-31", "skip":["2026-12-22"]}]
-            }))
-            .unwrap();
-            organization::upsert_course(&store, &course).unwrap();
-        }
-        for order in [2, 1] {
-            organization::upsert_section(
-                &store,
-                &Section {
-                    id: order.to_string(),
-                    course_id: "math".into(),
-                    name: format!("Week {order}"),
-                    order,
-                },
-            )
-            .unwrap();
-        }
-        let expected: Vec<_> = organization::list_courses(&store)
-            .unwrap()
-            .into_iter()
-            .map(|course| {
-                let mut row = json!(course);
-                row["sections"] = json!(organization::list_sections(&store, &course.id).unwrap());
-                row
-            })
-            .collect();
-        let result = Read::Courses.run(store).await.unwrap();
-        assert_eq!(result, json!(expected));
-        assert_eq!(result[0]["sections"][0]["id"], "1");
-        assert_eq!(result[0]["meetings"][0]["skip"][0], "2026-12-22");
-        assert_eq!(result[1]["sections"], json!([]));
-    }
-
-    #[tokio::test]
-    async fn tags_include_nullable_namespaces_without_a_window() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("library.sqlite"), Default::default()).unwrap();
-        assert_eq!(Read::Tags.run(store.clone()).await.ok(), Some(json!([])));
-        for (name, namespace) in [("quiz", Some("exam".into())), ("review", None)] {
-            organization::upsert_tag(
-                &store,
-                &Tag {
-                    id: name.into(),
-                    name: name.into(),
-                    namespace,
-                    color: "#123456".into(),
-                },
-            )
-            .unwrap();
-        }
-        let expected = organization::list_tags(&store).unwrap();
-        assert_eq!(Read::Tags.run(store).await.ok(), Some(json!(expected)));
-    }
-}
+mod tests;

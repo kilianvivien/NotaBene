@@ -1,6 +1,6 @@
 //! Accepted lecture proposals and their inverse. No model or I/O here.
 //! Both hosts validate the entire plan before committing any of it.
-mod document;
+pub(crate) mod document;
 
 use crate::{
     library::{Note, Task},

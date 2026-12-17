@@ -9,14 +9,14 @@ use crate::{
 use serde_json::{json, Value};
 use std::ops::Range;
 
-fn children(node: &Value) -> &[Value] {
+pub(crate) fn children(node: &Value) -> &[Value] {
     node["content"]
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default()
 }
 
-fn text(node: &Value) -> String {
+pub(crate) fn text(node: &Value) -> String {
     match node["type"].as_str() {
         Some("text") => node["text"].as_str().unwrap_or_default().into(),
         Some("hardBreak") => " ".into(),
@@ -61,7 +61,7 @@ fn duration(line: &str) -> bool {
         && parts.next().is_none()
 }
 
-fn sections(doc: &Value, headings: &[String]) -> Vec<(Range<usize>, String)> {
+pub(crate) fn sections(doc: &Value, headings: &[String]) -> Vec<(Range<usize>, String)> {
     let blocks = children(doc);
     let mut result = Vec::new();
     for (start, pair) in blocks.windows(2).enumerate() {

@@ -1,7 +1,8 @@
 //! The MCP tool surface exposed to local coding agents.
 //!
-//! Course, tag and note reads run natively. Writes still use the
-//! webview bridge for editor coordination, validation and version history.
+//! Every read except `get_app_state` runs natively, against the store
+//! (`native.rs`). `get_app_state` and the writes still use the webview bridge
+//! for live window state, editor coordination and version history.
 //!
 //! Note what is missing: there is no permanent-delete or empty-Trash tool.
 //! Agents may use recoverable Trash, but no amount of model confusion can purge
@@ -28,6 +29,17 @@ const MODEL_TIMEOUT: Duration = Duration::from_secs(300);
 /// A lecture review is one model call per stretch of the lecture; an hour of
 /// transcript is several of them back to back.
 const REVIEW_TIMEOUT: Duration = Duration::from_secs(900);
+
+/// Keep an explicit `null` apart from an absent key. Serde's default reads
+/// both as `None`, which turned "top-level tasks only" into "every task" and
+/// dropped "clear the due date" before it reached the app.
+fn explicit_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    serde::Deserialize::deserialize(deserializer).map(Some)
+}
 
 #[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -332,10 +344,18 @@ pub struct ListTasksParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<Vec<String>>,
     /// Course id, or `null` for tasks filed under no course.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub course_id: Option<Option<String>>,
     /// `null` returns top-level tasks only; a task id returns its subtasks.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub parent_id: Option<Option<String>>,
     /// Tasks linked to this note, by an explicit link or an inline chip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -381,19 +401,39 @@ pub struct CreateTaskParams {
     /// `none` (default), `low`, `medium`, or `high`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub course_id: Option<Option<String>>,
     /// Makes this a subtask. Subtasks are one level deep.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub parent_id: Option<Option<String>>,
     /// ISO-8601 instant the task is due.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub due_at: Option<Option<String>>,
     /// ISO-8601 instant to notify the student. Independent of `dueAt`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub remind_at: Option<Option<String>>,
     /// Only a top-level task may repeat.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub recurrence: Option<Option<RecurrenceParams>>,
     /// Notes to link the new task to.
     #[serde(default)]
@@ -422,13 +462,29 @@ pub struct UpdateTaskParams {
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub course_id: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub due_at: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub remind_at: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "explicit_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub recurrence: Option<Option<RecurrenceParams>>,
     /// `true` moves the task to recoverable Trash; `false` restores it.
     /// Permanent deletion is not available through this server.
@@ -564,7 +620,7 @@ pub struct VisualizeNoteParams {
 #[derive(Clone)]
 pub struct NotaBeneMcpServer {
     bridge: Arc<McpBridge>,
-    store: crate::db::Store,
+    reader: super::native::Reader,
     can_write: bool,
 }
 
@@ -591,7 +647,7 @@ impl NotaBeneMcpServer {
     ) -> Result<CallToolResult, ErrorData> {
         let method = read.method();
         let note_id = read.note_id().map(String::from);
-        let result = tokio::time::timeout(READ_TIMEOUT, read.run(self.store.clone()))
+        let result = tokio::time::timeout(read.timeout(), read.run(self.reader.clone()))
             .await
             .unwrap_or_else(|_| {
                 Err(json!({
@@ -632,10 +688,14 @@ fn to_args<T: serde::Serialize>(params: &T) -> Result<Value, ErrorData> {
 
 #[tool_router]
 impl NotaBeneMcpServer {
-    pub fn new(bridge: Arc<McpBridge>, store: crate::db::Store, can_write: bool) -> Self {
+    pub(crate) fn new(
+        bridge: Arc<McpBridge>,
+        reader: super::native::Reader,
+        can_write: bool,
+    ) -> Self {
         Self {
             bridge,
-            store,
+            reader,
             can_write,
         }
     }
@@ -740,12 +800,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ListTasksParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("list_tasks", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Tasks(params), ctx)
+            .await
     }
 
     #[tool(
@@ -837,12 +893,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<NoteIdParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("list_annotations", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Annotations(params), ctx)
+            .await
     }
 
     #[tool(
@@ -854,12 +906,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ReadAttachmentParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("read_attachment", args, client_of(&ctx), MODEL_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Attachment(params), ctx)
+            .await
     }
 
     #[tool(
@@ -871,12 +919,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ListVersionsParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("list_versions", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Versions(params), ctx)
+            .await
     }
 
     #[tool(
@@ -888,12 +932,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ReadVersionParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("read_version", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Version(params), ctx)
+            .await
     }
     #[tool(
         name = "notabene_define",
@@ -1104,12 +1144,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<FindMentionsParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("find_mentions", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Mentions(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1121,12 +1157,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<FindRelatedParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("find_related", args, client_of(&ctx), READ_TIMEOUT)
-                .await,
-        )
+        self.read_native(super::native::Read::Related(params), ctx)
+            .await
     }
 
     #[tool(
