@@ -16,6 +16,8 @@ describe('agent reasoning', () => {
     ['zai-glm-5-3', 'low', 'low', 'high'],
     ['zai-glm-5-3-flash', 'low', 'low', 'high'],
     ['deepseek-v4-1-flash-1017', 'low', 'none', 'high'],
+    ['mistral-5-0-flash', 'low', 'low', 'high'],
+    ['mistral-5-0-nano', 'low', 'low', 'high'],
     ['mistral-large-4', 'low', 'low', 'high'],
     ['mistral-large-4-0', 'low', 'low', 'high'],
     ['mistral-medium-3-5', 'none', 'none', 'high'],

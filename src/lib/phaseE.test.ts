@@ -51,6 +51,8 @@ function settingsWith(patch: Partial<AppSettings> = {}): AppSettings {
 }
 
 it.each([
+  ['mistral-5-0-flash', 'light', 'low'],
+  ['mistral-5-0-nano', 'light', 'low'],
   ['mistral-large-4', 'light', 'low'],
   ['mistral-large-4-0', 'light', 'low'],
   ['mistral-large-4', 'full', undefined],
@@ -242,6 +244,8 @@ describe('provider catalogue', () => {
     });
     expect(providerById('mistral')).toMatchObject({
       models: expect.arrayContaining([
+        'mistral-5-0-flash',
+        'mistral-5-0-nano',
         'mistral-medium-latest',
         'zai-glm-5-3',
         'zai-glm-5-2',
