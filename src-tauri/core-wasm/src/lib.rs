@@ -898,12 +898,18 @@ impl NoteUndo {
         before: &str,
         after: &str,
         run: Option<String>,
+        agent: Option<bool>,
     ) -> Result<(), JsError> {
         let read = |s: &str| {
             serde_json::from_value(notabene_core::doc::parse_json(s).map_err(js_error)?)
                 .map_err(js_error)
         };
-        self.0.record(&read(before)?, &read(after)?, run.as_deref());
+        self.0.record_by(
+            &read(before)?,
+            &read(after)?,
+            run.as_deref(),
+            agent.unwrap_or(false),
+        );
         Ok(())
     }
     pub fn travel(&mut self, request: &str, note: &str, now: &str) -> Result<String, JsError> {

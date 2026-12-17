@@ -105,6 +105,7 @@
   },
   "editor": {
     "historyError": "Could not apply this history change. Check the latest note version.",
+    "historyAgent": "An agent made the last change here, and ⌘Z only takes back your own edits. To undo the agent’s change, restore an earlier version from Versions, or undo its run in the Agent panel if it was NotaBene’s agent.",
     "titlePlaceholder": "Note title",
     "bodyPlaceholder": "Start typing, or press / for blocks",
     "noSelection": "Select a note",

@@ -25,7 +25,7 @@ export class NoteUndo {
     clear(): void;
     forget(id: string): void;
     constructor();
-    record(before: string, after: string, run?: string | null): void;
+    record(before: string, after: string, run?: string | null, agent?: boolean | null): void;
     travel(request: string, note: string, now: string): string;
 }
 
@@ -306,7 +306,7 @@ export interface InitOutput {
     readonly noteundo_clear: (a: number) => void;
     readonly noteundo_forget: (a: number, b: number, c: number) => void;
     readonly noteundo_new: () => number;
-    readonly noteundo_record: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly noteundo_record: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly noteundo_travel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly parseDocNode: (a: number, b: number) => [number, number];

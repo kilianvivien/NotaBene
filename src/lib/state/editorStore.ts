@@ -25,6 +25,15 @@ import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
 import { library, mcp } from '@/lib/adapters';
 import { editorChange, sameContent, sameDoc } from '@/lib/notes/editorSteps';
+import {
+  alignBlocks,
+  applyOps,
+  opsFromEdit,
+  rebaseOps,
+  type BlockOps,
+  type BodyEdit,
+} from '@/lib/notes/coedit';
+import { fail, ok, type CommandContext, type CommandResult } from '@/lib/commands/types';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { finishDictationBeforeNavigation } from '@/lib/recording/dictationLifecycle';
 import type { Note, NoteDoc } from '@/lib/schema';
@@ -74,6 +83,23 @@ let journalTimer: ReturnType<typeof setTimeout> | null = null;
 // Immutable tree most recently acknowledged by the core. Never advance
 // it to the live buffer when typing continued during a write.
 let durable: Note | null = null;
+/**
+ * The open note's recent revisions, by `updatedAt`: an agent describes its
+ * edit against the revision it read, which the student may since have
+ * saved past (`applyAgentEdit`). Only this note's, and only the last few.
+ */
+const revisions = new Map<string, Pick<Note, 'id' | 'title' | 'doc'>>();
+// Each is a whole note as saved; drawings and mind maps make them large.
+const REVISIONS_KEPT = 16;
+function setDurable(note: Note | null): void {
+  durable = note;
+  if (!note) return;
+  const [first] = revisions.values();
+  if (first && first.id !== note.id) revisions.clear();
+  revisions.delete(note.updatedAt);
+  revisions.set(note.updatedAt, { id: note.id, title: note.title, doc: note.doc });
+  if (revisions.size > REVISIONS_KEPT) revisions.delete(revisions.keys().next().value!);
+}
 // Capture immutable references only. Diff at flush, never on a keystroke.
 let checkpoints: Note[] = [];
 let lastInput: 'title' | 'body' | null = null;
@@ -176,7 +202,7 @@ export const useEditorStore = create<EditorState>()(
         if (get().saveState !== 'saved' || get().note?.id === noteId) return void keep();
       }
       if (get().conflict || get().saveState === 'error') return void keep();
-      durable = note;
+      setDurable(note);
       checkpoints = [];
       pendingOpen =
         note && get().note?.id !== noteId
@@ -202,7 +228,7 @@ export const useEditorStore = create<EditorState>()(
       if (request !== navigation) return;
       clearTimers();
       pendingOpen = null;
-      durable = null;
+      setDurable(null);
       checkpoints = [];
       set((state) => {
         state.note = null;
@@ -280,7 +306,8 @@ export const useEditorStore = create<EditorState>()(
           ) {
             const theirs = await library.getNote(note.id);
             if (!theirs || !sameContent(theirs, base)) break;
-            durable = base = theirs;
+            base = theirs;
+            setDurable(theirs);
             saving = { ...theirs, doc: saving.doc, title: saving.title };
             set((state) => {
               if (state.note?.id !== note.id) return;
@@ -304,7 +331,7 @@ export const useEditorStore = create<EditorState>()(
             throw new Error(saved.message);
           }
           const updated = saved.value;
-          durable = updated;
+          setDurable(updated);
           if (snapshotCause) {
             set((state) => {
               if (state.note?.id === note.id) state.lastSnapshotAt = now;
@@ -349,7 +376,7 @@ export const useEditorStore = create<EditorState>()(
         const latest = await library.getNote(conflict.theirs.id);
         if (get().conflict !== conflict) return;
         if (!latest) throw new Error('note unavailable');
-        durable = latest;
+        setDurable(latest);
         checkpoints = [];
         set((state) => {
           state.note = latest;
@@ -371,7 +398,7 @@ export const useEditorStore = create<EditorState>()(
         throw new Error(result.message);
       }
       if (get().conflict !== conflict) return;
-      durable = result.value;
+      setDurable(result.value);
       checkpoints = [];
       set((state) => {
         state.note = result.value;
@@ -404,7 +431,7 @@ export function syncEditorNote(previous: Note, updated: Note): void {
       state.error = 'this note changed elsewhere';
       return;
     }
-    durable = updated;
+    setDurable(updated);
     state.note = {
       ...updated,
       // Keep the editor's own object when the text did not move: the editor
@@ -451,6 +478,244 @@ export async function reconcileOpenNote(): Promise<void> {
   await after.closeNote();
   const ui = useUiStore.getState();
   if (ui.selectedNoteId === open.id) ui.selectNote(null);
+}
+
+/** What the open note's editor tells the store about itself. */
+export interface CoEditor {
+  /** An IME composition is open: the text being composed is not in the
+   * document yet, so an outside write waits for it. */
+  composing(): boolean;
+}
+let coEditor: CoEditor | null = null;
+export function registerCoEditor(handle: CoEditor): () => void {
+  coEditor = handle;
+  return () => {
+    if (coEditor === handle) coEditor = null;
+  };
+}
+const COMPOSITION_WAIT_MS = 3_000;
+
+/** An agent's edit to a note, as `update_note` gives it. */
+export interface AgentNoteEdit {
+  noteId: string;
+  /** The revision the agent read. */
+  baseUpdatedAt: string;
+  title?: string;
+  body?: BodyEdit;
+  courseId?: string | null;
+  sectionId?: string | null;
+  archived?: boolean;
+}
+
+/**
+ * An agent's edit to the note the student has open, merged with what the
+ * student typed since the agent read it (`docs/m3-coediting.md` §4) — level
+ * 3, "Together". The edit is moved onto the student's latest blocks and
+ * committed as the agent's (its own version, and the student's ⌘Z stops
+ * at it); the editor then takes only the blocks that changed, keeping the
+ * caret. An edit to a block the student also changed is refused by index:
+ * the agent yields and reads again. Returns `null` when the editor does not
+ * hold the note, for the store's own path.
+ */
+export async function applyAgentEdit(
+  edit: AgentNoteEdit,
+  context: CommandContext,
+): Promise<CommandResult<Note> | null> {
+  const editor = useEditorStore.getState();
+  if (editor.note?.id !== edit.noteId) return null;
+  if (editor.conflict)
+    return fail(
+      'conflict',
+      'The student is choosing between two versions of this note. Try again once they have.',
+    );
+  // Write the student's words first, so the merge works on saved text.
+  for (
+    let round = 0;
+    round < 3 && useEditorStore.getState().saveState === 'dirty';
+    round++
+  )
+    await useEditorStore.getState().flush();
+  const flushed = useEditorStore.getState();
+  if (flushed.note?.id !== edit.noteId) return null;
+  if (flushed.saveState === 'error')
+    return fail('conflict', 'The note could not be saved in NotaBene. Try again later.');
+
+  // Outside the write queue, so autosave and the journal keep running.
+  const waitUntil = Date.now() + COMPOSITION_WAIT_MS;
+  while (coEditor?.composing() && Date.now() < waitUntil)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  if (coEditor?.composing())
+    return fail(
+      'conflict',
+      'The student is in the middle of typing a character in this note. Try again in a moment.',
+    );
+  return withNoteWrite(edit.noteId, async (): Promise<CommandResult<Note> | null> => {
+    for (let attempt = 0; ; attempt++) {
+      const state = useEditorStore.getState();
+      const before = durable;
+      if (state.note?.id !== edit.noteId || before?.id !== edit.noteId) return null;
+      if (state.conflict)
+        return fail('conflict', 'This note has a conflict to resolve first.');
+      const base =
+        before.updatedAt === edit.baseUpdatedAt
+          ? before
+          : revisions.get(edit.baseUpdatedAt);
+      if (!base)
+        return fail('conflict', 'the note changed after it was read', {
+          expectedUpdatedAt: edit.baseUpdatedAt,
+          actualUpdatedAt: before.updatedAt,
+        });
+      const merged = mergeAgainst(base, before, edit);
+      if (!merged.ok) return merged;
+      let saved: Note | null;
+      try {
+        saved = await library.editNote({
+          noteId: edit.noteId,
+          baseUpdatedAt: before.updatedAt,
+          patch: {
+            title: merged.value.title,
+            doc: merged.value.doc,
+            courseId: edit.courseId,
+            sectionId: edit.sectionId,
+            archived: edit.archived,
+          },
+          history: { source: context.source, cause: context.snapshotCause ?? null },
+          runId: context.agentRunId ?? null,
+        });
+      } catch (error) {
+        return fail('storage_failed', String(error));
+      }
+      if (!saved) {
+        // Only metadata moved under it (a tag, a course): adopt and go again.
+        const theirs = await library.getNote(edit.noteId);
+        if (
+          attempt === 0 &&
+          theirs &&
+          durable === before &&
+          sameContent(theirs, before)
+        ) {
+          syncEditorNote(before, theirs);
+          continue;
+        }
+        return fail('conflict', 'the note changed after it was read', {
+          expectedUpdatedAt: edit.baseUpdatedAt,
+          actualUpdatedAt: theirs?.updatedAt,
+        });
+      }
+      mirrorAgentEdit(before, saved, merged.value.ops);
+      return ok(saved);
+    }
+  });
+}
+
+type Merged = { title?: string; doc?: NoteDoc; ops: BlockOps | null };
+
+function mergeAgainst(
+  base: Pick<Note, 'title' | 'doc'>,
+  latest: Note,
+  edit: AgentNoteEdit,
+): CommandResult<Merged> {
+  if (
+    edit.title !== undefined &&
+    latest.title !== base.title &&
+    latest.title !== edit.title
+  )
+    return fail(
+      'conflict',
+      'The student renamed this note since you read it. Read it again before changing the title.',
+      { title: latest.title },
+    );
+  if (!edit.body) return ok({ title: edit.title, ops: null });
+  const ops = opsFromEdit(base.doc.content, edit.body);
+  if (!ops.ok) return fail('invalid_input', ops.message);
+  const moved = rebaseOps(
+    ops.ops,
+    alignBlocks(base.doc.content, latest.doc.content),
+    latest.doc.content.length,
+  );
+  if (!moved.ok && edit.body.content)
+    return fail(
+      'conflict',
+      'The student changed this note since you read it, so its text was not replaced. Nothing was written. Read the note again, and patch the blocks you mean to change rather than replacing the whole text.',
+      { actualUpdatedAt: latest.updatedAt },
+    );
+  if (!moved.ok) {
+    const list = moved.blocked.join(', ');
+    return fail(
+      'conflict',
+      `The student changed block ${list} since you read the note, so your edit to it was not made. Nothing was written. Read the note again and patch the blocks as they are now.`,
+      { blocks: moved.blocked, actualUpdatedAt: latest.updatedAt },
+    );
+  }
+  return ok({
+    title: edit.title,
+    doc: { ...latest.doc, content: applyOps(latest.doc.content, moved.ops) },
+    ops: moved.ops,
+  });
+}
+
+/**
+ * Hand the editor what the agent wrote. The student may have typed while it
+ * was being saved: the same operations go onto their live blocks, so their
+ * words stay as they are, unsaved, on top of the agent's version. If they
+ * typed into the very block the agent changed, the two versions are shown
+ * side by side as any conflict is.
+ */
+function mirrorAgentEdit(before: Note, saved: Note, ops: BlockOps | null): void {
+  useEditorStore.setState((state) => {
+    const live = state.note;
+    if (live?.id !== saved.id) return;
+    const titleTyped = live.title !== before.title;
+    const docTyped = !sameDoc(live.doc, before.doc);
+    let content = live.doc.content;
+    if (ops) {
+      const moved = docTyped
+        ? rebaseOps(
+            ops,
+            alignBlocks(before.doc.content, live.doc.content),
+            live.doc.content.length,
+          )
+        : { ok: true as const, ops };
+      if (!moved.ok) {
+        setDurable(saved);
+        state.conflict = { mine: { ...live, updatedAt: saved.updatedAt }, theirs: saved };
+        state.saveState = 'error';
+        state.error = 'this note changed elsewhere';
+        return;
+      }
+      content = applyOps(live.doc.content, moved.ops);
+      // With nothing typed meanwhile the result is the saved note, so the
+      // agent's blocks are taken as the store wrote them, never as parsed.
+      if (!docTyped && content.length === saved.doc.content.length) {
+        const kept = new Set(live.doc.content);
+        content = content.map((block, index) =>
+          kept.has(block) ? block : saved.doc.content[index]!,
+        );
+      }
+    }
+    const title = titleTyped ? live.title : saved.title;
+    if (titleTyped && saved.title !== before.title && saved.title !== live.title) {
+      setDurable(saved);
+      state.conflict = { mine: { ...live, updatedAt: saved.updatedAt }, theirs: saved };
+      state.saveState = 'error';
+      state.error = 'this note changed elsewhere';
+      return;
+    }
+    setDurable(saved);
+    // Typed-but-unsaved words were relative to the old revision.
+    if (docTyped || titleTyped) checkpoints = [];
+    state.note = {
+      ...saved,
+      title,
+      // Keep the live objects for untouched blocks: the editor matches them
+      // by identity and leaves those blocks, and the caret, alone.
+      doc: ops ? { ...live.doc, content } : live.doc,
+    };
+    if (!docTyped && !titleTyped) {
+      state.saveState = 'saved';
+      state.lastSavedAt = saved.updatedAt;
+    }
+  });
 }
 
 onNotesChanged(() => {

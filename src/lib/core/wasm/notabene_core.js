@@ -76,8 +76,9 @@ export class NoteUndo {
      * @param {string} before
      * @param {string} after
      * @param {string | null} [run]
+     * @param {boolean | null} [agent]
      */
-    record(before, after, run) {
+    record(before, after, run, agent) {
         let ptr0, len0, ptr1, len1, ptr2, len2;
         try {
             ptr0 = passStringToWasm0(before, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -92,7 +93,7 @@ export class NoteUndo {
             if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
             throw e;
         }
-        const ret = wasm.noteundo_record(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        const ret = wasm.noteundo_record(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, isLikeNone(agent) ? 0xFFFFFF : agent ? 1 : 0);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }

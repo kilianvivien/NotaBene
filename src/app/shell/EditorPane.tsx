@@ -32,10 +32,10 @@ export function EditorPane() {
   // Which PDFs could be shown beside this note: the markers and ⌥⌘Y both ask.
   const noteId = note?.id;
   const pageRef = useRef<HTMLDivElement>(null);
-  const [historyError, setHistoryError] = useState(false);
+  const [historyError, setHistoryError] = useState<'error' | 'agent' | null>(null);
   useEffect(() => {
     const page = pageRef.current;
-    setHistoryError(false);
+    setHistoryError(null);
     if (!page || !noteId || readOnly) return;
     const move = (event: Event, redo: boolean) => {
       const target = event.target;
@@ -50,7 +50,14 @@ export function EditorPane() {
       event.stopPropagation();
       const command = redo ? redoNoteCommand : undoNoteCommand;
       void command(noteId).then((result) => {
-        if (useEditorStore.getState().note?.id === noteId) setHistoryError(!result.ok);
+        if (useEditorStore.getState().note?.id !== noteId) return;
+        if (result.ok) setHistoryError(null);
+        else
+          setHistoryError(
+            (result.details as { agentChange?: boolean } | undefined)?.agentChange
+              ? 'agent'
+              : 'error',
+          );
       });
     };
     const key = (event: KeyboardEvent) => {
@@ -101,7 +108,9 @@ export function EditorPane() {
         >
           {historyError && (
             <p role="alert" className="text-sm text-[var(--nb-danger)]">
-              {t('editor.historyError')}
+              {t(
+                historyError === 'agent' ? 'editor.historyAgent' : 'editor.historyError',
+              )}
             </p>
           )}
           <textarea

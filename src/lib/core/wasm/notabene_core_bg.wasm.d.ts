@@ -60,7 +60,7 @@ export const noteSelectionPlan: (a: number, b: number, c: number, d: number, e: 
 export const noteundo_clear: (a: number) => void;
 export const noteundo_forget: (a: number, b: number, c: number) => void;
 export const noteundo_new: () => number;
-export const noteundo_record: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+export const noteundo_record: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const noteundo_travel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
 export const organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const parseDocNode: (a: number, b: number) => [number, number];

@@ -493,8 +493,14 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return this.library.notes.map((note) => ({ id: note.id, title: note.title }));
   }
 
-  private recordEdit(before: Note, after: Note, runId: string | null = null) {
-    this.history.record(JSON.stringify(before), JSON.stringify(after), runId);
+  /** `agent` marks an agent's edit: the student's ⌘Z stops there. */
+  private recordEdit(
+    before: Note,
+    after: Note,
+    runId: string | null = null,
+    agent = false,
+  ) {
+    this.history.record(JSON.stringify(before), JSON.stringify(after), runId, agent);
   }
 
   async moveHistory(requests: UndoRequest[]): Promise<HistoryResult[]> {
@@ -568,10 +574,10 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         new Date().toISOString(),
       ),
     );
-    return this.commitEdit(current, plan);
+    return this.commitEdit(current, plan, true, edit.history.source === 'agent');
   }
 
-  private commitEdit(current: Note, plan: EditPlan | null, record = true) {
+  private commitEdit(current: Note, plan: EditPlan | null, record = true, agent = false) {
     if (!plan) return null;
     const snapshot = plan.cause && {
       id: newId(),
@@ -582,7 +588,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       runId: plan.runId,
       createdAt: plan.note.updatedAt,
     };
-    if (record) this.recordEdit(current, plan.note, plan.runId);
+    if (record) this.recordEdit(current, plan.note, plan.runId, agent);
     this.storeNote(plan.note);
     if (snapshot) this.library.snapshots.push(snapshot);
     return plan.note;
@@ -703,7 +709,12 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     if (created) this.storeNote(created);
     for (const change of sources) {
       const before = current.get(change.id)!;
-      this.recordEdit(before, { ...before, ...change }, runId);
+      this.recordEdit(
+        before,
+        { ...before, ...change },
+        runId,
+        command.kind === 'merge' && command.agent,
+      );
       Object.assign(before, change);
     }
     for (const note of updates) {

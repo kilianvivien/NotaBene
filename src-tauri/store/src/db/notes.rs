@@ -707,7 +707,7 @@ pub fn edit(
         let base = current.updated_at.clone();
         let plan = edit.plan(current.clone(), now).map_err(DbError::Other)?;
         if let Some(plan) = &plan {
-            history.record(&current, &plan.note, plan.run_id.as_deref());
+            history.record_by(&current, &plan.note, plan.run_id.as_deref(), plan.agent);
         }
         commit_edit(tx, plan, snapshot_id, &base)
     })
@@ -845,6 +845,7 @@ pub fn apply_batch(
             .flatten()
             .map(|n| n.updated_at.clone())
             .collect();
+        let agent = matches!(&command, NoteBatch::Merge { agent: true, .. });
         let plan = match command.plan(rows, now) {
             Ok(plan) => plan,
             Err(error) => return Ok(Err(error)),
@@ -857,7 +858,7 @@ pub fn apply_batch(
                 let mut after = before.clone();
                 after.archived = source.archived;
                 after.updated_at = source.updated_at.clone();
-                history.record(&before, &after, run_id);
+                history.record_by(&before, &after, run_id, agent);
             }
             if let Some(cause) = plan.cause {
                 snapshot_in(
@@ -2472,6 +2473,67 @@ mod tests {
                 assert!(note.updated_at.as_str() > now);
             }
         }
+    }
+
+    #[test]
+    fn the_students_undo_stops_at_an_agents_change() {
+        use notabene_core::note::undo::{UndoOutcome, UndoRequest};
+        let tmp = temp_store();
+        let store = &tmp.store;
+        let note = note_with("n", "Mine", "original");
+        upsert(store, &note).unwrap();
+        let write = |title: &str, history: serde_json::Value, run: Option<&str>, at: &str| {
+            let base = get(store, "n").unwrap().unwrap().updated_at;
+            let request = serde_json::from_value(serde_json::json!({
+                "noteId": "n", "baseUpdatedAt": base, "patch": {"title": title},
+                "history": history, "runId": run
+            }))
+            .unwrap();
+            edit(store, request, &format!("snap-{title}"), at)
+                .unwrap()
+                .unwrap();
+        };
+        write(
+            "Agent",
+            serde_json::json!({"source": "agent"}),
+            Some("run"),
+            "2026-07-28T00:00:01.000Z",
+        );
+        write(
+            "Typed",
+            serde_json::json!({"source": "user"}),
+            None,
+            "2026-07-28T00:00:02.000Z",
+        );
+        let undo = |run: Option<&str>, at: &str| {
+            let request = UndoRequest {
+                note_id: "n".into(),
+                base_updated_at: get(store, "n").unwrap().unwrap().updated_at,
+                redo: false,
+                run_id: run.map(str::to_owned),
+                fallback: None,
+            };
+            move_history(store, vec![request], at, || format!("move-{at}"))
+                .unwrap()
+                .remove(0)
+        };
+        // ⌘Z takes back the student's own typing…
+        assert!(matches!(
+            undo(None, "2026-07-28T00:00:03.000Z"),
+            UndoOutcome::Applied { .. }
+        ));
+        assert_eq!(get(store, "n").unwrap().unwrap().title, "Agent");
+        // …and stops at the agent's change, which only the run's undo takes back.
+        assert!(matches!(
+            undo(None, "2026-07-28T00:00:04.000Z"),
+            UndoOutcome::AgentChange
+        ));
+        assert_eq!(get(store, "n").unwrap().unwrap().title, "Agent");
+        assert!(matches!(
+            undo(Some("run"), "2026-07-28T00:00:05.000Z"),
+            UndoOutcome::Applied { .. }
+        ));
+        assert_eq!(get(store, "n").unwrap().unwrap().title, "Mine");
     }
 
     #[test]

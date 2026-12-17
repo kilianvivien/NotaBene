@@ -14,6 +14,8 @@ import {
   watchNotePaint,
 } from './editorStore';
 import { useUiStore } from './uiStore';
+import { sameDoc } from '@/lib/notes/editorSteps';
+import { executeToolHandler } from '@/lib/mcp/toolHandlers';
 
 function docOf(text: string): NoteDoc {
   return {
@@ -617,5 +619,172 @@ describe('editor autosave serialization', () => {
     await Promise.all([saving, opening]);
 
     expect(useEditorStore.getState().note?.id).toBe(b.value.id);
+  });
+});
+
+describe('an agent writing in the note the student has open', () => {
+  const AGENT = { source: 'agent' as const, agentName: 'test' };
+  const paragraphs = (...texts: string[]): NoteDoc => ({
+    type: 'doc',
+    content: texts.map((text) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text }],
+    })),
+  });
+  const texts = (doc: NoteDoc | undefined) =>
+    doc?.content.map((block) => (block.content?.[0] as { text?: string })?.text);
+
+  async function open(...lines: string[]) {
+    const note = memoryLibraryAdapter.seedNote({
+      title: 'Lecture',
+      doc: paragraphs(...lines),
+    });
+    await useEditorStore.getState().openNote(note.id);
+    return (await library.getNote(note.id))!;
+  }
+  async function typeAndSave(doc: NoteDoc) {
+    useEditorStore.getState().applyDoc(doc);
+    await useEditorStore.getState().flush();
+  }
+  const patch = (
+    noteId: string,
+    baseUpdatedAt: string,
+    patches: {
+      index: number;
+      action: 'insert' | 'replace' | 'remove';
+      markdown?: string;
+    }[],
+  ) => executeToolHandler('update_note', { noteId, baseUpdatedAt, patches }, AGENT);
+
+  it('lands beside the student and keeps their untouched blocks as they are', async () => {
+    const note = await open('One', 'Two', 'Three');
+    const before = useEditorStore.getState().note!.doc.content;
+    const result = await patch(note.id, note.updatedAt, [
+      { index: 1, action: 'replace', markdown: 'Deux' },
+    ]);
+    expect(result.ok).toBe(true);
+    const editor = useEditorStore.getState();
+    expect(texts(editor.note?.doc)).toEqual(['One', 'Deux', 'Three']);
+    expect(editor.saveState).toBe('saved');
+    // Identity is what lets the editor leave those blocks and the caret alone.
+    expect(editor.note!.doc.content[0]).toBe(before[0]);
+    expect(editor.note!.doc.content[2]).toBe(before[2]);
+    expect(texts((await library.getNote(note.id))?.doc)).toEqual([
+      'One',
+      'Deux',
+      'Three',
+    ]);
+  });
+
+  it('merges with what the student saved after the agent read the note', async () => {
+    const note = await open('One', 'Two', 'Three');
+    await typeAndSave(paragraphs('One', 'Mine', 'Two', 'Three'));
+    const result = await patch(note.id, note.updatedAt, [
+      { index: 2, action: 'replace', markdown: 'Trois' },
+      { index: 3, action: 'insert', markdown: 'Agent' },
+    ]);
+    expect(result.ok).toBe(true);
+    expect(texts(useEditorStore.getState().note?.doc)).toEqual([
+      'One',
+      'Mine',
+      'Two',
+      'Trois',
+      'Agent',
+    ]);
+  });
+
+  it('writes the student’s unsaved typing first, then merges', async () => {
+    const note = await open('One', 'Two');
+    useEditorStore.getState().applyDoc(paragraphs('One!', 'Two'));
+    const result = await executeToolHandler(
+      'update_note',
+      { noteId: note.id, baseUpdatedAt: note.updatedAt, appendMarkdown: 'End' },
+      AGENT,
+    );
+    expect(result.ok).toBe(true);
+    expect(texts((await library.getNote(note.id))?.doc)).toEqual(['One!', 'Two', 'End']);
+    expect(useEditorStore.getState().saveState).toBe('saved');
+  });
+
+  it('yields on a block the student changed, and writes nothing', async () => {
+    const note = await open('One', 'Two', 'Three');
+    await typeAndSave(paragraphs('One', 'Two, mine', 'Three'));
+    const saved = (await library.getNote(note.id))!;
+    const result = await patch(note.id, note.updatedAt, [
+      { index: 1, action: 'replace', markdown: 'Deux' },
+    ]);
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'conflict',
+      details: { blocks: [1] },
+    });
+    expect(await library.getNote(note.id)).toEqual(saved);
+    expect(useEditorStore.getState().conflict).toBeNull();
+  });
+
+  it('yields on a title the student changed', async () => {
+    const note = await open('One');
+    useEditorStore.getState().setTitle('My lecture');
+    await useEditorStore.getState().flush();
+    const result = await executeToolHandler(
+      'update_note',
+      { noteId: note.id, baseUpdatedAt: note.updatedAt, title: 'Agent title' },
+      AGENT,
+    );
+    expect(result).toMatchObject({ ok: false, code: 'conflict' });
+    expect(useEditorStore.getState().note?.title).toBe('My lecture');
+  });
+
+  it('holds what was saved, block for block, after a rich edit', async () => {
+    const note = await open('One', 'Two');
+    const result = await patch(note.id, note.updatedAt, [
+      {
+        index: 1,
+        action: 'replace',
+        markdown:
+          '> [!note] Remember\n> continuity, see [[Limits|n2]]\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n$$x^2$$\n\n- [ ] task',
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    const stored = (await library.getNote(note.id))!;
+    expect(sameDoc(useEditorStore.getState().note!.doc, stored.doc)).toBe(true);
+  });
+
+  it('replaces the whole text only as the agent read it', async () => {
+    const note = await open('One');
+    await typeAndSave(paragraphs('One', 'Added'));
+    const result = await executeToolHandler(
+      'update_note',
+      { noteId: note.id, baseUpdatedAt: note.updatedAt, markdown: 'Rewritten' },
+      AGENT,
+    );
+    expect(result).toMatchObject({ ok: false, code: 'conflict' });
+    expect(!result.ok && result.message).toMatch(/patch the blocks/);
+    expect(texts(useEditorStore.getState().note?.doc)).toEqual(['One', 'Added']);
+  });
+
+  it('refuses a revision it never saw', async () => {
+    const note = await open('One');
+    const result = await patch(note.id, '2020-01-01T00:00:00.000Z', [
+      { index: 0, action: 'remove' },
+    ]);
+    expect(result).toMatchObject({ ok: false, code: 'conflict' });
+  });
+
+  it('leaves the agent’s change out of the student’s ⌘Z', async () => {
+    const note = await open('One', 'Two');
+    await typeAndSave(paragraphs('One', 'Two', 'Mine'));
+    expect(
+      (
+        await patch(note.id, note.updatedAt, [
+          { index: 0, action: 'replace', markdown: 'Un' },
+        ])
+      ).ok,
+    ).toBe(true);
+    expect(await undoNoteCommand(note.id)).toMatchObject({
+      ok: false,
+      details: { agentChange: true },
+    });
+    expect(texts(useEditorStore.getState().note?.doc)).toEqual(['Un', 'Two', 'Mine']);
   });
 });

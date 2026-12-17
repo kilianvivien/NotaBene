@@ -22,6 +22,7 @@ import {
   organizeNotesCommand,
   queryNotesCommand,
   readNoteCommand,
+  coeditOpenNoteCommand,
   updateNoteCommand,
   updateTagCommand,
   type CommandContext,
@@ -848,6 +849,38 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
       parsed.data.prependMarkdown !== undefined ||
       parsed.data.appendMarkdown !== undefined ||
       parsed.data.patches !== undefined;
+    const whole =
+      parsed.data.doc ??
+      (parsed.data.markdown !== undefined
+        ? markdownToDoc(parsed.data.markdown)
+        : undefined);
+    // The note the student has open: the edit is merged with their typing
+    // rather than refused for it (`docs/m3-coediting.md` §4).
+    if (
+      context.source === 'agent' &&
+      (hasDeltaBodyEdit || whole || parsed.data.title !== undefined) &&
+      useEditorStore.getState().note?.id === parsed.data.noteId
+    ) {
+      const merged = await coeditOpenNoteCommand(
+        {
+          noteId: parsed.data.noteId,
+          baseUpdatedAt: parsed.data.baseUpdatedAt,
+          title: parsed.data.title,
+          body: hasDeltaBodyEdit
+            ? {
+                prependMarkdown: parsed.data.prependMarkdown,
+                appendMarkdown: parsed.data.appendMarkdown,
+                patches: parsed.data.patches,
+              }
+            : whole && { content: whole.content },
+          courseId: parsed.data.courseId,
+          sectionId: parsed.data.sectionId,
+          archived: parsed.data.archived,
+        },
+        context,
+      );
+      if (merged) return merged;
+    }
     const existing = hasDeltaBodyEdit ? await readNoteCommand(parsed.data.noteId) : null;
     if (existing && !existing.ok) return existing;
     const delta = existing?.ok
@@ -866,12 +899,7 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
         courseId: parsed.data.courseId,
         sectionId: parsed.data.sectionId,
         archived: parsed.data.archived,
-        doc:
-          deltaDoc ??
-          parsed.data.doc ??
-          (parsed.data.markdown !== undefined
-            ? markdownToDoc(parsed.data.markdown)
-            : undefined),
+        doc: deltaDoc ?? whole,
       },
       context,
     );

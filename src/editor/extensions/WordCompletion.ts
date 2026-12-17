@@ -148,6 +148,8 @@ export function currentCompletion(state: EditorState): CompletionSuggestion | nu
  */
 function isTypingEdit(tr: Transaction, state: EditorState): boolean {
   if (tr.steps.length !== 1 || tr.getMeta('uiEvent') || tr.getMeta('paste')) return false;
+  // Someone else's write (an agent's block landing) is never the student's.
+  if (tr.getMeta('addToHistory') === false) return false;
   const step = tr.steps[0];
   if (!(step instanceof ReplaceStep)) return false;
   const { selection } = state;

@@ -83,7 +83,12 @@ Four rules carry most of the weight:
    the note the editor holds: the editor's lease (`mcp_editor_lease`,
    taken before `openNote` reads) routes that to the window, under the
    lock a native commit holds, and reads of that note ask it to save
-   first (`flush_editor`). The
+   first (`flush_editor`). There `applyAgentEdit` (`editorStore.ts`)
+   moves the edit onto the student's latest blocks
+   (`src/lib/notes/coedit.ts`), refuses one that touches a block they
+   changed, and the editor takes only the changed blocks
+   (`src/editor/externalDoc.ts`). The student's ⌘Z stops at an agent's
+   change (`UndoOutcome::AgentChange`) rather than undoing it. The
    open note adopts what they change through `reconcileOpenNote` in
    `editorStore.ts`, and an autosave refused only because metadata moved
    saves again. Native tools refuse and parse arguments as the handler's

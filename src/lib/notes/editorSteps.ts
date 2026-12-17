@@ -3,6 +3,10 @@ import type { DocNode, Note } from '@/lib/schema';
 
 // ProseMirror shares unchanged nodes. For new objects (e.g. a document map
 // move), compare JSON values independently of the order of object keys.
+export function sameValue(a: unknown, b: unknown): boolean {
+  return equal(a, b);
+}
+
 function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;

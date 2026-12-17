@@ -30,13 +30,25 @@ pub enum UndoOutcome {
     Empty,
     Conflict,
     AlreadyUndone,
-    NeedsSnapshots { note_ids: Vec<String> },
-    Applied { note: Note, run_id: Option<String> },
+    NeedsSnapshots {
+        note_ids: Vec<String>,
+    },
+    Applied {
+        note: Note,
+        run_id: Option<String>,
+    },
+    /// The student's undo reached an agent's change. Their ⌘Z undoes only
+    /// their own edits (`docs/m3-coediting.md` §6): an agent's change is
+    /// undone from its run or from versions, never silently by the
+    /// keystroke that undid the student's last word.
+    AgentChange,
 }
 
 #[derive(Clone)]
 struct Entry {
     run: Option<String>,
+    /// The pre-image of an agent's edit.
+    agent: bool,
     // Store compact JSON instead of retaining a tree of allocations per save.
     target: Arc<str>,
 }
@@ -44,6 +56,7 @@ impl Entry {
     fn new(note: &Note, run: Option<String>) -> Self {
         Self {
             run,
+            agent: false,
             target: serde_json::to_string(note)
                 .expect("serializable note")
                 .into(),
@@ -93,6 +106,11 @@ impl UndoHistory {
     }
 
     pub fn record(&mut self, before: &Note, after: &Note, run: Option<&str>) {
+        self.record_by(before, after, run, false);
+    }
+
+    /// `record`, marking an agent's edit so the student's undo stops there.
+    pub fn record_by(&mut self, before: &Note, after: &Note, run: Option<&str>, agent: bool) {
         if before.id != after.id || before.updated_at == after.updated_at {
             return;
         }
@@ -106,7 +124,9 @@ impl UndoHistory {
         c.future.clear();
         // Keep the first pre-image of consecutive writes from a single run.
         if run.is_none() || c.past.last().and_then(|e| e.run.as_deref()) != run {
-            c.past.push(Entry::new(before, run.map(str::to_owned)));
+            let mut entry = Entry::new(before, run.map(str::to_owned));
+            entry.agent = agent;
+            c.past.push(entry);
         }
         self.limit(&before.id);
     }
@@ -225,6 +245,9 @@ impl UndoHistory {
                 return Ok(Conflict);
             }
         }
+        if req.run_id.is_none() && !req.redo && c.past.last().is_some_and(|e| e.agent) {
+            return Ok(AgentChange);
+        }
         let (source, dest) = if req.redo {
             (&mut c.future, &mut c.past)
         } else {
@@ -238,6 +261,8 @@ impl UndoHistory {
         )
         .map_err(|e| e.to_string())?;
         let run_id = entry.run.clone();
+        // A change the student redid is theirs to undo again, so the inverse
+        // never carries the agent's mark.
         let inverse = Entry::new(&current, run_id.clone());
         // Order and Trash have independent lifecycles. Never move a note
         // between the library and Trash as a side effect of a content undo.

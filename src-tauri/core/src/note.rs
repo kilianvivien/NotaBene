@@ -56,6 +56,9 @@ pub struct EditPlan {
     pub note: Note,
     pub cause: Option<String>,
     pub run_id: Option<String>,
+    /// An agent wrote it: the student's undo stops at it.
+    #[serde(skip)]
+    pub agent: bool,
 }
 
 impl NoteEdit {
@@ -66,6 +69,7 @@ impl NoteEdit {
         let patch = self.patch;
         let content = patch.title.is_some() || patch.doc.is_some();
         let editor = matches!(self.history, History::Editor { .. });
+        let agent = matches!(self.history, History::Agent { .. });
         let cause = match self.history {
             History::Editor { cause } => cause,
             History::Agent { cause } => Some(cause.unwrap_or_else(|| "agent".into())),
@@ -111,6 +115,7 @@ impl NoteEdit {
             note,
             cause,
             run_id: self.run_id,
+            agent,
         }))
     }
 }

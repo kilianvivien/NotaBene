@@ -15,7 +15,12 @@ import { newId, NoteDocSchema, type Note, type NoteSummary } from '@/lib/schema'
 import type { NewNote, NoteSelection } from '@/lib/adapters/library/wire.generated';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { useLibraryStore } from '@/lib/state/libraryStore';
-import { syncEditorNote, useEditorStore } from '@/lib/state/editorStore';
+import {
+  applyAgentEdit,
+  syncEditorNote,
+  useEditorStore,
+  type AgentNoteEdit,
+} from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { SNAPSHOT_RETENTION_POLICIES } from '@/lib/history/retention';
@@ -313,6 +318,30 @@ async function applyNotePatch(
     });
 
   return ok(updated);
+}
+
+/**
+ * An agent's edit to the note open in the editor, merged with what the
+ * student typed meanwhile (`applyAgentEdit`). `null` when the editor does
+ * not hold the note, so the caller takes `updateNoteCommand`'s path.
+ */
+export async function coeditOpenNoteCommand(
+  edit: AgentNoteEdit,
+  context: CommandContext,
+): Promise<CommandResult<Note> | null> {
+  const cancelled = cancelledIfRequested<Note>(context);
+  if (cancelled) return cancelled;
+  const result = await applyAgentEdit(edit, context);
+  if (!result) return null;
+  if (result.ok) {
+    useLibraryStore.getState().previewNote(result.value);
+    const retention = useSettingsStore.getState().settings.snapshotRetention;
+    void library
+      .pruneSnapshots(edit.noteId, SNAPSHOT_RETENTION_POLICIES[retention])
+      .catch(() => {});
+    await syncLibrary('notes');
+  }
+  return result;
 }
 
 /** Both halves of Trash on one cutoff. Notes and tasks share the bin, so they

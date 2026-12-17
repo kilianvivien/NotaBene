@@ -70,6 +70,12 @@ async function move(
         }
         results = await library.moveHistory(requests);
       }
+      if (results.some((result) => result.kind === 'agentChange'))
+        return fail(
+          'not_supported',
+          'An agent made the last change to this note. Undo it from the agent run or from Versions.',
+          { agentChange: true },
+        );
       if (
         results.some(
           (result) => result.kind === 'conflict' || result.kind === 'needsSnapshots',

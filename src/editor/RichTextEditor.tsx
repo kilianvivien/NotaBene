@@ -32,12 +32,14 @@ import { definitionInsertPosition, selectedTerm } from './define/selectedTerm';
 import { definitionCallout } from '@/lib/notes/definitionCallout';
 import {
   noteOpenStartedAt,
+  registerCoEditor,
   useEditorStore,
   watchNotePaint,
 } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { editorExtensions } from './extensions';
+import { EXTERNAL_WRITE, patchTopLevelBlocks } from './externalDoc';
 import {
   concentrationPluginKey,
   type ConcentrationState,
@@ -415,6 +417,8 @@ export function RichTextEditor({
       },
     },
     onUpdate({ editor: current, transaction }) {
+      // Someone else's write, already in the store: not the student's edit.
+      if (transaction.getMeta(EXTERNAL_WRITE)) return;
       // From the keystroke, on the transaction's clock, to the frame after.
       const typedAt = performance.now() - (Date.now() - transaction.time);
       afterPaint(() =>
@@ -462,6 +466,15 @@ export function RichTextEditor({
     );
   }, [editor, noteId, openedAt]);
 
+  // The open note's editor tells the store when an IME is composing, so an
+  // agent's write waits instead of cutting the composition short.
+  useEffect(() => {
+    if (!editor || !sharedHistory) return;
+    return registerCoEditor({
+      composing: () => !editor.isDestroyed && editor.view.composing,
+    });
+  }, [editor, sharedHistory]);
+
   useEffect(() => {
     // TipTap emits an `update` from `setEditable` by default even though the
     // document did not change. That made opening every note mark it dirty and
@@ -483,7 +496,18 @@ export function RichTextEditor({
     }
     const current = JSON.stringify(editor.getJSON());
     const incoming = JSON.stringify(doc);
-    if (current !== incoming) editor.commands.setContent(doc, { emitUpdate: false });
+    if (current !== incoming) {
+      // The open note's editor takes an outside change block by block, so
+      // the student's caret stays put while an agent writes beside it.
+      const outcome = sharedHistory
+        ? patchTopLevelBlocks(editor, doc, blocks.current)
+        : 'unsupported';
+      if (outcome === 'applied') {
+        lastEmitted.current = { json: doc, node: editor.state.doc };
+        return;
+      }
+      editor.commands.setContent(doc, { emitUpdate: false });
+    }
     const root = editor.state.doc;
     if (root.childCount === doc.content.length) {
       root.forEach((child, _offset, index) => {
@@ -491,7 +515,7 @@ export function RichTextEditor({
         if (child.type.name === original.type) blocks.current.set(child, original);
       });
     }
-  }, [doc, editor]);
+  }, [doc, editor, sharedHistory]);
 
   /**
    * Concentration decorations are derived from the selection, so they only get
