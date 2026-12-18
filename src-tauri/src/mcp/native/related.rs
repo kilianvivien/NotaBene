@@ -20,7 +20,7 @@ pub(super) async fn find(reader: &Reader, params: FindRelatedParams) -> Result<V
     // The inspector's own pass: a local model may prune weak alternatives but
     // never invents a reason. Unavailable or failing, the lexical list stands.
     let scores = if reader.similarity && read.related.len() > 1 {
-        crate::commands::related_similarity(read.excerpts.clone())
+        crate::commands::score_related(reader.store.clone(), read.excerpts.clone())
             .await
             .ok()
     } else {

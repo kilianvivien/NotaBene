@@ -414,6 +414,7 @@ mod tests {
     fn store() -> Store {
         let connection = Connection::open_in_memory().expect("failed to open database");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),

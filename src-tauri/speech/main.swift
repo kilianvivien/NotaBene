@@ -385,6 +385,33 @@ func run(_ command: String, _ flags: [String: [String]]) async throws {
   }
 }
 
+func unit(_ model: NLEmbedding, _ text: String) -> [Double]? {
+  guard let vector = model.vector(for: text) else { return nil }
+  let norm = sqrt(vector.reduce(0) { $0 + $1 * $1 })
+  guard norm.isFinite, norm > 0 else { return nil }
+  return vector.map { $0 / norm }
+}
+
+// Open each installed model once per batch. Only comparable revisions
+// and languages may share a vector space. Never request an asset download.
+func embeddings(_ texts: [String]) {
+  var models: [NLLanguage: NLEmbedding] = [:]
+  var versions: [String] = []
+  for language in [NLLanguage.english, .french] {
+    if let model = NLEmbedding.sentenceEmbedding(for: language) {
+      models[language] = model
+      versions.append("\(language.rawValue)-\(model.revision)-\(model.dimension)")
+    }
+  }
+  let rows: [Any] = texts.map { text -> Any in
+    guard let language = NLLanguageRecognizer.dominantLanguage(for: text),
+      let model = models[language], let vector = unit(model, text)
+    else { return NSNull() }
+    return ["language": language.rawValue, "vector": vector] as [String: Any]
+  }
+  emit(["model": versions.joined(separator: "/"), "vectors": rows])
+}
+
 // Short excerpts only. No asset installation and no text in process arguments.
 // Use a single language space for every candidate compared to the same note.
 func similarities(_ texts: [String]) -> [Double] {
@@ -393,16 +420,10 @@ func similarities(_ texts: [String]) -> [Double] {
     language == .english || language == .french,
     let model = NLEmbedding.sentenceEmbedding(for: language)
   else { return [] }
-  func unit(_ text: String) -> [Double]? {
-    guard let vector = model.vector(for: text) else { return nil }
-    let norm = sqrt(vector.reduce(0) { $0 + $1 * $1 })
-    guard norm > 0 else { return nil }
-    return vector.map { $0 / norm }
-  }
-  guard let source = unit(first) else { return [] }
+  guard let source = unit(model, first) else { return [] }
   var scores = [Double]()
   for text in texts.dropFirst() {
-    guard let other = unit(text) else { return [] }
+    guard let other = unit(model, text) else { return [] }
     scores.append(zip(source, other).reduce(0) { $0 + $1.0 * $1.1 })
   }
   return scores
@@ -411,6 +432,14 @@ func similarities(_ texts: [String]) -> [Double] {
 let arguments = CommandLine.arguments.dropFirst()
 guard let command = arguments.first else {
   fail(Failure(code: "usage", message: "notabene-speech status|install|detect|transcribe|live"))
+}
+if command == "embeddings" {
+  guard let line = readLine(), line.utf8.count <= 262144,
+    let texts = try? JSONDecoder().decode([String].self, from: Data(line.utf8)),
+    texts.count <= 32, texts.allSatisfy({ $0.utf8.count <= 4096 })
+  else { fail(Failure(code: "usage", message: "invalid embedding batch")) }
+  embeddings(texts)
+  exit(0)
 }
 if command == "similarity" {
   guard let line = readLine(), line.utf8.count <= 65536,

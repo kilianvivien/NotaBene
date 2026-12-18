@@ -2,7 +2,7 @@
 //! Only fill absent fields. An invalid existing value must still fail validation.
 use serde_json::{json, Value};
 
-pub const SCHEMA_VERSION: i64 = 12;
+pub const SCHEMA_VERSION: i64 = 13;
 
 fn defaults(input: &mut Value, table: &str, fields: Value) {
     if let Some(rows) = input[table].as_array_mut() {
@@ -24,7 +24,7 @@ pub fn migrate(mut input: Value) -> Result<Value, String> {
     }
     for from in version..SCHEMA_VERSION {
         match from {
-            1 | 11 => {} // Derived SQLite indexes only.
+            1 | 11 | 12 => {} // Derived SQLite indexes only.
             2 => defaults(&mut input, "tags", json!({"color":"#9b5c2f"})),
             3 => defaults(&mut input, "snapshots", json!({"runId":null})),
             4 => defaults(&mut input, "attachments", json!({"annotations":[]})),

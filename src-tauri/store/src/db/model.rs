@@ -251,6 +251,7 @@ pub struct NoteTitle {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Library {
+    // v13 semantic sources and vectors are derived locally, never serialized.
     pub schema_version: i64,
     pub exported_at: String,
     pub app_version: String,

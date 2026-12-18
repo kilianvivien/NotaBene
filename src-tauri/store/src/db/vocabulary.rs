@@ -152,6 +152,7 @@ mod tests {
             .pragma_update(None, "foreign_keys", "ON")
             .expect("failed to enable foreign keys");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),

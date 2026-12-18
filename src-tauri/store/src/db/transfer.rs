@@ -31,9 +31,12 @@ use super::{ASSETS_DIR, DATABASE_FILE, LOCK_FILE};
 #[derive(Debug, PartialEq, Eq)]
 pub struct BackupRevision(u64, i64);
 
-fn revision(connection: &rusqlite::Connection) -> DbResult<BackupRevision> {
+fn revision(store: &Store, connection: &rusqlite::Connection) -> DbResult<BackupRevision> {
     Ok(BackupRevision(
-        connection.total_changes(),
+        connection.total_changes()
+            - store
+                .semantic_changes
+                .load(std::sync::atomic::Ordering::Relaxed),
         connection.query_row("PRAGMA data_version", [], |row| row.get(0))?,
     ))
 }
@@ -45,7 +48,7 @@ pub fn export_library(store: &Store, app_version: &str) -> DbResult<Library> {
 pub fn export_versioned(store: &Store, app_version: &str) -> DbResult<(Library, BackupRevision)> {
     store.with(|connection| {
         let tx = connection.unchecked_transaction()?;
-        let base = revision(&tx)?;
+        let base = revision(store, &tx)?;
         let library = Library {
             schema_version: SCHEMA_VERSION,
             exported_at: chrono::Utc::now().to_rfc3339(),
@@ -101,7 +104,7 @@ pub fn import_checked(
         *history = Default::default();
         check()?;
         if let Some(expected) = base {
-            if revision(transaction)? != expected {
+            if revision(store, transaction)? != expected {
                 return Err(DbError::Other(
                     "Library changed during restore. Please retry.".into(),
                 ));

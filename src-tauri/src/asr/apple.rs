@@ -48,6 +48,7 @@ pub(crate) fn run_with_input(
     running: Option<&RunningHelper>,
     input: Option<Vec<u8>>,
 ) -> Result<Value, String> {
+    let poll_ms = if input.is_some() { 5 } else { 50 };
     let timeout = if input.is_some() {
         Duration::from_secs(5)
     } else {
@@ -111,7 +112,7 @@ pub(crate) fn run_with_input(
                 return Err("ASR_TIMEOUT: speech recognition stopped responding".into());
             }
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(poll_ms));
     };
 
     let stdout = out.join().unwrap_or_default();

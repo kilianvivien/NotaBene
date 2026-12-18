@@ -522,7 +522,7 @@ Graph view notes (phase O, plan §5) worth knowing before touching it:
   by position in the list it was shown, never by id, and anything that does
   not map back to two different, unlinked notes is dropped. Accepting one is
   `acceptSuggestedLinkCommand`: a "See also" line at the foot of the note,
-  `source: 'ai'`. This is not embeddings, which stay gated.
+  `source: 'ai'`. These suggestions remain separate from local embeddings.
 - AI in the graph is otherwise three hand-offs:
   *Synthesise* (the note and its links go to `SynthesisDialog` through
   `uiStore.aiSources`), *Ask* (opens the note with Ask's `linked` scope), and
@@ -602,7 +602,12 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   The contract test checks both directions against Zod. Zod remains authoritative.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
-  sentence embeddings (bounded excerpts over stdin, no downloads or storage).
+  sentence embeddings (bounded excerpts over stdin, no downloads).
+  Schema v13 keeps derived vectors in `store/src/db/semantic.rs`, outside
+  the backup envelope. Source generations invalidate stale jobs, including
+  after restore or PDF replacement. `src-tauri/src/semantic.rs` runs the
+  worker outside the save path. Reuse complete same-model, same-language
+  shortlists by excerpt digest. Keep the existing helper for misses.
   Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
   carries its reason. The labelled corpus is `related/fixtures.ts`; never tune

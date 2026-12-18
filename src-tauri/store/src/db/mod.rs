@@ -20,6 +20,7 @@ pub mod notes;
 pub mod organization;
 pub mod pdf_index;
 pub mod related;
+pub mod semantic;
 pub mod tasks;
 pub mod transfer;
 pub mod vocabulary;
@@ -84,6 +85,8 @@ pub enum LibraryChange {
 
 #[derive(Clone)]
 pub struct Store {
+    // Derived writes on this connection must not invalidate a restore preview.
+    semantic_changes: Arc<std::sync::atomic::AtomicU64>,
     history: Arc<Mutex<notabene_core::note::undo::UndoHistory>>,
     connection: Arc<Mutex<Connection>>,
     notify: Option<Arc<dyn Fn(LibraryChange) + Send + Sync>>,
@@ -127,6 +130,7 @@ impl Store {
         let store = Self {
             connection: Arc::new(Mutex::new(connection)),
             read_only,
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
         };

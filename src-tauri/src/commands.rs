@@ -91,7 +91,14 @@ pub async fn pdf_index_attachment(
 }
 
 #[tauri::command]
-pub async fn related_similarity(texts: Vec<String>) -> Result<Vec<f64>, String> {
+pub async fn related_similarity(
+    store: State<'_, Store>,
+    texts: Vec<String>,
+) -> Result<Vec<f64>, String> {
+    score_related(store.inner().clone(), texts).await
+}
+
+pub(crate) async fn score_related(store: Store, texts: Vec<String>) -> Result<Vec<f64>, String> {
     if !(2..=6).contains(&texts.len()) || texts.iter().any(|text| text.len() > 4096) {
         return Err("invalid excerpts".into());
     }
@@ -100,6 +107,9 @@ pub async fn related_similarity(texts: Vec<String>) -> Result<Vec<f64>, String> 
         return Err("invalid excerpts".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(scores) = crate::semantic::cached(&store, &texts) {
+            return Ok(scores);
+        }
         let result = crate::asr::apple::run_with_input(&["similarity".into()], None, Some(bytes))?;
         serde_json::from_value(result).map_err(|e| e.to_string())
     })

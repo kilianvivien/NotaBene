@@ -294,6 +294,9 @@ pub fn run(store: &Store) -> DbResult<()> {
         if current < 12 {
             transaction.execute_batch(include_str!("pdf_index.sql"))?;
         }
+        if current < 13 && transaction.table_exists(None, "notes")? {
+            transaction.execute_batch(include_str!("semantic.sql"))?;
+        }
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     })
@@ -359,6 +362,7 @@ mod tests {
             .pragma_update(None, "user_version", 2)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -389,6 +393,7 @@ mod tests {
             .pragma_update(None, "user_version", 3)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -431,6 +436,7 @@ mod tests {
             .pragma_update(None, "user_version", 4)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -467,6 +473,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -531,6 +538,7 @@ mod tests {
             .pragma_update(None, "user_version", 6)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -572,6 +580,7 @@ mod tests {
             .execute_batch("PRAGMA foreign_keys = ON;")
             .expect("failed to enable foreign keys");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -618,6 +627,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -660,6 +670,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -712,6 +723,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),
@@ -768,6 +780,7 @@ mod tests {
             .pragma_update(None, "user_version", 5)
             .expect("failed to set schema version");
         let store = Store {
+            semantic_changes: Default::default(),
             notify: None,
             history: Default::default(),
             connection: Arc::new(Mutex::new(connection)),

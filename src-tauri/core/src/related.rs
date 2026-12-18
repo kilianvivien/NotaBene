@@ -12,7 +12,9 @@ use serde_json::Value;
 
 use crate::fold::search_fold;
 use crate::review::document::{children, sections, text};
-use crate::unicode::{byte_offset, collapse_whitespace, is_letter, is_mention_word, utf16_len};
+use crate::unicode::{
+    byte_offset, collapse_whitespace, is_letter, is_mention_word, js_trim, utf16_len,
+};
 
 /// Rows shown, and the most a similarity pass is ever asked about.
 pub const MAX_RELATED: usize = 5;
@@ -206,6 +208,71 @@ pub fn excerpt(title: &str, doc: &Value) -> String {
     line
 }
 
+/// Block zero is the same excerpt used by Related notes. A transcript
+/// window points to its first anchored paragraph (one-based), so a later
+/// retrieval can recover the recording and timestamp from the document.
+pub fn semantic_excerpts(title: &str, doc: &Value) -> Vec<(usize, String)> {
+    let mut result = vec![(0, excerpt(title, doc))];
+    let ranges = if is_transcript_note(doc) {
+        // Standalone transcripts start with a provenance link, without a
+        // section heading or duration line.
+        vec![(1..children(doc).len(), None)]
+    } else {
+        sections(doc, &TRANSCRIPT_HEADINGS.map(String::from))
+            .into_iter()
+            .map(|(range, id)| (range.start + 2..range.end, Some(id)))
+            .collect()
+    };
+    for (range, recording) in ranges {
+        let mut start = 0;
+        let mut line = String::new();
+        let mut previous = None;
+        for index in range {
+            let block = &children(doc)[index];
+            let Some(anchor) = crate::doc::AudioAnchor::read(&block["attrs"]["audioAnchor"]) else {
+                continue;
+            };
+            if recording
+                .as_ref()
+                .is_some_and(|id| id != &anchor.recording_id)
+            {
+                continue;
+            }
+            let mut part = collapse_whitespace(js_trim(&text(block)), " ");
+            if part.is_empty() {
+                continue;
+            }
+            if let Some(end) = byte_offset(&part, EXCERPT_UNITS) {
+                part.truncate(end);
+            }
+            let changed = previous.as_ref() != Some(&anchor.recording_id);
+            previous = Some(anchor.recording_id);
+            if !line.is_empty()
+                && (changed || utf16_len(&line) + 1 + utf16_len(&part) > EXCERPT_UNITS)
+            {
+                result.push((start, std::mem::take(&mut line)));
+                // Bound inference and publication even on generated documents.
+                if result.len() >= 129 {
+                    return result;
+                }
+            }
+            if line.is_empty() {
+                start = index + 1;
+            } else {
+                line.push(' ');
+            }
+            line.push_str(&part);
+        }
+        if !line.is_empty() {
+            result.push((start, line));
+        }
+        if result.len() >= 129 {
+            break;
+        }
+    }
+    result
+}
+
 pub fn key_terms(title: &str, doc: &Value) -> Vec<KeyTerm> {
     struct Seen {
         text: String,
@@ -374,6 +441,29 @@ pub fn prune(related: Vec<Related>, scores: &[f64]) -> Vec<Related> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn standalone_transcripts_retain_the_first_anchor_of_each_window() {
+        let spoken = |id: &str, body: &str| {
+            json!({"type":"paragraph",
+            "attrs":{"audioAnchor":{"recordingId":id,"offsetMs":1000}},
+            "content":[{"type":"text","text":body}]})
+        };
+        let doc = json!({"type":"doc","content":[
+            {"type":"paragraph","content":[{"type":"text","text":"Transcription de "},
+                {"type":"wikiLink","attrs":{"noteId":"one","title":"Cours"}}]},
+            spoken("rec", &"é".repeat(800)),spoken("rec","suite"),spoken("rec","ici"),spoken("other","fin")
+        ]});
+        let rows = semantic_excerpts("Cours", &doc);
+        assert_eq!(
+            rows[1..],
+            [
+                (2, "é".repeat(800)),
+                (3, "suite ici".into()),
+                (5, "fin".into())
+            ]
+        );
+    }
 
     #[test]
     fn matches_the_typescript_rules_on_the_shared_corpus() {

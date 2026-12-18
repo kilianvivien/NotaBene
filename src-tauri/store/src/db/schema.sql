@@ -176,3 +176,4 @@ CREATE TABLE IF NOT EXISTS editor_journal (
 );
 
 -- v12 adds derived PDF page text and invalidation triggers (pdf_index.sql).
+-- v13 adds derived semantic sources and vectors (semantic.sql).

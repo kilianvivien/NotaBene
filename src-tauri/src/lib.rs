@@ -26,6 +26,7 @@ mod note_export;
 mod notion_import;
 mod ocr;
 mod recording;
+mod semantic;
 mod settings;
 mod storage;
 mod tls;
@@ -126,11 +127,18 @@ pub fn run() {
             let mut library_access = db::location::LibraryAccess::initialize(handle)?;
             let path = library_access.database_path();
             let events = handle.clone();
-            let store = db::Store::open(&path, library_access.read_only_flag())?.with_changes(
-                move |change| {
-                    let _ = events.emit_to("main", "library-change", change);
-                },
-            );
+            let store = db::Store::open(&path, library_access.read_only_flag())?;
+            let index = semantic::start(store.clone());
+            let store = store.with_changes(move |change| {
+                use notabene_store::db::LibraryChange;
+                if matches!(
+                    change,
+                    LibraryChange::Notes | LibraryChange::PdfIndex | LibraryChange::Library
+                ) {
+                    let _ = index.try_send(());
+                }
+                let _ = events.emit_to("main", "library-change", change);
+            });
 
             // A quick check is cheap enough to run on every launch and catches
             // the damage that matters. It is recorded, not raised: a database
