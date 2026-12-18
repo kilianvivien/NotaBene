@@ -1,5 +1,656 @@
 [
  {
+  "tool": "define",
+  "args": {
+   "term": "  entropy "
+  },
+  "error": null,
+  "value": {
+   "term": "entropy",
+   "context": "",
+   "noteTitle": ""
+  }
+ },
+ {
+  "tool": "define",
+  "args": {
+   "term": " ",
+   "noteTitle": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — term: Too small: expected string to have >=1 characters; noteTitle: Too big: expected string to have <=300 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "term"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 300,
+     "inclusive": true,
+     "path": [
+      "noteTitle"
+     ],
+     "message": "Too big: expected string to have <=300 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "generate_flashcards",
+  "args": {
+   "noteIds": [
+    "a"
+   ],
+   "target": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   }
+  },
+  "error": null,
+  "value": {
+   "noteIds": [
+    "a"
+   ],
+   "style": "mixed",
+   "count": 12,
+   "target": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   }
+  }
+ },
+ {
+  "tool": "generate_flashcards",
+  "args": {
+   "noteIds": [
+    ""
+   ],
+   "style": "bad",
+   "count": 0,
+   "target": {
+    "noteId": "",
+    "baseUpdatedAt": "x"
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds.0: Too small: expected string to have >=1 characters; style: Invalid option: expected one of \"basic\"|\"cloze\"|\"mixed\"; count: Too small: expected number to be >=1",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds",
+      0
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "basic",
+      "cloze",
+      "mixed"
+     ],
+     "path": [
+      "style"
+     ],
+     "message": "Invalid option: expected one of \"basic\"|\"cloze\"|\"mixed\""
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "count"
+     ],
+     "message": "Too small: expected number to be >=1"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "target",
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "target",
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "synthesize_notes",
+  "args": {
+   "noteIds": [
+    "a"
+   ],
+   "title": "  Summary  "
+  },
+  "error": null,
+  "value": {
+   "noteIds": [
+    "a"
+   ],
+   "title": "Summary",
+   "style": "summary"
+  }
+ },
+ {
+  "tool": "synthesize_notes",
+  "args": {
+   "noteIds": [],
+   "title": " ",
+   "style": "bad"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds: Too small: expected array to have >=1 items; title: Too small: expected string to have >=1 characters; style: Invalid option: expected one of \"summary\"|\"revision\"|\"outline\"|\"qa\"|\"glossary\"|\"custom\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "summary",
+      "revision",
+      "outline",
+      "qa",
+      "glossary",
+      "custom"
+     ],
+     "path": [
+      "style"
+     ],
+     "message": "Invalid option: expected one of \"summary\"|\"revision\"|\"outline\"|\"qa\"|\"glossary\"|\"custom\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "visualize_note",
+  "args": {
+   "noteId": "a",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z"
+  },
+  "error": null,
+  "value": {
+   "noteId": "a",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "kind": "mindmap",
+   "imageOccurrence": 0,
+   "placement": "after"
+  }
+ },
+ {
+  "tool": "visualize_note",
+  "args": {
+   "noteId": "",
+   "baseUpdatedAt": "x",
+   "kind": "bad",
+   "imageOccurrence": 1001,
+   "placement": "bad"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; kind: Invalid option: expected one of \"mindmap\"|\"diagram\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "mindmap",
+      "diagram"
+     ],
+     "path": [
+      "kind"
+     ],
+     "message": "Invalid option: expected one of \"mindmap\"|\"diagram\""
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 1000,
+     "inclusive": true,
+     "path": [
+      "imageOccurrence"
+     ],
+     "message": "Too big: expected number to be <=1000"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "after",
+      "replace"
+     ],
+     "path": [
+      "placement"
+     ],
+     "message": "Invalid option: expected one of \"after\"|\"replace\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "review_lecture",
+  "args": {
+   "noteId": "a"
+  },
+  "error": null,
+  "value": {
+   "noteId": "a"
+  }
+ },
+ {
+  "tool": "review_lecture",
+  "args": {
+   "noteId": "",
+   "attachmentId": "",
+   "kinds": [
+    "unknown"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; attachmentId: Too small: expected string to have >=1 characters — call list_annotations on the note for its attachments’ ids; kinds.0: Invalid option: expected one of \"missed\"|\"stressed\"|\"task\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "attachmentId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "missed",
+      "stressed",
+      "task"
+     ],
+     "path": [
+      "kinds",
+      0
+     ],
+     "message": "Invalid option: expected one of \"missed\"|\"stressed\"|\"task\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "export_notes",
+  "args": {
+   "noteIds": [],
+   "format": "text",
+   "fileName": "",
+   "layout": "bad"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds: Too small: expected array to have >=1 items; format: Invalid option: expected one of \"markdown\"|\"html\"|\"pdf\"|\"docx\"; fileName: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "markdown",
+      "html",
+      "pdf",
+      "docx"
+     ],
+     "path": [
+      "format"
+     ],
+     "message": "Invalid option: expected one of \"markdown\"|\"html\"|\"pdf\"|\"docx\""
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "fileName"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "combined",
+      "separate"
+     ],
+     "path": [
+      "layout"
+     ],
+     "message": "Invalid option: expected one of \"combined\"|\"separate\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "export_notes",
+  "args": {
+   "noteIds": [
+    "n"
+   ],
+   "format": "docx",
+   "fileName": "Lecture.docx"
+  },
+  "error": null,
+  "value": {
+   "noteIds": [
+    "n"
+   ],
+   "format": "docx",
+   "fileName": "Lecture.docx",
+   "layout": "combined",
+   "includeToc": true
+  }
+ },
+ {
+  "tool": "merge_notes",
+  "args": {
+   "notes": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes: Too small: expected array to have >=1 items; notes: choose at least two notes to merge",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    },
+    {
+     "code": "custom",
+     "path": [
+      "notes"
+     ],
+     "message": "choose at least two notes to merge"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "merge_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    }
+   ],
+   "sourceFate": "delete"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes.0.noteId: Too small: expected string to have >=1 characters; notes.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; sourceFate: Invalid option: expected one of \"keep\"|\"archive\"|\"trash\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes",
+      0,
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "notes",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "keep",
+      "archive",
+      "trash"
+     ],
+     "path": [
+      "sourceFate"
+     ],
+     "message": "Invalid option: expected one of \"keep\"|\"archive\"|\"trash\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "merge_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "a",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    },
+    {
+     "noteId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "notes": [
+    {
+     "noteId": "a",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    },
+    {
+     "noteId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ],
+   "sourceFate": "keep"
+  }
+ },
+ {
+  "tool": "link_mentions",
+  "args": {
+   "links": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — links: Too small: expected array to have >=1 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "links"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "link_mentions",
+  "args": {
+   "links": [
+    {
+     "sourceId": "",
+     "targetId": "",
+     "baseUpdatedAt": "x"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — links.0.sourceId: Too small: expected string to have >=1 characters; links.0.targetId: Too small: expected string to have >=1 characters; links.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "links",
+      0,
+      "sourceId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "links",
+      0,
+      "targetId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "links",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "link_mentions",
+  "args": {
+   "links": [
+    {
+     "sourceId": "a",
+     "targetId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "links": [
+    {
+     "sourceId": "a",
+     "targetId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  }
+ },
+ {
   "tool": "list_notes",
   "args": {
    "scope": "all",

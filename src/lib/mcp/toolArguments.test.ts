@@ -20,6 +20,50 @@ const FIXTURE = join(process.cwd(), 'src/lib/mcp/fixtures/tool-arguments.json');
 
 /** Calls a native read takes; each decodes into the Rust parameter type. */
 const CASES: [string, Record<string, unknown>][] = [
+  ['define', { term: '  entropy ' }],
+  ['define', { term: ' ', noteTitle: 'a'.repeat(301) }],
+  [
+    'generate_flashcards',
+    { noteIds: ['a'], target: { noteId: 'n', baseUpdatedAt: '2026-12-15T12:00:00Z' } },
+  ],
+  [
+    'generate_flashcards',
+    { noteIds: [''], style: 'bad', count: 0, target: { noteId: '', baseUpdatedAt: 'x' } },
+  ],
+  ['synthesize_notes', { noteIds: ['a'], title: '  Summary  ' }],
+  ['synthesize_notes', { noteIds: [], title: ' ', style: 'bad' }],
+  ['visualize_note', { noteId: 'a', baseUpdatedAt: '2026-12-15T12:00:00Z' }],
+  [
+    'visualize_note',
+    {
+      noteId: '',
+      baseUpdatedAt: 'x',
+      kind: 'bad',
+      imageOccurrence: 1001,
+      placement: 'bad',
+    },
+  ],
+  ['review_lecture', { noteId: 'a' }],
+  ['review_lecture', { noteId: '', attachmentId: '', kinds: ['unknown'] }],
+  ['export_notes', { noteIds: [], format: 'text', fileName: '', layout: 'bad' }],
+  ['export_notes', { noteIds: ['n'], format: 'docx', fileName: 'Lecture.docx' }],
+  ['merge_notes', { notes: [] }],
+  ['merge_notes', { notes: [{ noteId: '', baseUpdatedAt: 'x' }], sourceFate: 'delete' }],
+  [
+    'merge_notes',
+    {
+      notes: [
+        { noteId: 'a', baseUpdatedAt: '2026-12-15T12:00:00Z' },
+        { noteId: 'b', baseUpdatedAt: '2026-12-15T12:00:00Z' },
+      ],
+    },
+  ],
+  ['link_mentions', { links: [] }],
+  ['link_mentions', { links: [{ sourceId: '', targetId: '', baseUpdatedAt: 'x' }] }],
+  [
+    'link_mentions',
+    { links: [{ sourceId: 'a', targetId: 'b', baseUpdatedAt: '2026-12-15T12:00:00Z' }] },
+  ],
   ['list_notes', { scope: 'all', limit: 0 }],
   ['list_notes', { limit: 501 }],
   ['search_notes', { query: '', limit: 201 }],

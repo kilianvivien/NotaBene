@@ -516,7 +516,7 @@ const ReadVersionArgs = z.object({
   format: z.enum(['markdown', 'blocks']).default('markdown'),
 });
 
-const DefineArgs = z.object({
+export const DefineArgs = z.object({
   term: z.string().trim().min(1).max(120),
   /** The passage the term appears in; it decides which sense is meant. */
   context: z.string().max(20_000).default(''),
@@ -525,7 +525,7 @@ const DefineArgs = z.object({
 
 const SourceNoteIds = z.array(z.string().min(1)).min(1).max(MAX_AI_SOURCES);
 
-const GenerateFlashcardsArgs = z.object({
+export const GenerateFlashcardsArgs = z.object({
   noteIds: SourceNoteIds,
   style: z.enum(['basic', 'cloze', 'mixed']).default('mixed'),
   count: z.number().int().min(1).max(40).default(12),
@@ -533,7 +533,7 @@ const GenerateFlashcardsArgs = z.object({
   target: VersionedNoteArgs,
 });
 
-const SynthesizeNotesArgs = z.object({
+export const SynthesizeNotesArgs = z.object({
   noteIds: SourceNoteIds,
   /** Saves the second call that only renamed what the first had just written. */
   title: z.string().trim().min(1).max(500).optional(),
@@ -544,7 +544,7 @@ const SynthesizeNotesArgs = z.object({
   instructions: z.string().max(2_000).optional(),
 });
 
-const VisualizeNoteArgs = VersionedNoteArgs.extend({
+export const VisualizeNoteArgs = VersionedNoteArgs.extend({
   kind: z.enum(['mindmap', 'diagram']).default('mindmap'),
   /** Inline image asset id from read_note.images, not an attachment id. */
   imageAssetId: z.string().min(1).optional(),
@@ -569,7 +569,7 @@ const FindRelatedArgs = z.object({
   limit: z.number().int().positive().max(100).default(30),
 });
 
-const ReviewLectureArgs = z.object({
+export const ReviewLectureArgs = z.object({
   /** The lecture note: the one the student typed during the recording. */
   noteId: z.string().min(1),
   /** The recording to review against. Omitted: the newest one with a transcript. */

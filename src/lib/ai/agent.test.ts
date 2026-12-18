@@ -95,6 +95,30 @@ describe('a run that meets its own work', () => {
     return { carried, executed: executeTool.mock.calls.length };
   }
 
+  it('finishes a second turn after the window becomes hidden', async () => {
+    const hidden = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('visible');
+    const turns = runtime([
+      { action: 'tool', ...call('read_note') },
+      { action: 'done', outcomeAchieved: true, summary: 'Done.' },
+    ]);
+    try {
+      const executeTool = async () => {
+        hidden.mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        return { ok: true as const, value: written('v1') };
+      };
+      await expect(
+        runAgentLoop(request({ executeTool }), {}, turns),
+      ).resolves.toMatchObject({ outcomeAchieved: true });
+      expect(turns.decide).toHaveBeenCalledTimes(2);
+      expect(document.visibilityState).toBe('hidden');
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it('is told, on reading a note back, that the change it sees is its own', async () => {
     const read = { ok: true, value: { id: 'note-1', updatedAt: 'v2', markdown: 'x' } };
     const turns: AgentDecision[] = [

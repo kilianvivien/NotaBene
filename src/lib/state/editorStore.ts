@@ -24,6 +24,7 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
 import { library, mcp } from '@/lib/adapters';
+import { agentChange, type AgentChange } from '@/lib/notes/agentChange';
 import { editorChange, sameContent, sameDoc } from '@/lib/notes/editorSteps';
 import {
   alignBlocks,
@@ -55,6 +56,7 @@ export const SNAPSHOT_INTERVAL_MS = 10 * 60 * 1000;
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
 interface EditorState {
+  lastAgentChange: AgentChange | null;
   note: Note | null;
   saveState: SaveState;
   lastSavedAt: string | null;
@@ -171,6 +173,7 @@ function clearTimers(): void {
 export const useEditorStore = create<EditorState>()(
   immer((set, get) => ({
     note: null,
+    lastAgentChange: null,
     saveState: 'idle',
     lastSavedAt: null,
     lastSnapshotAt: null,
@@ -209,6 +212,7 @@ export const useEditorStore = create<EditorState>()(
           ? { id: noteId, started, restoring: options?.restoring === true }
           : null;
       set((state) => {
+        state.lastAgentChange = null;
         state.note = note;
         state.saveState = 'idle';
         state.error = null;
@@ -231,6 +235,7 @@ export const useEditorStore = create<EditorState>()(
       setDurable(null);
       checkpoints = [];
       set((state) => {
+        state.lastAgentChange = null;
         state.note = null;
         state.conflict = null;
         state.saveState = 'idle';
@@ -424,6 +429,7 @@ export function syncEditorNote(previous: Note, updated: Note): void {
     const titleEdited = current.title !== previous.title;
     const docChanged = !sameDoc(updated.doc, previous.doc);
     const titleChanged = updated.title !== previous.title;
+    if (docChanged || titleChanged) state.lastAgentChange = null;
     // Concurrent edits to the same content still require the student's choice.
     if ((docEdited && docChanged) || (titleEdited && titleChanged)) {
       state.conflict = { mine: current, theirs: updated };
@@ -602,7 +608,12 @@ export async function applyAgentEdit(
           actualUpdatedAt: theirs?.updatedAt,
         });
       }
-      mirrorAgentEdit(before, saved, merged.value.ops);
+      mirrorAgentEdit(
+        before,
+        saved,
+        merged.value.ops,
+        context.agentRunId ? undefined : context.agentName,
+      );
       return ok(saved);
     }
   });
@@ -661,7 +672,12 @@ function mergeAgainst(
  * typed into the very block the agent changed, the two versions are shown
  * side by side as any conflict is.
  */
-function mirrorAgentEdit(before: Note, saved: Note, ops: BlockOps | null): void {
+function mirrorAgentEdit(
+  before: Note,
+  saved: Note,
+  ops: BlockOps | null,
+  name?: string,
+): void {
   useEditorStore.setState((state) => {
     const live = state.note;
     if (live?.id !== saved.id) return;
@@ -702,6 +718,7 @@ function mirrorAgentEdit(before: Note, saved: Note, ops: BlockOps | null): void 
       return;
     }
     setDurable(saved);
+    state.lastAgentChange = agentChange(before, saved, ops, name);
     // Typed-but-unsaved words were relative to the old revision.
     if (docTyped || titleTyped) checkpoints = [];
     state.note = {

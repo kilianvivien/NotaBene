@@ -168,6 +168,42 @@ pub struct AiShared {
     calls: Mutex<HashMap<String, CancellationToken>>,
 }
 
+impl AiShared {
+    fn cancel_all(&self) {
+        let mut calls = self
+            .calls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (_, token) in calls.drain() {
+            token.cancel();
+        }
+    }
+}
+
+/// Hiding the main window keeps runs alive. Only process exit stops all providers.
+pub fn shutdown(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AiShared>() {
+        state.cancel_all();
+    }
+}
+
+#[test]
+fn shutdown_cancels_all_provider_calls() {
+    let state = AiShared::default();
+    let tokens = [CancellationToken::new(), CancellationToken::new()];
+    for (i, token) in tokens.iter().enumerate() {
+        state
+            .calls
+            .lock()
+            .unwrap()
+            .insert(i.to_string(), token.clone());
+    }
+    state.cancel_all();
+    state.cancel_all();
+    assert!(tokens.iter().all(CancellationToken::is_cancelled));
+    assert!(state.calls.lock().unwrap().is_empty());
+}
+
 /// What a cancelled call returns. The TypeScript side has already rejected by
 /// the time this arrives — the value of the trip is that the provider stops.
 const CANCELLED: &str = "cancelled";

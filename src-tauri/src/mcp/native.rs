@@ -7,10 +7,14 @@
 //! on-device sentence model.
 mod arguments;
 mod attachments;
+mod batch;
+pub(super) mod exports;
 mod filing;
 mod note_writes;
 mod read_note;
 mod related;
+mod study;
+pub(super) use study::Study;
 mod task_time;
 mod task_writes;
 mod tasks;
@@ -104,6 +108,44 @@ pub(super) enum Read {
 }
 
 impl Read {
+    pub fn decode(method: &str, args: Value) -> Result<Self, String> {
+        Ok(match method {
+            "list_courses" => Self::Courses,
+            "list_tags" => Self::Tags,
+            "list_notes" => {
+                Read::ListNotes(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "search_notes" => {
+                Read::SearchNotes(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "read_note" => {
+                Read::Note(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "list_tasks" => {
+                Read::Tasks(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "list_versions" => {
+                Read::Versions(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "read_version" => {
+                Read::Version(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "list_annotations" => {
+                Read::Annotations(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "read_attachment" => {
+                Read::Attachment(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "find_mentions" => {
+                Read::Mentions(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            "find_related" => {
+                Read::Related(serde_json::from_value(args).map_err(|error| error.to_string())?)
+            }
+            _ => return Err("Expected a library read".into()),
+        })
+    }
+
     pub fn method(&self) -> &'static str {
         match self {
             Self::Courses => "list_courses",

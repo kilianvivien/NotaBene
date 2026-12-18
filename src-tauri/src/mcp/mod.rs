@@ -22,6 +22,17 @@ pub struct McpShared {
 
 /// Register the shared MCP state; called once from the Tauri setup hook.
 pub fn init(app: &AppHandle) {
+    app.manage(native::Reader {
+        store: app.state::<crate::db::Store>().inner().clone(),
+        documents: Some(native::Documents::new(
+            app.state::<crate::db::location::LibraryAccess>()
+                .assets_path(),
+            app.state::<crate::document_import::DocumentJobs>()
+                .inner()
+                .clone(),
+        )),
+        similarity: true,
+    });
     app.manage(McpShared {
         bridge: Arc::new(McpBridge::new(app.clone())),
         server: Mutex::new(None),
@@ -110,6 +121,16 @@ pub fn mcp_bridge_respond(
     Ok(())
 }
 
+/// Keep localized headings available even when no editor is responding.
+#[tauri::command]
+pub fn mcp_set_untitled(state: State<'_, McpShared>, untitled: String) {
+    *state
+        .bridge
+        .untitled
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = untitled;
+}
+
 /// Which note the editor holds (`docs/m3-coediting.md` §3, piece 1), sent
 /// before it reads a note to open and when it closes one. Off the main thread:
 /// it waits for a native write committing under the lease.
@@ -127,4 +148,68 @@ pub async fn mcp_editor_lease(
 #[tauri::command]
 pub fn mcp_write_client_config(client: String, port: u16, token: String) -> Result<String, String> {
     setup::write_client_config(&client, port, &token)
+}
+
+/// Internal agent reads use the server's store and helper cache, even when
+/// external pairing is disabled. Scope and result filtering surround this
+/// call in agentCommands. Never accept a mutation through this endpoint.
+#[tauri::command]
+pub async fn agent_read(
+    app: AppHandle,
+    method: String,
+    args: serde_json::Value,
+) -> serde_json::Value {
+    use serde_json::json;
+    let read = match native::Read::decode(&method, args) {
+        Ok(read) => read,
+        Err(error) => return json!({"ok":false,"code":"invalid_input","message":error}),
+    };
+    let reader = app.state::<native::Reader>().inner().clone();
+    match tokio::time::timeout(read.timeout(), read.run(reader)).await {
+        Ok(Ok(value)) => json!({"ok":true,"value":value}),
+        Ok(Err(mut error)) => {
+            error["ok"] = json!(false);
+            error
+        }
+        Err(_) => {
+            json!({"ok":false,"code":"storage_failed","message":"The library read timed out."})
+        }
+    }
+}
+
+/// Only turn metadata crosses IPC. No provider credentials or library writes.
+#[tauri::command]
+pub fn agent_step(input: String) -> Result<String, String> {
+    notabene_core::agent::step(&input)
+}
+
+/// Return null only when no write was attempted because the editor holds
+/// a source. The caller must never retry an IPC failure as a second write.
+#[tauri::command]
+pub async fn agent_write(
+    app: AppHandle,
+    method: String,
+    args: serde_json::Value,
+    run_id: String,
+) -> serde_json::Value {
+    use serde_json::{json, Value};
+    let bridge = app.state::<McpShared>().bridge.clone();
+    let untitled = bridge
+        .untitled
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let write = match native::Write::decode(&method, args, untitled) {
+        Ok(write) => write,
+        Err(error) => return json!({"ok":false,"code":"invalid_input","message":error}),
+    };
+    let store = app.state::<crate::db::Store>().inner().clone();
+    match write.commit(store, bridge.lease(), Some(run_id)).await {
+        Some(Ok(value)) => json!({"ok":true,"value":value}),
+        Some(Err(mut error)) => {
+            error["ok"] = json!(false);
+            error
+        }
+        None => Value::Null,
+    }
 }

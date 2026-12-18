@@ -8,11 +8,13 @@ import { DocumentMap } from '@/app/longForm/DocumentMap';
 import { useUiStore } from '@/lib/state/uiStore';
 import { useAttachmentStore } from '@/lib/state/attachmentStore';
 import { useSlidesStore } from '@/lib/state/slidesStore';
+import { AgentEditNotice } from './AgentEditNotice';
 import { LecturePlayer } from '@/app/recording/LecturePlayer';
 
 export function EditorPane() {
   const { t } = useTranslation();
   const note = useEditorStore((state) => state.note);
+  const change = useEditorStore((state) => state.lastAgentChange);
   const setTitle = useEditorStore((state) => state.setTitle);
   const applyDoc = useEditorStore((state) => state.applyDoc);
   const readOnly = useLibraryAccessStore((state) => state.status?.readOnly === true);
@@ -96,53 +98,65 @@ export function EditorPane() {
   }
 
   return (
-    <div className="nb-editor-scroll flex flex-1 overflow-y-auto">
-      <div className="nb-long-form-layout mx-auto flex w-full items-start justify-center">
-        {documentMapVisible && (
-          <DocumentMap doc={note.doc} editable={!readOnly} onChange={applyDoc} />
-        )}
-        <div
-          ref={pageRef}
-          className="nb-editor-page min-w-0 flex-1 px-10 pb-28 pt-9"
-          style={{ maxWidth: 'calc(var(--nb-editor-measure) + 5rem)' }}
-        >
-          {historyError && (
-            <p role="alert" className="text-sm text-[var(--nb-danger)]">
-              {t(
-                historyError === 'agent' ? 'editor.historyAgent' : 'editor.historyError',
-              )}
-            </p>
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div className="nb-editor-scroll flex flex-1 overflow-y-auto">
+        <div className="nb-long-form-layout mx-auto flex w-full items-start justify-center">
+          {documentMapVisible && (
+            <DocumentMap doc={note.doc} editable={!readOnly} onChange={applyDoc} />
           )}
-          <textarea
-            ref={titleRef}
-            rows={1}
-            value={note.title}
-            readOnly={readOnly}
-            onChange={(event) => setTitle(event.target.value.replaceAll(/\r?\n/g, ' '))}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') return;
-              event.preventDefault();
-              document.querySelector<HTMLElement>('.nb-prosemirror')?.focus();
-            }}
-            placeholder={t('editor.titlePlaceholder')}
-            aria-label={t('editor.titlePlaceholder')}
-            autoComplete="off"
-            className="mb-3 block w-full resize-none bg-transparent font-semibold tracking-[-0.03em] placeholder:text-nb-text-3 focus:outline-none"
-            style={{
-              fontSize: 'var(--nb-editor-title-size)',
-              lineHeight: 1.08,
-            }}
-          />
-          <RichTextEditor
-            sharedHistory
-            key={note.id}
-            doc={note.doc}
-            editable={!readOnly}
-            onChange={applyDoc}
-          />
-          <LecturePlayer noteId={note.id} readOnly={readOnly} />
+          <div
+            ref={pageRef}
+            className="nb-editor-page min-w-0 flex-1 px-10 pb-28 pt-9"
+            style={{ maxWidth: 'calc(var(--nb-editor-measure) + 5rem)' }}
+          >
+            {historyError && (
+              <p role="alert" className="text-sm text-[var(--nb-danger)]">
+                {t(
+                  historyError === 'agent'
+                    ? 'editor.historyAgent'
+                    : 'editor.historyError',
+                )}
+              </p>
+            )}
+            <textarea
+              ref={titleRef}
+              rows={1}
+              value={note.title}
+              readOnly={readOnly}
+              onChange={(event) => setTitle(event.target.value.replaceAll(/\r?\n/g, ' '))}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                document.querySelector<HTMLElement>('.nb-prosemirror')?.focus();
+              }}
+              placeholder={t('editor.titlePlaceholder')}
+              aria-label={t('editor.titlePlaceholder')}
+              autoComplete="off"
+              className="mb-3 block w-full resize-none bg-transparent font-semibold tracking-[-0.03em] placeholder:text-nb-text-3 focus:outline-none"
+              style={{
+                fontSize: 'var(--nb-editor-title-size)',
+                lineHeight: 1.08,
+              }}
+            />
+            <RichTextEditor
+              sharedHistory
+              key={note.id}
+              doc={note.doc}
+              editable={!readOnly}
+              onChange={applyDoc}
+            />
+            <LecturePlayer noteId={note.id} readOnly={readOnly} />
+          </div>
         </div>
       </div>
+      {change && change.after.id === note.id && (
+        <AgentEditNotice
+          key={change.after.updatedAt}
+          change={change}
+          page={pageRef}
+          readOnly={readOnly}
+        />
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import i18n from '@/lib/i18n';
 import { assets, library } from '@/lib/adapters';
 import { newId, NoteDocSchema, type Note, type NoteSummary } from '@/lib/schema';
 import type { NewNote, NoteSelection } from '@/lib/adapters/library/wire.generated';
+import { undoText, type AgentChange } from '@/lib/notes/agentChange';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import {
@@ -342,6 +343,31 @@ export async function coeditOpenNoteCommand(
     await syncLibrary('notes');
   }
   return result;
+}
+
+/** Restore only the last agent text edit. The write command rechecks
+ * the revision if another save lands between this decision and commit. */
+export async function undoAgentTextCommand(change: AgentChange): Promise<boolean> {
+  const editor = useEditorStore.getState();
+  if (editor.lastAgentChange !== change) return false;
+  await editor.flush();
+  const current = useEditorStore.getState();
+  if (
+    current.lastAgentChange !== change ||
+    !current.note ||
+    current.conflict ||
+    current.saveState !== 'saved'
+  )
+    return false;
+  const patch = undoText(change, current.note);
+  if (!patch) return false;
+  const result = await updateNoteCommand(
+    { noteId: current.note.id, baseUpdatedAt: current.note.updatedAt, ...patch },
+    { source: 'user', snapshotCause: 'restore' },
+  );
+  if (result.ok && useEditorStore.getState().lastAgentChange === change)
+    useEditorStore.setState({ lastAgentChange: null });
+  return result.ok;
 }
 
 /** Both halves of Trash on one cutoff. Notes and tasks share the bin, so they

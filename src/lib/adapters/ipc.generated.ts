@@ -271,6 +271,9 @@ description: string | null,
 excerpt: string | null, };
 export type WriteRequest = { selection: NoteRequest, expected: ExpectedExport, destination: string, jobId?: string, };
 export interface Ipc {
+  agent_read: {args: { method: string, args: unknown }, result: unknown};
+  agent_step: {args: { input: string }, result: string};
+  agent_write: {args: { method: string, args: unknown, runId: string }, result: unknown};
   ai_cancel: {args: { id: string }, result: void};
   ai_request: {args: { requestId: string, request: AiHttpRequest }, result: AiHttpResponse};
   ai_stream: {args: { streamId: string, request: AiHttpRequest }, result: void};
@@ -399,6 +402,7 @@ export interface Ipc {
   mcp_bridge_respond: {args: { id: string, response: BridgeResponse }, result: void};
   mcp_editor_lease: {args: { noteId?: string | null }, result: void};
   mcp_server_status: {args: void, result: McpServerStatus};
+  mcp_set_untitled: {args: { untitled: string }, result: void};
   mcp_start_server: {args: { token: string, preferredPort: number, scope: string }, result: number};
   mcp_stop_server: {args: void, result: void};
   mcp_write_client_config: {args: { client: string, port: number, token: string }, result: string};

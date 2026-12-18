@@ -4,6 +4,7 @@
 //! list, every sidebar view, the search box, and the `search_notes` MCP tool.
 //! It composes one SQL statement with bound parameters rather than filtering in
 //! Rust, so a 10 000-note library stays an index lookup.
+pub mod mentions;
 
 use notabene_core::note::batch::{NoteBatch, NoteBatchError};
 use notabene_core::note::{NewNote, NotePosition, NoteSelection, SelectionPlan};
@@ -2142,6 +2143,33 @@ mod tests {
             .unwrap()
             .trashed_at
             .is_some());
+    }
+
+    #[test]
+    fn mention_batch_rolls_back_the_first_document_and_version_on_snapshot_failure() {
+        let temporary = temp_store();
+        let store = &temporary.store;
+        let a = note_with("a", "Alpha", "Beta");
+        let b = note_with("b", "Beta", "Alpha");
+        upsert_many(store, &[a.clone(), b.clone()]).unwrap();
+        let links: Vec<mentions::Link> = serde_json::from_value(serde_json::json!([
+            {"sourceId":"a","targetId":"b","baseUpdatedAt":a.updated_at},
+            {"sourceId":"b","targetId":"a","baseUpdatedAt":b.updated_at}
+        ]))
+        .unwrap();
+        let mut calls = 0;
+        let result = mentions::apply(store, &links, None, "2026-07-29T00:00:00.000Z", || {
+            calls += 1;
+            "same".into()
+        });
+        assert_eq!(calls, 2);
+        assert!(result.is_err());
+        for source in [a, b] {
+            let saved = get(store, &source.id).unwrap().unwrap();
+            assert_eq!(saved.doc, source.doc);
+            assert_eq!(saved.updated_at, source.updated_at);
+            assert!(list_snapshots(store, &source.id).unwrap().is_empty());
+        }
     }
 
     #[test]

@@ -105,6 +105,11 @@
   },
   "editor": {
     "historyError": "Impossible d’appliquer cette modification. Vérifiez la dernière version de la note.",
+    "agentEdited": "{{name}} a modifié cette note",
+    "agentName": "Agent",
+    "undoText": "Annuler la modification du texte",
+    "dismissEdit": "Masquer la notification",
+    "agentUndoFailed": "Impossible d’annuler cette modification sans risque. Consultez les versions.",
     "historyAgent": "Un agent a fait la dernière modification ici, et ⌘Z n’annule que vos propres modifications. Pour annuler celle de l’agent, restaurez une version antérieure depuis Versions, ou annulez son exécution dans le panneau Agent s’il s’agit de l’agent de NotaBene.",
     "titlePlaceholder": "Titre de la note",
     "bodyPlaceholder": "Commencez à écrire, ou tapez / pour insérer un bloc",

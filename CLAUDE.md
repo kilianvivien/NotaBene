@@ -71,18 +71,19 @@ Four rules carry most of the weight:
    backup, an MCP payload, an LLM's JSON — is parsed through it first. Its Rust
    counterparts are `src-tauri/store/src/db/model.rs` and `db/schema.sql`; **all three
    move together**, in the same commit, with a `SCHEMA_VERSION` bump.
-4. **MCP writes that touch a note's text travel Rust → webview → command
-   layer.** This keeps editor coordination, autosave and version history
+4. **MCP edits to the held note go through the editor.** This keeps editor coordination, autosave and version history
    shared with the UI. The authenticated server answers every read but
    `get_app_state` directly from the store (`src-tauri/src/mcp/native/`);
    `get_app_state` asks the webview, or answers `windowOpen: false` itself
    while the window is hidden. The task tools, the six that file, tag,
-   archive, trash, restore notes or create a course, `create_note` and
+   archive, trash, restore notes or create a course, `create_note`,
+   `merge_notes`, `link_mentions` and
    `update_note` also commit natively (`native/writes.rs`), calling the
    plans the app's commands call — except an edit to the title or text of
    the note the editor holds: the editor's lease (`mcp_editor_lease`,
    taken before `openNote` reads) routes that to the window, under the
-   lock a native commit holds, and reads of that note ask it to save
+   lock a native commit holds. A held source routes a whole merge or link
+   batch to the window. Reads of that note ask it to save
    first (`flush_editor`). There `applyAgentEdit` (`editorStore.ts`)
    moves the edit onto the student's latest blocks
    (`src/lib/notes/coedit.ts`), refuses one that touches a block they
@@ -97,6 +98,12 @@ Four rules carry most of the weight:
    top-level block separately so patch indexes include empty paragraphs.
    The search box and MCP share the Rust query parser in `core/src/search.rs`
    through WASM and native builds.
+   Five study tools validate and coordinate in `native/study.rs`. The
+   provider and block renderers run via `study_propose`. Recheck the target
+   revision before writing and send only the edit to `study_apply` for a
+   held target. Log the outer tool once. Lecture review stays proposal-only.
+   `native/exports.rs` confines exports to the Downloads grant. PDF and
+   HTML containing math still require the webview renderer.
 
 SQLite lives in the native-only `notabene-store` crate (`src-tauri/store`).
 Keep all SQL and transactions there. The app's `src-tauri/src/db/` owns
@@ -634,6 +641,15 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   the caller's copy of it). Text under a mark is cut by real glyph widths. Test the
   reader on a real file with the legacy build (`pdfAnnotationImport.test.ts`);
   jsdom's `Blob` has no `arrayBuffer()`.
+- The Rust agent policy in `core/src/agent/` builds prompts, chooses
+  response candidates, defines skills and advances the run. Desktop turns
+  use `agent_step` and browser tests use the same Rust via WASM. TypeScript
+  owns provider I/O, transcript updates, Zod validation and user interaction.
+  Keep scope, staging, budget reservations and the undo journal around
+  `agent_read` and `agent_write` in `agentCommands.ts`. Preserve the run ID
+  on writes. Only an explicit null write receipt delegates to the editor.
+  An IPC error must never cause a retry. `VITE_AGENT_LOOP=typescript` selects
+  the fallback loop and handlers during parity testing.
 - A skill (`lib/ai/agentSkills.ts`) is a fixed plan plus a procedure sent
   only when picked — never in the tool guide or a definition. It makes no
   planning call; `planNeedsReview` still decides the gate. `run.skill` names

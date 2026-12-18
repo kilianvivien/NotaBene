@@ -324,3 +324,30 @@ export const recordPlanJson = wasm.recordPlan;
 export const taskBatchPlanJson = wasm.taskBatchPlan;
 export const PdfBackfill = wasm.PdfBackfill;
 export const taskRemindersJson = wasm.taskReminders;
+
+export const agentStep = wasm.agentStep;
+export const agentReads = JSON.parse(wasm.agentReads()) as string[];
+export function agentSkill(id: string, context: unknown): string {
+  return wasm.agentSkill(id, JSON.stringify(context));
+}
+export function agentPrompt(kind: string, fields: Record<string, string>): string {
+  return wasm.agentPrompt(kind, JSON.stringify(fields));
+}
+
+export function agentCandidates(response: unknown, names: readonly string[]): unknown[] {
+  return JSON.parse(
+    wasm.agentCandidates(JSON.stringify(response), JSON.stringify(names)),
+  );
+}
+export function agentPlanFlags(plan: {
+  steps: { expectedTools: string[] }[];
+  complexity?: string;
+}): number {
+  return wasm.agentPlanFlags(
+    JSON.stringify(plan.steps.map((step) => step.expectedTools)),
+    plan.complexity === 'complex',
+  );
+}
+export function agentSkillSteps(id: string): [string, string[]][] {
+  return JSON.parse(wasm.agentSkillSteps(id));
+}

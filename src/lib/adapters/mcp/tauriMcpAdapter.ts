@@ -1,9 +1,12 @@
+import i18n from '@/lib/i18n';
 import type { BridgeRequestPayload, McpServerStatus } from '../ipc.generated';
 import { invoke } from '../ipc';
 import { listen } from '@tauri-apps/api/event';
 import type { McpAdapter, McpClientId, McpStatus } from './McpAdapter';
 
 export const tauriMcpAdapter: McpAdapter = {
+  writeForAgent: (method, args, runId) => invoke('agent_write', { method, args, runId }),
+  readForAgent: (method, args) => invoke('agent_read', { method, args }),
   start: (token: string, preferredPort: number, scope: 'read' | 'write') =>
     invoke('mcp_start_server', { token, preferredPort, scope }),
   stop: () => invoke('mcp_stop_server'),
@@ -11,10 +14,19 @@ export const tauriMcpAdapter: McpAdapter = {
   onStatus: (handler) =>
     listen<McpServerStatus>('notabene-mcp-status', (event) => handler(event.payload)),
 
-  onRequest: (handler) =>
-    listen<BridgeRequestPayload>('notabene-mcp-request', (event) =>
+  onRequest: async (handler) => {
+    const syncTitle = () =>
+      invoke('mcp_set_untitled', { untitled: i18n.t('noteList.untitled') });
+    await syncTitle();
+    const stop = await listen<BridgeRequestPayload>('notabene-mcp-request', (event) =>
       handler(event.payload),
-    ),
+    );
+    i18n.on('languageChanged', syncTitle);
+    return () => {
+      i18n.off('languageChanged', syncTitle);
+      stop();
+    };
+  },
 
   respond: (id, response) => invoke('mcp_bridge_respond', { id, response }),
   setEditorLease: (noteId) => invoke('mcp_editor_lease', { noteId }),

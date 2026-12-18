@@ -20,6 +20,7 @@ pub mod unicode;
 mod unicode_tables;
 pub mod vocabulary;
 
+pub mod agent;
 pub mod annotations;
 pub mod attachments;
 pub mod library;

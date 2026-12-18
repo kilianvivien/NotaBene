@@ -10,7 +10,7 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useMcpStore } from '@/lib/state/mcpStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import type { CommandContext, CommandResult } from '@/lib/commands';
-import type { Note } from '@/lib/schema';
+import { FlashcardDeckSchema, type Note } from '@/lib/schema';
 
 const AGENT: CommandContext = { source: 'agent', agentName: 'contract-test' };
 type Handler = (
@@ -615,12 +615,21 @@ describe('Phase F MCP tool contracts', () => {
 });
 
 describe('Phase F activity accounting', () => {
-  it('logs native reads without executing or answering them again', async () => {
+  it('logs native calls without executing or answering them again', async () => {
     const execute = vi.spyOn(TOOL_HANDLERS, 'list_tags');
     const read = vi.spyOn(TOOL_HANDLERS, 'read_note');
     const respond = vi.spyOn(mcp, 'respond');
-    // Every read the server answers itself (M3 steps 1–3).
+    // Include batch writes so a completion can never replay a mutation.
     const natives = [
+      'define',
+      'generate_flashcards',
+      'synthesize_notes',
+      'visualize_note',
+      'review_lecture',
+
+      'export_notes',
+      'link_mentions',
+      'merge_notes',
       'list_tasks',
       'list_versions',
       'read_version',
@@ -677,6 +686,64 @@ describe('Phase F activity accounting', () => {
     }
     expect(useMcpStore.getState().activeRequests).toBe(0);
     expect(useUiStore.getState().agentBusy).toBe(false);
+  });
+
+  it('proposes a deck once, then applies the held edit without a second activity', async () => {
+    const { note } = await createFixture();
+    const study = await import('@/lib/commands/studyCommands');
+    const propose = vi.spyOn(study, 'proposeFlashcardsCommand').mockResolvedValue({
+      ok: true,
+      value: FlashcardDeckSchema.parse({
+        title: 'Limits',
+        cards: [{ id: 'one', front: 'What?', back: 'A limit.' }],
+      }),
+    });
+    let receive!: (request: Parameters<Parameters<typeof mcp.onRequest>[0]>[0]) => void;
+    vi.spyOn(mcp, 'onRequest').mockImplementation(async (handler) => {
+      receive = handler;
+      return () => {};
+    });
+    const respond = vi.spyOn(mcp, 'respond').mockResolvedValue();
+    const stop = await startAgentBridge();
+    const target = { noteId: note.id, baseUpdatedAt: note.updatedAt };
+    receive({
+      id: 'proposal',
+      method: 'study_propose',
+      args: { tool: 'generate_flashcards', args: { noteIds: [note.id], target } },
+    });
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith('proposal', {
+        ok: true,
+        result: expect.objectContaining({ cards: 1, deckTitle: 'Limits' }),
+      }),
+    );
+    expect((await library.getNote(note.id))?.doc).toEqual(note.doc);
+    const proposal = respond.mock.calls[0]![1] as { result: { blocks: unknown[] } };
+    receive({
+      id: 'apply',
+      method: 'study_apply',
+      args: {
+        ...target,
+        doc: { type: 'doc', content: [...note.doc.content, ...proposal.result.blocks] },
+      },
+    });
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith(
+        'apply',
+        expect.objectContaining({ ok: true }),
+      ),
+    );
+    expect((await library.getNote(note.id))?.plainText).toContain('What?');
+    expect(propose).toHaveBeenCalledOnce();
+    expect(useMcpStore.getState().activities).toHaveLength(0);
+    receive({
+      id: 'complete',
+      method: 'generate_flashcards',
+      args: target,
+      nativeOutcome: { ok: true },
+    });
+    expect(useMcpStore.getState().activities).toHaveLength(1);
+    stop();
   });
 
   it('saves the held note for the server without logging a call', async () => {

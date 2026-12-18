@@ -8,7 +8,9 @@
  */
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { VISUALIZATION_OUTPUT_TOKENS, IMAGE_INPUT_TOKENS } from '@/lib/ai/budgets';
-import { library } from '@/lib/adapters';
+import { library, mcp } from '@/lib/adapters';
+import { z } from 'zod';
+import { agentPlanFlags } from '@/lib/core';
 import {
   AGENT_READ_TOOLS,
   AgentBudgetError,
@@ -634,19 +636,9 @@ export const LARGE_AGENT_BUDGET: AgentBudget = {
   wallClockMs: 1_500_000,
 };
 
-function changingSteps(plan: AgentPlan): number {
-  return plan.steps.filter((step) =>
-    step.expectedTools.some((tool) => !AGENT_READ_TOOLS.has(tool)),
-  ).length;
-}
-
 export function isLargePlan(plan: AgentPlan): boolean {
-  return plan.complexity === 'complex' || changingSteps(plan) > 4;
+  return agentPlanFlags(plan) === 2;
 }
-
-/** Tools whose plan the student sees before it runs, whatever its size: the
- * two that take notes out of the library as the student knows it. */
-const REVIEWED_TOOLS = new Set<AgentToolName>(['trash_notes', 'merge_notes']);
 
 /**
  * Whether the student reviews this plan before it runs. A small task runs
@@ -657,11 +649,7 @@ const REVIEWED_TOOLS = new Set<AgentToolName>(['trash_notes', 'merge_notes']);
  * still waits in a changeset either way.
  */
 export function planNeedsReview(plan: AgentPlan, setting: 'large' | 'always'): boolean {
-  if (setting === 'always') return true;
-  return (
-    isLargePlan(plan) ||
-    plan.steps.some((step) => step.expectedTools.some((tool) => REVIEWED_TOOLS.has(tool)))
-  );
+  return setting === 'always' || agentPlanFlags(plan) > 0;
 }
 
 /**
@@ -1092,6 +1080,80 @@ export function discardAgentChangesetCommand(
   return ok(record);
 }
 
+const STORE_READS = new Set<AgentToolName>([
+  'list_courses',
+  'list_tags',
+  'list_notes',
+  'search_notes',
+  'read_note',
+  'list_tasks',
+  'list_versions',
+  'read_version',
+  'list_annotations',
+  'read_attachment',
+  'find_mentions',
+  'find_related',
+]);
+const STORE_WRITES = new Set<AgentToolName>([
+  'create_task',
+  'update_task',
+  'complete_task',
+  'link_task_note',
+  'trash_notes',
+  'restore_notes',
+  'archive_notes',
+  'manage_tags',
+  'create_course',
+  'organize',
+  'create_note',
+  'update_note',
+  'link_mentions',
+  'merge_notes',
+]);
+const StoreOutcome = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), value: z.unknown() }),
+  z.object({
+    ok: z.literal(false),
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional(),
+  }),
+]);
+
+async function storeTool(
+  runId: string,
+  tool: AgentToolName,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<AgentToolOutcome | null> {
+  const write = STORE_WRITES.has(tool);
+  if (
+    import.meta.env.VITE_AGENT_LOOP === 'typescript' ||
+    (write ? !mcp.writeForAgent : !mcp.readForAgent || !STORE_READS.has(tool))
+  )
+    return null;
+  const parsed = TOOL_ARGUMENT_SCHEMAS[tool]?.safeParse(args);
+  if (parsed && !parsed.success) return invalidArguments(parsed.error.issues);
+  if (
+    (write && tool === 'create_note' && args.copyFrom) ||
+    (tool === 'read_note' && useEditorStore.getState().note?.id === args.noteId)
+  )
+    await useEditorStore.getState().flush();
+  if (signal.aborted) return fail('cancelled', 'cancelled');
+  try {
+    const response = write
+      ? await mcp.writeForAgent!(tool, args, runId)
+      : await mcp.readForAgent!(tool, parsed?.data ?? {});
+    if (!write && signal.aborted) return fail('cancelled', 'cancelled');
+    if (write && response === null) return null;
+    // Once committed, always report the receipt to journalAfter, even on Stop.
+    if (write) await syncLibrary().catch(() => {});
+    return StoreOutcome.parse(response);
+  } catch (error) {
+    return fail('storage_failed', String(error));
+  }
+}
+
 /** Run one tool for real: the ceiling check, the before-image, the handler,
  * and the journal entry that makes it undoable. */
 async function performTool(
@@ -1111,15 +1173,17 @@ async function performTool(
   let result: AgentToolOutcome | undefined;
   let modelTokens = 0;
   try {
-    const handled = await executeToolHandler(tool, args, {
-      source: 'agent',
-      agentName: 'NotaBene in-app agent',
-      agentRunId: record.id,
-      signal,
-      onModelUsage: (tokens) => {
-        modelTokens += tokens;
-      },
-    });
+    const handled =
+      (await storeTool(record.id, tool, args, signal)) ??
+      (await executeToolHandler(tool, args, {
+        source: 'agent',
+        agentName: 'NotaBene in-app agent',
+        agentRunId: record.id,
+        signal,
+        onModelUsage: (tokens) => {
+          modelTokens += tokens;
+        },
+      }));
     result = handled.ok
       ? {
           ok: true,

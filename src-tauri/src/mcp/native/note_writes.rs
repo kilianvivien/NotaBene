@@ -220,7 +220,7 @@ fn text<'v>(parsed: &'v Value, field: &str) -> Option<&'v str> {
 }
 
 /// `update_note` on a note the editor does not hold.
-pub(super) fn update(store: &Store, parsed: Value) -> Result<Value, Value> {
+pub(super) fn update(store: &Store, run_id: Option<&str>, parsed: Value) -> Result<Value, Value> {
     let note_id = text(&parsed, "noteId").unwrap_or_default();
     let base = text(&parsed, "baseUpdatedAt").unwrap_or_default();
     let current = read(store, note_id)?;
@@ -257,7 +257,7 @@ pub(super) fn update(store: &Store, parsed: Value) -> Result<Value, Value> {
     if let Some(doc) = doc {
         patch.insert("doc".into(), doc);
     }
-    edit(store, note_id, base, Value::Object(patch)).map(|note| json!(note))
+    edit(store, run_id, note_id, base, Value::Object(patch)).map(|note| json!(note))
 }
 
 /// `create_note`, from Markdown, a document, or a copy of a saved revision.

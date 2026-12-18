@@ -34,6 +34,34 @@ export async function startAgentBridge(): Promise<() => void> {
 }
 
 async function handleRequest(request: McpBridgeRequest): Promise<void> {
+  // These are subrequests of one native tool. Only its final receipt
+  // enters the activity log. No second model call on an editor handoff.
+  if (request.method === 'study_propose' || request.method === 'study_apply') {
+    try {
+      const answer =
+        request.method === 'study_propose'
+          ? await (await import('./studyProposal')).studyProposal(request.args)
+          : await executeToolHandler('update_note', request.args, {
+              source: 'agent',
+              agentName: request.client?.name,
+            });
+      if (answer.ok) await mcp.respond(request.id, { ok: true, result: answer.value });
+      else
+        await respondError(request.id, {
+          code: answer.code,
+          message: answer.message,
+          details: answer.details,
+          recoverable: ['not_found', 'invalid_input', 'conflict'].includes(answer.code),
+        });
+    } catch (error) {
+      await respondError(request.id, {
+        code: 'internal_error',
+        message: String(error),
+        recoverable: false,
+      });
+    }
+    return;
+  }
   // Not a tool: the server asks for the held note's typing before an agent
   // reads it, so the read is what the student sees. Nothing to log.
   if (request.method === 'flush_editor') {

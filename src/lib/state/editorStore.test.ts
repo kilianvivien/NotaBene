@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { undoNoteCommand, redoNoteCommand } from '@/lib/commands/historyCommands';
 import { library, mcp } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
-import { createNoteCommand, updateNoteCommand } from '@/lib/commands/noteCommands';
+import {
+  createNoteCommand,
+  updateNoteCommand,
+  undoAgentTextCommand,
+} from '@/lib/commands/noteCommands';
 import { tagNotesCommand } from '@/lib/commands/bulkCommands';
 import type { NoteDoc } from '@/lib/schema';
 import * as perf from '@/lib/perf';
@@ -769,6 +773,58 @@ describe('an agent writing in the note the student has open', () => {
       { index: 0, action: 'remove' },
     ]);
     expect(result).toMatchObject({ ok: false, code: 'conflict' });
+  });
+
+  it('undoes just the agent replacement beside later typing', async () => {
+    const note = await open('One', 'Two');
+    await patch(note.id, note.updatedAt, [
+      { index: 1, action: 'replace', markdown: 'Deux' },
+    ]);
+    const change = useEditorStore.getState().lastAgentChange!;
+    expect(change).toMatchObject({ name: 'test', blocks: [1] });
+    useEditorStore.getState().applyDoc(paragraphs('Mine', 'Deux'));
+    expect(await undoAgentTextCommand(change)).toBe(true);
+    expect(texts((await library.getNote(note.id))?.doc)).toEqual(['Mine', 'Two']);
+    expect(useEditorStore.getState().lastAgentChange).toBeNull();
+    expect(await undoAgentTextCommand(change)).toBe(false);
+  });
+
+  it('refuses to undo across student changes and clears notices on close', async () => {
+    const note = await open('One', 'Two');
+    await patch(note.id, note.updatedAt, [
+      { index: 0, action: 'insert', markdown: 'Agent' },
+    ]);
+    const change = useEditorStore.getState().lastAgentChange!;
+    await typeAndSave(paragraphs('Agent and me', 'One', 'Two'));
+    expect(await undoAgentTextCommand(change)).toBe(false);
+    expect(texts((await library.getNote(note.id))?.doc)).toEqual([
+      'Agent and me',
+      'One',
+      'Two',
+    ]);
+    await useEditorStore.getState().closeNote();
+    expect(useEditorStore.getState().lastAgentChange).toBeNull();
+  });
+
+  it('restores a deletion and title together without reverting filing', async () => {
+    const note = await open('One', 'Two');
+    const result = await executeToolHandler(
+      'update_note',
+      {
+        noteId: note.id,
+        baseUpdatedAt: note.updatedAt,
+        title: 'Renamed',
+        patches: [{ index: 0, action: 'remove' }],
+      },
+      AGENT,
+    );
+    expect(result.ok).toBe(true);
+    const change = useEditorStore.getState().lastAgentChange!;
+    await updateNoteCommand({ noteId: note.id, pinned: true });
+    expect(await undoAgentTextCommand(change)).toBe(true);
+    const restored = await library.getNote(note.id);
+    expect(restored).toMatchObject({ title: 'Lecture', pinned: true });
+    expect(texts(restored?.doc)).toEqual(['One', 'Two']);
   });
 
   it('leaves the agent’s change out of the student’s ⌘Z', async () => {

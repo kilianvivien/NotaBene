@@ -231,7 +231,25 @@ fn arguments_are_refused_as_the_handlers_refuse_them() {
             .unwrap_or_else(|error| panic!("{args} does not decode: {error}"))
     }
     for case in cases {
+        if case["tool"] == "export_notes" {
+            continue;
+        } // exports::tests
         let args = &case["args"];
+        let study = match case["tool"].as_str().unwrap() {
+            "define" => Some(Study::Define(decode(args))),
+            "generate_flashcards" => Some(Study::Cards(decode(args))),
+            "synthesize_notes" => Some(Study::Summary(decode(args))),
+            "visualize_note" => Some(Study::Visual(decode(args))),
+            "review_lecture" => Some(Study::Review(decode(args))),
+            _ => None,
+        };
+        if let Some(study) = study {
+            match study.parse() {
+                Ok(parsed) => assert_eq!(parsed, case["value"], "{} {args}", study.method()),
+                Err(error) => assert_eq!(error, case["error"], "{} {args}", study.method()),
+            }
+            continue;
+        }
         let write = match case["tool"].as_str().unwrap() {
             "create_task" => Some(Write::CreateTask(decode(args))),
             "update_task" => Some(Write::UpdateTask(decode(args))),
@@ -244,6 +262,8 @@ fn arguments_are_refused_as_the_handlers_refuse_them() {
             "create_course" => Some(Write::CreateCourse(decode(args))),
             "organize" => Some(Write::Organize(decode(args))),
             "update_note" => Some(Write::UpdateNote(decode(args))),
+            "link_mentions" => Some(Write::LinkMentions(decode(args))),
+            "merge_notes" => Some(Write::MergeNotes(decode(args), "Note sans titre".into())),
             "create_note" => Some(Write::CreateNote(decode(args))),
             _ => None,
         };
@@ -257,19 +277,7 @@ fn arguments_are_refused_as_the_handlers_refuse_them() {
             }
             continue;
         }
-        let read = match case["tool"].as_str().unwrap() {
-            "list_notes" => Read::ListNotes(decode(args)),
-            "search_notes" => Read::SearchNotes(decode(args)),
-            "read_note" => Read::Note(decode(args)),
-            "list_tasks" => Read::Tasks(decode(args)),
-            "list_versions" => Read::Versions(decode(args)),
-            "read_version" => Read::Version(decode(args)),
-            "list_annotations" => Read::Annotations(decode(args)),
-            "read_attachment" => Read::Attachment(decode(args)),
-            "find_mentions" => Read::Mentions(decode(args)),
-            "find_related" => Read::Related(decode(args)),
-            tool => panic!("no native read for {tool}"),
-        };
+        let read = Read::decode(case["tool"].as_str().unwrap(), args.clone()).unwrap();
         let actual = read.validate().err().unwrap_or(Value::Null);
         assert_eq!(actual, case["error"], "{} {args}", case["tool"]);
     }
@@ -715,21 +723,7 @@ fn a_closed_window_reports_nothing_open() {
 }
 
 fn write(tool: &str, args: Value) -> Write {
-    match tool {
-        "create_task" => Write::CreateTask(serde_json::from_value(args).unwrap()),
-        "update_task" => Write::UpdateTask(serde_json::from_value(args).unwrap()),
-        "complete_task" => Write::CompleteTask(serde_json::from_value(args).unwrap()),
-        "link_task_note" => Write::LinkTaskNote(serde_json::from_value(args).unwrap()),
-        "trash_notes" => Write::TrashNotes(serde_json::from_value(args).unwrap()),
-        "restore_notes" => Write::RestoreNotes(serde_json::from_value(args).unwrap()),
-        "archive_notes" => Write::ArchiveNotes(serde_json::from_value(args).unwrap()),
-        "manage_tags" => Write::ManageTags(serde_json::from_value(args).unwrap()),
-        "create_course" => Write::CreateCourse(serde_json::from_value(args).unwrap()),
-        "organize" => Write::Organize(serde_json::from_value(args).unwrap()),
-        "update_note" => Write::UpdateNote(serde_json::from_value(args).unwrap()),
-        "create_note" => Write::CreateNote(serde_json::from_value(args).unwrap()),
-        tool => panic!("no native write {tool}"),
-    }
+    Write::decode(tool, args, "Note sans titre".into()).unwrap()
 }
 
 #[tokio::test]
@@ -1163,4 +1157,245 @@ async fn note_writes_commit_natively_unless_the_editor_holds_the_text() {
     .await
     .unwrap_err();
     assert_eq!(error["message"], "the note changed after it was read");
+}
+
+#[test]
+fn mention_rewrites_match_the_webview() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../src/lib/mcp/fixtures/mention-links.json"
+    ))
+    .unwrap();
+    for case in cases {
+        let mut doc = case["doc"].clone();
+        let target = &case["target"];
+        let linked = notabene_core::mentions::link_first_mention(
+            &mut doc,
+            target["id"].as_str().unwrap(),
+            target["title"].as_str().unwrap(),
+        );
+        assert_eq!(linked, !case["result"].is_null());
+        assert_eq!(
+            doc,
+            if linked {
+                &case["result"]
+            } else {
+                &case["doc"]
+            }
+            .clone()
+        );
+    }
+}
+
+#[tokio::test]
+async fn batch_writes_defer_any_held_source_and_check_all_revisions() {
+    let (_dir, store) = store();
+    let base = "2026-12-15T12:00:00.000Z";
+    for (id, title) in [("a", ""), ("b", "Damping"), ("c", "Entropy")] {
+        notes::upsert(
+            &store,
+            &note(json!({"id":id,"title":title,"doc":paragraph("damping and Entropy")})),
+        )
+        .unwrap();
+    }
+    let merge = json!({"notes":[{"noteId":"a","baseUpdatedAt":base},{"noteId":"b","baseUpdatedAt":base}],"sourceFate":"trash"});
+    let link = |source: &str, target: &str| json!({"sourceId":source,"targetId":target,"baseUpdatedAt":base});
+    let links = json!({"links":[link("a","b"),link("a","c"),link("b","c")]});
+    let lease = crate::mcp::bridge::Lease::default();
+    *lease.lock().unwrap() = Some("b".into());
+    for (tool, args) in [
+        ("merge_notes", merge.clone()),
+        ("link_mentions", links.clone()),
+    ] {
+        assert!(write(tool, args.clone())
+            .run_leased(store.clone(), lease.clone())
+            .await
+            .is_none());
+        let mut stale = args;
+        stale[if tool == "merge_notes" {
+            "notes"
+        } else {
+            "links"
+        }]
+        .as_array_mut()
+        .unwrap()
+        .last_mut()
+        .unwrap()["baseUpdatedAt"] = json!("2025-01-01T00:00:00Z");
+        let err = write(tool, stale).run(store.clone()).await.unwrap_err();
+        assert_eq!(err["code"], "conflict");
+        assert_eq!(err["details"]["noteId"], "b");
+        assert!(notes::list_snapshots(&store, "a").unwrap().is_empty());
+    }
+    let result = write("link_mentions", links)
+        .run(store.clone())
+        .await
+        .unwrap();
+    assert_eq!(result, json!({"linked":3,"notes":2,"skipped":[]}));
+    for id in ["a", "b"] {
+        let versions = notes::list_snapshots(&store, id).unwrap();
+        assert_eq!(versions.len(), 1);
+        assert_eq!(versions[0].cause, "agent");
+    }
+    let get = |id: &str| notes::get(&store, id).unwrap().unwrap();
+    assert_eq!(
+        get("a").doc["content"][0]["content"][0]["attrs"]["label"],
+        "damping"
+    );
+    let mut fresh = merge;
+    fresh["notes"][0]["baseUpdatedAt"] = json!(get("a").updated_at);
+    fresh["notes"][1]["baseUpdatedAt"] = json!(get("b").updated_at);
+    let merged = write("merge_notes", fresh)
+        .run(store.clone())
+        .await
+        .unwrap();
+    assert_eq!(merged["title"], "Note sans titre");
+    assert_eq!(
+        merged["doc"]["content"][0]["content"][0]["text"],
+        "Note sans titre"
+    );
+    assert_eq!(merged["doc"]["content"][3]["content"][0]["text"], "Damping");
+    assert!(get("a").trashed_at.is_some() && get("b").trashed_at.is_some());
+    let skipped = write(
+        "link_mentions",
+        json!({"links":[link("c","a"),link("b","c"),link("c","gone")]}),
+    )
+    .run(store.clone())
+    .await
+    .unwrap();
+    assert_eq!(skipped["linked"], 0);
+    assert_eq!(skipped["skipped"][0]["sourceId"], "b");
+    assert_eq!(skipped["skipped"].as_array().unwrap().len(), 3);
+    let self_link = write("link_mentions", json!({"links":[link("c","c")]}))
+        .run(store.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(self_link["code"], "invalid_input");
+}
+
+/// Diagnostic only: this excludes MCP transport, window refresh and paint.
+/// Run with cargo test native_note_write_latency -- --ignored --nocapture.
+#[tokio::test]
+#[ignore = "local timing, not a CI assertion"]
+async fn native_note_write_latency() {
+    let (_dir, store) = store();
+    let mut doc = paragraph("Lecture");
+    doc["content"]=json!((0..100).map(|i|json!({"type":"paragraph","content":[{"type":"text","text":format!("{} {i}", "lecture ".repeat(39).trim())}]})).collect::<Vec<_>>());
+    let source = note(json!({"id":"n","title":"Lecture","doc":doc}));
+    notes::upsert(&store, &source).unwrap();
+    let mut base = json!(source.updated_at);
+    let mut times = Vec::new();
+    for i in 0..105 {
+        let args = json!({"noteId":"n","baseUpdatedAt":base,"patches":[{"index":50,"action":"replace","markdown":format!("{} {i}", "revision ".repeat(39).trim())}]});
+        let start = std::time::Instant::now();
+        let result = write("update_note", args).run(store.clone()).await.unwrap();
+        let elapsed = start.elapsed().as_secs_f64() * 1000.;
+        assert_ne!(base, result["updatedAt"]);
+        base = result["updatedAt"].clone();
+        if i >= 5 {
+            times.push(elapsed);
+        }
+    }
+    times.sort_by(f64::total_cmp);
+    eprintln!(
+        "native update_note, 4000 words, 100 replacements: median {:.2} ms, p95 {:.2} ms",
+        (times[49] + times[50]) / 2.,
+        times[94]
+    );
+}
+
+#[tokio::test]
+async fn in_app_writes_keep_the_run_id_in_version_history() {
+    let (_dir, store) = store();
+    let original = note(json!({"id":"n","title":"Lecture","doc":paragraph("before")}));
+    notes::upsert(&store, &original).unwrap();
+    let edit = json!({"noteId":"n","baseUpdatedAt":original.updated_at,"appendMarkdown":"after"});
+    Write::decode("update_note", edit, "Untitled".into())
+        .unwrap()
+        .commit(store.clone(), Default::default(), Some("run-42".into()))
+        .await
+        .unwrap()
+        .unwrap();
+    let snapshots = notes::list_snapshots(&store, "n").unwrap();
+    assert!(snapshots
+        .iter()
+        .any(|s| s.cause == "agent" && s.run_id.as_deref() == Some("run-42")));
+    assert!(Write::decode("purge_notes", json!({}), String::new()).is_err());
+}
+
+#[tokio::test]
+async fn study_proposals_recheck_revisions_and_defer_only_the_held_edit() {
+    use crate::mcp::bridge::Lease;
+    let (_dir, store) = store();
+    let original = note(json!({"id":"n","title":"Lecture","doc":paragraph("before")}));
+    notes::upsert(&store, &original).unwrap();
+    let target = json!({"noteId":"n","baseUpdatedAt":original.updated_at});
+    let cards =
+        Study::Cards(serde_json::from_value(json!({"noteIds":["n"],"target":target})).unwrap());
+    let proposal = json!({"cards":1,"deckTitle":"Terms","blocks":[{"type":"horizontalRule"},paragraph("question")["content"][0]]});
+    let lease = Lease::default();
+    *lease.lock().unwrap() = Some("n".into());
+    let held = cards
+        .commit(
+            store.clone(),
+            lease.clone(),
+            proposal.clone(),
+            |edit| async move {
+                assert_eq!(edit["noteId"], "n");
+                assert_eq!(edit["doc"]["content"][2]["content"][0]["text"], "question");
+                Ok(json!({"id":"n","updatedAt":"later","title":"Lecture"}))
+            },
+        )
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(held["cards"], 1);
+    assert_eq!(notes::get(&store, "n").unwrap().unwrap().doc, original.doc);
+    *lease.lock().unwrap() = None;
+    let unexpected = |_| async { panic!("unexpected editor delegation") };
+    let saved = cards
+        .commit(store.clone(), lease.clone(), proposal.clone(), unexpected)
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(saved["noteId"], "n");
+    assert_eq!(
+        notes::get(&store, "n").unwrap().unwrap().doc["content"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert!(cards
+        .commit(store.clone(), lease.clone(), proposal, unexpected)
+        .await
+        .is_err());
+    let review = Study::Review(serde_json::from_value(json!({"noteId":"n"})).unwrap());
+    assert!(review
+        .commit(
+            store.clone(),
+            lease.clone(),
+            json!({"written":true}),
+            unexpected
+        )
+        .await
+        .is_err());
+    let summary = Study::Summary(serde_json::from_value(json!({"noteIds":["n"]})).unwrap());
+    assert!(summary
+        .commit(store.clone(), lease.clone(), json!({}), unexpected)
+        .await
+        .is_err());
+    let created = summary
+        .commit(
+            store.clone(),
+            lease,
+            json!({"title":"Recap","doc":paragraph("summary")}),
+            unexpected,
+        )
+        .await
+        .ok()
+        .unwrap();
+    let recap = notes::get(&store, created["id"].as_str().unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(recap.doc, paragraph("summary"));
+    assert_eq!(recap.tag_ids.len(), 1);
 }

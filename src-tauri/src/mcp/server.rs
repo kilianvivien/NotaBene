@@ -146,17 +146,7 @@ pub async fn start_server(
         ]);
     let mut session_manager = LocalSessionManager::default();
     session_manager.session_config.keep_alive = Some(SESSION_KEEP_ALIVE);
-    let reader = super::native::Reader {
-        store: app.state::<crate::db::Store>().inner().clone(),
-        documents: Some(super::native::Documents::new(
-            app.state::<crate::db::location::LibraryAccess>()
-                .assets_path(),
-            app.state::<crate::document_import::DocumentJobs>()
-                .inner()
-                .clone(),
-        )),
-        similarity: true,
-    };
+    let reader = app.state::<super::native::Reader>().inner().clone();
     let service = StreamableHttpService::new(
         move || {
             Ok(NotaBeneMcpServer::new(

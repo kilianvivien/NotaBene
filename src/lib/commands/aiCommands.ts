@@ -231,20 +231,11 @@ export interface SynthesizeInput {
   title?: string;
 }
 
-/**
- * Summarise one or more notes into a new one.
- *
- * The new note lands beside its sources — in the same course when they agree on
- * one, in the inbox when they do not — tagged `type:summary` and linking back.
- * Filing it somewhere the student was not looking is how a generated note gets
- * lost the moment it is made.
- */
-export async function synthesizeNotesCommand(
+type SummaryDraft = Pick<Note, 'title' | 'doc' | 'courseId' | 'sectionId'>;
+export async function proposeSynthesisCommand(
   input: SynthesizeInput,
   options: AiRunOptions = {},
-  /** The dialog writes as the AI; an agent tool passes its run's context. */
-  context: CommandContext = AI,
-): Promise<CommandResult<Note>> {
+): Promise<CommandResult<SummaryDraft>> {
   await useEditorStore.getState().flush();
 
   const notes: Note[] = [];
@@ -253,7 +244,7 @@ export async function synthesizeNotesCommand(
     if (note) notes.push(note);
   }
   if (!notes.length) return fail('not_found', 'none of those notes exist');
-  const overLimit = sourceLimitFailure<Note>(notes);
+  const overLimit = sourceLimitFailure<SummaryDraft>(notes);
   if (overLimit) return overLimit;
 
   const lookup = await providerFor('synthesis');
@@ -281,14 +272,30 @@ export async function synthesizeNotesCommand(
   const sectionId =
     courseId && sectionIds.size === 1 ? (notes[0]?.sectionId ?? null) : null;
 
+  return ok({ title: input.title ?? result.title, doc: result.doc, courseId, sectionId });
+}
+
+/**
+ * Summarise one or more notes into a new one.
+ *
+ * The new note lands beside its sources — in the same course when they agree on
+ * one, in the inbox when they do not — tagged `type:summary` and linking back.
+ * Filing it somewhere the student was not looking is how a generated note gets
+ * lost the moment it is made.
+ */
+export async function synthesizeNotesCommand(
+  input: SynthesizeInput,
+  options: AiRunOptions = {},
+  /** The dialog writes as the AI; an agent tool passes its run's context. */
+  context: CommandContext = AI,
+): Promise<CommandResult<Note>> {
+  const draft = await proposeSynthesisCommand(input, options);
+  if (!draft.ok) return draft;
   const tag = await ensureTagCommand({ name: 'summary', namespace: 'type' }, context);
 
   const created = await createNoteCommand(
     {
-      title: input.title ?? result.title,
-      doc: result.doc,
-      courseId,
-      sectionId,
+      ...draft.value,
       tagIds: tag.ok ? [tag.value.id] : [],
     },
     context,

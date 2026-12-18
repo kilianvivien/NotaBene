@@ -384,6 +384,10 @@ export async function saveFlashcardsToNoteCommand(
   write: StudyWrite = {},
 ): Promise<CommandResult<Note>> {
   if (!deck.cards.length) return fail('invalid_input', 'the deck is empty');
+  return appendToNote(noteId, flashcardBlocks(deck), write);
+}
+
+export function flashcardBlocks(deck: FlashcardDeck): DocNode[] {
   const answerLabel = language().startsWith('fr') ? 'Réponse' : 'Answer';
 
   const markdown = [
@@ -412,11 +416,7 @@ export async function saveFlashcardsToNoteCommand(
     }),
   ].join('\n');
 
-  return appendToNote(
-    noteId,
-    [{ type: 'horizontalRule' }, ...markdownToDoc(markdown).content],
-    write,
-  );
+  return [{ type: 'horizontalRule' }, ...markdownToDoc(markdown).content];
 }
 
 export async function exportFlashcardsCommand(

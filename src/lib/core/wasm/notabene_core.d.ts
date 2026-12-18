@@ -39,6 +39,20 @@ export class PdfBackfill {
 
 export function adaptCase(term: string, typed: string): string;
 
+export function agentCandidates(input: string, tools: string): string;
+
+export function agentPlanFlags(steps: string, complex: boolean): number;
+
+export function agentPrompt(kind: string, input: string): string;
+
+export function agentReads(): string;
+
+export function agentSkill(id: string, input: string): string;
+
+export function agentSkillSteps(id: string): string;
+
+export function agentStep(input: string): string;
+
 export function anchorRecurrence(rule: string, due: string | null | undefined, reset: boolean): string;
 
 export function ankiFileName(deck: string): string;
@@ -251,6 +265,13 @@ export interface InitOutput {
     readonly __wbg_noteundo_free: (a: number, b: number) => void;
     readonly __wbg_pdfbackfill_free: (a: number, b: number) => void;
     readonly adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly agentCandidates: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly agentPlanFlags: (a: number, b: number, c: number) => [number, number, number];
+    readonly agentPrompt: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly agentReads: () => [number, number];
+    readonly agentSkill: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly agentSkillSteps: (a: number, b: number) => [number, number, number, number];
+    readonly agentStep: (a: number, b: number) => [number, number, number, number];
     readonly anchorRecurrence: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly ankiFileName: (a: number, b: number) => [number, number, number, number];
     readonly applyRewrite: (a: number, b: number) => [number, number, number, number];

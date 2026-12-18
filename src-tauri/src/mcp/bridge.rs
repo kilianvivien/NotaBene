@@ -73,10 +73,11 @@ pub type Lease = std::sync::Arc<std::sync::Mutex<Option<String>>>;
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub struct McpBridge {
-    app: AppHandle,
+    pub(super) app: AppHandle,
     pending: Mutex<HashMap<String, oneshot::Sender<BridgeResponse>>>,
     counter: AtomicU64,
     lease: Lease,
+    pub untitled: Mutex<String>,
 }
 
 impl McpBridge {
@@ -86,6 +87,7 @@ impl McpBridge {
             pending: Mutex::new(HashMap::new()),
             counter: AtomicU64::new(0),
             lease: Lease::default(),
+            untitled: Mutex::new("Untitled note".into()),
         }
     }
 

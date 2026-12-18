@@ -355,13 +355,18 @@ pub fn run() {
             mcp::mcp_stop_server,
             mcp::mcp_server_status,
             mcp::mcp_bridge_respond,
+            mcp::agent_write,
+            mcp::agent_read,
+            mcp::agent_step,
             mcp::mcp_editor_lease,
+            mcp::mcp_set_untitled,
             mcp::mcp_write_client_config,
         ])
         .build(tauri::generate_context!())
         .expect("error while building NotaBene")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
+                ai::shutdown(app);
                 apple_fm::shutdown(app);
                 document_import::shutdown(app);
                 asr::live::shutdown(app);

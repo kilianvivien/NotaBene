@@ -36,7 +36,7 @@ pub(super) const TAG_NAMESPACES: [&str; 7] = [
 ];
 pub(super) const DEFAULT_TAG_COLOR: &str = "#9b5c2f";
 
-fn bounded(lists: &[usize]) -> Result<(), Value> {
+pub(super) fn bounded(lists: &[usize]) -> Result<(), Value> {
     match lists.iter().find(|count| **count > MAX_LIST_ITEMS) {
         Some(count) => Err(too_many(*count)),
         None => Ok(()),
@@ -44,7 +44,12 @@ fn bounded(lists: &[usize]) -> Result<(), Value> {
 }
 
 /// `z.array(VersionedNoteArgs).min(min).max(500)` at `field`.
-fn versioned(issues: &mut Issues, field: &str, notes: &[VersionedNoteParams], min: usize) {
+pub(super) fn versioned(
+    issues: &mut Issues,
+    field: &str,
+    notes: &[VersionedNoteParams],
+    min: usize,
+) {
     if !issues.items_between(json!([field]), notes.len(), min, 500) {
         return;
     }
@@ -201,7 +206,7 @@ pub(super) fn fail(code: &str, message: impl Into<String>, details: Value) -> Va
 }
 
 /// `{noteId, baseUpdatedAt}` pairs from parsed arguments.
-fn pairs(list: &Value) -> Vec<(String, String)> {
+pub(super) fn pairs(list: &Value) -> Vec<(String, String)> {
     list.as_array()
         .map(|notes| {
             notes
@@ -217,7 +222,7 @@ fn pairs(list: &Value) -> Vec<(String, String)> {
 
 /// `validateVersionedNotes`: every note exists, is the revision the agent
 /// read, and is where the tool expects it, before anything is written.
-fn checked(
+pub(super) fn checked(
     store: &Store,
     requested: &[(String, String)],
     trashed: bool,
@@ -252,7 +257,13 @@ fn checked(
 }
 
 /// One agent version per note, as `updateNoteCommand` writes it.
-pub(super) fn edit(store: &Store, note_id: &str, base: &str, patch: Value) -> Result<Note, Value> {
+pub(super) fn edit(
+    store: &Store,
+    run_id: Option<&str>,
+    note_id: &str,
+    base: &str,
+    patch: Value,
+) -> Result<Note, Value> {
     let patch = serde_json::from_value(patch).map_err(|error| invalid(error.to_string()))?;
     let edited = notes::edit(
         store,
@@ -261,7 +272,7 @@ pub(super) fn edit(store: &Store, note_id: &str, base: &str, patch: Value) -> Re
             base_updated_at: base.to_owned(),
             patch,
             history: History::Agent { cause: None },
-            run_id: None,
+            run_id: run_id.map(str::to_owned),
         },
         &format!("snap_{}", new_id()),
         &crate::commands::now(),
@@ -314,7 +325,7 @@ pub(super) fn trash(store: &Store, parsed: Value, trashed: bool) -> Result<Value
 
 /// `archiveNotesCommand`: a note already where it was asked to go is left
 /// alone, and one that fails is reported without stopping the rest.
-pub(super) fn archive(store: &Store, parsed: Value) -> Result<Value, Value> {
+pub(super) fn archive(store: &Store, run_id: Option<&str>, parsed: Value) -> Result<Value, Value> {
     let archived = parsed["archived"].as_bool().unwrap_or(true);
     let found = checked(store, &pairs(&parsed["notes"]), false)?;
     let filing = Filing::Archive { archived };
@@ -328,7 +339,7 @@ pub(super) fn archive(store: &Store, parsed: Value) -> Result<Value, Value> {
         ) else {
             continue;
         };
-        match edit(store, &note.id, &note.updated_at, patch) {
+        match edit(store, run_id, &note.id, &note.updated_at, patch) {
             Ok(_) => changed += 1,
             Err(error) => failed.push(json!({"noteId": note.id, "message": error["message"]})),
         }
@@ -366,7 +377,7 @@ pub(super) fn tag_input(raw: &str) -> Result<(Option<&str>, &str), Value> {
     Ok((namespace, name))
 }
 
-pub(super) fn tags(store: &Store, parsed: Value) -> Result<Value, Value> {
+pub(super) fn tags(store: &Store, run_id: Option<&str>, parsed: Value) -> Result<Value, Value> {
     let single = parsed.get("notes").is_none();
     let targets = match (&parsed.get("noteId"), &parsed.get("baseUpdatedAt")) {
         _ if !single => pairs(&parsed["notes"]),
@@ -422,6 +433,7 @@ pub(super) fn tags(store: &Store, parsed: Value) -> Result<Value, Value> {
         tag_ids.retain(|id| !removed.contains(&id.as_str()));
         updated.push(edit(
             store,
+            run_id,
             &note.id,
             &note.updated_at,
             json!({"tagIds": tag_ids}),
@@ -468,7 +480,7 @@ fn refers_to_new_section(section_id: &str, name: &str) -> bool {
 
 /// `organizeNotesCommand`: every move is checked before the first write, so
 /// a stale request fails whole instead of moving half a study set.
-pub(super) fn organize(store: &Store, parsed: Value) -> Result<Value, Value> {
+pub(super) fn organize(store: &Store, run_id: Option<&str>, parsed: Value) -> Result<Value, Value> {
     let create = parsed.get("createSection");
     let create_course = create.and_then(|create| create["courseId"].as_str());
     let create_name = create
@@ -540,6 +552,7 @@ pub(super) fn organize(store: &Store, parsed: Value) -> Result<Value, Value> {
         };
         moved.push(edit(
             store,
+            run_id,
             &note_id,
             &base,
             json!({"courseId": step["courseId"], "sectionId": section_id}),

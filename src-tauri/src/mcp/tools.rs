@@ -2,8 +2,8 @@
 //!
 //! Every read except `get_app_state` runs natively, against the store
 //! (`native.rs`). `get_app_state` asks the webview while the window is open
-//! and answers an empty state itself while it is closed. The writes still use
-//! the webview bridge for editor coordination and version history.
+//! and answers an empty state itself while it is closed. The bridge coordinates
+//! held documents, provider proposals and interactive export renderers.
 //!
 //! Note what is missing: there is no permanent-delete or empty-Trash tool.
 //! Agents may use recoverable Trash, but no amount of model confusion can purge
@@ -651,6 +651,51 @@ fn timeout_error() -> Value {
 }
 
 impl NotaBeneMcpServer {
+    async fn study_native(
+        &self,
+        study: super::native::Study,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        if let Some(refusal) = self.refuse_write() {
+            return refusal;
+        }
+        let method = study.method();
+        let timeout = if method == "review_lecture" {
+            REVIEW_TIMEOUT
+        } else {
+            MODEL_TIMEOUT
+        };
+        let parsed = study.parse();
+        let target = parsed
+            .as_ref()
+            .map(super::native::request_target)
+            .unwrap_or(Value::Null);
+        let outcome = match parsed {
+            Ok(args) => {
+                study
+                    .run(
+                        self.reader.store.clone(),
+                        &self.bridge,
+                        client_of(&ctx),
+                        args,
+                        timeout,
+                    )
+                    .await
+            }
+            Err(error) => Err(BridgeCallError::Tool(error)),
+        };
+        let result = outcome.map_err(|error| match error {
+            BridgeCallError::Tool(payload) => payload,
+            BridgeCallError::Timeout => timeout_error(),
+            BridgeCallError::Emit(message) => {
+                json!({"code":"internal_error","message":message,"recoverable":false})
+            }
+        });
+        self.bridge
+            .report_native(method, client_of(&ctx), target, &result);
+        to_tool_result(result.map_err(BridgeCallError::Tool))
+    }
+
     /// A write the server commits itself. Refused on a read-only pairing
     /// before its arguments are read, as a forwarded write is.
     async fn write_native(
@@ -987,15 +1032,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<DefineParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("define", args, client_of(&ctx), MODEL_TIMEOUT)
-                .await,
-        )
+        self.study_native(super::native::Study::Define(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1007,15 +1045,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<GenerateFlashcardsParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("generate_flashcards", args, client_of(&ctx), MODEL_TIMEOUT)
-                .await,
-        )
+        self.study_native(super::native::Study::Cards(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1027,15 +1058,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<SynthesizeNotesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("synthesize_notes", args, client_of(&ctx), MODEL_TIMEOUT)
-                .await,
-        )
+        self.study_native(super::native::Study::Summary(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1047,15 +1071,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<VisualizeNoteParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("visualize_note", args, client_of(&ctx), MODEL_TIMEOUT)
-                .await,
-        )
+        self.study_native(super::native::Study::Visual(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1093,15 +1110,14 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<MergeNotesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("merge_notes", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        let untitled = self
+            .bridge
+            .untitled
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        self.write_native(super::native::Write::MergeNotes(params, untitled), ctx)
+            .await
     }
 
     #[tool(
@@ -1178,15 +1194,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<ReviewLectureParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("review_lecture", args, client_of(&ctx), REVIEW_TIMEOUT)
-                .await,
-        )
+        self.study_native(super::native::Study::Review(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1198,15 +1207,8 @@ impl NotaBeneMcpServer {
         Parameters(params): Parameters<LinkMentionsParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Some(refusal) = self.refuse_write() {
-            return refusal;
-        }
-        let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("link_mentions", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        self.write_native(super::native::Write::LinkMentions(params), ctx)
+            .await
     }
 
     #[tool(
@@ -1248,11 +1250,31 @@ impl NotaBeneMcpServer {
             return refusal;
         }
         let args = to_args(&params)?;
-        to_tool_result(
-            self.bridge
-                .call("export_notes", args, client_of(&ctx), WRITE_TIMEOUT)
-                .await,
-        )
+        let app = self.bridge.app.clone();
+        let store = self.reader.store.clone();
+        let running =
+            tokio::task::spawn_blocking(move || super::native::exports::run(app, store, params));
+        let result = match tokio::time::timeout(WRITE_TIMEOUT, running).await {
+            Ok(Ok(Ok(None))) => {
+                return to_tool_result(
+                    self.bridge
+                        .call("export_notes", args, client_of(&ctx), WRITE_TIMEOUT)
+                        .await,
+                )
+            }
+            Ok(Ok(result)) => result.map(|value| value.expect("renderer fallback handled above")),
+            Ok(Err(_)) => {
+                Err(json!({"code":"storage_failed","message":"Export failed","recoverable":false}))
+            }
+            Err(_) => Err(timeout_error()),
+        };
+        self.bridge.report_native(
+            "export_notes",
+            client_of(&ctx),
+            super::native::request_target(&args),
+            &result,
+        );
+        to_tool_result(result.map_err(BridgeCallError::Tool))
     }
 
     #[tool(

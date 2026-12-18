@@ -70,6 +70,8 @@ export const MCP_CLIENTS: McpClientDefinition[] = [
 export type McpBridgeRequest = import('../ipc.generated').BridgeRequestPayload;
 
 export interface McpAdapter {
+  writeForAgent?(method: string, args: unknown, runId: string): Promise<unknown>;
+  readForAgent?(method: string, args: unknown): Promise<unknown>;
   start(token: string, preferredPort: number, scope: 'read' | 'write'): Promise<number>;
   stop(): Promise<void>;
   status(): Promise<McpStatus>;

@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { undoNoteCommand, redoNoteCommand } from './historyCommands';
 import { executeToolHandler } from '@/lib/mcp/toolHandlers';
 import { useEditorStore } from '@/lib/state/editorStore';
-import { library } from '@/lib/adapters';
+import { library, mcp } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import {
   AgentRunRecordSchema,
@@ -60,6 +60,50 @@ beforeEach(() => {
 });
 
 describe('agent command boundary', () => {
+  it('scopes native reads and only retries an explicitly deferred write in the editor', async () => {
+    const created = await createNoteCommand({ title: 'Before' });
+    if (!created.ok) throw new Error('fixture failed');
+    const { id, updatedAt } = created.value;
+    const record = run({ kind: 'selection', noteIds: [id] });
+    const signal = new AbortController().signal;
+    const read = vi
+      .fn()
+      .mockResolvedValue({ ok: true, value: [{ id }, { id: 'outside' }] });
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('lost receipt'))
+      .mockResolvedValueOnce(null);
+    const args = { noteId: id, baseUpdatedAt: updatedAt, title: 'After' };
+    vi.stubEnv('VITE_AGENT_LOOP', 'rust');
+    try {
+      Object.assign(mcp, { readForAgent: read, writeForAgent: write });
+      expect(
+        await executeAgentTool(record, 'read_note', { noteId: 'outside' }, signal),
+      ).toMatchObject({ ok: false, code: 'scope_denied' });
+      expect(read).not.toHaveBeenCalled();
+      expect(await executeAgentTool(record, 'list_notes', {}, signal)).toEqual({
+        ok: true,
+        value: [{ id }],
+      });
+      expect(read).toHaveBeenCalledOnce();
+      expect(await executeAgentTool(record, 'update_note', args, signal)).toMatchObject({
+        ok: false,
+        code: 'storage_failed',
+      });
+      expect(write).toHaveBeenCalledWith('update_note', args, record.id);
+      expect((await library.getNote(id))?.title).toBe('Before');
+      expect(await executeAgentTool(record, 'update_note', args, signal)).toMatchObject({
+        ok: true,
+      });
+      expect((await library.getNote(id))?.title).toBe('After');
+      expect(write).toHaveBeenCalledTimes(2);
+    } finally {
+      delete mcp.readForAgent;
+      delete mcp.writeForAgent;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps follow-up linkage compatible with the persisted run schema', () => {
     const parent = run({ kind: 'library' });
     const parsed = AgentRunRecordSchema.parse({
