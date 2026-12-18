@@ -90,3 +90,96 @@ test('search timing follows the painted list without recording the query', async
     )
     .toEqual([null]);
 });
+
+test('MCP timing waits for the matching title in the list or held editor', async ({
+  page,
+}) => {
+  await openApp(page, 'empty');
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { library } = await load('/src/lib/adapters/index.ts');
+    const { createNote } = await load('/src/lib/schema/index.ts');
+    const { useLibraryStore } = await load('/src/lib/state/libraryStore.ts');
+    const { startAgentBridge } = await load('/src/lib/mcp/agentBridge.ts');
+    const { mcp } = await load('/src/lib/adapters/index.ts');
+    let receive!: (request: unknown) => void;
+    mcp.onRequest = async (handler: typeof receive) => {
+      receive = handler;
+      return () => {};
+    };
+    await startAgentBridge();
+    const note = createNote({ id: 'year-1', title: 'Original' });
+    await library.upsertNote(note);
+    await useLibraryStore.getState().bootstrap();
+    const title =
+      'NB-year native 0 ' + (performance.timeOrigin + performance.now()).toFixed(3);
+    const request = {
+      client: { name: 'NotaBene year benchmark' },
+      method: 'update_note',
+      args: { noteId: note.id, title },
+      nativeOutcome: { ok: true },
+    };
+    const { watchLibraryChanges } = await load('/src/lib/state/libraryChanges.ts');
+    let change!: (kind: string) => void;
+    library.watchChanges = async (handler: typeof change) => {
+      change = handler;
+      return () => {};
+    };
+    await watchLibraryChanges();
+    receive({ ...request, id: 'failed', nativeOutcome: { ok: false } });
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    if (performance.getEntriesByName('notabene-mcp-write-paint').length)
+      throw new Error('Measured the old title');
+    await library.upsertNote({ ...note, title });
+    change('notes');
+    receive({ ...request, id: 'native' });
+  });
+  const routes = () =>
+    page.evaluate(() =>
+      performance
+        .getEntriesByName('notabene-mcp-write-paint')
+        .map((e) => (e as PerformanceMeasure).detail),
+    );
+  await expect.poll(routes).toEqual([{ route: 'native' }]);
+  await page.locator('[data-note-id="year-1"]').click();
+  await expect(page.locator('textarea[data-editor-title]')).toHaveValue(
+    /^NB-year native/,
+  );
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { useEditorStore } = await load('/src/lib/state/editorStore.ts');
+    const { startAgentBridge } = await load('/src/lib/mcp/agentBridge.ts');
+    const { mcp } = await load('/src/lib/adapters/index.ts');
+    let receive!: (request: unknown) => void;
+    mcp.onRequest = async (handler: typeof receive) => {
+      receive = handler;
+      return () => {};
+    };
+    await startAgentBridge();
+    const title =
+      'NB-year held 0 ' + (performance.timeOrigin + performance.now()).toFixed(3);
+    const request = {
+      client: { name: 'NotaBene year benchmark' },
+      method: 'update_note',
+      args: {
+        noteId: 'year-1',
+        title,
+        baseUpdatedAt: useEditorStore.getState().note.updatedAt,
+      },
+    };
+    receive({ ...request, id: 'wrong-route', nativeOutcome: { ok: true } });
+    await new Promise<void>((resolve, reject) => {
+      mcp.respond = async (
+        _id: string,
+        response: { ok: boolean; result?: { title: string } },
+      ) => {
+        if (response.ok && response.result?.title === title) resolve();
+        else reject(new Error('Missing editor receipt'));
+      };
+      receive({ ...request, id: 'held' });
+    });
+  });
+  await expect.poll(routes).toEqual([{ route: 'native' }, { route: 'held' }]);
+});

@@ -772,7 +772,10 @@ Year-library notes (1.7, plan §6) worth knowing before touching it:
 - `src-tauri/src/db/year_benchmark.rs` writes the year fixture to a new
   folder (`NB_YEAR_LIBRARY`), never an existing library. Webview rows are
   `notabene-*` entries through `src/lib/perf.ts`; add a row there, not a
-  bare `performance.measure`.
+  bare `performance.measure`. For the M3 title-edit row, use
+  `pnpm bench:mcp held` and `pnpm bench:mcp native` only on the disposable
+  year fixture (§9.2). The native completion drains existing store events
+  without replaying the write. Keep timing details free of titles and IDs.
 - Compaction (`compact.rs`, `recordingStorageCommands.ts`) writes a new
   asset, repoints every attachment on the old one, then collects garbage;
   it refuses a re-encode whose duration differs by over a second.

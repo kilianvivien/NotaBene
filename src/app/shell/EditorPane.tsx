@@ -120,6 +120,7 @@ export function EditorPane() {
             )}
             <textarea
               ref={titleRef}
+              data-editor-title=""
               rows={1}
               value={note.title}
               readOnly={readOnly}

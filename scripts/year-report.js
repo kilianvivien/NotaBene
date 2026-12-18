@@ -25,6 +25,13 @@
   row('note-paint', 'Switch to 4,000 words', (d) => d?.noteId === 'year-1');
   row('note-images', 'Load 20 images', (d) => d?.images === 20);
   row('search-paint', 'Search to list paint');
+  for (const route of ['held', 'native']) {
+    row(
+      'mcp-write-paint',
+      'MCP title edit to paint, 4,000 words, ' + route,
+      (d) => d?.route === route,
+    );
+  }
   row('keystroke-paint');
   row('editor-autosave');
   row('graph-settled', 'Graph layout, 1,500 notes', (d) => d?.notes === 1500);

@@ -15,6 +15,7 @@ export type PerfName =
   | 'notabene-restore-paint'
   | 'notabene-search-paint'
   | 'notabene-pdf-first-page'
+  | 'notabene-mcp-write-paint'
   | 'notabene-note-open'
   | 'notabene-note-paint'
   | 'notabene-editor-autosave'

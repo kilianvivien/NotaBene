@@ -85,3 +85,29 @@ it('deduplicates changes to one course’s sections', async () => {
   await vi.runAllTimersAsync();
   expect(sections.mock.calls).toEqual([['one']]);
 });
+
+it('drains queued note changes on native MCP success without replay or a delayed second read', async () => {
+  const { mcp } = await import('@/lib/adapters');
+  const { startAgentBridge } = await import('@/lib/mcp/agentBridge');
+  const send = await subscribe();
+  const refresh = vi
+    .spyOn(useLibraryStore.getState(), 'refreshCurrentView')
+    .mockResolvedValue();
+  const respond = vi.spyOn(mcp, 'respond');
+  vi.spyOn(mcp, 'onRequest').mockImplementation(async (receive) => {
+    const request = { id: 'a', method: 'update_note', args: { noteId: 'n' } };
+    send('pdfIndex');
+    send('notes');
+    receive({ ...request, nativeOutcome: { ok: false } });
+    expect(refresh).not.toHaveBeenCalled();
+    receive({ ...request, id: 'b', nativeOutcome: { ok: true } });
+    expect(refresh).toHaveBeenCalledOnce();
+    return () => {};
+  });
+  const unsubscribe = await startAgentBridge();
+  await syncLibrary();
+  await vi.runAllTimersAsync();
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(respond).not.toHaveBeenCalled();
+  unsubscribe();
+});

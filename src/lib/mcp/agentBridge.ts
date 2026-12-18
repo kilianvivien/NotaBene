@@ -8,7 +8,10 @@
  */
 import { mcp, type McpBridgeRequest } from '@/lib/adapters';
 import { useEditorStore } from '@/lib/state/editorStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
+import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useMcpStore } from '@/lib/state/mcpStore';
+import { watchYearWrite } from './yearWrite';
 import { executeToolHandler, TOOL_HANDLERS, type ToolMethod } from './toolHandlers';
 
 /** Structured error agents can branch on, rather than a bare string. */
@@ -72,6 +75,14 @@ async function handleRequest(request: McpBridgeRequest): Promise<void> {
   const activityId = useMcpStore.getState().beginActivity(request);
   if (request.nativeOutcome) {
     useMcpStore.getState().finishActivity(activityId, request.nativeOutcome);
+    if (request.nativeOutcome.ok && request.method === 'update_note') {
+      // The store emits library-change before this receipt. Drain that batch
+      // now instead of waiting 32 ms (or 250 ms behind PDF indexing).
+      void syncLibrary().catch((error) => {
+        useLibraryStore.setState({ error: String(error) });
+      });
+      watchYearWrite(request);
+    }
     return;
   }
   let outcome: { ok: boolean; result?: unknown; error?: string } = {
@@ -96,6 +107,7 @@ async function handleRequest(request: McpBridgeRequest): Promise<void> {
     });
 
     if (result.ok) {
+      watchYearWrite(request);
       await mcp.respond(request.id, { ok: true, result: result.value });
       outcome = { ok: true, result: result.value };
     } else {
