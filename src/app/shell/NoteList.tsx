@@ -1,3 +1,4 @@
+import { matchReason } from './matchReason';
 import { watchSearchPaint } from '@/lib/perf';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pin } from 'lucide-react';
@@ -396,9 +397,11 @@ export function NoteList() {
                   </span>
                   <span className="flex items-baseline gap-2">
                     <span className="nb-note-row-date shrink-0 text-[12px]">
-                      {note.pdfHit
-                        ? t('pdf.pageShort', { page: note.pdfHit.page })
-                        : formatDate(note.updatedAt, i18n.language)}
+                      {view.kind === 'search' && lastQuery.text
+                        ? t(matchReason(note))
+                        : !note.pdfHit && formatDate(note.updatedAt, i18n.language)}
+                      {note.pdfHit && view.kind === 'search' && lastQuery.text && ' · '}
+                      {note.pdfHit && t('pdf.pageShort', { page: note.pdfHit.page })}
                     </span>
                     <span className="nb-note-row-snippet truncate text-[12px]">
                       <HighlightedSnippet value={note.snippet} />

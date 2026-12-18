@@ -65,6 +65,9 @@ pub struct SearchNotesParams {
     /// `prof:`, `semester:`, `type:`, `has:image|drawing|table|attachment`,
     /// `before:`/`after:`/`on:` (YYYY-MM-DD), and `is:pinned`.
     pub query: String,
+    /// Include PDF pages and supplement live text matches with local semantic matches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub semantic: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
 }

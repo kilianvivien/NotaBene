@@ -94,7 +94,12 @@ importedAt: string | null,
  * lecture.
  */
 lectureKey: string | null, };
-export type NoteSummary = { id: string, courseId: string | null, sectionId: string | null, title: string, tagIds: Array<string>, pinned: boolean, archived: boolean, trashedAt: string | null, createdAt: string, updatedAt: string, order: number, snippet: string, pdfHit?: PdfHit, };
+export type NoteSummary = { id: string, courseId: string | null, sectionId: string | null, title: string, tagIds: Array<string>, pinned: boolean, archived: boolean, trashedAt: string | null, createdAt: string, updatedAt: string, order: number, snippet: string, pdfHit?: PdfHit,
+/**
+ * Present only on supplementary meaning matches. Zero for note or
+ * PDF excerpts, otherwise the first transcript block (one-based).
+ */
+semanticBlock?: number, };
 export type PdfHit = { attachmentId: string, page: number, };
 export type NoteMatch = { note: NoteSummary, score: number, };
 export type Snapshot = { id: string, noteId: string, doc: unknown, title: string, cause: string, runId: string | null, createdAt: string, };

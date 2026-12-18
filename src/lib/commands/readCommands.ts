@@ -6,6 +6,7 @@
  * boundary to an adapter. UI and agent callers therefore share the same error
  * vocabulary and query semantics.
  */
+import { semanticSupplements } from '@/lib/search/semantic';
 import { library, type NoteQuery } from '@/lib/adapters';
 import type {
   Attachment,
@@ -42,8 +43,18 @@ export function listTagsCommand(): Promise<CommandResult<Tag[]>> {
 
 export function queryNotesCommand(
   query: NoteQuery,
+  semantic = false,
 ): Promise<CommandResult<NoteSummary[]>> {
-  return read(() => library.queryNotes(query));
+  return read(async () => {
+    const rows = await library.queryNotes(query);
+    if (!semantic) return rows;
+    const extra = await semanticSupplements(
+      query,
+      rows,
+      (query.limit ?? 50) - rows.length,
+    );
+    return [...rows, ...extra];
+  });
 }
 
 /**

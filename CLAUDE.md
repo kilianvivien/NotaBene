@@ -600,6 +600,14 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 - Regenerate the document type fixture from `src-tauri` with
   `NB_GENERATE_DOC_TYPES=1 cargo test -p notabene-core generated_document_types`.
   The contract test checks both directions against Zod. Zod remains authoritative.
+- *Hybrid search* keeps text paging and counts independent of the local
+  index. The interactive list appends meaning matches after its last text
+  page. Palette suggestions and MCP `search_notes` with `semantic: true`
+  fill unused slots. `store/src/db/semantic/search.rs` reuses note filters
+  and excludes lexical hits before ranking on a separate SQLite reader.
+  A summary with `semanticBlock` carries a meaning match. Positive values
+  are one-based transcript blocks. Zero denotes a note or a `pdfHit` page.
+  Saved searches, exports and default MCP queries keep their text semantics.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
   sentence embeddings (bounded excerpts over stdin, no downloads).

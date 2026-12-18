@@ -30,6 +30,7 @@ fn row_to_summary(row: &Row<'_>) -> rusqlite::Result<NoteSummary> {
         updated_at: row.get("updated_at")?,
         order: row.get("order")?,
         snippet: row.get("snippet_text")?,
+        semantic_block: None,
         pdf_hit: match row.get::<_, Option<String>>("pdf_id")? {
             Some(attachment_id) => Some(super::model::PdfHit {
                 attachment_id,
@@ -73,8 +74,28 @@ fn query_in(connection: &Connection, query: &NoteQuery) -> DbResult<Vec<NoteSumm
 /// Resolve MCP names and read summaries from one snapshot. An unknown
 /// course or tag must never silently widen a search to the whole library.
 pub fn query_text(store: &Store, input: &str, limit: u32) -> DbResult<Vec<NoteSummary>> {
+    query_resolved(store, input, limit, false, |_| None)
+}
+
+pub fn query_hybrid<'a>(
+    store: &Store,
+    input: &str,
+    limit: u32,
+    embed: impl FnOnce(&NoteQuery) -> Option<(&'a str, super::semantic::Embedding)>,
+) -> DbResult<Vec<NoteSummary>> {
+    query_resolved(store, input, limit, true, embed)
+}
+
+fn query_resolved<'a>(
+    store: &Store,
+    input: &str,
+    limit: u32,
+    pages: bool,
+    embed: impl FnOnce(&NoteQuery) -> Option<(&'a str, super::semantic::Embedding)>,
+) -> DbResult<Vec<NoteSummary>> {
     let parsed = notabene_core::search::parse(input);
     let mut query = NoteQuery {
+        pdf_pages: pages.then_some(true),
         text: parsed.text,
         text_expression: parsed.text_expression,
         has: (!parsed.has.is_empty()).then_some(parsed.has),
@@ -85,7 +106,7 @@ pub fn query_text(store: &Store, input: &str, limit: u32) -> DbResult<Vec<NoteSu
         limit: Some(limit.into()),
         ..Default::default()
     };
-    store.with(|connection| {
+    let read = |connection: &Connection| {
         let tx = connection.unchecked_transaction()?;
         let mut courses = std::collections::HashMap::new();
         let mut tags = std::collections::HashMap::new();
@@ -118,10 +139,25 @@ pub fn query_text(store: &Store, input: &str, limit: u32) -> DbResult<Vec<NoteSu
                 query.tag_ids.get_or_insert_with(Vec::new).push(id.clone());
             }
         }
-        let rows = query_in(&tx, &query)?;
+        let mut rows = query_in(&tx, &query)?;
+        let room = (limit as usize).saturating_sub(rows.len());
+        // Hybrid queries own a separate read snapshot. Avoid starting the
+        // helper when the names failed resolution or text filled the page.
+        if room > 0 {
+            if let Some((model, embedding)) = embed(&query) {
+                rows.extend(super::semantic::search_in(
+                    &tx, &query, model, &embedding, room,
+                )?);
+            }
+        }
         tx.commit()?;
         Ok(rows)
-    })
+    };
+    if pages {
+        super::semantic::with_reader(store, read)
+    } else {
+        store.with(read)
+    }
 }
 
 pub fn count(store: &Store, query: &NoteQuery) -> DbResult<i64> {
@@ -164,6 +200,7 @@ enum Projection {
     List,
     Ranked,
     Count,
+    Ids,
 }
 
 /// One statement for all entry points, so a filter added for the note list is
@@ -174,7 +211,7 @@ fn build_note_query(
 ) -> DbResult<(String, Vec<SqlValue>)> {
     {
         let ranked = projection == Projection::Ranked;
-        let counting = projection == Projection::Count;
+        let counting = matches!(projection, Projection::Count | Projection::Ids);
         let text_filter = note_text_filter(query);
         if ranked && text_filter.is_none() {
             return Err(DbError::Other(
@@ -208,7 +245,9 @@ fn build_note_query(
             (true, false) => ", 0.0 AS score".into(),
             (false, _) => String::new(),
         };
-        let mut sql = if counting {
+        let mut sql = if projection == Projection::Ids {
+            "SELECT n.id FROM notes n".to_owned()
+        } else if counting {
             "SELECT count(*) FROM notes n".to_owned()
         } else {
             format!(
@@ -385,6 +424,36 @@ fn build_note_query(
 
         Ok((sql, binds))
     }
+}
+
+/// Keep every facet and exclusion, then remove all lexical hits before
+/// scoring. In particular, a PDF and its owning note occupy a single slot.
+pub(super) fn semantic_candidates(query: &NoteQuery) -> DbResult<(String, Vec<SqlValue>)> {
+    let mut scoped = query.clone();
+    scoped.text = None;
+    if let Some(expr) = &mut scoped.text_expression {
+        expr.groups.clear();
+    }
+    let (scope, mut binds) = build_note_query(&scoped, Projection::Ids)?;
+    let (lexical, args) = build_note_query(query, Projection::Ids)?;
+    binds.extend(args);
+    Ok((format!("{scope} EXCEPT {lexical}"), binds))
+}
+
+pub(super) fn summaries_by_id(db: &Connection, ids: &[String]) -> DbResult<Vec<NoteSummary>> {
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let slots = vec!["?"; ids.len()].join(",");
+    let mut stmt = db.prepare(&format!(
+        "SELECT n.id, n.course_id, n.section_id, n.title, n.pinned, n.archived,
+                n.trashed_at, n.created_at, n.updated_at, n.[order],
+                NULL AS pdf_id, '' AS snippet_text FROM notes n WHERE n.id IN ({slots})"
+    ))?;
+    let rows = stmt
+        .query_map(params_from_iter(ids), row_to_summary)?
+        .collect::<rusqlite::Result<_>>()?;
+    attach_tags(db, rows)
 }
 
 /// One extra query for every note's tags, rather than N. At list sizes of a few
@@ -2693,6 +2762,78 @@ mod tests {
             )
             .unwrap()
             .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn hybrid_filters_before_limiting_and_preserves_lexical_priority() {
+        use crate::db::semantic::{pending, publish, Embedding};
+        let tmp = temp_store();
+        let store = &tmp.store;
+        for id in ["archived", "trash", "skip", "direct", "other", "match"] {
+            let mut note = note_with(id, id, if id == "direct" { "energy" } else { "motion" });
+            note.archived = id == "archived";
+            note.trashed_at = (id == "trash").then(|| note.updated_at.clone());
+            note.pinned = id != "other";
+            upsert(store, &note).unwrap();
+        }
+        let vector = || Embedding {
+            language: "en".into(),
+            vector: vec![1., 0.],
+        };
+        let find = |input, limit| {
+            query_hybrid(store, input, limit, |_| Some(("local", vector()))).unwrap()
+        };
+        assert_eq!(find("energy", 10).len(), 1);
+        let batch = pending(store).unwrap();
+        let vectors = batch
+            .iter()
+            .map(|source| {
+                Some(if source.passages[0].1.starts_with("match") {
+                    Embedding {
+                        language: "en".into(),
+                        vector: vec![0.8, 0.6],
+                    }
+                } else {
+                    vector()
+                })
+            })
+            .collect::<Vec<_>>();
+        publish(store, "local", &batch, &vectors).unwrap();
+        let rows = find("energy -skip is:pinned", 2);
+        assert_eq!(
+            rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["direct", "match"]
+        );
+        assert_eq!(rows[0].semantic_block, None);
+        assert_eq!(rows[1].semantic_block, Some(0));
+        assert_eq!(find("energy", 1)[0].id, "direct");
+        assert_eq!(find("energy", 20).len(), 4);
+        assert!(find("motionless is:archived", 10).is_empty());
+        assert!(find("motionless is:trashed", 10).is_empty());
+        let query = NoteQuery {
+            text: Some("energy".into()),
+            limit: Some(1),
+            ..Default::default()
+        };
+        let hits = crate::db::semantic::search(store, &query, "local", &vector()).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "other");
+        assert!(crate::db::semantic::search(store, &query, "old", &vector())
+            .unwrap()
+            .is_empty());
+        for input in [
+            "energy course:missing",
+            "energy tag:missing",
+            "energy before:2020-01-01",
+            "detour OR diversion",
+            r#""exact phrase""#,
+        ] {
+            assert!(find(input, 10).is_empty(), "{input}");
+        }
+        assert_eq!(
+            query_hybrid(store, "energy", 10, |_| None).unwrap().len(),
             1
         );
     }

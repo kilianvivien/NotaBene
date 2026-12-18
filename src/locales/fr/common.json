@@ -23,6 +23,9 @@
     "add": "Ajouter"
   },
   "noteList": {
+    "textMatch": "Texte trouvé",
+    "meaning": "Sens proche",
+    "transcriptMeaning": "Transcription liée",
     "empty": "Aucune note ici",
     "emptyHint": "Appuyez sur ⌘N pour commencer",
     "newNote": "Nouvelle note",

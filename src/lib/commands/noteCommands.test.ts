@@ -27,6 +27,34 @@ beforeEach(() => {
 });
 
 describe('searchNotesCommand', () => {
+  it('shows text immediately, fills remaining slots and tolerates a missing model', async () => {
+    await createNoteCommand({ doc: docOf('energy') });
+    const [row] = await library.queryNotes({});
+    if (!row) throw new Error('Missing text result');
+    const text = vi.fn();
+    const semantic = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { ...row, semanticBlock: 0 },
+        { ...row, id: 'related', semanticBlock: 0 },
+        { ...row, id: 'overflow', semanticBlock: 0 },
+      ])
+      .mockRejectedValueOnce(new Error('unavailable'));
+    library.semanticNotes = semantic;
+    try {
+      const result = await searchNotesCommand('energy', 2, text);
+      expect(text).toHaveBeenCalledBefore(semantic);
+      expect(semantic).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'energy', limit: 1, pdfPages: true }),
+      );
+      expect(result.ok && result.value.map((n) => n.id)).toEqual([row.id, 'related']);
+      const fallback = await searchNotesCommand('energy', 2);
+      expect(fallback.ok && fallback.value.map((n) => n.id)).toEqual([row.id]);
+    } finally {
+      delete library.semanticNotes;
+    }
+  });
+
   it('uses the note-list syntax for title-bar and palette suggestions', async () => {
     await createNoteCommand({ doc: docOf('chain rule recap') });
     await createNoteCommand({ doc: docOf('chain rule proof') });

@@ -312,12 +312,15 @@ impl Read {
                 };
                 Ok(json!(notes::query(store, &query).map_err(storage_error)?))
             }
-            Self::SearchNotes(params) => Ok(json!(notes::query_text(
-                store,
-                &params.query,
-                params.limit.unwrap_or(50)
-            )
-            .map_err(storage_error)?)),
+            Self::SearchNotes(params) => {
+                let limit = params.limit.unwrap_or(50);
+                let rows = if params.semantic == Some(true) {
+                    notes::query_hybrid(store, &params.query, limit, crate::semantic::query_vector)
+                } else {
+                    notes::query_text(store, &params.query, limit)
+                };
+                Ok(json!(rows.map_err(storage_error)?))
+            }
             Self::Tags => Ok(json!(organization::list_tags(store).map_err(storage_error)?)),
             Self::Courses => {
                 let (courses, sections) =

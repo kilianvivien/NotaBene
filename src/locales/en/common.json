@@ -23,6 +23,9 @@
     "add": "Add"
   },
   "noteList": {
+    "textMatch": "Text match",
+    "meaning": "Similar meaning",
+    "transcriptMeaning": "Related transcript",
     "empty": "No notes here yet",
     "emptyHint": "Press ⌘N to start one",
     "newNote": "New note",

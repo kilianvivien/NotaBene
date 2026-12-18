@@ -29,6 +29,11 @@ pub struct NoteSummary {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pdf_hit: Option<PdfHit>,
+    /// Present only on supplementary meaning matches. Zero for note or
+    /// PDF excerpts, otherwise the first transcript block (one-based).
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub semantic_block: Option<u32>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]

@@ -1,7 +1,10 @@
 //! Rebuildable on-device sentence index. The queue lives in the same
 //! transaction as the source, but extraction and inference hold no DB lock.
+mod search;
 use super::{DbError, DbResult, Store};
 use rusqlite::{params, OptionalExtension};
+pub use search::{query_text, search};
+pub(super) use search::{search_in, with_reader};
 use sha2::{Digest, Sha256};
 use std::sync::atomic::Ordering;
 
@@ -232,6 +235,13 @@ mod tests {
         })
     }
 
+    fn matches(store: &Store, x: f32, y: f32) -> Vec<crate::db::model::NoteSummary> {
+        crate::db::notes::query_hybrid(store, "discussion", 8, |_| {
+            Some(("a", english(x, y).unwrap()))
+        })
+        .unwrap()
+    }
+
     #[test]
     fn v12_backfills_sources_and_rejects_stale_results_even_after_restore() {
         let store = library();
@@ -252,12 +262,14 @@ mod tests {
             transfer::export_versioned(&store, "test").unwrap().1,
             revision
         );
+        assert_eq!(matches(&store, 1., 0.).len(), 1);
         let serialized = serde_json::to_string(&backup).unwrap();
         assert!(!serialized.contains("semantic"));
         transfer::import_checked(&store, &backup, "replace", Some(revision), || Ok(())).unwrap();
         publish(&store, "a", &new, &[english(1., 0.)]).unwrap();
         assert_eq!(pending(&store).unwrap().len(), 1);
         assert!(scores(&store, "a", &["New".into()]).unwrap().is_none());
+        assert!(matches(&store, 1., 0.).is_empty());
         let (_, base) = transfer::export_versioned(&store, "test").unwrap();
         execute(&store, "UPDATE notes SET title='Student'");
         assert!(
@@ -292,6 +304,10 @@ mod tests {
         .is_err());
         assert!(publish(&store, "a", &batch, &[]).is_err());
         publish(&store, "a", &batch, &[english(1., 0.), english(0., 1.)]).unwrap();
+        let hits = matches(&store, 0., 1.);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].semantic_block, Some(3));
+        assert_eq!(hits[0].snippet, "Spoken words");
         execute(&store, "UPDATE notes SET pinned=1");
         assert_eq!(scores(&store, "a", &texts).unwrap(), Some(vec![0.]));
         assert!(scores(&store, "b", &texts).unwrap().is_none());
@@ -328,7 +344,11 @@ mod tests {
         publish(&store, "a", &batch, &[english(1., 0.), None]).unwrap();
         let texts = ["Slide text".into(), "Slide text".into()];
         assert_eq!(scores(&store, "a", &texts).unwrap(), Some(vec![1.]));
+        let hits = matches(&store, 1., 0.);
+        assert_eq!(hits[0].pdf_hit.as_ref().unwrap().page, 3);
+        assert_eq!(hits[0].snippet, "Slide text");
         execute(&store, "UPDATE attachments SET asset_id='b'");
+        assert!(matches(&store, 1., 0.).is_empty());
         assert!(scores(&store, "a", &texts).unwrap().is_none());
         store.make_read_only().unwrap();
         assert!(matches!(

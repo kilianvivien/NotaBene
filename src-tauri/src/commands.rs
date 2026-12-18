@@ -162,6 +162,22 @@ pub fn library_query_notes(
 }
 
 #[tauri::command]
+pub async fn library_semantic_notes(
+    store: State<'_, Store>,
+    query: NoteQuery,
+) -> DbResult<Vec<NoteSummary>> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some((model, vector)) = crate::semantic::query_vector(&query) else {
+            return Ok(vec![]);
+        };
+        notabene_store::db::semantic::search(&store, &query, model, &vector)
+    })
+    .await
+    .map_err(|error| DbError::Other(error.to_string()))?
+}
+
+#[tauri::command]
 pub fn library_count_notes(store: State<'_, Store>, query: NoteQuery) -> DbResult<i64> {
     notes::count(&store, &query)
 }

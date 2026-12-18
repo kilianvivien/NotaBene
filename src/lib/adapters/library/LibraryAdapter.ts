@@ -198,6 +198,8 @@ export interface LibraryAdapter {
 
   /** Summaries only — the note list must never pay for full documents. */
   queryNotes(query: NoteQuery): Promise<NoteSummary[]>;
+  /** Optional on-device matches excluding every text hit for this query. */
+  semanticNotes?(query: NoteQuery): Promise<NoteSummary[]>;
   /** Count the same filtered query without its limit or offset. */
   countNotes(query: NoteQuery): Promise<number>;
   /**

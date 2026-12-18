@@ -23,6 +23,17 @@ fn embed(texts: &[&str]) -> Result<Batch, String> {
     Ok(batch)
 }
 
+pub(crate) fn query_vector(
+    query: &crate::db::model::NoteQuery,
+) -> Option<(&'static str, Embedding)> {
+    let model = MODEL.get()?;
+    let mut batch = embed(&[semantic::query_text(query)?]).ok()?;
+    if batch.model != *model {
+        return None;
+    }
+    Some((model.as_str(), batch.vectors.pop()??))
+}
+
 pub fn cached(store: &Store, texts: &[String]) -> Option<Vec<f64>> {
     semantic::scores(store, MODEL.get()?, texts).ok().flatten()
 }

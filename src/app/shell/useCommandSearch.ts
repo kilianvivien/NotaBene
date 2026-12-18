@@ -1,3 +1,4 @@
+import { matchReason } from './matchReason';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -53,6 +54,7 @@ export function commandShortcut(accelerator: string | undefined): string | null 
 export function useCommandSearch(query: string, enabled = true): CommandSearchRow[] {
   const { t } = useTranslation();
   const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [hasText, setHasText] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
 
   /** Debounced, and guarded against an earlier search resolving last. */
@@ -66,7 +68,11 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
     }
     let live = true;
     const timer = window.setTimeout(() => {
-      void searchNotesCommand(term).then((result) => {
+      void searchNotesCommand(term, 8, (rows, text) => {
+        if (!live) return;
+        setHasText(text);
+        setNotes(rows);
+      }).then((result) => {
         if (live && result.ok) setNotes(result.value);
       });
       // Its own index (`tasks_fts`), so its own call. A failure here must not
@@ -105,9 +111,13 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
         id: note.id,
         title: note.title || t('noteList.untitled'),
         pdfHit: note.pdfHit,
-        snippet: note.pdfHit
-          ? t('pdf.pageShort', { page: note.pdfHit.page }) + ' · ' + note.snippet
-          : (note.snippet ?? ''),
+        snippet: [
+          hasText && t(matchReason(note)),
+          note.pdfHit && t('pdf.pageShort', { page: note.pdfHit.page }),
+          note.snippet,
+        ]
+          .filter(Boolean)
+          .join(' · '),
       })),
       ...tasks.map((task) => ({
         kind: 'task' as const,
@@ -118,7 +128,7 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
       })),
       ...actions.map((entry) => ({ kind: 'action' as const, ...entry })),
     ],
-    [notes, tasks, actions, t],
+    [notes, tasks, actions, t, hasText],
   );
 }
 

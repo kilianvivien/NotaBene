@@ -7,6 +7,7 @@
  * caches. Callers — the editor, the AI diff panel, the MCP bridge — get a
  * `CommandResult` and never touch `library` directly.
  */
+import { semanticSupplements } from '@/lib/search/semantic';
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { z } from 'zod';
 import i18n from '@/lib/i18n';
@@ -96,6 +97,7 @@ export type UpdateNoteInput = z.infer<typeof UpdateNoteInput>;
 export async function searchNotesCommand(
   text: string,
   limit = 8,
+  onTextResults?: (notes: NoteSummary[], hasText: boolean) => void,
 ): Promise<CommandResult<NoteSummary[]>> {
   const raw = text.trim();
   if (!raw) return ok([]);
@@ -103,15 +105,17 @@ export async function searchNotesCommand(
     const { courses, tags } = useLibraryStore.getState();
     const { unresolvable, ...query } = resolveSearch(raw, courses, tags);
     if (unresolvable) return ok([]);
-    return ok(
-      await library.queryNotes({
-        scope: 'live',
-        sort: 'relevance',
-        pdfPages: true,
-        ...query,
-        limit,
-      }),
-    );
+    const resolved = {
+      scope: 'live',
+      sort: 'relevance',
+      pdfPages: true,
+      ...query,
+      limit,
+    } as const;
+    const lexical = await library.queryNotes(resolved);
+    onTextResults?.(lexical, !!query.text);
+    const extra = await semanticSupplements(resolved, lexical, limit - lexical.length);
+    return ok([...lexical, ...extra]);
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }

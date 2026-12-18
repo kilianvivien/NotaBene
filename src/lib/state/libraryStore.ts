@@ -6,6 +6,7 @@
  * through `src/lib/commands/`, which shares the same commit events with the
  * desktop store. libraryChanges batches those events for the caches below.
  */
+import { semanticSupplements } from '@/lib/search/semantic';
 import { linkSearchResult } from '@/lib/perf';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
@@ -86,6 +87,19 @@ const DEFAULT_QUERY: NoteQuery = { scope: 'live', sort: 'updated', limit: 200 };
 const DEFAULT_TASK_QUERY: TaskQuery = { scope: 'live', sort: 'due' };
 const TRASHED_TASK_QUERY: TaskQuery = { scope: 'trashed', sort: 'due' };
 let noteQueryGeneration = 0;
+let interactiveSearch = false;
+
+// Only append after the last text page so SQL offsets and keyboard paging
+// continue to refer to text hits. A newer view invalidates the whole request.
+async function appendSemantic(generation: number) {
+  const { lastQuery, notes, totalNotes } = useLibraryStore.getState();
+  if (!interactiveSearch || notes.length < totalNotes) return;
+  const extra = await semanticSupplements(lastQuery, notes);
+  if (!extra.length || generation !== noteQueryGeneration) return;
+  const combined = [...useLibraryStore.getState().notes, ...extra];
+  useLibraryStore.setState({ notes: combined, totalNotes: combined.length });
+}
+
 let pendingView: { query: NoteQuery; preservePages: boolean } | null = null;
 
 export const useLibraryStore = create<LibraryState>()(
@@ -236,6 +250,9 @@ export const useLibraryStore = create<LibraryState>()(
     async refreshNotes(query, preservePages = false, searchView) {
       const generation = ++noteQueryGeneration;
       const normalized = { ...query, offset: 0 };
+      interactiveSearch =
+        !!searchView ||
+        (interactiveSearch && query === (pendingView?.query ?? get().lastQuery));
       pendingView = { query: normalized, preservePages };
       try {
         const [notes, totalNotes] = await Promise.all([
@@ -254,6 +271,7 @@ export const useLibraryStore = create<LibraryState>()(
           state.totalNotes = totalNotes;
           state.lastQuery = normalized;
         });
+        void appendSemantic(generation);
       } finally {
         if (generation === noteQueryGeneration) pendingView = null;
       }
@@ -273,6 +291,7 @@ export const useLibraryStore = create<LibraryState>()(
           const seen = new Set(state.notes.map((note) => note.id));
           state.notes.push(...page.filter((note) => !seen.has(note.id)));
         });
+        void appendSemantic(generation);
       } finally {
         if (generation === noteQueryGeneration) {
           set((state) => {

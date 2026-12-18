@@ -123,6 +123,33 @@ describe('Phase F MCP tool contracts', () => {
     }
   });
 
+  it('only adds local meaning matches when requested and keeps course scope', async () => {
+    const { course } = await createFixture();
+    const [row] = await library.queryNotes({});
+    if (!row) throw new Error('Missing fixture');
+    const semantic = vi.fn().mockResolvedValue([{ ...row, semanticBlock: 3 }]);
+    library.semanticNotes = semantic;
+    try {
+      const query = 'course:Calculus velocity';
+      expect(await call('search_notes', { query })).toMatchObject({
+        ok: true,
+        value: [],
+      });
+      expect(semantic).not.toHaveBeenCalled();
+      expect(
+        await call('search_notes', { query, semantic: true, limit: 1 }),
+      ).toMatchObject({
+        ok: true,
+        value: [{ id: row.id, semanticBlock: 3 }],
+      });
+      expect(semantic).toHaveBeenCalledWith(
+        expect.objectContaining({ courseId: course.id, text: 'velocity', limit: 1 }),
+      );
+    } finally {
+      delete library.semanticNotes;
+    }
+  });
+
   it('reads Markdown, structured JSON, course, tags, and a revision token', async () => {
     const { note } = await createFixture();
     if (!note) throw new Error('fixture note missing');

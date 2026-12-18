@@ -120,6 +120,7 @@ const MergeNotesArgs = VersionedNotesArgs.extend({
 });
 
 const SearchArgs = z.object({
+  semantic: z.boolean().optional(),
   query: z.string().min(1),
   limit: z.number().int().positive().max(200).default(50),
 });
@@ -717,7 +718,9 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     if (resolved.unresolvable) return ok([]);
 
     const { unresolvable: _unresolvable, ...query } = resolved;
-    return queryNotesCommand({ ...query, limit: parsed.data.limit });
+    const { limit, semantic } = parsed.data;
+    if (!semantic) return queryNotesCommand({ ...query, limit });
+    return queryNotesCommand({ ...query, limit, pdfPages: true }, true);
   },
 
   async read_note(args: unknown, context: CommandContext) {

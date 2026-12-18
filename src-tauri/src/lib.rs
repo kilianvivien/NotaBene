@@ -212,6 +212,7 @@ pub fn run() {
             commands::library_list_sections,
             commands::library_delete_section,
             commands::library_query_notes,
+            commands::library_semantic_notes,
             commands::library_count_notes,
             commands::library_search_notes,
             commands::library_get_note,

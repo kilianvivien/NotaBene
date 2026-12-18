@@ -17,6 +17,7 @@ fn list(args: Value) -> Read {
 fn search(query: &str, limit: Option<u32>) -> Read {
     Read::SearchNotes(SearchNotesParams {
         query: query.into(),
+        semantic: None,
         limit,
     })
 }
@@ -111,6 +112,13 @@ async fn note_pages_and_search_keep_summary_fields_scopes_and_filters() {
         search(query, Some(1)).run(reader(&store)).await.unwrap(),
         json!([live[0]])
     );
+    let hybrid = Read::SearchNotes(
+        serde_json::from_value(json!({
+            "query":query, "semantic":true, "limit":1
+        }))
+        .unwrap(),
+    );
+    assert_eq!(hybrid.run(reader(&store)).await.unwrap(), json!([live[0]]));
     for (scope, id) in [("archived", "n101"), ("trashed", "n102")] {
         let page = list(json!({"scope":scope}))
             .run(reader(&store))
