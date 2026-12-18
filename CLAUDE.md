@@ -649,7 +649,10 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   `agent_read` and `agent_write` in `agentCommands.ts`. Preserve the run ID
   on writes. Only an explicit null write receipt delegates to the editor.
   An IPC error must never cause a retry. `VITE_AGENT_LOOP=typescript` selects
-  the fallback loop and handlers during parity testing.
+  the fallback loop and handlers during parity testing. Run
+  `pnpm test:agent:parity` for both offline suites. Stop before editor
+  dispatch discards provisional Undo entries. Keep committed receipts
+  even when Stop arrives while a native write is in flight.
 - A skill (`lib/ai/agentSkills.ts`) is a fixed plan plus a procedure sent
   only when picked — never in the tool guide or a definition. It makes no
   planning call; `planNeedsReview` still decides the gate. `run.skill` names

@@ -801,6 +801,7 @@ export async function executeAgentTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
+  if (signal.aborted) return fail('cancelled', 'cancelled');
   // Staging parses without reaching the handler, so the size check is here too.
   const excess = overBounds(args, TOOL_CALL_BOUNDS);
   if (excess) {
@@ -815,6 +816,7 @@ export async function executeAgentTool(
     );
   }
   const scoped = await enforceScope(record, tool, writtenNulls(tool, args));
+  if (signal.aborted) return fail('cancelled', 'cancelled');
   if (!scoped.ok) return scoped;
   if (record.changeset?.state === 'staging' && STAGEABLE_TOOLS.has(tool)) {
     // Staging never reaches the handler, so it must refuse what the handler
@@ -900,6 +902,7 @@ async function stageTool(
   if (changeset.calls.length >= MAX_STAGED_CALLS) {
     return fail('invalid_input', 'too many changes are waiting for review in this run');
   }
+  if (signal.aborted) return fail('cancelled', 'cancelled');
   changeset.calls.push(call);
   put(record);
   return ok({
@@ -1139,7 +1142,7 @@ async function storeTool(
     (tool === 'read_note' && useEditorStore.getState().note?.id === args.noteId)
   )
     await useEditorStore.getState().flush();
-  if (signal.aborted) return fail('cancelled', 'cancelled');
+  if (signal.aborted) return null;
   try {
     const response = write
       ? await mcp.writeForAgent!(tool, args, runId)
@@ -1162,19 +1165,23 @@ async function performTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
+  if (signal.aborted) return fail('cancelled', 'cancelled');
   const reserved = await modelCallFits(record, tool, args);
   if (reserved === null) {
     return { ok: false, code: BUDGET_EXHAUSTED, message: budgetError('tokens') };
   }
-  const before = await captureBefore(record, tool, args).catch((error: unknown) => {
-    releaseModelCall(record.id, reserved);
-    throw error;
-  });
+  let before: BeforeTool | undefined;
   let result: AgentToolOutcome | undefined;
   let modelTokens = 0;
   try {
+    const pending = await captureBefore(record.undoJournal, tool, args);
+    const native = signal.aborted ? null : await storeTool(record.id, tool, args, signal);
+    // A null receipt leaves dispatch to the editor. Stop may have arrived
+    // during the lease check. A committed receipt must still reach Undo.
+    if (native === null && signal.aborted) return fail('cancelled', 'cancelled');
+    before = pending;
     const handled =
-      (await storeTool(record.id, tool, args, signal)) ??
+      native ??
       (await executeToolHandler(tool, args, {
         source: 'agent',
         agentName: 'NotaBene in-app agent',
@@ -1197,10 +1204,18 @@ async function performTool(
     // A handler can be cancelled or fail after an earlier step already wrote
     // (for example, creating a tag before updating its note). Journal the
     // observed delta even on that path so whole-run undo remains whole.
-    await journalAfter(record, tool, args, result?.ok ? result.value : undefined, before);
-    if (record.changeset && result?.ok)
-      await recordVersions(record, tool, args, result.value);
-    put(record);
+    if (before) {
+      await journalAfter(
+        record,
+        tool,
+        args,
+        result?.ok ? result.value : undefined,
+        before,
+      );
+      if (record.changeset && result?.ok)
+        await recordVersions(record, tool, args, result.value);
+      put(record);
+    }
   }
 }
 
@@ -1302,27 +1317,35 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
+type UndoJournal = AgentRunRecord['undoJournal'];
+
 interface BeforeTool {
+  notes: UndoJournal['notesBefore'];
+  tasks: NonNullable<UndoJournal['tasksBefore']>;
+  links: NonNullable<UndoJournal['taskLinksBefore']>;
   tags: Tag[];
   courses: Course[];
   sections: Section[];
 }
 
 async function captureBefore(
-  record: AgentRunRecord,
+  journal: UndoJournal,
   tool: AgentToolName,
   args: Record<string, unknown>,
 ): Promise<BeforeTool> {
-  for (const noteId of writeNoteIds(tool, args)) {
+  const notes: BeforeTool['notes'] = [];
+  const tasks: BeforeTool['tasks'] = [];
+  const links: BeforeTool['links'] = [];
+  for (const noteId of new Set(writeNoteIds(tool, args))) {
     if (
-      record.undoJournal.createdNoteIds.includes(noteId) ||
-      record.undoJournal.notesBefore.some((entry) => entry.noteId === noteId)
+      journal.createdNoteIds.includes(noteId) ||
+      journal.notesBefore.some((entry) => entry.noteId === noteId)
     ) {
       continue;
     }
     const note = await library.getNote(noteId);
     if (note) {
-      record.undoJournal.notesBefore.push({
+      notes.push({
         noteId: note.id,
         courseId: note.courseId,
         sectionId: note.sectionId,
@@ -1348,32 +1371,28 @@ async function captureBefore(
   // "put it back exactly as it was" is the only undo worth offering for one.
   const taskId = referencedTaskId(tool, args);
   if (taskId !== null) {
-    const journal = record.undoJournal;
-    journal.tasksBefore ??= [];
-    journal.createdTaskIds ??= [];
-    journal.taskLinksBefore ??= [];
     if (
-      !journal.createdTaskIds.includes(taskId) &&
-      !journal.tasksBefore.some((entry) => entry.id === taskId)
+      !journal.createdTaskIds?.includes(taskId) &&
+      !journal.tasksBefore?.some((entry) => entry.id === taskId)
     ) {
       const task = await library.getTask(taskId);
-      if (task) journal.tasksBefore.push(task);
+      if (task) tasks.push(task);
     }
     if (
       tool === 'link_task_note' &&
-      !journal.taskLinksBefore.some((entry) => entry.taskId === taskId)
+      !journal.taskLinksBefore?.some((entry) => entry.taskId === taskId)
     ) {
-      const links = await library.listTaskNoteLinks();
-      journal.taskLinksBefore.push({
+      const current = await library.listTaskNoteLinks();
+      links.push({
         taskId,
-        noteIds: links
+        noteIds: current
           .filter((link) => link.taskId === taskId && link.origin === 'manual')
           .map((link) => link.noteId),
       });
     }
   }
 
-  return { tags, courses, sections };
+  return { tags, courses, sections, notes, tasks, links };
 }
 
 async function journalAfter(
@@ -1383,6 +1402,10 @@ async function journalAfter(
   value: unknown,
   before: BeforeTool,
 ): Promise<void> {
+  const journal = record.undoJournal;
+  for (const note of before.notes) journal.notesBefore.push(note);
+  for (const task of before.tasks) (journal.tasksBefore ??= []).push(task);
+  for (const link of before.links) (journal.taskLinksBefore ??= []).push(link);
   if (tool === 'create_task' && isObject(value) && typeof value.id === 'string') {
     record.undoJournal.createdTaskIds ??= [];
     addUnique(record.undoJournal.createdTaskIds, value.id);

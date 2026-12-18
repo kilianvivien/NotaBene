@@ -633,6 +633,7 @@ export async function runAgentLoop(
         ) {
           throw new AgentBudgetError('tokens');
         }
+        if (controller.signal.aborted) throw abortReason(controller.signal);
         const progress = await condense(request, condensedCalls, runtime, {
           ...options,
           signal: controller.signal,
@@ -817,6 +818,7 @@ export async function runAgentLoopLegacy(
 ): Promise<AgentLoopResult> {
   const controller = new AbortController();
   const forwardAbort = () => controller.abort(options.signal?.reason);
+  if (options.signal?.aborted) forwardAbort();
   options.signal?.addEventListener('abort', forwardAbort, { once: true });
 
   // The wall clock is a deadline that can be pushed back: time spent waiting
@@ -899,6 +901,7 @@ export async function runAgentLoopLegacy(
         ) {
           throw new AgentBudgetError('tokens');
         }
+        if (controller.signal.aborted) throw abortReason(controller.signal);
         const progress = await condense(request, condensedCalls, runtime, {
           ...options,
           signal: controller.signal,
@@ -921,6 +924,7 @@ export async function runAgentLoopLegacy(
       if (tokensUsed + inputTokens + DECISION_MAX_TOKENS > request.budget.tokenCeiling) {
         throw new AgentBudgetError('tokens');
       }
+      if (controller.signal.aborted) throw abortReason(controller.signal);
       let measured: number | null = null;
       const decision = await runtime.decide(request, view, {
         ...options,
@@ -936,6 +940,7 @@ export async function runAgentLoopLegacy(
       tokensUsed += measured ?? inputTokens + estimateTokens(JSON.stringify(decision));
       request.onUsage?.({ tokensUsed, toolCalls });
 
+      if (controller.signal.aborted) throw abortReason(controller.signal);
       if (decision.action === 'done') {
         return {
           summary: decision.summary,
@@ -1012,6 +1017,7 @@ export async function runAgentLoopLegacy(
         outcomes.push(...(await Promise.all(calls.map(runCall))));
       } else {
         for (const call of calls) {
+          if (controller.signal.aborted) throw abortReason(controller.signal);
           const outcome = await runCall(call);
           outcomes.push(outcome);
           // A refused or cancelled write ends the batch: later writes were

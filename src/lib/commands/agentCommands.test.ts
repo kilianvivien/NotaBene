@@ -104,6 +104,70 @@ describe('agent command boundary', () => {
     }
   });
 
+  it('does not start an editor write after Stop during native lease routing', async () => {
+    const created = await createNoteCommand({ title: 'Before' });
+    if (!created.ok) throw new Error(created.message);
+    const { id, updatedAt } = created.value;
+    const record = run({ kind: 'selection', noteIds: [id] });
+    const controller = new AbortController();
+    vi.stubEnv('VITE_AGENT_LOOP', 'rust');
+    try {
+      mcp.writeForAgent = async () => {
+        controller.abort();
+        return null;
+      };
+      const outcome = await executeAgentTool(
+        record,
+        'update_note',
+        { noteId: id, baseUpdatedAt: updatedAt, title: 'After' },
+        controller.signal,
+      );
+      expect(outcome).toMatchObject({ ok: false, code: 'cancelled' });
+      expect((await library.getNote(id))?.title).toBe('Before');
+      expect(record.touchedNotes).toHaveLength(0);
+      expect(record.undoJournal.notesBefore).toEqual([]);
+    } finally {
+      delete mcp.writeForAgent;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps a native write committed just before Stop in whole-run Undo', async () => {
+    const created = await createNoteCommand({ title: 'Before' });
+    if (!created.ok) throw new Error(created.message);
+    const { id, updatedAt } = created.value;
+    const record = run({ kind: 'selection', noteIds: [id] });
+    const controller = new AbortController();
+    vi.stubEnv('VITE_AGENT_LOOP', 'rust');
+    try {
+      mcp.writeForAgent = async (_tool, args, agentRunId) => {
+        const receipt = await executeToolHandler('update_note', args, {
+          source: 'agent',
+          agentRunId,
+        });
+        controller.abort();
+        return receipt;
+      };
+      const outcome = await executeAgentTool(
+        record,
+        'update_note',
+        { noteId: id, baseUpdatedAt: updatedAt, title: 'After' },
+        controller.signal,
+      );
+      expect(outcome.ok).toBe(true);
+      expect((await library.getNote(id))?.title).toBe('After');
+      const snapshot = await library.getSnapshot(record.touchedNotes[0]!.snapshotId!);
+      expect(snapshot?.runId).toBe(record.id);
+      record.status = 'cancelled';
+      useAgentStore.getState().putRun(record);
+      expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
+      expect((await library.getNote(id))?.title).toBe('Before');
+    } finally {
+      delete mcp.writeForAgent;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps follow-up linkage compatible with the persisted run schema', () => {
     const parent = run({ kind: 'library' });
     const parsed = AgentRunRecordSchema.parse({
