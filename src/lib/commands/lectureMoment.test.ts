@@ -71,7 +71,7 @@ it('packs and cites the last slide at the matched time without editing the note'
     });
     if (!result.ok) throw new Error(result.message);
     const source = result.value.sources[1]!;
-    expect(source.moment).toEqual({ time: '1:02', page: 7 });
+    expect(source.moment).toMatchObject({ time: '1:02', page: 7 });
     expect(docToMarkdown(source.doc)).toContain('Transcript 1:02, slide 7');
     expect((await library.getNote(note.id))?.doc).toEqual(note.doc);
   } finally {
@@ -84,7 +84,9 @@ it('keeps only the time when the deck is gone or a later cue clears it', async (
   note.doc.content.unshift(cue(61000));
   expect((await lectureMoment(note, 8, undefined)).moment?.page).toBeUndefined();
   await library.deleteAttachment('deck');
-  expect((await lectureMoment(lecture(), 7, undefined)).moment).toEqual({ time: '1:02' });
+  expect((await lectureMoment(lecture(), 7, undefined)).moment).toMatchObject({
+    time: '1:02',
+  });
   expect((await lectureMoment(lecture(), 1, undefined)).moment).toBeUndefined();
 });
 
@@ -102,6 +104,7 @@ it('maps a standalone transcript by audio asset and respects the parent course',
   expect((await lectureMoment(note, 2, 'math')).moment).toEqual({
     time: '1:02',
     page: 7,
+    anchor: { recordingId: 'copy', offsetMs: 62000 },
   });
-  expect((await lectureMoment(note, 2, 'other')).moment).toEqual({ time: '1:02' });
+  expect((await lectureMoment(note, 2, 'other')).moment).toMatchObject({ time: '1:02' });
 });

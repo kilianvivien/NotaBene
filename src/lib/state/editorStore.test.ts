@@ -378,6 +378,30 @@ describe('changes made to the open note outside the webview', () => {
     });
   });
 
+  it('adopts a course cascade without a revision bump and preserves typing', async () => {
+    const note = memoryLibraryAdapter.seedNote({
+      title: 'Lecture',
+      courseId: 'math',
+      sectionId: 'week',
+      doc: docOf('first'),
+    });
+    await useEditorStore.getState().openNote(note.id);
+    useEditorStore.getState().applyDoc(docOf('typing'));
+    await memoryLibraryAdapter.deleteCourse('math');
+    await reconcileOpenNote();
+    expect(useEditorStore.getState().note).toMatchObject({
+      courseId: null,
+      sectionId: null,
+      doc: docOf('typing'),
+    });
+    await useEditorStore.getState().flush();
+    expect(await library.getNote(note.id)).toMatchObject({
+      courseId: null,
+      sectionId: null,
+      doc: docOf('typing'),
+    });
+  });
+
   it('keeps the editor its own document when only metadata moved', async () => {
     const note = await openOutside();
     const shown = useEditorStore.getState().note!.doc;

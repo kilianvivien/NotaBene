@@ -392,9 +392,9 @@ func unit(_ model: NLEmbedding, _ text: String) -> [Double]? {
   return vector.map { $0 / norm }
 }
 
-// Open each installed model once per batch. Only comparable revisions
+// Open each installed model once per helper process. Only comparable revisions
 // and languages may share a vector space. Never request an asset download.
-func embeddings(_ texts: [String]) {
+func installedEmbeddings() -> ([NLLanguage: NLEmbedding], String) {
   var models: [NLLanguage: NLEmbedding] = [:]
   var versions: [String] = []
   for language in [NLLanguage.english, .french] {
@@ -403,13 +403,17 @@ func embeddings(_ texts: [String]) {
       versions.append("\(language.rawValue)-\(model.revision)-\(model.dimension)")
     }
   }
+  return (models, versions.joined(separator: "/"))
+}
+
+func embeddings(_ texts: [String], _ models: [NLLanguage: NLEmbedding], _ version: String) {
   let rows: [Any] = texts.map { text -> Any in
     guard let language = NLLanguageRecognizer.dominantLanguage(for: text),
       let model = models[language], let vector = unit(model, text)
     else { return NSNull() }
     return ["language": language.rawValue, "vector": vector] as [String: Any]
   }
-  emit(["model": versions.joined(separator: "/"), "vectors": rows])
+  emit(["model": version, "vectors": rows])
 }
 
 // Short excerpts only. No asset installation and no text in process arguments.
@@ -433,12 +437,18 @@ let arguments = CommandLine.arguments.dropFirst()
 guard let command = arguments.first else {
   fail(Failure(code: "usage", message: "notabene-speech status|install|detect|transcribe|live"))
 }
-if command == "embeddings" {
-  guard let line = readLine(), line.utf8.count <= 262144,
-    let texts = try? JSONDecoder().decode([String].self, from: Data(line.utf8)),
-    texts.count <= 32, texts.allSatisfy({ $0.utf8.count <= 4096 })
-  else { fail(Failure(code: "usage", message: "invalid embedding batch")) }
-  embeddings(texts)
+if command == "embeddings" || command == "embedding-worker" {
+  let (models, version) = installedEmbeddings()
+  while let line = readLine() {
+    autoreleasepool {
+      guard line.utf8.count <= 262144,
+        let texts = try? JSONDecoder().decode([String].self, from: Data(line.utf8)),
+        texts.count <= 32, texts.allSatisfy({ $0.utf8.count <= 4096 })
+      else { fail(Failure(code: "usage", message: "invalid embedding batch")) }
+      embeddings(texts, models, version)
+    }
+    if command == "embeddings" { break }
+  }
   exit(0)
 }
 if command == "similarity" {

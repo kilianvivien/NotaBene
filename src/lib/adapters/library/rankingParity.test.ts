@@ -179,3 +179,30 @@ describe('indexed column weights', () => {
     );
   });
 });
+
+it('orders title and manual ties like SQLite and uses its default page size', async () => {
+  const library = new MemoryLibraryAdapter();
+  const notes = ['école', 'Zen', 'alpha', 'Alpha'].map((title, i) => ({
+    ...createNote({ title }),
+    id: String(4 - i),
+    order: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }));
+  notes[0]!.updatedAt = '2026-02-01T00:00:00.000Z';
+  await library.upsertNotes(notes);
+  expect((await library.queryNotes({ sort: 'title' })).map((n) => n.id)).toEqual([
+    '1',
+    '2',
+    '3',
+    '4',
+  ]);
+  expect((await library.queryNotes({ sort: 'manual' })).map((n) => n.id)).toEqual([
+    '4',
+    '1',
+    '2',
+    '3',
+  ]);
+  await library.upsertNotes(Array.from({ length: 200 }, () => createNote()));
+  expect(await library.queryNotes({})).toHaveLength(200);
+  expect(await library.countNotes({})).toBe(204);
+});

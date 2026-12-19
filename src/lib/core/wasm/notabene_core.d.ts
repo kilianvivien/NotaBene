@@ -170,6 +170,8 @@ export function lectureReviewPlan(command: string, notes: string, tasks: string,
  */
 export function markdownToDoc(source: string, obsidian: boolean, resolve?: Function | null): string;
 
+export function maxRelated(): number;
+
 export function meetingsOn(input: string, day: string): string;
 
 export function meetsOn(input: string, day: string): boolean;
@@ -220,6 +222,10 @@ export function parseSearchQuery(input: string): string;
  */
 export function planSourceImport(scan: string, context: string, new_id: Function, compare: Function): string;
 
+export function pruneRelated(rows: string, scores: Float64Array | number[]): string;
+
+export function rankRelated(course_id: string | null | undefined, terms: string, candidates: string): string;
+
 /**
  * The folder reader over files already in memory: `files` is the
  * manifest's JSON, `texts` maps each note's path to its text.
@@ -228,7 +234,13 @@ export function readFolder(flavour_name: string, files: string, texts: any, comp
 
 export function recordPlan(input: string, now: string): string;
 
+export function relatedExcerpt(title: string, json: string): string;
+
+export function relatedKeyTerms(title: string, json: string): string;
+
 export function searchFold(value: string): string;
+
+export function searchWeights(): string;
 
 export function shiftReminder(at: string | null | undefined, old: string | null | undefined, due: string): string | undefined;
 
@@ -311,6 +323,7 @@ export interface InitOutput {
     readonly journalDecision: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly lectureReviewPlan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly markdownToDoc: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly maxRelated: () => number;
     readonly meetingsOn: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly meetsOn: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly mentionKey: (a: number, b: number) => [number, number];
@@ -338,9 +351,14 @@ export interface InitOutput {
     readonly pdfbackfill_new: () => number;
     readonly pdfbackfill_request: (a: number) => number;
     readonly planSourceImport: (a: number, b: number, c: number, d: number, e: any, f: any) => [number, number, number, number];
+    readonly pruneRelated: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly rankRelated: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly readFolder: (a: number, b: number, c: number, d: number, e: any, f: any, g: any) => [number, number, number, number];
     readonly recordPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly relatedExcerpt: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly relatedKeyTerms: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly searchFold: (a: number, b: number) => [number, number];
+    readonly searchWeights: () => [number, number, number, number];
     readonly shiftReminder: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly stitchWindows: (a: number, b: number) => [number, number, number, number];
     readonly taskBatchPlan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];

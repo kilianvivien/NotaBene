@@ -8,6 +8,7 @@ import {
   keyTerms,
   MAX_RELATED,
   rankRelated,
+  pruneRelated,
   type RelatedCandidate,
   type RelatedNote,
 } from '@/lib/related/related';
@@ -21,9 +22,6 @@ import { fail, ok, type CommandResult } from './types';
 const CANDIDATE_LIMIT = 30;
 /** Links worth following one step further. */
 const NEIGHBOUR_LIMIT = 8;
-// On the training split, weaker alternatives include many near-duplicate
-// distractors, especially in French. Prefer fewer, high-confidence results.
-const MIN_RELATIVE_SIMILARITY = 0.98;
 
 const visible = (note: Note | null): note is Note =>
   !!note && !note.archived && !note.trashedAt && !isTranscriptNote(note.doc);
@@ -87,17 +85,7 @@ export async function findRelatedCommand(
       const scores = await library
         .relatedSimilarity([relatedExcerpt(note.title, note.doc), ...excerpts])
         .catch(() => []);
-      if (
-        scores.length === related.length &&
-        scores.every((s) => Number.isFinite(s) && Math.abs(s) <= 1.001)
-      ) {
-        const best = Math.max(...scores);
-        // Retain the strongest lexical match even if the source language is ambiguous.
-        if (best > 0)
-          related = related.filter(
-            (_, index) => index === 0 || scores[index]! >= best * MIN_RELATIVE_SIMILARITY,
-          );
-      }
+      related = pruneRelated(related, scores);
     }
 
     // One link away from something this note is linked with.

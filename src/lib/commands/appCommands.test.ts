@@ -44,6 +44,10 @@ describe('the command table', () => {
     }
   });
 
+  it('provides a handler for every command in the desktop interface', () => {
+    expect(APP_COMMAND_IDS.filter((id) => !isCommandAvailable(id))).toEqual([]);
+  });
+
   it('gives every command a label key', () => {
     for (const id of APP_COMMAND_IDS) {
       expect(APP_COMMANDS[id].labelKey).toBeTruthy();

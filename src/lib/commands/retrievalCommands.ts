@@ -26,7 +26,7 @@ import {
 import type { ProviderDefinition } from '@/lib/ai/providers';
 import type { DocNode, Note, NoteDoc } from '@/lib/schema';
 import { deriveTurnKeywords } from '@/lib/search/keywords';
-import { semanticSupplements } from '@/lib/search/semantic';
+import { semanticSupplements, prosePassage } from '@/lib/search/semantic';
 import { queryNotesCommand, rankNotesCommand, readNoteCommand } from './readCommands';
 import { fail, ok, type CommandResult } from './types';
 
@@ -133,6 +133,14 @@ export async function gatherAskSourcesCommand(
   for (const candidate of fused) {
     const note = await library.getNote(candidate.noteId);
     if (note) {
+      const match = meaning.find((row) => row.noteId === note.id);
+      if (
+        match?.semanticBlock === 0 &&
+        match.updatedAt === note.updatedAt &&
+        match.passageText
+      ) {
+        candidate.proseBlock = prosePassage(note.doc, match.passageText);
+      }
       withDocs.push({
         candidate,
         ...(candidate.semanticBlock && candidate.updatedAt === note.updatedAt
@@ -208,7 +216,7 @@ async function searchCandidates(
 async function meaningCandidates(
   question: string,
   courseId: string | null | undefined,
-): Promise<Candidate[]> {
+): Promise<(Candidate & { passageText?: string })[]> {
   const matches = await semanticSupplements(
     {
       scope: 'live',
@@ -225,6 +233,7 @@ async function meaningCandidates(
     score: 0,
     linked: false,
     meaning: 1 - rank / matches.length,
+    passageText: note.snippet,
     ...(note.semanticBlock === undefined ? {} : { semanticBlock: note.semanticBlock }),
   }));
 }

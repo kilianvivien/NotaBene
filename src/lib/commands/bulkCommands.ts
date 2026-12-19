@@ -25,7 +25,7 @@ import { library } from '@/lib/adapters';
 import i18n from '@/lib/i18n';
 import { newId, type Note } from '@/lib/schema';
 import { useEditorStore } from '@/lib/state/editorStore';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+
 import { useUiStore } from '@/lib/state/uiStore';
 import { applyNoteSelection, applyNoteUpdate } from './noteCommands';
 import {
@@ -250,8 +250,7 @@ export async function mergeNotesCommand(
   ui.selectNote(created.id);
   await Promise.allSettled([
     useEditorStore.getState().openNote(created.id),
-    useLibraryStore.getState().refreshTags(),
-    syncLibrary('notes'),
+    syncLibrary('tags', 'notes'),
   ]);
   return ok(created);
 }

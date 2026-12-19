@@ -30,7 +30,7 @@ import i18n from '@/lib/i18n';
 import { newId, type Attachment, type DocNode, type Note } from '@/lib/schema';
 import type { LiveFinal } from '@/lib/schema/transcript';
 import { useEditorStore } from '@/lib/state/editorStore';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { useRecordingStore } from '@/lib/state/recordingStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { stitchWindows, type WindowTranscript } from '@/lib/transcript/stitch';
@@ -384,7 +384,7 @@ async function writeTranscript(
   if (!created.ok) return created;
   const copied = await copyAttachmentCommand(attachment, created.value.id, copyId);
   if (!copied.ok) return copied;
-  await useLibraryStore.getState().refreshTags();
+  await syncLibrary('tags');
   return ok({ noteId: created.value.id, passages });
 }
 

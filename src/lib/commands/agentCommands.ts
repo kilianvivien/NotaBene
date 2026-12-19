@@ -62,11 +62,13 @@ import {
   type AgentSkillId,
   type SkillContext,
 } from '@/lib/ai/agentSkills';
+import { searchWeb, webContext } from '@/lib/ai/webSearch';
+import type { WebEvidence } from '@/lib/schema/webSearch';
 import i18n from '@/lib/i18n';
 import { localDay } from '@/lib/utils/calendar';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { useEditorStore } from '@/lib/state/editorStore';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { aiFailure, language, providerFor } from './aiCommands';
@@ -93,6 +95,7 @@ import {
 import { fail, ok, type CommandResult } from './types';
 
 export interface PlanAgentInput {
+  webSearch?: boolean;
   instruction: string;
   scope?: AgentScope;
   budget?: AgentBudget;
@@ -238,8 +241,20 @@ export async function planAgentCommand(
   await useEditorStore.getState().flush();
   const lookup = await providerFor('agent');
   if (!lookup.ok) return fail('not_supported', lookup.reason);
-  if (parent) return ok(followUpRun(parent, instruction, input.budget));
-  const scopeDescription = await describeScope(parsedScope.data);
+  let web: WebEvidence | undefined;
+  if (input.webSearch && useSettingsStore.getState().settings.mistralWebSearch) {
+    try {
+      const result = await searchWeb(lookup.provider, instruction, options);
+      if (!result) return fail('invalid_input', i18n.t('ai.webNoSources'));
+      web = result;
+    } catch (error) {
+      return aiFailure(error, options.signal);
+    }
+  }
+  if (parent && !web) return ok(followUpRun(parent, instruction, input.budget));
+  // A web-assisted follow-up needs a reviewable plan of its own.
+  const scope = parent?.scope ?? parsedScope.data;
+  const scopeDescription = await describeScope(scope);
   const standingInstructions =
     useSettingsStore.getState().settings.agentInstructions.trim() || undefined;
 
@@ -248,8 +263,13 @@ export async function planAgentCommand(
       {
         provider: lookup.provider,
         instruction,
-        scope: parsedScope.data,
-        scopeContext: scopeDescription.context,
+        scope,
+        scopeContext:
+          scopeDescription.context +
+          (parent
+            ? '\nPrevious run: ' + JSON.stringify(contextForFollowUp(parent))
+            : '') +
+          webContext(web),
         language: language(),
         standingInstructions,
         reasoning: useSettingsStore.getState().settings.agentReasoning,
@@ -261,7 +281,7 @@ export async function planAgentCommand(
       plan,
       useSettingsStore.getState().settings.agentReview,
     );
-    if (parsedScope.data.kind !== 'library' && requiredScopeForPlan(plan) === 'library') {
+    if (scope.kind !== 'library' && requiredScopeForPlan(plan) === 'library') {
       return fail('scope_denied', i18n.t('agent.scopeRequiredLibrary'), {
         kind: 'scope_required',
         requiredScope: 'library',
@@ -270,12 +290,16 @@ export async function planAgentCommand(
     const run: AgentRunRecord = {
       id: `agent_${newId()}`,
       instruction,
-      scope: parsedScope.data,
+      ...(parent && { parentRunId: parent.id }),
+      scope,
       plan,
       budget:
-        input.budget ?? (isLargePlan(plan) ? LARGE_AGENT_BUDGET : DEFAULT_AGENT_BUDGET),
+        input.budget ??
+        parent?.budget ??
+        (isLargePlan(plan) ? LARGE_AGENT_BUDGET : DEFAULT_AGENT_BUDGET),
       status: 'planned',
-      reviewed,
+      reviewed: !!web || reviewed,
+      web,
       calls: [],
       touchedNotes: [],
       undoJournal: {
@@ -441,7 +465,7 @@ export async function runAgentCommand(
         provider: lookup.provider,
         instruction: record.instruction,
         scope: record.scope,
-        scopeContext: scopeDescription.context,
+        scopeContext: scopeDescription.context + webContext(record.web),
         followUpContext: parent ? contextForFollowUp(parent) : undefined,
         plan: record.plan,
         budget: record.budget,
@@ -750,7 +774,7 @@ export async function undoAgentRunCommand(
   if (before.length || links.length || created.length) {
     try {
       await library.taskBatch({ kind: 'undoRun', before, links, created });
-      await useLibraryStore.getState().refreshTasks();
+      await syncLibrary('tasks');
     } catch (error) {
       return fail('storage_failed', String(error));
     }
@@ -802,6 +826,13 @@ export async function executeAgentTool(
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
   if (signal.aborted) return fail('cancelled', 'cancelled');
+  if (
+    record.web &&
+    !AGENT_READ_TOOLS.has(tool) &&
+    !record.plan.steps.some((step) => step.expectedTools.includes(tool))
+  ) {
+    return fail('scope_denied', 'This action was not in the reviewed web-assisted plan.');
+  }
   // Staging parses without reaching the handler, so the size check is here too.
   const excess = overBounds(args, TOOL_CALL_BOUNDS);
   if (excess) {
@@ -1046,8 +1077,7 @@ async function applyChangeset(
   changeset.state = 'applied';
   changeset.skipped = [...skipped].map(([noteId, title]) => ({ noteId, title }));
   put(record);
-  await syncLibrary('notes');
-  await useLibraryStore.getState().refreshTags();
+  await syncLibrary('notes', 'tags');
 }
 
 /** Apply a run's pending changeset — the student's Apply. */

@@ -7,13 +7,7 @@
  * the menu cannot drift from the commands and the labels arrive already
  * translated instead of needing a second FR/EN table in Rust.
  *
- * Commands whose feature has not shipped are listed with the phase they land
- * in, and appear disabled rather than absent: a Format menu that is missing
- * until Phase B reads as a broken app, while one that is greyed out reads as an
- * app under construction. `runAppCommand` refuses them with `not_supported`
- * rather than doing nothing quietly.
- *
- * *Calqo's `APP_COMMAND_IDS` is the pattern; the phase column is ours.*
+ * Each entry requires a handler. The phase records when it was introduced.
  */
 import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
@@ -127,7 +121,7 @@ export interface AppCommand {
    * so a shortcut is written once whichever shell is running. */
   accelerator?: string;
   landsIn: CommandPhase;
-  run?(context: CommandContext): Promise<CommandResult<unknown>> | CommandResult<unknown>;
+  run(context: CommandContext): Promise<CommandResult<unknown>> | CommandResult<unknown>;
 }
 
 /** Export a timetable and say how it went, in the student's language. Shared

@@ -100,7 +100,47 @@ async function appendSemantic(generation: number) {
   useLibraryStore.setState({ notes: combined, totalNotes: combined.length });
 }
 
-let pendingView: { query: NoteQuery; preservePages: boolean } | null = null;
+let pendingView: {
+  query: NoteQuery;
+  preservePages: boolean;
+  searchView?: object;
+} | null = null;
+
+// A lazy read or startup load can finish after a commit has already refreshed it.
+const reads = new Map<string, symbol>();
+async function refresh<T>(
+  key: string,
+  read: () => Promise<T>,
+  publish: (value: T) => void,
+) {
+  const token = Symbol();
+  reads.set(key, token);
+  try {
+    const value = await read();
+    if (reads.get(key) === token) publish(value);
+  } finally {
+    if (reads.get(key) === token) reads.delete(key);
+  }
+}
+
+/** View exports rerun the SQL query. Include meaning matches only when
+ * explicitly selected, since their availability depends on the local model. */
+export function textResultCount({ notes, totalNotes }: LibraryState) {
+  const firstExtra = notes.findIndex((note) => note.semanticBlock !== undefined);
+  return firstExtra < 0 ? totalNotes : firstExtra;
+}
+
+export function currentNoteQuery() {
+  return pendingView?.query ?? useLibraryStore.getState().lastQuery;
+}
+
+export function loadedSectionCourses() {
+  const ids = new Set(Object.keys(useLibraryStore.getState().sections));
+  for (const key of reads.keys()) {
+    if (key.startsWith('sections:')) ids.add(key.slice('sections:'.length));
+  }
+  return ids;
+}
 
 export const useLibraryStore = create<LibraryState>()(
   immer((set, get) => ({
@@ -149,48 +189,80 @@ export const useLibraryStore = create<LibraryState>()(
     },
 
     async refreshCourses() {
-      const courses = await library.listCourses();
-      set((state) => {
-        state.courses = courses;
-      });
+      await refresh(
+        'courses',
+        () => library.listCourses(),
+        (value) => {
+          set((state) => {
+            state.courses = value;
+          });
+        },
+      );
     },
 
     async refreshSections(courseId) {
-      const sections = await library.listSections(courseId);
-      set((state) => {
-        state.sections[courseId] = sections;
-      });
+      await refresh(
+        `sections:${courseId}`,
+        () => library.listSections(courseId),
+        (value) => {
+          set((state) => {
+            state.sections[courseId] = value;
+          });
+        },
+      );
     },
 
     async refreshTags() {
-      const tags = await library.listTags();
-      set((state) => {
-        state.tags = tags;
-      });
+      await refresh(
+        'tags',
+        () => library.listTags(),
+        (value) => {
+          set((state) => {
+            state.tags = value;
+          });
+        },
+      );
     },
 
     async refreshSavedSearches() {
-      const savedSearches = await library.listSavedSearches();
-      set((state) => {
-        state.savedSearches = savedSearches;
-      });
+      await refresh(
+        'savedSearches',
+        () => library.listSavedSearches(),
+        (value) => {
+          set((state) => {
+            state.savedSearches = value;
+          });
+        },
+      );
     },
 
     async refreshTemplates() {
-      const templates = await library.listTemplates();
-      set((state) => {
-        state.templates = templates;
-      });
+      await refresh(
+        'templates',
+        () => library.listTemplates(),
+        (value) => {
+          set((state) => {
+            state.templates = value;
+          });
+        },
+      );
     },
 
     async refreshPendingRecoveries() {
-      const pendingRecoveries = await library.pendingRecoveries();
-      set((state) => {
-        state.pendingRecoveries = pendingRecoveries;
-      });
+      await refresh(
+        'pendingRecoveries',
+        () => library.pendingRecoveries(),
+        (value) => {
+          set((state) => {
+            state.pendingRecoveries = value;
+          });
+        },
+      );
     },
 
     async refreshTask(id) {
+      // A patch cannot replace a full startup read that is still in flight.
+      if (reads.has('tasks')) return get().refreshTasks();
       const updated = await library.getTask(id);
       const key = updated?.trashedAt ? 'trashedTasks' : 'tasks';
       const index = get()[key].findIndex((row) => row.id === id);
@@ -211,23 +283,35 @@ export const useLibraryStore = create<LibraryState>()(
     },
 
     async refreshTaskLinks() {
-      const taskNoteLinks = await library.listTaskNoteLinks();
-      set((state) => {
-        state.taskNoteLinks = taskNoteLinks;
-      });
+      await refresh(
+        'taskNoteLinks',
+        () => library.listTaskNoteLinks(),
+        (value) => {
+          set((state) => {
+            state.taskNoteLinks = value;
+          });
+        },
+      );
     },
 
     async refreshTasks() {
-      const [tasks, trashedTasks, taskNoteLinks] = await Promise.all([
-        library.listTasks(DEFAULT_TASK_QUERY),
-        library.listTasks(TRASHED_TASK_QUERY),
-        library.listTaskNoteLinks(),
+      await Promise.all([
+        refresh(
+          'tasks',
+          () =>
+            Promise.all([
+              library.listTasks(DEFAULT_TASK_QUERY),
+              library.listTasks(TRASHED_TASK_QUERY),
+            ]),
+          ([tasks, trashedTasks]) => {
+            set((state) => {
+              state.tasks = tasks;
+              state.trashedTasks = trashedTasks;
+            });
+          },
+        ),
+        get().refreshTaskLinks(),
       ]);
-      set((state) => {
-        state.tasks = tasks;
-        state.trashedTasks = trashedTasks;
-        state.taskNoteLinks = taskNoteLinks;
-      });
     },
 
     previewNote(note) {
@@ -253,7 +337,7 @@ export const useLibraryStore = create<LibraryState>()(
       interactiveSearch =
         !!searchView ||
         (interactiveSearch && query === (pendingView?.query ?? get().lastQuery));
-      pendingView = { query: normalized, preservePages };
+      pendingView = { query: normalized, preservePages, searchView };
       try {
         const [notes, totalNotes] = await Promise.all([
           library.queryNotes(
@@ -307,6 +391,7 @@ export const useLibraryStore = create<LibraryState>()(
       await get().refreshNotes(
         pendingView?.query ?? get().lastQuery,
         pendingView?.preservePages ?? true,
+        pendingView?.searchView,
       );
     },
   })),

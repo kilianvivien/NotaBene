@@ -89,5 +89,5 @@ export async function lectureMoment(
       ...(paragraph.content ?? []),
     ],
   };
-  return { doc: { ...doc, content }, moment: { time, page } };
+  return { doc: { ...doc, content }, moment: { time, page, anchor } };
 }

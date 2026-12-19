@@ -111,7 +111,7 @@ test('answers from a note the question never names, and cites it', async ({ page
   expect(stub.prompts[0]).not.toContain('Titration finds an unknown');
 
   // The wide-scope hedge travels with it, or a miss reads as an absence.
-  expect(stub.prompts[0]).toContain('the ones a keyword search found');
+  expect(stub.prompts[0]).toContain('the search can miss a note');
 
   // Citations are folded under a count; the retrieved note is among them.
   const inspector = page.locator('aside');
@@ -178,8 +178,80 @@ test('sends only the open note, and no hedge, at note scope', async ({ page }) =
   // The regression that matters most: the default scope still sends one note.
   expect(stub.prompts[0]).toContain('Week by week plan');
   expect(stub.prompts[0]).not.toContain('does not rotate is called an eigenvector');
-  expect(stub.prompts[0]).not.toContain('the ones a keyword search found');
+  expect(stub.prompts[0]).not.toContain('the search can miss a note');
 
   // And nothing to cite, so no sources row.
   await expect(page.locator('aside').getByText('Sources')).toHaveCount(0);
+});
+
+test('Mistral web search is opt-in in Settings, Ask and Agent', async ({ page }) => {
+  const lookups: string[] = [];
+  await page.route('https://api.mistral.ai/**', async (route) => {
+    if (route.request().url().endsWith('/conversations')) {
+      lookups.push(route.request().postData() ?? '');
+      await route.fulfill({
+        json: {
+          outputs: [
+            {
+              type: 'message.output',
+              content: [
+                { type: 'text', text: 'Research finding' },
+                {
+                  type: 'tool_reference',
+                  tool: 'web_search',
+                  title: 'Study',
+                  url: 'https://example.org/study',
+                },
+              ],
+            },
+          ],
+        },
+      });
+    } else {
+      await route.fulfill({
+        contentType: 'text/event-stream',
+        body: sseBody('Research answer [1]'),
+      });
+    }
+  });
+  await openApp(page, 'empty');
+  await createNote(page, 'Private lecture', 'Private classroom notes');
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { secrets } = await load('/src/lib/adapters/index.ts');
+    const { useAiStore } = await load('/src/lib/state/aiStore.ts');
+    const { useSettingsStore } = await load('/src/lib/state/settingsStore.ts');
+    await secrets.set('ai.mistral.apiKey', 'placeholder');
+    const model = { providerId: 'mistral', model: 'mistral-medium-latest' };
+    await useSettingsStore
+      .getState()
+      .update({ aiFeatureModels: { ask: model, agent: model } });
+    await useAiStore.getState().refreshProviders();
+  });
+  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Agent( access)?$/ }).click();
+  const setting = page.getByRole('switch', { name: 'Mistral web search' });
+  await expect(setting).not.toBeChecked();
+  await setting.click();
+  await expect(setting).toBeChecked();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Show inspector' }).click();
+  await page.getByRole('radio', { name: 'Ask', exact: true }).click();
+  const web = page.getByRole('button', { name: 'Mistral web search' });
+  await expect(web).toHaveAttribute('aria-pressed', 'false');
+  await web.click();
+  await ask(page, 'Recent research?');
+  await expect(page.getByRole('button', { name: /example.org/ })).toBeVisible();
+  expect(lookups).toHaveLength(1);
+  expect(lookups[0]).not.toContain('Private');
+  expect(JSON.parse(lookups[0]!)).toMatchObject({
+    inputs: 'Recent research?',
+    store: false,
+  });
+  await expect(web).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  await expect(web).toHaveAttribute('aria-pressed', 'false');
+  await web.click();
+  await expect(web).toHaveAttribute('aria-pressed', 'true');
+  expect(lookups).toHaveLength(1);
 });

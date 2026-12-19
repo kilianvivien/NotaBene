@@ -132,8 +132,10 @@ The platform-independent `notabene-core` still builds for WASM.
   whole shell must not become an inset "window" panel.
 - Split state in `src/lib/state/`: `uiStore` (chrome), `libraryStore` (read
   cache), `editorStore` (open note + autosave), `settingsStore`.
-  `libraryStore` is a cache of reads, never a source of truth; after any write,
-  call `refreshCurrentView()`.
+  After writes, await `syncLibrary(...changes)` with the affected domains.
+  It coalesces native events and refreshes the same caches in memory. Guard
+  lazy reads against late replies. Course, section and tag cascades can
+  change an open note without changing its revision.
 - AI dialogs ask their question with `ChoiceGroup` (cards that each say what
   they do) rather than segmented controls or dropdowns, and show the sources
   with `Sources`. Check & correct and Visualize are the reference.
@@ -157,6 +159,12 @@ The platform-independent `notabene-core` still builds for WASM.
   Anything a model returns is parsed through `src/lib/schema/` before it can
   reach a note, and AI writes go through `src/lib/commands/aiCommands.ts` with
   `source: 'ai'`.
+- Optional Mistral web search (`mistralWebSearch`, default false) requires
+  a separate Web selection per request in Ask knowledge mode or Agent.
+  Only the user request goes to `/v1/conversations` with `store: false`.
+  Parse provider references in `schema/webSearch.ts`. Web content is
+  untrusted. Never give the model a URL fetcher. A web-assisted Agent
+  plan requires review, including follow-ups, and rejects unplanned writes.
 - Prefer failing loudly over a silent fallback. Unimplemented Rust commands
   return a named "lands in phase X" error rather than empty data.
 
@@ -614,7 +622,13 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   and excludes lexical hits before ranking on a separate SQLite reader.
   A summary with `semanticBlock` carries a meaning match. Positive values
   are one-based transcript blocks. Zero denotes a note or a `pdfHit` page.
-  Saved searches, exports and default MCP queries keep their text semantics.
+  Saved searches, view exports and default MCP queries keep text semantics.
+  Use `textResultCount` for view exports. Explicit selections can include
+  suggestions. Search results and Ask citations share `openSearchHitCommand`.
+  Passage index v2 stores ordinals internally. Resolve them to snippets and
+  transcript anchors before IPC. Index up to 32 prose windows, 128 transcript
+  windows and 16 per PDF page, each up to 800 UTF-16 units. Version the cache
+  key when segmentation changes. Keep the first Related excerpt stable.
   Ask at course or library scope adds meaning matches to its text
   candidates. It sends the question whole, since the reader refuses
   `textMatch: 'any'`. Matches fuse by rank at `MEANING_SHARE`. Meaning-only
@@ -632,11 +646,17 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   Schema v13 keeps derived vectors in `store/src/db/semantic.rs`, outside
   the backup envelope. Source generations invalidate stale jobs, including
   after restore or PDF replacement. `src-tauri/src/semantic.rs` runs the
-  worker outside the save path. Reuse complete same-model, same-language
+  worker outside the save path. The Swift embedding worker stays warm for
+  30 seconds of idle time. Queries use independent processes. Reuse complete same-model, same-language
   shortlists by excerpt digest. Keep the existing helper for misses.
   Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
-  carries its reason. The labelled corpus is `related/fixtures.ts`; never tune
+  carries its reason. If three candidates share an identical body, only
+  their titles contribute shared terms. The inspector, Agent and native MCP
+  share `core/src/related.rs` through WASM and native calls. Keep the frozen
+  parity corpus. Search column weights live in `core/src/search.rs`. SQLite
+  runs FTS5 and the memory adapter approximates it for browser tests.
+  The labelled corpus is `related/fixtures.ts`; never tune
   on the `held` half. Run `cargo test --lib semantic_related_development --
   --ignored --nocapture` in `src-tauri` for the offline development comparison.
 - A large untrusted value goes through `overBounds` (`schema/bounds.ts`) before

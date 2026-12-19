@@ -167,6 +167,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
           section('agentInstructions', 'agent.instructions.title'),
           section('agentReview', 'agent.review.title'),
           section('agentReasoning', 'agent.reasoning.title'),
+          section('mistralWebSearch', 'ai.webTitle'),
           section('agentServer', 'mcp.serverSection'),
           section('agentClients', 'mcp.clientSetup'),
           section('agentActivity', 'mcp.activityTitle'),

@@ -557,6 +557,11 @@ fn year_library() {
         _ => panic!("NB_YEAR_NOTES must be 1500 or 10000"),
     };
     let kept = std::env::var_os("NB_YEAR_LIBRARY").map(PathBuf::from);
+    let semantic = std::env::var_os("NB_YEAR_SEMANTIC").is_some();
+    assert!(
+        !semantic || kept.is_none(),
+        "semantic measurements require a temporary library"
+    );
     let temp = tempfile::tempdir().unwrap();
     let root = kept.clone().unwrap_or_else(|| temp.path().join("library"));
     assert!(
@@ -637,6 +642,10 @@ fn year_library() {
         assert_eq!(total, 200 + (PDFS - 1) * 40);
         ((), format!("{total} pages"))
     });
+    if semantic {
+        semantic_timings(&store, note_count);
+        return;
+    }
     time(&mut rows, "Search: PDF pages and count", || {
         let q = NoteQuery {
             text: Some("topic14".into()),
@@ -726,5 +735,65 @@ fn year_library() {
     }
     if let Some(path) = kept {
         eprintln!("\nKept the library at {}. Point NotaBene at this folder (Settings → Data & storage) to measure the webview rows.", path.display());
+    }
+}
+
+/// NB_YEAR_SEMANTIC=1 NB_YEAR_RECORDINGS=0 cargo test --lib year_library -- --ignored --nocapture
+/// Start after PDF extraction. Include helper startup, extraction of excerpts
+/// and SQLite publication. Measure completed index updates separately from saves.
+fn semantic_timings(store: &Store, notes_count: usize) {
+    let start = Instant::now();
+    let mut index = crate::semantic::benchmark_index(store);
+    let (total, indexed) = index();
+    eprintln!(
+        "semantic index: {indexed}/{total} passages in {:?}",
+        start.elapsed()
+    );
+    assert_eq!(total, notes_count + 200 + (PDFS - 1) * 40);
+    assert!(indexed > 0);
+    let mut note = notes::get(store, &format!("year-{SWITCH_NOTE}"))
+        .unwrap()
+        .unwrap();
+    let mut updates = Vec::new();
+    let mut queries = Vec::new();
+    let mut saves = Vec::new();
+    for i in 0..20 {
+        let previous = note.updated_at.clone();
+        note.title = format!("Linear algebra lecture {i}");
+        note.updated_at = format!("2026-09-01T10:00:{i:02}.000Z");
+        let start = Instant::now();
+        assert!(notes::upsert_if_unchanged(store, &note, &previous).unwrap());
+        saves.push(start.elapsed());
+        let start = Instant::now();
+        assert_eq!(index(), (1, 1));
+        updates.push(start.elapsed());
+        let start = Instant::now();
+        let mut embedded = false;
+        notes::query_hybrid(
+            store,
+            "how do eigenvectors change under a linear transformation",
+            10,
+            |query| {
+                let result = crate::semantic::query_vector(query);
+                embedded = result.is_some();
+                result
+            },
+        )
+        .unwrap();
+        assert!(embedded);
+        queries.push(start.elapsed());
+    }
+    for (name, mut times) in [
+        ("save", saves),
+        ("index update", updates),
+        ("hybrid query", queries),
+    ] {
+        times.sort();
+        eprintln!(
+            "{name}: median {:?}, p95 {:?}, max {:?}",
+            (times[9] + times[10]) / 2,
+            times[18],
+            times[19]
+        );
     }
 }

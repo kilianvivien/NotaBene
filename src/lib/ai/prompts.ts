@@ -641,6 +641,7 @@ ${options.paragraph}
  * their own work.
  */
 export function askPrompt(options: {
+  externalEvidence?: string;
   mode: AskMode;
   scope: AskScope;
   sources: { title: string; markdown: string; truncated?: boolean }[];
@@ -673,7 +674,12 @@ ${askModeRules(options.mode)}${askScopeRules(options.scope, truncated)}
 ${body}`,
     },
     ...options.history,
-    { role: 'user', content: options.question },
+    {
+      role: 'user',
+      content: options.externalEvidence
+        ? options.externalEvidence + 'Student question: ' + options.question
+        : options.question,
+    },
   ];
 }
 
@@ -691,7 +697,7 @@ function askModeRules(mode: AskMode): string {
  * What the model may conclude from not finding something.
  *
  * At `note` scope, nothing: the whole note is in the prompt, so an absence is
- * an absence. At the wider scopes the notes below arrived via a keyword search
+ * an absence. At wider scopes the notes come from links or a hybrid search
  * that can miss, and the difference between "these notes do not say" and "you
  * have no notes on this" is the difference between a useful answer and a
  * confident lie about the student's own library.

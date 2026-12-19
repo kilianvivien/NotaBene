@@ -72,6 +72,10 @@ describe('generated tool definitions', () => {
       'ask_student',
     ]);
     const descriptions = agentToolDescriptions();
+    expect(descriptions.search_notes).toContain('semantic: true');
+    expect(
+      definitions.find((tool) => tool.name === 'search_notes')?.parameters.properties,
+    ).toHaveProperty('semantic');
     expect(Object.keys(descriptions).sort()).toEqual([...AGENT_TOOL_NAMES].sort());
 
     const update = definitions.find((tool) => tool.name === 'update_note')!

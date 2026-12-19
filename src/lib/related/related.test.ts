@@ -76,6 +76,17 @@ describe('quality, on a labelled library', () => {
       delete library.relatedSimilarity;
     }
   });
+  it('ignores repeated template text but still matches independently relevant titles', async () => {
+    await add('source', 'Cellular respiration', 'ATP synthesis in mitochondria');
+    for (const [id, title] of [
+      ['one', 'Workshop'],
+      ['two', 'Assignment'],
+      ['three', 'Cellular respiration lab'],
+    ] as const)
+      await add(id, title, 'ATP synthesis in mitochondria');
+    expect((await related('source')).map((row) => row.noteId)).toEqual(['three']);
+  });
+
   it('finds what belongs together and little else', async () => {
     await seed();
     const result = await score(tuned);

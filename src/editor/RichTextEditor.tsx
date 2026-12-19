@@ -545,6 +545,22 @@ export function RichTextEditor({
     };
   }, [editor]);
 
+  // Wait for this note's document to reach TipTap before scrolling. Opening
+  // a result should preserve the caret and never start playback.
+  const passage = useUiStore((state) => state.passage);
+  useEffect(() => {
+    if (!editor || !passage || passage.noteId !== noteId || !editable) return;
+    const frame = requestAnimationFrame(() => {
+      const ui = useUiStore.getState();
+      if (editor.isDestroyed || ui.passage !== passage || ui.selectedNoteId !== noteId)
+        return;
+      useUiStore.setState({ passage: null });
+      const element = editor.view.dom.children.item(passage.index);
+      element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, editable, noteId, passage, doc]);
+
   // How the Review tab shows a proposal's place in the note.
   useEffect(() => {
     if (!editor) return;

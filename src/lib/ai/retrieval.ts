@@ -63,9 +63,11 @@ export interface Candidate {
    * note. Centres a window on a transcript moment rather than on keywords the
    * passage may not share. */
   semanticBlock?: number;
+  proseBlock?: number;
 }
 
 export interface LectureMoment {
+  anchor?: { recordingId: string; offsetMs: number };
   time: string;
   page?: number;
 }
@@ -372,8 +374,8 @@ function defaultReason(candidate: Candidate): RetrievedSource['reason'] {
 /** The zero-based block a meaning match points at, only for a text-less match
  * on a passage: a text hit's keywords locate its section better. */
 function focusBlock(candidate: Candidate): number | undefined {
-  if (candidate.score > 0 || !candidate.semanticBlock) return undefined;
-  return candidate.semanticBlock - 1;
+  if (candidate.score > 0) return undefined;
+  return candidate.semanticBlock ? candidate.semanticBlock - 1 : candidate.proseBlock;
 }
 
 export interface HeadingSectionWindow {

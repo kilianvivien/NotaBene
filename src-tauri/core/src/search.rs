@@ -4,6 +4,16 @@ use crate::unicode::{is_js_whitespace as space, is_mention_word, js_trim};
 use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 
+/// `bm25` column weights in schema order: title, plain_text, tags, course,
+/// attachments. Attachments sit *below* body weight on purpose: the column
+/// holds a handful of filenames, and bm25's length normalisation already
+/// flatters a hit in a short field without any help from us.
+pub const NOTE_BM25_WEIGHTS: [f64; 5] = [10.0, 1.0, 6.0, 3.0, 0.5];
+
+/// `bm25` column weights in schema order: title, details, course. A task title
+/// is short and deliberate, so a hit there should outrank one buried in notes.
+pub const TASK_BM25_WEIGHTS: [f64; 3] = [10.0, 1.0, 3.0];
+
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct NoteSearchTerm {

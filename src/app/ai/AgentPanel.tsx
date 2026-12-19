@@ -37,6 +37,7 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
 import { aiErrorMessage } from './aiErrorMessage';
+import { useWebSearch } from './useWebSearch';
 import { AiComposer, AiModeTabs, Eyebrow, PanelIntro, WaitingLine } from './AiPanelParts';
 import { SkillCards, SkillSetup, type SkillStart } from './AgentSkills';
 import { agentErrorText } from './agentLanguage';
@@ -73,6 +74,7 @@ export function AgentPanel({
     state.runs.find((entry) => entry.id === state.activeRunId),
   );
   const availability = useAiAvailability('agent');
+  const web = useWebSearch(availability, busy);
 
   const [instruction, setInstruction] = useState('');
   const [undoing, setUndoing] = useState(false);
@@ -135,6 +137,7 @@ export function AgentPanel({
     const response = await planAgentCommand(
       {
         instruction: asked,
+        ...(web.consume() && { webSearch: true }),
         scope: agentScope(effective, noteId, selected, courseId),
         followUpTo,
       },
@@ -398,6 +401,7 @@ export function AgentPanel({
               <AiComposer
                 inputRef={composerRef}
                 feature="agent"
+                options={web.control}
                 value={instruction}
                 disabled={!availability.available}
                 placeholder={t('agent.followUpPlaceholder')}
@@ -422,6 +426,7 @@ export function AgentPanel({
           submitLabel={t('agent.makePlan')}
           stopLabel={t('agent.stop')}
           scope={scopeControl}
+          options={web.control}
           onChange={setInstruction}
           onSubmit={() => void start(instruction)}
           onStop={() => cancelRun('agent')}

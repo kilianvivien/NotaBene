@@ -465,10 +465,15 @@ export async function reconcileOpenNote(): Promise<void> {
     if (state.note?.id !== open.id || state.conflict || base?.id !== open.id)
       return false;
     const latest = await library.getNote(open.id);
-    // Trash moves a note without a new revision, so it is compared apart.
+    // Trash moves and foreign-key cascades can leave the revision unchanged.
     if (
       !latest ||
-      (latest.updatedAt === base.updatedAt && latest.trashedAt === base.trashedAt)
+      (latest.updatedAt === base.updatedAt &&
+        latest.trashedAt === base.trashedAt &&
+        latest.courseId === base.courseId &&
+        latest.sectionId === base.sectionId &&
+        latest.tagIds.length === base.tagIds.length &&
+        latest.tagIds.every((id, i) => id === base.tagIds[i]))
     )
       return false;
     if (durable !== base || useEditorStore.getState().note?.id !== open.id) return false;

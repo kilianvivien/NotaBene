@@ -1,12 +1,6 @@
 /**
- * Holds `related.ts` and its native copy (`notabene_core::related`) to one
- * answer on the labelled corpus, plus the documents the corpus lacks: a
- * transcript note, an appended transcript, code and mathematics. It also
- * carries the corpus's labels, which the native `find_related` is measured on.
- *
- * The fixture is what the TypeScript gives today. Regenerate it with
- * `NB_GENERATE_PARITY=1 pnpm vitest run src/lib/related/parity.test.ts` after
- * a deliberate change, and the Rust test then says whether the copy agrees.
+ * Frozen pre-migration results for both native and WASM builds. Regenerate
+ * only after deliberate rule changes with NB_GENERATE_PARITY=1.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +27,7 @@ function corpus(): RelatedCandidate[] {
   ];
 }
 
-it('records what the TypeScript rules give, for the native copy to match', () => {
+it('matches the original TypeScript corpus through the WASM boundary', () => {
   const notes = corpus();
   const labels = new Map(RELATED_FIXTURES.map((fixture) => [fixture.id, fixture]));
   const fixture = {

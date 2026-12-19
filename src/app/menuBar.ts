@@ -2,10 +2,7 @@
  * The macOS menu bar, described in terms of the command table.
  *
  * Structure lives here; behaviour lives in `appCommands.ts`; the `NSMenu` lives
- * in Rust. A command that is not yet implemented still gets its menu item —
- * disabled, with the phase it lands in in the tooltip's place — because a
- * Format menu that appears only in Phase B looks like a bug, while a greyed one
- * looks like a roadmap.
+ * in Rust. Menus and keyboard shortcuts use the same command availability.
  */
 import type { MenuNode } from '@/lib/adapters';
 import { APP_COMMANDS, isCommandAvailable, type AppCommandId } from '@/lib/commands';

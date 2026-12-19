@@ -6,7 +6,8 @@
 //! `src/lib/core/index.ts`.
 
 use notabene_core::{
-    doc, doc_text, export, fold, ics, markdown, mentions, transcript, unicode, vocabulary,
+    doc, doc_text, export, fold, ics, markdown, mentions, related, search, transcript, unicode,
+    vocabulary,
 };
 use wasm_bindgen::prelude::*;
 
@@ -18,6 +19,52 @@ pub fn core_version() -> String {
 #[wasm_bindgen(js_name = parseSearchQuery)]
 pub fn parse_search_query(input: &str) -> String {
     serde_json::to_string(&notabene_core::search::parse(input)).expect("serializable search query")
+}
+
+#[wasm_bindgen(js_name = searchWeights)]
+pub fn search_weights() -> Result<String, JsError> {
+    to_json(&(search::NOTE_BM25_WEIGHTS, search::TASK_BM25_WEIGHTS))
+}
+
+#[wasm_bindgen(js_name = maxRelated)]
+pub fn max_related() -> usize {
+    related::MAX_RELATED
+}
+
+#[wasm_bindgen(js_name = relatedKeyTerms)]
+pub fn related_key_terms(title: &str, json: &str) -> Result<String, JsError> {
+    to_json(&related::key_terms(
+        title,
+        &doc::parse_json(json).map_err(js_error)?,
+    ))
+}
+
+#[wasm_bindgen(js_name = relatedExcerpt)]
+pub fn related_excerpt(title: &str, json: &str) -> Result<String, JsError> {
+    Ok(related::excerpt(
+        title,
+        &doc::parse_json(json).map_err(js_error)?,
+    ))
+}
+
+#[wasm_bindgen(js_name = rankRelated)]
+pub fn rank_related(
+    course_id: Option<String>,
+    terms: &str,
+    candidates: &str,
+) -> Result<String, JsError> {
+    let rows: Vec<related::Candidate> =
+        serde_json::from_value(doc::parse_json(candidates).map_err(js_error)?).map_err(js_error)?;
+    to_json(&related::rank(
+        course_id.as_deref(),
+        &from_json::<Vec<_>>(terms)?,
+        &rows,
+    ))
+}
+
+#[wasm_bindgen(js_name = pruneRelated)]
+pub fn prune_related(rows: &str, scores: &[f64]) -> Result<String, JsError> {
+    to_json(&related::prune(from_json(rows)?, scores))
 }
 
 fn contract_result(result: Result<String, doc::ContractError>) -> String {

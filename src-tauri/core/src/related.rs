@@ -1,10 +1,7 @@
 //! Which notes are about the same thing as this one.
 //!
-//! The native half of `src/lib/related/related.ts`, which the inspector and
-//! the in-app agent still run. No model and no index of its own: the words that
-//! set a note apart, looked for in the notes the search index already brought
-//! back, and a row is only ever shown with the words that put it there.
-//! `src/lib/related/fixtures/parity.json` holds the two copies together.
+//! Shared by native MCP and the webview. Each lexical result carries the
+//! words that explain it. The pre-migration fixtures pin ordering and scores.
 
 use std::collections::HashMap;
 
@@ -67,7 +64,8 @@ const STOPWORDS: &[&str] = &[
     "tout", "toute", "toutes", "tu", "un", "une", "vos", "votre", "vous", "y",
 ];
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct KeyTerm {
     /// What is searched for: folded and without a plural ending, because the
     /// index matches prefixes.
@@ -77,7 +75,8 @@ pub struct KeyTerm {
     pub weight: f64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub note_id: String,
     pub title: String,
@@ -85,7 +84,8 @@ pub struct Candidate {
     pub doc: Value,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Related {
     pub note_id: String,
     pub title: String,
@@ -197,9 +197,7 @@ fn own_blocks(doc: &Value) -> Vec<Block> {
 
 /// What the on-device sentence model is shown of a note.
 pub fn excerpt(title: &str, doc: &Value) -> String {
-    let mut parts = vec![title.to_owned()];
-    parts.extend(own_blocks(doc).into_iter().map(|block| block.text));
-    let mut line = collapse_whitespace(&parts.join(" "), " ");
+    let mut line = own_text(title, doc);
     // A cut inside a surrogate pair moves back to before it, where
     // JavaScript's `slice` would leave half a character.
     if let Some(end) = byte_offset(&line, EXCERPT_UNITS) {
@@ -208,11 +206,54 @@ pub fn excerpt(title: &str, doc: &Value) -> String {
     line
 }
 
-/// Block zero is the same excerpt used by Related notes. A transcript
-/// window points to its first anchored paragraph (one-based), so a later
-/// retrieval can recover the recording and timestamp from the document.
+fn own_text(title: &str, doc: &Value) -> String {
+    let mut parts = vec![title.to_owned()];
+    parts.extend(own_blocks(doc).into_iter().map(|block| block.text));
+    collapse_whitespace(&parts.join(" "), " ")
+}
+
+// Split at word boundaries where possible, including a bounded fallback for
+// long unbroken OCR output. The first note excerpt stays byte-for-byte identical
+// to the Related notes cache key.
+fn passages(mut line: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        line = js_trim(line);
+        if line.is_empty() {
+            return None;
+        }
+        let mut end = byte_offset(line, EXCERPT_UNITS).unwrap_or(line.len());
+        if end < line.len() {
+            if let Some(space) = line[..end]
+                .rfind(char::is_whitespace)
+                .filter(|i| *i >= end / 2)
+            {
+                end = space;
+            }
+        }
+        let (part, rest) = line.split_at(end);
+        line = rest;
+        Some(part)
+    })
+}
+
+pub fn page_excerpts(page: &str) -> impl Iterator<Item = &str> {
+    passages(page).take(16)
+}
+
+/// Each window carries its one-based transcript anchor, or zero for prose.
+/// Several windows can share an anchor. The store keys them by ordinal.
 pub fn semantic_excerpts(title: &str, doc: &Value) -> Vec<(usize, String)> {
-    let mut result = vec![(0, excerpt(title, doc))];
+    let own = own_text(title, doc);
+    let end = byte_offset(&own, EXCERPT_UNITS).unwrap_or(own.len());
+    let mut result = vec![(0, own[..end].to_owned())];
+    if !is_transcript_note(doc) && end < own.len() {
+        let start = own[..end]
+            .rfind(' ')
+            .filter(|i| *i >= end / 2)
+            .unwrap_or(end);
+        result.extend(passages(&own[start..]).take(31).map(|p| (0, p.to_owned())));
+    }
+    let limit = result.len() + 128;
     let ranges = if is_transcript_note(doc) {
         // Standalone transcripts start with a provenance link, without a
         // section heading or duration line.
@@ -238,35 +279,30 @@ pub fn semantic_excerpts(title: &str, doc: &Value) -> Vec<(usize, String)> {
             {
                 continue;
             }
-            let mut part = collapse_whitespace(js_trim(&text(block)), " ");
-            if part.is_empty() {
-                continue;
-            }
-            if let Some(end) = byte_offset(&part, EXCERPT_UNITS) {
-                part.truncate(end);
-            }
-            let changed = previous.as_ref() != Some(&anchor.recording_id);
-            previous = Some(anchor.recording_id);
-            if !line.is_empty()
-                && (changed || utf16_len(&line) + 1 + utf16_len(&part) > EXCERPT_UNITS)
-            {
-                result.push((start, std::mem::take(&mut line)));
-                // Bound inference and publication even on generated documents.
-                if result.len() >= 129 {
-                    return result;
+            let body = collapse_whitespace(&text(block), " ");
+            for part in passages(&body) {
+                let changed = previous.as_ref() != Some(&anchor.recording_id);
+                if !line.is_empty()
+                    && (changed || utf16_len(&line) + 1 + utf16_len(part) > EXCERPT_UNITS)
+                {
+                    result.push((start, std::mem::take(&mut line)));
+                    if result.len() >= limit {
+                        return result;
+                    }
                 }
+                if line.is_empty() {
+                    start = index + 1;
+                } else {
+                    line.push(' ');
+                }
+                line.push_str(part);
+                previous = Some(anchor.recording_id.clone());
             }
-            if line.is_empty() {
-                start = index + 1;
-            } else {
-                line.push(' ');
-            }
-            line.push_str(&part);
         }
         if !line.is_empty() {
             result.push((start, line));
         }
-        if result.len() >= 129 {
+        if result.len() >= limit {
             break;
         }
     }
@@ -334,16 +370,14 @@ pub fn key_terms(title: &str, doc: &Value) -> Vec<KeyTerm> {
 }
 
 /// Which of `terms` a candidate holds, in its title or in what was written.
-fn shared_terms<'a>(terms: &'a [KeyTerm], candidate: &Candidate) -> Vec<&'a KeyTerm> {
+fn shared_terms<'a>(terms: &'a [KeyTerm], title: &str, body: &str) -> Vec<&'a KeyTerm> {
     let mut tokens = std::collections::HashSet::new();
     let mut read = |line: &str| {
         let folded = search_fold(line);
         tokens.extend(words(&folded).map(str::to_owned));
     };
-    read(&candidate.title);
-    for block in own_blocks(&candidate.doc) {
-        read(&block.text);
-    }
+    read(title);
+    read(body);
     terms
         .iter()
         .filter(|term| {
@@ -358,9 +392,29 @@ fn shared_terms<'a>(terms: &'a [KeyTerm], candidate: &Candidate) -> Vec<&'a KeyT
 }
 
 pub fn rank(course_id: Option<&str>, terms: &[KeyTerm], candidates: &[Candidate]) -> Vec<Related> {
+    // Three identical bodies on the shortlist suggest a copied template.
+    // Keep independently meaningful titles, as in related.ts.
+    let bodies: Vec<_> = candidates
+        .iter()
+        .map(|candidate| {
+            own_blocks(&candidate.doc)
+                .into_iter()
+                .map(|block| block.text)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    let mut copies = HashMap::new();
+    for body in &bodies {
+        *copies.entry(body).or_insert(0) += 1;
+    }
     let shared: Vec<_> = candidates
         .iter()
-        .map(|candidate| (candidate, shared_terms(terms, candidate)))
+        .zip(&bodies)
+        .map(|(candidate, body)| {
+            let text = if copies[body] >= 3 { "" } else { body.as_str() };
+            (candidate, shared_terms(terms, &candidate.title, text))
+        })
         .collect();
     let mut holders: HashMap<&str, f64> = HashMap::new();
     for (_, terms) in &shared {
@@ -441,6 +495,25 @@ pub fn prune(related: Vec<Related>, scores: &[f64]) -> Vec<Related> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn long_passages_keep_the_related_key_and_original_audio_anchor() {
+        let body = format!("{} 🌱 conclusion", "é".repeat(798));
+        let doc = json!({"type":"doc","content":[
+            {"type":"paragraph","content":[{"type":"text","text":body}]},
+            {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Transcript"}]},
+            {"type":"paragraph","content":[{"type":"text","text":"5:00 · English"}]},
+            {"type":"paragraph","attrs":{"audioAnchor":{"recordingId":"rec","offsetMs":1200}},
+              "content":[{"type":"text","text":body}]}
+        ]});
+        let rows = semantic_excerpts("A", &doc);
+        assert_eq!(rows[0].1, excerpt("A", &doc));
+        assert_eq!(rows[1], (0, "🌱 conclusion".into()));
+        assert_eq!(rows[2].0, 4);
+        assert_eq!(rows[3], (4, "🌱 conclusion".into()));
+        assert!(rows.iter().all(|(_, part)| utf16_len(part) <= 800));
+        assert_eq!(page_excerpts(&"a".repeat(20000)).count(), 16);
+    }
 
     #[test]
     fn standalone_transcripts_retain_the_first_anchor_of_each_window() {

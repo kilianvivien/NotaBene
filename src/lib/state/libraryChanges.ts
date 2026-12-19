@@ -2,7 +2,7 @@ import { library } from '@/lib/adapters';
 import type { LibraryChange } from '@/lib/adapters/library/wire.generated';
 import { invalidateVocabulary } from '@/lib/vocabulary/cache';
 import { attachmentsChanged } from './attachmentStore';
-import { useLibraryStore } from './libraryStore';
+import { currentNoteQuery, loadedSectionCourses, useLibraryStore } from './libraryStore';
 
 const pending = new Set<LibraryChange>();
 let draining: Promise<void> | undefined;
@@ -25,7 +25,8 @@ async function reconcile(changes: Set<LibraryChange>) {
   if (changed('courseDeleted', 'vocabulary')) invalidateVocabulary();
   if (changed('attachments')) attachmentsChanged();
   if (changed('courses', 'courseDeleted')) reads.push(state.refreshCourses());
-  if (changed('notes')) notesChanged?.();
+  if (changed('notes', 'tagLinks', 'courseDeleted', 'sectionDeleted', 'review'))
+    notesChanged?.();
   const sections = new Set<string>();
   const edits = new Set<string>();
   for (const change of changes) {
@@ -34,7 +35,7 @@ async function reconcile(changes: Set<LibraryChange>) {
     else edits.add(change.taskUpdated);
   }
   if (changed('courseDeleted', 'sectionDeleted')) {
-    for (const id of Object.keys(state.sections)) sections.add(id);
+    for (const id of loadedSectionCourses()) sections.add(id);
   }
   for (const id of sections) reads.push(state.refreshSections(id));
   if (changed('tags', 'tagLinks')) reads.push(state.refreshTags());
@@ -45,12 +46,12 @@ async function reconcile(changes: Set<LibraryChange>) {
     if (changed('notes', 'taskLinks')) reads.push(state.refreshTaskLinks());
   }
   if (changed('savedSearches')) reads.push(state.refreshSavedSearches());
-  if (changed('templates')) reads.push(state.refreshTemplates());
+  if (changed('templates', 'courseDeleted')) reads.push(state.refreshTemplates());
   if (changes.has('library')) reads.push(state.refreshPendingRecoveries());
 
   // A page is ordered and filtered in SQLite. Re-evaluate only when a
   // changed domain can affect its membership, ranking or snippets.
-  const q = state.lastQuery;
+  const q = currentNoteQuery();
   if (
     changed('notes', 'review', 'courseDeleted', 'sectionDeleted', 'tagLinks') ||
     (changed('courses', 'tags') && (q.text || q.textExpression)) ||
@@ -81,6 +82,11 @@ function flush(): Promise<void> {
  * affected cache. A journal or snapshot write has no list to invalidate. */
 function receive(change: LibraryChange) {
   if (change === 'journal' || change === 'snapshots' || change === 'assets') return;
+  // The slower PDF backfill timer must not hold up an interactive edit.
+  if (change !== 'pdfIndex' && pending.size === 1 && pending.has('pdfIndex')) {
+    clearTimeout(timer);
+    timer = undefined;
+  }
   pending.add(change);
   if (timer === undefined)
     timer = setTimeout(

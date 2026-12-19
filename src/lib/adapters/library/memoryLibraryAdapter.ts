@@ -8,6 +8,7 @@
  * the fake was lenient. It is deliberately *not* persistent; the desktop build
  * uses `tauriLibraryAdapter`.
  */
+import { taskSearchWeights } from '@/lib/core';
 import {
   createNote,
   TaskSchema,
@@ -174,14 +175,21 @@ function taskRefIds(note: Note): string[] {
   return found;
 }
 
-/**
- * Mirrors `BM25_WEIGHTS` in `src-tauri/store/src/db/tasks.rs`, padded to the shared
- * five-column shape `bm25Rank` takes. `tasks_fts` has three columns; the two
- * trailing zeroes are what let tasks reuse the note ranker rather than fork it.
- */
-const TASK_BM25_WEIGHTS: readonly [number, number, number, number, number] = [
-  10, 1, 3, 0, 0,
-];
+// Pad the three task fields to the five slots in the memory ranker.
+const TASK_BM25_WEIGHTS = [...taskSearchWeights, 0, 0] as const;
+
+// SQLite NOCASE folds only ASCII letters. Compare Unicode scalars in UTF-8 order.
+function compareTitles(left: string, right: string) {
+  const foldAscii = (s: string) =>
+    Array.from(s.replace(/[A-Z]/g, (c) => c.toLowerCase()));
+  const a = foldAscii(left);
+  const b = foldAscii(right);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const diff = a[i]!.codePointAt(0)! - b[i]!.codePointAt(0)!;
+    if (diff) return diff;
+  }
+  return a.length - b.length;
+}
 
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2, none: 3 } as const;
 
@@ -192,7 +200,7 @@ function byDueDate(a: Task, b: Task): number {
     if (!b.dueAt) return -1;
     return a.dueAt.localeCompare(b.dueAt);
   }
-  return a.order - b.order || a.createdAt.localeCompare(b.createdAt);
+  return 0;
 }
 
 type EditPlan = { note: Note; cause: SnapshotCause | null; runId: string | null };
@@ -254,6 +262,9 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     for (const task of this.library.tasks) {
       if (task.courseId === courseId) task.courseId = null;
     }
+    this.library.templates = this.library.templates.filter(
+      (template) => template.courseId !== courseId,
+    );
     // A word list does not: it means nothing without its course.
     this.library.courseTerms = this.library.courseTerms.filter(
       (entry) => entry.courseId !== courseId,
@@ -363,23 +374,22 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     );
     rows.sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      const idOrder = a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
       switch (sort) {
         case 'created':
-          return b.createdAt.localeCompare(a.createdAt);
+          return b.createdAt.localeCompare(a.createdAt) || idOrder;
         case 'title':
-          return a.title.localeCompare(b.title);
+          return compareTitles(a.title, b.title) || idOrder;
         case 'manual':
-          return a.order - b.order;
+          return a.order - b.order || b.updatedAt.localeCompare(a.updatedAt) || idOrder;
         case 'relevance':
-          if (scores) return (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0);
-          return b.updatedAt.localeCompare(a.updatedAt);
-        default:
-          return b.updatedAt.localeCompare(a.updatedAt);
+          if (scores) return (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) || idOrder;
       }
+      return b.updatedAt.localeCompare(a.updatedAt) || idOrder;
     });
 
     const offset = query.offset ?? 0;
-    const limit = query.limit ?? rows.length;
+    const limit = query.limit ?? 200;
     return rows.slice(offset, offset + limit).map((note) => {
       const text = matches
         ?.get(note.id)
@@ -413,7 +423,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     );
 
     const offset = query.offset ?? 0;
-    const limit = query.limit ?? rows.length;
+    const limit = query.limit ?? 200;
     return rows.slice(offset, offset + limit).map((note) => ({
       note: toSummary(note),
       score: scores?.get(note.id) ?? 0,
@@ -1083,6 +1093,8 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   // -- tasks ---------------------------------------------------------------
 
   async listTasks(query: TaskQuery): Promise<Task[]> {
+    const expression = noteTextExpression({ text: query.text });
+    const matchText = expression && compileNoteText(expression);
     const matches = this.library.tasks.filter((task) => {
       const scope = query.scope ?? 'live';
       if (scope === 'live' && task.trashedAt) return false;
@@ -1099,11 +1111,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       if (query.dueBefore !== undefined) {
         if (!task.dueAt || task.dueAt > query.dueBefore) return false;
       }
-      if (query.text?.trim()) {
-        const haystack = fold(this.taskFields(task).join('\n'));
-        const terms = fold(query.text.trim()).split(/\s+/).filter(Boolean);
-        if (!terms.every((term) => haystack.includes(term))) return false;
-      }
+      if (matchText && !matchText(this.taskFields(task))) return false;
       return true;
     });
 
@@ -1125,7 +1133,12 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         sorted.sort((a, b) => a.order - b.order || byDueDate(a, b));
         break;
       default:
-        sorted.sort(byDueDate);
+        sorted.sort(
+          (a, b) =>
+            byDueDate(a, b) ||
+            a.order - b.order ||
+            a.createdAt.localeCompare(b.createdAt),
+        );
     }
 
     const offset = query.offset ?? 0;

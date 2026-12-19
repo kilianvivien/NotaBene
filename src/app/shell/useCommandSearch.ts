@@ -18,6 +18,9 @@ export type CommandSearchRow =
   | {
       kind: 'note';
       pdfHit?: NoteSummary['pdfHit'];
+      semanticBlock?: number;
+      updatedAt?: string;
+      passageText?: string;
       id: string;
       title: string;
       snippet: string;
@@ -111,6 +114,9 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
         id: note.id,
         title: note.title || t('noteList.untitled'),
         pdfHit: note.pdfHit,
+        semanticBlock: note.semanticBlock,
+        updatedAt: note.updatedAt,
+        passageText: note.snippet,
         snippet: [
           hasText && t(matchReason(note)),
           note.pdfHit && t('pdf.pageShort', { page: note.pdfHit.page }),

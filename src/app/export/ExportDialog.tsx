@@ -10,7 +10,7 @@ import {
   GlassSelect,
 } from '@/components/glass';
 import { exportNotesCommand } from '@/lib/commands';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { textResultCount, useLibraryStore } from '@/lib/state/libraryStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import type { AppSettings } from '@/lib/adapters';
@@ -25,7 +25,10 @@ export function ExportDialog() {
   const setOpen = useUiStore((state) => state.setExportOpen);
   const selected = useUiStore((state) => state.selectedNoteId);
   const multiSelection = useUiStore((state) => state.multiSelection);
-  const totalNotes = useLibraryStore((state) => state.totalNotes);
+  const totalNotes = useLibraryStore(textResultCount);
+  const includesSuggestions = useLibraryStore(
+    (state) => state.totalNotes !== textResultCount(state),
+  );
   const preset = useSettingsStore((state) => state.settings.exportPreset);
   const updateSettings = useSettingsStore((state) => state.update);
   const [scope, setScope] = useState<'selected' | 'view'>('selected');
@@ -98,7 +101,9 @@ export function ExportDialog() {
             onChange={(event) => setScope(event.target.value as typeof scope)}
           >
             <option value="selected">{t('export.selectedNotes')}</option>
-            <option value="view">{t('export.currentView')}</option>
+            <option value="view">
+              {t(includesSuggestions ? 'export.textMatches' : 'export.currentView')}
+            </option>
           </GlassSelect>
         </FieldRow>
 

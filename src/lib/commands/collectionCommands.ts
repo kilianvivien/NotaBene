@@ -10,7 +10,7 @@ import {
   type NoteTemplate,
   type SavedSearch,
 } from '@/lib/schema';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { fail, ok, USER, type CommandContext, type CommandResult } from './types';
 import { createNoteCommand } from './noteCommands';
 
@@ -36,7 +36,7 @@ export async function saveSearchCommand(
   if (result.kind !== 'search')
     return fail('storage_failed', 'unexpected saved search response');
   const search = SavedSearchSchema.parse(result.value);
-  await useLibraryStore.getState().refreshSavedSearches();
+  await syncLibrary('savedSearches');
   return ok(search);
 }
 
@@ -45,7 +45,7 @@ export async function deleteSavedSearchCommand(
   _context: CommandContext = USER,
 ): Promise<CommandResult<void>> {
   await library.deleteSavedSearch(searchId);
-  await useLibraryStore.getState().refreshSavedSearches();
+  await syncLibrary('savedSearches');
   return ok(undefined);
 }
 
@@ -77,7 +77,7 @@ export async function saveTemplateCommand(
   if (result.kind !== 'template')
     return fail('storage_failed', 'unexpected template response');
   const template = NoteTemplateSchema.parse(result.value);
-  await useLibraryStore.getState().refreshTemplates();
+  await syncLibrary('templates');
   return ok(template);
 }
 
@@ -119,7 +119,7 @@ export async function deleteTemplateCommand(
   _context: CommandContext = USER,
 ): Promise<CommandResult<void>> {
   await library.deleteTemplate(templateId);
-  await useLibraryStore.getState().refreshTemplates();
+  await syncLibrary('templates');
   return ok(undefined);
 }
 

@@ -15,6 +15,7 @@
  * write would only blur where the guards are.
  */
 import { z } from 'zod';
+import { searchWeb } from '@/lib/ai/webSearch';
 import i18n from '@/lib/i18n';
 import { markdownToDoc } from '@/editor/markdown';
 import { library } from '@/lib/adapters';
@@ -40,7 +41,7 @@ import {
   type SynthesisStyle,
 } from '@/lib/ai';
 import { RewriteProposalSchema, type Note } from '@/lib/schema';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useAiStore } from '@/lib/state/aiStore';
@@ -302,13 +303,14 @@ export async function synthesizeNotesCommand(
   );
   if (!created.ok) return created;
 
-  await useLibraryStore.getState().refreshTags();
+  await syncLibrary('tags');
   return created;
 }
 
 // -- Ask ---------------------------------------------------------------------
 
 export interface AskInput {
+  webSearch?: boolean;
   /** Explicit sources. The first is the anchor when `scope` widens the search. */
   noteIds: string[];
   /**
@@ -333,6 +335,7 @@ export interface AskSourceRef {
 }
 
 export interface AskAnswer {
+  webSources?: AskTurn['webSources'];
   answer: string;
   sources: AskSourceRef[];
   /** Relevant notes that did not fit the budget. */
@@ -396,8 +399,16 @@ export async function askAboutNotesCommand(
   }
 
   try {
+    const web =
+      input.webSearch &&
+      input.mode === 'knowledge' &&
+      useSettingsStore.getState().settings.mistralWebSearch
+        ? await searchWeb(lookup.provider, input.question, options)
+        : undefined;
+    if (web === null) return fail('invalid_input', i18n.t('ai.webNoSources'));
     const answer = await requestAnswer(
       {
+        web,
         provider: lookup.provider,
         mode: input.mode,
         scope,
@@ -410,6 +421,7 @@ export async function askAboutNotesCommand(
     );
     return ok({
       answer,
+      ...(web && { webSources: web.sources }),
       sources: sources.map(({ noteId, title, truncated, score, moment }) => ({
         ...(moment && { moment }),
         noteId,

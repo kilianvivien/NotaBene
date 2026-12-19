@@ -52,11 +52,7 @@ pub(crate) enum TextMatch {
     Any,
 }
 
-/// `bm25` column weights in schema order: title, plain_text, tags, course,
-/// attachments. Attachments sit *below* body weight on purpose: the column
-/// holds a handful of filenames, and bm25's length normalisation already
-/// flatters a hit in a short field without any help from us.
-const BM25_WEIGHTS: [f64; 5] = [10.0, 1.0, 6.0, 3.0, 0.5];
+use notabene_core::search::NOTE_BM25_WEIGHTS as BM25_WEIGHTS;
 
 pub fn query(store: &Store, query: &NoteQuery) -> DbResult<Vec<NoteSummary>> {
     store.with(|connection| query_in(connection, query))
@@ -2835,6 +2831,45 @@ mod tests {
         assert_eq!(
             query_hybrid(store, "energy", 10, |_| None).unwrap().len(),
             1
+        );
+    }
+
+    #[test]
+    fn longer_english_queries_admit_only_two_moderate_matches() {
+        use crate::db::semantic::{pending, publish, Embedding};
+        let tmp = temp_store();
+        let store = &tmp.store;
+        for id in ["a", "b", "c"] {
+            upsert(store, &note_with(id, id, "lecture")).unwrap();
+        }
+        let batch = pending(store).unwrap();
+        let vectors = batch
+            .iter()
+            .map(|_| {
+                Some(Embedding {
+                    language: "en".into(),
+                    vector: vec![0.5, 0.75_f32.sqrt()],
+                })
+            })
+            .collect::<Vec<_>>();
+        publish(store, "local", &batch, &vectors).unwrap();
+        let find = |input| {
+            query_hybrid(store, input, 8, |_| {
+                Some((
+                    "local",
+                    Embedding {
+                        language: "en".into(),
+                        vector: vec![1., 0.],
+                    },
+                ))
+            })
+            .unwrap()
+        };
+        assert!(find("chemical energy").is_empty());
+        let rows = find("how do cells store energy");
+        assert_eq!(
+            rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b"]
         );
     }
 

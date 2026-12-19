@@ -63,7 +63,7 @@ pub fn search(
 
 struct Hit {
     score: f32,
-    block: u32,
+    ordinal: u32,
     page: Option<(i64, PdfHit)>,
 }
 
@@ -78,15 +78,24 @@ pub(crate) fn search_in(
         return Ok(vec![]);
     }
     // The EN and FR models have very different cosine distributions.
-    // Conservative initial floors, pending the M4 corpus evaluation.
+    // Short queries and long passages keep the conservative floor.
+    // English natural-language questions score lower against note prose
+    // (semantic_search_development). Limit the weaker band to two results.
     let floor = match embedding.language.as_str() {
+        "en" if query
+            .text
+            .as_deref()
+            .is_some_and(|text| (5..=24).contains(&text.split_whitespace().count())) =>
+        {
+            0.42
+        }
         "en" => 0.55,
         "fr" => 0.95,
         _ => return Ok(vec![]),
     };
     let (eligible, mut args) = notes::semantic_candidates(query)?;
     args.extend([
-        Value::Text(model.into()),
+        Value::Text(super::index_key(model)),
         Value::Text(embedding.language.clone()),
         Value::Integer(i64::from(query.pdf_pages == Some(true))),
     ]);
@@ -118,7 +127,7 @@ pub(crate) fn search_in(
             continue;
         }
         let id: String = row.get(0)?;
-        let block: u32 = row.get(1)?;
+        let ordinal: u32 = row.get(1)?;
         let page = match row.get::<_, Option<i64>>(3)? {
             Some(page_id) => Some((
                 page_id,
@@ -129,8 +138,12 @@ pub(crate) fn search_in(
             )),
             None => None,
         };
-        let hit = Hit { score, block, page };
-        let tie = |h: &Hit| (h.page.as_ref().map(|(id, _)| *id), h.block);
+        let hit = Hit {
+            score,
+            ordinal,
+            page,
+        };
+        let tie = |h: &Hit| (h.page.as_ref().map(|(id, _)| *id), h.ordinal);
         if best
             .get(&id)
             .is_none_or(|old| score > old.score || (score == old.score && tie(&hit) < tie(old)))
@@ -140,25 +153,39 @@ pub(crate) fn search_in(
     }
     let mut ids: Vec<_> = best.keys().cloned().collect();
     ids.sort_by(|a, b| best[b].score.total_cmp(&best[a].score).then(a.cmp(b)));
+    if floor < 0.55 {
+        let strong = ids.iter().take_while(|id| best[*id].score >= 0.55).count();
+        ids.truncate(strong.max(2));
+    }
     ids.truncate(limit.min(8));
     let mut results = notes::summaries_by_id(db, &ids)?;
     results.sort_by_key(|row| ids.iter().position(|id| id == &row.id));
     for note in &mut results {
         let hit = best.remove(&note.id).unwrap();
-        note.semantic_block = Some(hit.block);
+        note.semantic_block = Some(0);
         if let Some((id, page)) = hit.page {
-            note.snippet = db.query_row(
-                "SELECT substr(body,1,200) FROM pdf_fts WHERE rowid=?",
+            let body: String = db.query_row(
+                "SELECT substr(body,1,12800) FROM pdf_fts WHERE rowid=?",
                 [id],
                 |row| row.get(0),
             )?;
+            note.snippet = notabene_core::related::page_excerpts(&body)
+                .nth(hit.ordinal as usize)
+                .unwrap_or_default()
+                .chars()
+                .take(200)
+                .collect();
             note.pdf_hit = Some(page);
         } else if let Some(source) = notes::get_in(db, &note.id)? {
-            note.snippet = notabene_core::related::semantic_excerpts(&source.title, &source.doc)
-                .into_iter()
-                .find(|(block, _)| *block == hit.block as usize)
-                .map(|(_, text)| text.chars().take(200).collect())
-                .unwrap_or_default();
+            if let Some((anchor, text)) =
+                notabene_core::related::semantic_excerpts(&source.title, &source.doc)
+                    .into_iter()
+                    .filter(|(_, text)| !text.trim().is_empty())
+                    .nth(hit.ordinal as usize)
+            {
+                note.semantic_block = Some(anchor as u32);
+                note.snippet = text.chars().take(200).collect();
+            }
         }
     }
     Ok(results)

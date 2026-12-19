@@ -12,9 +12,7 @@ use super::notes::{fts_match_expression, TextMatch};
 use super::{DbResult, Store};
 use notabene_core::task::{TaskCommand, TaskError, TaskPlan};
 
-/// `bm25` column weights in schema order: title, details, course. A task title
-/// is short and deliberate, so a hit there should outrank one buried in notes.
-const BM25_WEIGHTS: [f64; 3] = [10.0, 1.0, 3.0];
+use notabene_core::search::TASK_BM25_WEIGHTS as BM25_WEIGHTS;
 
 fn row_to_task(row: &Row<'_>) -> rusqlite::Result<Task> {
     let recurrence_json: Option<String> = row.get("recurrence_json")?;

@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChoiceGroup, GlassButton } from '@/components/glass';
 import type { AgentSkillId } from '@/lib/ai/agentSkills';
+import { WebSources } from './WebSearch';
 import { answerAgentQuestionCommand, runAppCommand } from '@/lib/commands';
 import { summarizeChangeset } from '@/lib/commands/agentChangeset';
 // The same test the command layer applies before it accepts "done", so the
@@ -105,6 +106,7 @@ export function RunView({
 
   return (
     <>
+      {run.web && <WebSources sources={run.web.sources} />}
       {gate ? (
         <>
           {!run.skill && (
@@ -120,7 +122,7 @@ export function RunView({
                 run.skill && 'mt-2',
               )}
             >
-              {t('agent.reviewWhy')}
+              {t(run.web ? 'agent.webReviewWhy' : 'agent.reviewWhy')}
             </p>
 
             <p className="mt-2 text-[13.5px] font-semibold leading-snug">

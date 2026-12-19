@@ -104,6 +104,7 @@ export function slidesShowing(
 interface UiState {
   view: ViewKind;
   selectedNoteId: string | null;
+  passage: { noteId: string; index: number } | null;
   /**
    * The notes a bulk action applies to.
    *
@@ -370,6 +371,7 @@ export const useUiStore = create<UiState>()(
   immer((set, get) => ({
     view: { kind: 'all' },
     selectedNoteId: null,
+    passage: null,
     multiSelection: [],
     selectedTaskId: null,
     trashTab: 'notes',
@@ -443,6 +445,7 @@ export const useUiStore = create<UiState>()(
     selectNote(noteId) {
       set((state) => {
         if (state.pdfReading?.attachment.noteId !== noteId) state.pdfReading = null;
+        state.passage = null;
         state.selectedNoteId = noteId;
         state.multiSelection = [];
       });

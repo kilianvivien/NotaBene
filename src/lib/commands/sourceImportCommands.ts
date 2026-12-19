@@ -29,7 +29,7 @@ import { withNoteWrite } from '@/lib/notes/writeQueue';
 import type { ReimportUpdate } from '@/lib/adapters/library/wire.generated';
 import type { Course, DocNode, NoteDoc, Section } from '@/lib/schema';
 import { syncEditorNote, useEditorStore } from '@/lib/state/editorStore';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+
 import { storeImageCommand } from './assetCommands';
 import { createNotesCommand, type BatchNoteInput } from './noteCommands';
 import {
@@ -421,10 +421,7 @@ export async function applySourceImportCommand(
   } catch (error) {
     return fail('storage_failed', String(error), { written: written() });
   } finally {
-    await Promise.all([
-      useLibraryStore.getState().refreshCourses(),
-      syncLibrary('notes'),
-    ]).catch(() => {});
+    await syncLibrary('courses', 'notes').catch(() => {});
   }
   options.onProgress?.({ phase: 'notes', done: writing.length, total: writing.length });
   measureSince('notabene-source-import', started, { notes: writing.length });

@@ -22,6 +22,18 @@ await loadCore();
 
 export const coreVersion = wasm.coreVersion;
 
+export const [noteSearchWeights, taskSearchWeights] = JSON.parse(
+  wasm.searchWeights(),
+) as [
+  readonly [number, number, number, number, number],
+  readonly [number, number, number],
+];
+export const relatedKeyTermsJson = wasm.relatedKeyTerms;
+export const relatedExcerptJson = wasm.relatedExcerpt;
+export const rankRelatedJson = wasm.rankRelated;
+export const pruneRelatedJson = wasm.pruneRelated;
+export const maxRelated = wasm.maxRelated();
+
 // Document model -------------------------------------------------------------
 
 export type CoreParse =

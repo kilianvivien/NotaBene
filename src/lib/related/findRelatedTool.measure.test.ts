@@ -127,7 +127,15 @@ it.skipIf(!process.env.NB_RELATED_NATIVE)(
       writeFileSync(join(root, 'input.json'), JSON.stringify([data, terms]));
       execFileSync(
         'cargo',
-        ['test', '--lib', 'related_native_reads', '--', '--ignored'],
+        [
+          'test',
+          '-p',
+          'notabene-store',
+          '--lib',
+          'related_native_reads',
+          '--',
+          '--ignored',
+        ],
         {
           cwd: 'src-tauri',
           env: { ...process.env, NB_RELATED_DIR: root },
@@ -174,6 +182,10 @@ it.skipIf(!process.env.NB_RELATED_NATIVE)(
         const result = await score(RELATED_FIXTURES.filter((f) => !!f.held === held));
         process.stdout.write(JSON.stringify({ held, ...result }) + '\n');
         expect(result.notes).toBeGreaterThan(0);
+        if (held && helper) {
+          expect(result.precision).toBeGreaterThanOrEqual(0.8);
+          expect(result.recall).toBeGreaterThanOrEqual(0.9);
+        }
       }
     } finally {
       delete library.relatedSimilarity;

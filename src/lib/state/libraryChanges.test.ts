@@ -111,3 +111,36 @@ it('drains queued note changes on native MCP success without replay or a delayed
   expect(respond).not.toHaveBeenCalled();
   unsubscribe();
 });
+
+it('does not delay edits behind PDF indexing', async () => {
+  const send = await subscribe();
+  const refresh = vi
+    .spyOn(useLibraryStore.getState(), 'refreshCurrentView')
+    .mockResolvedValue();
+  send('pdfIndex');
+  send('notes');
+  await vi.advanceTimersByTimeAsync(32);
+  expect(refresh).toHaveBeenCalledOnce();
+  await vi.runAllTimersAsync();
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it('invalidates templates and in-flight sections when a course disappears', async () => {
+  const state = useLibraryStore.getState();
+  const templates = vi.spyOn(state, 'refreshTemplates').mockResolvedValue();
+  let resolve!: (rows: Awaited<ReturnType<typeof library.listSections>>) => void;
+  vi.spyOn(library, 'listSections')
+    .mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    )
+    .mockResolvedValue([]);
+  const old = state.refreshSections('gone');
+  await syncLibrary('courseDeleted');
+  resolve([{ id: 'past', courseId: 'gone', name: 'Old', order: 0 }]);
+  await old;
+  expect(useLibraryStore.getState().sections.gone).toEqual([]);
+  expect(templates).toHaveBeenCalledOnce();
+});

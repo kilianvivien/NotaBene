@@ -1,9 +1,11 @@
 //! One local worker. Source generations, rather than a stream of document
 //! bodies, survive a quit, a helper failure or a burst of saves.
+mod worker;
 use crate::{asr::apple::run_with_input, db::Store};
 use notabene_store::db::semantic::{self, Embedding};
 use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
+use worker::Indexer;
 
 static MODEL: OnceLock<String> = OnceLock::new();
 
@@ -81,7 +83,8 @@ pub fn start(store: Store) -> mpsc::SyncSender<()> {
             .name("semantic-index".into())
             .spawn(move || {
                 std::thread::sleep(Duration::from_secs(2));
-                let Ok(batch) = embed(&[]) else {
+                let mut indexer = Indexer::default();
+                let Ok(batch) = indexer.embed(&[]) else {
                     eprintln!("sentence helper unavailable; semantic indexing paused");
                     return;
                 };
@@ -95,11 +98,21 @@ pub fn start(store: Store) -> mpsc::SyncSender<()> {
                 }
                 let _ = MODEL.set(model.clone());
                 loop {
-                    if drain(&store, &model, &events, embed).is_err() {
+                    if drain(&store, &model, &events, |texts| indexer.embed(texts)).is_err() {
                         eprintln!("semantic indexing paused until next library change");
                     }
-                    if store.is_read_only() || events.recv().is_err() {
+                    if store.is_read_only() {
                         break;
+                    }
+                    match events.recv_timeout(Duration::from_secs(30)) {
+                        Ok(()) => (),
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            indexer = Indexer::default();
+                            if events.recv().is_err() {
+                                break;
+                            }
+                        }
                     }
                 }
             });
@@ -162,11 +175,43 @@ fn indexing_resumes_after_failure_and_reuses_persisted_scores() {
 }
 
 #[cfg(test)]
-pub(crate) fn index_fixture(store: &Store) {
-    let model = embed(&[]).unwrap().model;
+pub(crate) fn index_fixture(store: &Store) -> (usize, usize) {
+    index_with(store, &mut Indexer::default())
+}
+
+#[cfg(test)]
+fn index_with(store: &Store, indexer: &mut Indexer) -> (usize, usize) {
+    let model = indexer.embed(&[]).unwrap().model;
     assert!(!model.is_empty(), "local sentence model required");
     semantic::prepare(store, &model).unwrap();
+    assert_eq!(MODEL.get_or_init(|| model.clone()), &model);
+    refresh_fixture(store, indexer)
+}
+
+#[cfg(test)]
+fn refresh_fixture(store: &Store, indexer: &mut Indexer) -> (usize, usize) {
     let (_sender, events) = mpsc::sync_channel(1);
-    drain(store, &model, &events, embed).unwrap();
-    MODEL.set(model).unwrap();
+    let mut total = 0;
+    let mut indexed = 0;
+    drain(store, MODEL.get().unwrap(), &events, |texts| {
+        let batch = indexer.embed(texts)?;
+        total += texts.len();
+        indexed += batch.vectors.iter().flatten().count();
+        Ok(batch)
+    })
+    .unwrap();
+    (total, indexed)
+}
+
+#[cfg(test)]
+pub(crate) fn benchmark_index(store: &Store) -> impl FnMut() -> (usize, usize) + '_ {
+    let mut indexer = Indexer::default();
+    let mut first = true;
+    move || {
+        if std::mem::take(&mut first) {
+            index_with(store, &mut indexer)
+        } else {
+            refresh_fixture(store, &mut indexer)
+        }
+    }
 }

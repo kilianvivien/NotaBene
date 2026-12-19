@@ -1480,3 +1480,101 @@ async fn semantic_related_development() {
         eprintln!("{name}: {right} correct, {shown} shown, {wanted} wanted");
     }
 }
+
+/// Inspector results only. Keep explicit links and mentions out of the
+/// numerator, just as the Links tab does. Never tune against this split.
+#[tokio::test]
+#[ignore = "requires installed macOS sentence models"]
+async fn semantic_inspector_held() {
+    let (_dir, store, corpus) = corpus_store(false);
+    let (_, indexed) = crate::semantic::index_fixture(&store);
+    assert!(indexed > 0);
+    let (mut shown, mut right, mut wanted) = (0, 0, 0);
+    for entry in corpus.iter().filter(|entry| entry["held"] == true) {
+        let read = crate::db::related::read(&store, entry["id"].as_str().unwrap())
+            .unwrap()
+            .unwrap();
+        let scores = if read.related.len() > 1 {
+            Some(
+                crate::commands::score_related(store.clone(), read.excerpts.clone())
+                    .await
+                    .unwrap(),
+            )
+        } else {
+            None
+        };
+        let (_, suggestions) = read.finish(scores.as_deref());
+        let labels = entry["related"].as_array().unwrap();
+        shown += suggestions.len();
+        right += suggestions
+            .iter()
+            .filter(|row| labels.contains(&json!(row.note_id)))
+            .count();
+        wanted += labels.len();
+    }
+    eprintln!("held inspector: {right} correct, {shown} shown, {wanted} wanted");
+    assert!(wanted > 0 && right * 10 >= wanted * 9 && right * 10 >= shown * 8);
+}
+
+/// Conceptual search probes drawn only from the development split. Report
+/// retrieval separately from the model's decision to invoke the tool.
+#[test]
+#[ignore = "requires installed macOS sentence models"]
+fn semantic_search_development() {
+    let (_dir, store, _) = corpus_store(false);
+    crate::semantic::index_fixture(&store);
+    let probes = [
+        (
+            "How do plants convert sunlight into chemical energy",
+            "photosynthesis",
+        ),
+        (
+            "Why does demand for medicine change so little when prices rise",
+            "elasticity",
+        ),
+        (
+            "How can government spending reduce unemployment in a recession",
+            "keynes",
+        ),
+        (
+            "What happens to chromosomes during cell division",
+            "mitosis",
+        ),
+        (
+            "How do mitochondria produce energy from glucose",
+            "respiration",
+        ),
+    ];
+    let (mut lexical, mut hybrid) = (0, 0);
+    let mut unrelated = 0;
+    for query in [
+        "the role of enzymes in digestion",
+        "The history of jazz in New Orleans",
+        "solar system planets and moons",
+    ] {
+        let hits = notes::query_hybrid(&store, query, 8, crate::semantic::query_vector).unwrap();
+        unrelated += hits
+            .iter()
+            .filter(|row| row.semantic_block.is_some())
+            .count();
+    }
+    eprintln!("supplements on three unrelated controls: {unrelated}");
+    for (query, id) in probes {
+        let text = notes::query_text(&store, query, 8).unwrap();
+        let both = notes::query_hybrid(&store, query, 8, crate::semantic::query_vector).unwrap();
+        assert_eq!(
+            text.iter().map(|n| &n.id).collect::<Vec<_>>(),
+            both.iter()
+                .take(text.len())
+                .map(|n| &n.id)
+                .collect::<Vec<_>>()
+        );
+        lexical += usize::from(text.iter().any(|row| row.id == id));
+        hybrid += usize::from(both.iter().any(|row| row.id == id));
+    }
+    eprintln!(
+        "development target in top 8: text {lexical}/{}, hybrid {hybrid}/{}",
+        probes.len(),
+        probes.len()
+    );
+}

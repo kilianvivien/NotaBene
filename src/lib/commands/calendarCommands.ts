@@ -29,7 +29,7 @@ import {
   type GroupChoice,
   type TimetablePlan,
 } from '@/lib/import/timetable';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { fail, ok, type CommandResult } from './types';
 
 declare const __APP_VERSION__: string | undefined;
@@ -240,10 +240,7 @@ export async function applyCalendarImportCommand(
         importKey: task.importKey,
       })),
     });
-    await useLibraryStore
-      .getState()
-      .refreshTasks()
-      .catch(() => {});
+    await syncLibrary('tasks').catch(() => {});
     return ok(summary);
   } catch (error) {
     return fail('storage_failed', String(error), {
@@ -276,13 +273,10 @@ export async function applyTimetableImportCommand(
   try {
     const command = timetableCommand(plan, choices);
     const result = await library.organizationCommand(command);
-    await useLibraryStore.getState().refreshCourses();
+    await syncLibrary('courses');
     return ok(result.timetable);
   } catch (error) {
-    await useLibraryStore
-      .getState()
-      .refreshCourses()
-      .catch(() => {});
+    await syncLibrary('courses').catch(() => {});
     return fail('storage_failed', String(error));
   }
 }

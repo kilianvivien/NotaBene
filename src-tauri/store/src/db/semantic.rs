@@ -47,16 +47,23 @@ fn cache_write<T>(
     })
 }
 
+// Invalidate older caches whose block column stored a document anchor.
+// The new index stores passage ordinals, including later windows of one block.
+fn index_key(model: &str) -> String {
+    format!("passages-v2/{model}")
+}
+
 pub fn prepare(store: &Store, model: &str) -> DbResult<()> {
+    let model = index_key(model);
     cache_write(store, |tx| {
         tx.execute(
             "DELETE FROM semantic_vectors WHERE source IN
             (SELECT generation FROM semantic_sources WHERE model != ?)",
-            [model],
+            [&model],
         )?;
         tx.execute(
             "UPDATE semantic_sources SET model=NULL WHERE model != ?",
-            [model],
+            [&model],
         )?;
         Ok(())
     })
@@ -67,7 +74,7 @@ pub fn pending(store: &Store) -> DbResult<Vec<Source>> {
     let rows = store.with(|db| {
         let mut stmt = db.prepare(
             "SELECT s.generation, n.title, n.doc_json,
-            (SELECT substr(body,1,800) FROM pdf_fts WHERE rowid=s.page_id)
+            (SELECT substr(body,1,12800) FROM pdf_fts WHERE rowid=s.page_id)
             FROM semantic_sources s LEFT JOIN notes n ON n.id=s.note_id
             WHERE s.model IS NULL ORDER BY s.generation DESC LIMIT 32",
         )?;
@@ -93,7 +100,7 @@ pub fn pending(store: &Store) -> DbResult<Vec<Source>> {
     let mut count = 0;
     for (generation, title, doc, page) in rows {
         let mut passages = match doc {
-            Some(doc) => serde_json::from_str(&doc)
+            Some(doc) => notabene_core::doc::parse_json(&doc)
                 .map(|value| {
                     notabene_core::related::semantic_excerpts(
                         title.as_deref().unwrap_or_default(),
@@ -101,7 +108,9 @@ pub fn pending(store: &Store) -> DbResult<Vec<Source>> {
                     )
                 })
                 .unwrap_or_default(),
-            None => vec![(0, page.unwrap_or_default())],
+            None => notabene_core::related::page_excerpts(page.as_deref().unwrap_or_default())
+                .map(|text| (0, text.to_owned()))
+                .collect(),
         };
         passages.retain(|(_, text)| !text.trim().is_empty());
         count += passages.len();
@@ -132,6 +141,7 @@ pub fn publish(
     {
         return Err(DbError::Other("invalid semantic vectors".into()));
     }
+    let model = index_key(model);
     cache_write(store, |tx| {
         let mut claim =
             tx.prepare("UPDATE semantic_sources SET model=? WHERE generation=? AND model IS NULL")?;
@@ -141,7 +151,7 @@ pub fn publish(
         let mut values = vectors.iter();
         for source in sources {
             let current = claim.execute(params![model, source.generation])? == 1;
-            for (block, text) in &source.passages {
+            for (ordinal, (_, text)) in source.passages.iter().enumerate() {
                 let Some(Some(e)) = values.next() else {
                     continue;
                 };
@@ -151,7 +161,7 @@ pub fn publish(
                 let blob: Vec<_> = e.vector.iter().flat_map(|x| x.to_le_bytes()).collect();
                 insert.execute(params![
                     source.generation,
-                    *block as i64,
+                    ordinal as i64,
                     &Sha256::digest(text)[..],
                     e.language,
                     blob
@@ -174,7 +184,7 @@ pub fn scores(store: &Store, model: &str, texts: &[String]) -> DbResult<Option<V
         let mut vectors = Vec::new();
         for text in texts {
             let Some((lang, bytes)) = stmt
-                .query_row(params![&Sha256::digest(text)[..], model], |r| {
+                .query_row(params![&Sha256::digest(text)[..], index_key(model)], |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
                 })
                 .optional()?
@@ -332,16 +342,36 @@ mod tests {
     }
 
     #[test]
+    fn later_note_passages_return_the_matching_snippet_and_no_audio_anchor() {
+        let store = library();
+        let body = format!("{} concluding evidence", "a".repeat(792));
+        let doc = json!({"type":"doc","content":[
+            {"type":"paragraph","content":[{"type":"text","text":body}]}
+        ]});
+        store
+            .with(|db| Ok(db.execute("UPDATE notes SET doc_json=?", [doc.to_string()])?))
+            .unwrap();
+        let batch = pending(&store).unwrap();
+        publish(&store, "a", &batch, &[english(0., 1.), english(1., 0.)]).unwrap();
+        let hits = matches(&store, 1., 0.);
+        assert_eq!(hits[0].semantic_block, Some(0));
+        assert_eq!(hits[0].snippet, "concluding evidence");
+        execute(&store, "UPDATE semantic_sources SET model='a'");
+        prepare(&store, "a").unwrap();
+        assert_eq!(pending(&store).unwrap().len(), 1);
+    }
+
+    #[test]
     fn replacing_a_pdf_retires_its_vectors_and_read_only_refuses_publication() {
         let store = library();
         execute(&store,"INSERT INTO assets(id,mime,bytes,created_at) VALUES('a','application/pdf',1,'now'),('b','application/pdf',1,'now');
             INSERT INTO attachments(id,note_id,asset_id,name,created_at) VALUES('deck','n','a','Slides','now');
             INSERT INTO pdf_indexed VALUES('deck');
             INSERT INTO pdf_pages(id,attachment_id,page) VALUES(7,'deck',3);
-            INSERT INTO pdf_fts(rowid,body) VALUES(7,'Slide text');");
+            INSERT INTO pdf_fts(rowid,body) VALUES(7,printf('%0800d',1) || ' Slide text');");
         let batch = pending(&store).unwrap();
-        assert_eq!(batch[0].passages, [(0, "Slide text".into())]);
-        publish(&store, "a", &batch, &[english(1., 0.), None]).unwrap();
+        assert_eq!(batch[0].passages[1], (0, "Slide text".into()));
+        publish(&store, "a", &batch, &[None, english(1., 0.), None]).unwrap();
         let texts = ["Slide text".into(), "Slide text".into()];
         assert_eq!(scores(&store, "a", &texts).unwrap(), Some(vec![1.]));
         let hits = matches(&store, 1., 0.);

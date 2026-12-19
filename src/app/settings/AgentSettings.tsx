@@ -14,6 +14,7 @@ import { AgentReviewSettings } from './AgentReviewSettings';
 export function AgentSettings() {
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
+  const update = useSettingsStore((state) => state.update);
   const status = useMcpStore((state) => state.status);
   const pending = useMcpStore((state) => state.pending);
   const error = useMcpStore((state) => state.error);
@@ -29,6 +30,17 @@ export function AgentSettings() {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState<McpClientId | null>(null);
 
+  const webSearch = (
+    <section data-field-anchor="mistralWebSearch" className="flex flex-col gap-1.5">
+      <FieldToggle
+        label={t('ai.webTitle')}
+        checked={settings.mistralWebSearch}
+        onChange={(enabled) => void update({ mistralWebSearch: enabled })}
+      />
+      <p className="text-[11px] leading-snug text-nb-text-3">{t('ai.webHint')}</p>
+    </section>
+  );
+
   // The standing instructions belong to the in-app agent, which every build
   // has; only the server below is desktop-only.
   if (!platformRuntime.capabilities.mcpServer) {
@@ -37,6 +49,7 @@ export function AgentSettings() {
         <AgentInstructionsSettings />
         <AgentReviewSettings />
         <AgentReasoningSettings />
+        {webSearch}
         <p className="text-[13px] text-nb-text-3">{t('mcp.desktopOnly')}</p>
       </div>
     );
@@ -60,6 +73,7 @@ export function AgentSettings() {
       <AgentInstructionsSettings />
       <AgentReviewSettings />
       <AgentReasoningSettings />
+      {webSearch}
       <div data-field-anchor="agentServer" className="nb-settings-card p-3.5">
         <div className="flex items-center justify-between gap-3">
           <div>

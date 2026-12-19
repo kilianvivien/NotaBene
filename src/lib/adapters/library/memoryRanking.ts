@@ -11,15 +11,13 @@
  * Fields are indexed in schema order: title, plainText, tags, course,
  * attachments.
  */
+import { noteSearchWeights } from '@/lib/core';
 import { fold } from '@/lib/search/fold';
 import type { NoteSearchTerm, NoteTextExpression } from './LibraryAdapter';
 
 export type RankedFields = [string, string, string, string, string];
 
-/** Mirrors `BM25_WEIGHTS` in `src-tauri/store/src/db/notes.rs`. Move them together. */
-export const BM25_WEIGHTS: readonly [number, number, number, number, number] = [
-  10, 1, 6, 3, 0.5,
-];
+export const BM25_WEIGHTS = noteSearchWeights;
 
 const K1 = 1.2;
 const B = 0.75;
