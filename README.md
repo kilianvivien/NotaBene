@@ -21,7 +21,7 @@
   <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
-![NotaBene in French: courses and tags in the sidebar, a law course note open in the editor, and the Ask panel answering a question from the note](./assets/screenshots/notabene-1.2.0.png)
+![NotaBene 2.0 in French: the floating sidebar with courses and the library, a law course note on its paper page under a glass formatting toolbar, and the Ask panel explaining the hardest passage of the note](./assets/screenshots/notabene-2.0.0.png)
 
 ## What NotaBene is for
 
