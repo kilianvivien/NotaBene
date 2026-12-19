@@ -52,7 +52,9 @@ cloud sync and no collaboration. Your library is a folder on your Mac.
 
 **[NotaBene 2.0.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.0/NotaBene_2.0.0_aarch64.dmg)**
 — macOS 15 Sequoia or newer, designed for macOS 26 Tahoe. On macOS 13 or 14,
-use [NotaBene 1.9.0](https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0). On-device transcription needs macOS 26 or newer;
+use [NotaBene 1.9.0](https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0). The 1.9.0 updater cannot tell your macOS version, so
+on macOS 13 or 14 it will still offer 2.0.0, which will not open there: skip
+that update and keep 1.9.0. On-device transcription needs macOS 26 or newer;
 on older versions, transcription is available through Mistral or Albert API
 with your own API key. Apple Intelligence as a provider needs macOS 27.
 
