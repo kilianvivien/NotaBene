@@ -67,7 +67,6 @@ import {
   ContextMenu,
   type ContextMenuEntry,
   type ContextPoint,
-  type ContextToolbarItem,
 } from '@/components/glass';
 import {
   APP_COMMANDS,
@@ -624,30 +623,6 @@ export function EditorContextMenu({ editor }: { editor: Editor }) {
       ? t('editor.heading', { level: heading(1) ? 1 : heading(2) ? 2 : 3 })
       : undefined;
 
-  const formats = [
-    { id: 'format.bold', mark: 'bold', icon: Bold },
-    { id: 'format.italic', mark: 'italic', icon: Italic },
-    { id: 'format.underline', mark: 'underline', icon: Underline },
-    { id: 'format.highlight', mark: 'highlight', icon: Highlighter },
-    { id: 'insert.link', mark: 'link', icon: Link2 },
-  ] as const;
-  const toolbar: ContextToolbarItem[] | undefined =
-    editable && text
-      ? formats.map(({ id, mark, icon }) => {
-          const shortcut = commandShortcut(APP_COMMANDS[id].accelerator);
-          return {
-            id: `toolbar-${id}`,
-            icon,
-            label: `${t(APP_COMMANDS[id].labelKey)}${shortcut ? ` (${shortcut})` : ''}`,
-            pressed: editor.isActive(mark),
-            onSelect: () => {
-              editor.commands.focus();
-              void runAppCommand(id);
-            },
-          };
-        })
-      : undefined;
-
   return createPortal(
     <div data-editor-context-menu>
       <ContextMenu
@@ -656,9 +631,7 @@ export function EditorContextMenu({ editor }: { editor: Editor }) {
         onClose={close}
         retainFocus
         openedByKeyboard={menu.keyboard}
-        toolbar={toolbar}
         header={headerText}
-        footer={editable ? t('contextMenu.spellingHint') : undefined}
       />
     </div>,
     document.body,

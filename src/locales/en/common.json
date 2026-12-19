@@ -2894,7 +2894,6 @@
     "removeLink": "Remove Link",
     "defineTerm": "Define “{{term}}”",
     "addTerm": "Add “{{term}}” to Vocabulary",
-    "spellingHint": "⇧ right-click for spelling suggestions",
     "pastePlain": "Paste as plain text",
     "copyPlain": "Copy as plain text",
     "quoted": "“{{text}}”",

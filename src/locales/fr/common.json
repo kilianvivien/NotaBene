@@ -2894,7 +2894,6 @@
     "removeLink": "Supprimer le lien",
     "defineTerm": "Définir « {{term}} »",
     "addTerm": "Ajouter « {{term}} » au vocabulaire",
-    "spellingHint": "⇧ + clic droit : suggestions d’orthographe",
     "pastePlain": "Coller en texte brut",
     "copyPlain": "Copier en texte brut",
     "quoted": "« {{text}} »",
