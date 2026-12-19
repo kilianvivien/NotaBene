@@ -22,6 +22,10 @@
 </p>
 
 <p align="center">
+  <strong>English</strong> · <a href="./README.fr.md">Français</a>
+</p>
+
+<p align="center">
   <a href="#download"><strong>Download</strong></a> ·
   <a href="#whats-new-in-20">What's new</a> ·
   <a href="#features">Features</a> ·
