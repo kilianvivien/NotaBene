@@ -409,6 +409,13 @@ function geminiRequest(call: AiCall): AiRequest {
         maxOutputTokens: call.maxTokens,
         ...(quirks.sendTemperature === false ? {} : { temperature: call.temperature }),
         ...(call.json && !call.tools ? { responseMimeType: 'application/json' } : {}),
+        ...(call.reasoningEffort
+          ? {
+              thinkingConfig: {
+                thinkingLevel: geminiThinkingLevel(call.reasoningEffort),
+              },
+            }
+          : {}),
       },
       ...(call.tools
         ? {
@@ -428,6 +435,20 @@ function geminiRequest(call: AiCall): AiRequest {
         : {}),
     }),
   };
+}
+
+/** Gemini's thinking levels are `minimal`, `low`, `medium`, `high` and, on
+ * Helium, `xhigh`. `minimal` is the nearest to off Gemini offers. Only models
+ * in `GEMINI_REASONING` (`budgets.ts`) are ever sent one. */
+function geminiThinkingLevel(effort: NonNullable<AiCall['reasoningEffort']>): string {
+  switch (effort) {
+    case 'none':
+      return 'minimal';
+    case 'max':
+      return 'xhigh';
+    default:
+      return effort;
+  }
 }
 
 /**
@@ -494,6 +515,7 @@ export function parseToolResponse(
   if (error) throw new Error(error);
 
   throwIfOutputTruncated(payload);
+  throwIfMalformedCall(payload);
   if (!isRecord(payload)) throw new Error('provider returned an empty response');
 
   const calls: AiToolCall[] = [];
@@ -636,6 +658,7 @@ export function parseResponse(provider: ResolvedProvider, body: string): string 
   if (error) throw new Error(error);
 
   throwIfOutputTruncated(payload);
+  throwIfMalformedCall(payload);
   const text = extractText(provider.definition.protocol, payload);
   if (text === null) {
     throw new Error(`could not find text in provider response: ${body.slice(0, 200)}`);
@@ -671,6 +694,19 @@ function throwIfOutputTruncated(payload: unknown): void {
     (isRecord(candidate) && candidate.finishReason === 'MAX_TOKENS')
   )
     throw new ProviderTruncationError();
+}
+
+/** Gemini ends a turn with `MALFORMED_FUNCTION_CALL` and no text when the
+ * model writes a tool call it cannot parse — Helium's notes warn of it for
+ * tool-shaped JSON prompted with no tools declared. Named, so it does not
+ * read as "the model returned nothing". */
+function throwIfMalformedCall(payload: unknown): void {
+  if (!isRecord(payload) || !Array.isArray(payload.candidates)) return;
+  const candidate: unknown = payload.candidates[0];
+  if (isRecord(candidate) && candidate.finishReason === 'MALFORMED_FUNCTION_CALL')
+    throw new Error(
+      'the model wrote a tool call it could not complete (MALFORMED_FUNCTION_CALL)',
+    );
 }
 
 function providerError(payload: unknown): string | null {
@@ -837,7 +873,14 @@ export function parseStreamError(payload: string): string | null {
         );
       }
     }
-    return providerError(frame);
+    const error = providerError(frame);
+    if (error) return error;
+    try {
+      throwIfMalformedCall(frame);
+    } catch (malformed) {
+      return (malformed as Error).message;
+    }
+    return null;
   } catch {
     return null;
   }

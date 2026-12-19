@@ -2838,6 +2838,58 @@ mod tests {
         );
     }
 
+    /// Ask sends the student's question whole, punctuation and elisions
+    /// included, scoped to a course — never its any-word keyword bag, which
+    /// the reader declines. The question must reach the vector scan.
+    #[test]
+    fn a_whole_question_reaches_the_meaning_reader_within_its_course() {
+        use crate::db::semantic::{pending, publish, Embedding};
+        let tmp = temp_store();
+        let store = &tmp.store;
+        store
+            .with(|db| {
+                db.execute_batch(
+                    "INSERT INTO courses (id, name, color, created_at, updated_at)
+                     VALUES ('eco', 'Économie', 'blue', 'now', 'now')",
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        for (id, course) in [("demand", Some("eco")), ("elsewhere", None)] {
+            let mut note = note_with(id, id, "how buyers respond to a change in price");
+            note.course_id = course.map(Into::into);
+            upsert(store, &note).unwrap();
+        }
+        let vector = || Embedding {
+            language: "en".into(),
+            vector: vec![1., 0.],
+        };
+        let batch = pending(store).unwrap();
+        let vectors: Vec<_> = batch.iter().map(|_| Some(vector())).collect();
+        publish(store, "local", &batch, &vectors).unwrap();
+        let question = "qu'est-ce que l'élasticité-prix ?";
+        let query = NoteQuery {
+            scope: Some("live".into()),
+            text: Some(question.into()),
+            course_id: Some(Some("eco".into())),
+            ..Default::default()
+        };
+        assert_eq!(crate::db::semantic::query_text(&query), Some(question));
+        let hits = crate::db::semantic::search(store, &query, "local", &vector()).unwrap();
+        assert_eq!(
+            hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+            ["demand"]
+        );
+        // The keyword bag Ask sends to text search gets nothing here, by design.
+        let any = NoteQuery {
+            text_match: Some("any".into()),
+            ..query
+        };
+        assert!(crate::db::semantic::search(store, &any, "local", &vector())
+            .unwrap()
+            .is_empty());
+    }
+
     #[test]
     fn pdf_hits_are_deduplicated_scoped_and_invalidated() {
         use crate::db::pdf_index::*;

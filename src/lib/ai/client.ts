@@ -11,7 +11,7 @@
  * to be able to change their mind, and a spinner they cannot interrupt is worse
  * than no progress indicator at all.
  */
-import { IMAGE_INPUT_TOKENS } from './budgets';
+import { defaultReasoningEffort, IMAGE_INPUT_TOKENS } from './budgets';
 import { aiTransport, appleFm } from '@/lib/adapters';
 import {
   buildRequest,
@@ -199,7 +199,11 @@ async function attemptCall<T>(
   parse: (provider: ResolvedProvider, body: string) => T,
 ): Promise<T> {
   const streaming = Boolean(options.onToken);
-  const request = buildRequest({ ...call, stream: streaming });
+  const request = buildRequest({
+    ...call,
+    reasoningEffort: call.reasoningEffort ?? defaultReasoningEffort(call.provider),
+    stream: streaming,
+  });
   const controller = new AbortController();
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {

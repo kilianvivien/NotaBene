@@ -216,11 +216,15 @@ export const AI_PROVIDERS: ProviderDefinition[] = [
     requiresKey: true,
     editableBaseUrl: false,
     models: [
+      'gemini-helium',
       'gemini-3.8-flash',
       'gemini-3.7-flash',
       'gemini-3.5-flash',
       'gemini-3.5-flash-lite',
     ],
+    // Helium leads the suggestions but is not the default: changing what an
+    // existing setup is billed for is the student's call. It thinks at `high`
+    // unless a call asks for less (`GEMINI_REASONING` in budgets.ts).
     defaultModel: 'gemini-3.8-flash',
     keyUrl: 'https://aistudio.google.com/apikey',
     nativeTools: true,

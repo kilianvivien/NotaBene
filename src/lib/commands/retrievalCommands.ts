@@ -25,6 +25,7 @@ import {
 import type { ProviderDefinition } from '@/lib/ai/providers';
 import type { DocNode, Note, NoteDoc } from '@/lib/schema';
 import { deriveTurnKeywords } from '@/lib/search/keywords';
+import { semanticSupplements } from '@/lib/search/semantic';
 import { queryNotesCommand, rankNotesCommand, readNoteCommand } from './readCommands';
 import { fail, ok, type CommandResult } from './types';
 
@@ -66,6 +67,7 @@ export async function gatherAskSourcesCommand(
           matchedKeywords: [],
           rawTextScore: 0,
           normalizedTextScore: 0,
+          meaningScore: 0,
           linked: false,
           recencyScore: 0,
           fusedScore: 1,
@@ -104,9 +106,19 @@ export async function gatherAskSourcesCommand(
         : await recentCandidates(courseId);
   if (!candidates.ok) return candidates;
 
+  // Meaning matches only where text search ran: `linked` never searches, and
+  // a question with no content words has no meaning to match either.
+  const meaning =
+    input.scope !== 'linked' && keywords.length
+      ? await meaningCandidates(input.question, courseId)
+      : [];
+
   const linked = await linkedCandidates(anchor);
   if (!linked.ok) return linked;
-  const merged = mergeCandidates(candidates.value, linked.value);
+  const merged = mergeCandidates(
+    addMeaningCandidates(candidates.value, meaning),
+    linked.value,
+  );
 
   // Only fetch documents for notes that could plausibly survive packing —
   // `getNote` is the expensive call in this path.
@@ -122,7 +134,9 @@ export async function gatherAskSourcesCommand(
       withDocs.push({
         candidate,
         doc: note.doc,
-        ...(keywords.length || input.scope === 'linked' ? {} : { reason: 'recent' as const }),
+        ...(keywords.length || input.scope === 'linked'
+          ? {}
+          : { reason: 'recent' as const }),
       });
     }
   }
@@ -176,6 +190,59 @@ async function searchCandidates(
       linked: false,
     })),
   );
+}
+
+/**
+ * Notes the local sentence model finds close to the question that the text
+ * search did not. The question goes whole, not as Ask's keyword bag: the
+ * reader declines an any-word query, and a sentence is what it embeds well.
+ * Its own text exclusion uses the whole question, so a keyword hit can come
+ * back here too; `addMeaningCandidates` keeps the text one. Optional by
+ * design — no adapter method, no model, a rebuilding index or a failure all
+ * leave Ask exactly as text search alone would.
+ */
+async function meaningCandidates(
+  question: string,
+  courseId: string | null | undefined,
+): Promise<Candidate[]> {
+  const matches = await semanticSupplements(
+    {
+      scope: 'live',
+      text: question,
+      ...(courseId === undefined ? {} : { courseId }),
+    },
+    [],
+  );
+  return matches.map((note, rank) => ({
+    noteId: note.id,
+    title: note.title,
+    courseId: note.courseId,
+    updatedAt: note.updatedAt,
+    score: 0,
+    linked: false,
+    meaning: 1 - rank / matches.length,
+    ...(note.semanticBlock === undefined ? {} : { semanticBlock: note.semanticBlock }),
+  }));
+}
+
+/** A note found both ways keeps its text score and gains the meaning signal
+ * — the lowest text hit normalises to zero, and without it would rank below a
+ * note found by meaning alone. A note found only by meaning joins. */
+function addMeaningCandidates(searched: Candidate[], meaning: Candidate[]): Candidate[] {
+  const byId = new Map(meaning.map((candidate) => [candidate.noteId, candidate]));
+  const merged = searched.map((candidate) => {
+    const match = byId.get(candidate.noteId);
+    if (!match) return candidate;
+    byId.delete(candidate.noteId);
+    return {
+      ...candidate,
+      meaning: match.meaning,
+      ...(match.semanticBlock === undefined
+        ? {}
+        : { semanticBlock: match.semanticBlock }),
+    };
+  });
+  return [...merged, ...byId.values()];
 }
 
 /**

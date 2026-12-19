@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { NoteDoc } from '@/lib/schema';
+import type { NoteDoc, TranscriptWord } from '@/lib/schema';
+import { transcriptBlocks } from '@/lib/transcript/document';
+import { docToMarkdown } from '@/editor/markdown';
 import { estimateTokens, MAX_INPUT_TOKENS } from './client';
 import {
   fuseCandidates,
@@ -106,6 +108,79 @@ describe('fuseCandidates', () => {
   });
 });
 
+describe('fuseCandidates with meaning matches', () => {
+  it('ranks the best meaning match with a middling text hit, never above the best', () => {
+    const fused = fuseCandidates(
+      [
+        candidate({ noteId: 'best-text', score: 10 }),
+        candidate({ noteId: 'weak-text', score: 2 }),
+        candidate({ noteId: 'worst-text', score: 1 }),
+        candidate({ noteId: 'meaning', meaning: 1 }),
+      ],
+      'anchor',
+    );
+    expect(fused.map((entry) => entry.noteId)).toEqual([
+      'best-text',
+      'meaning',
+      'weak-text',
+      'worst-text',
+    ]);
+  });
+
+  it('packs a meaning-only note as a meaning source, and a linked one as a link', () => {
+    const packed = packSources(
+      anchor,
+      [
+        { candidate: candidate({ noteId: 'm', meaning: 1 }), doc: paragraphs('m') },
+        {
+          candidate: candidate({ noteId: 'l', meaning: 1, linked: true }),
+          doc: paragraphs('l'),
+        },
+      ],
+      [],
+      10_000,
+    );
+    expect(packed.sources.map((source) => source.reason)).toEqual([
+      'anchor',
+      'meaning',
+      'link',
+    ]);
+    expect(packed.sources[1]!.trace.meaningScore).toBe(1);
+  });
+});
+
+describe('fuseCandidates, meaning and text together', () => {
+  it('ranks a note found both ways above the same note found by meaning alone', () => {
+    const fused = fuseCandidates(
+      [
+        candidate({ noteId: 'top', score: 10 }),
+        candidate({ noteId: 'both', score: 1, meaning: 1 }),
+        candidate({ noteId: 'meaning-only', meaning: 0.9 }),
+      ],
+      'anchor',
+    );
+    expect(fused.map((entry) => entry.noteId)).toEqual(['top', 'both', 'meaning-only']);
+  });
+
+  it('does not rescale text hits when a meaning match arrives', () => {
+    const texts = [
+      candidate({ noteId: 'a', score: 10 }),
+      candidate({ noteId: 'b', score: 4 }),
+      candidate({ noteId: 'c', score: 2 }),
+    ];
+    const before = fuseCandidates(texts, 'anchor');
+    const after = fuseCandidates(
+      [...texts, candidate({ noteId: 'm', meaning: 1 })],
+      'anchor',
+    );
+    for (const id of ['a', 'b', 'c']) {
+      expect(after.find((entry) => entry.noteId === id)!.normalizedTextScore).toBe(
+        before.find((entry) => entry.noteId === id)!.normalizedTextScore,
+      );
+    }
+  });
+});
+
 describe('packSources', () => {
   it('always puts the anchor first and whole', () => {
     const { sources } = packSources(
@@ -197,6 +272,58 @@ describe('headingSectionWindow', () => {
     expect(window?.heading).toBe('Eigenvectors');
     expect(window?.startBlock).toBe(2);
     expect(window?.endBlock).toBe(3);
+  });
+
+  it('centres on the block a meaning match names, over the keywords', () => {
+    const doc = sectioned(
+      ['Valeurs propres', 'valeur '.repeat(60)],
+      ['Transcription', 'le professeur insiste sur la direction '.repeat(10)],
+    );
+    // Block 2 (zero-based) is the second heading; the keyword is in the first.
+    const window = headingSectionWindow(doc, ['valeur'], 200, undefined, 3);
+    expect(window?.heading).toBe('Transcription');
+    expect(headingSectionWindow(doc, ['valeur'], 200)?.heading).toBe('Valeurs propres');
+  });
+
+  it('takes the moment around a matched passage in a transcript too long to send whole', () => {
+    // The shape `transcriptBlocks` writes: one anchored paragraph per stretch
+    // of the lecture, no headings, after a provenance line.
+    const words = (text: string, start: number): TranscriptWord[] =>
+      text.split(' ').map((word, index) => ({
+        text: word,
+        start: start + index * 0.3,
+        end: start + index * 0.3 + 0.3,
+        confidence: 0.95,
+      }));
+    const paragraphs = Array.from({ length: 30 }, (_, index) => ({
+      startMs: index * 40_000,
+      endMs: index * 40_000 + 30_000,
+      words: words(
+        index === 20
+          ? 'the demand curve barely moves when the price rises for insulin'
+          : `filler sentence number ${index} about nothing in particular at all today`,
+        index * 40,
+      ),
+    }));
+    const doc: NoteDoc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Transcript of lecture 3' }],
+        },
+        ...transcriptBlocks(paragraphs, 'rec-1').blocks,
+      ],
+    };
+    // Paragraph 20 is block 21; `semanticBlock` would carry 22, one-based.
+    const window = headingSectionWindow(doc, [], 80, undefined, 21);
+    expect(window).not.toBeNull();
+    expect(window!.startBlock).toBeLessThanOrEqual(21);
+    expect(window!.endBlock).toBeGreaterThanOrEqual(21);
+    expect(window!.endBlock - window!.startBlock).toBeLessThan(doc.content.length - 1);
+    expect(docToMarkdown(window!.doc)).toContain('insulin');
+    // Without a named passage an unheaded note is still never sliced.
+    expect(headingSectionWindow(doc, ['insulin'], 80)).toBeNull();
   });
 
   it('grows outwards by complete sections when the budget allows', () => {

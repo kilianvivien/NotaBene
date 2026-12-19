@@ -352,8 +352,15 @@ Phase L notes worth knowing before touching it:
   on more than one model before and after changing a tool's shape.
 - Reasoning levels per model live in `MISTRAL_REASONING` (`budgets.ts`),
   probed, because an unsupported level is a 400. Settings' *Automatic /
-  Light / Thorough* map through it; a truncated agent turn is retried once at
-  the lightest level, or with twice the room.
+  Light / Thorough* map through these tables. A truncated agent turn is
+  retried once at the lightest level, or with twice the room.
+  `GEMINI_REASONING` holds Gemini Helium's levels, taken from Google's
+  notes rather than a probe. They go out as `thinkingConfig.thinkingLevel`
+  (`none` → `minimal`, `max` → `xhigh`). Google documents that field only
+  for its Interactions API, so the generateContent spelling is unconfirmed.
+  Helium defaults to `high`, so a call that names no level gets its `auto`
+  level (`defaultReasoningEffort`). Mistral calls that name none still
+  send none.
 - Calendars (`src/lib/export/ics.ts`, `src/lib/import/ics.ts`) write `VEVENT`s
   in floating local time with `UID:task-{id}@notabene`; local midnight means
   all-day. Import is strict and bounded, maps only rules that fit the three
@@ -608,6 +615,14 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   A summary with `semanticBlock` carries a meaning match. Positive values
   are one-based transcript blocks. Zero denotes a note or a `pdfHit` page.
   Saved searches, exports and default MCP queries keep their text semantics.
+  Ask at course or library scope adds meaning matches to its text
+  candidates. It sends the question whole, since the reader refuses
+  `textMatch: 'any'`. Matches fuse by rank at `MEANING_SHARE`. Meaning-only
+  rows stay out of the text min-max. A note found both ways keeps both
+  signals. When a matched transcript passage is too long to send whole,
+  Ask sends the blocks around `semanticBlock`. Without a named passage,
+  an unheaded note is never sliced. `note` and `linked` never ask the
+  reader.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
   sentence embeddings (bounded excerpts over stdin, no downloads).
