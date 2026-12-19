@@ -59,6 +59,13 @@ interface ItemPresentation {
   swatch?: string;
   /** Display form of the keyboard equivalent, right-aligned as in a menu bar. */
   shortcut?: string;
+  /** A toggle's state — "Bullet list" while the caret is in one. Drawn as a
+   * trailing check so it does not give every row a leading check column, which
+   * `selected` (a value list) does. */
+  checked?: boolean;
+  /** Quiet secondary text on the right, read by assistive technology unlike
+   * `shortcut` — a model's id beside its display name, "Recommended". */
+  detail?: string;
 }
 
 export type ContextMenuItem = ItemPresentation &
@@ -107,6 +114,7 @@ export function ContextMenu({
   footer,
   retainFocus = false,
   openedByKeyboard = false,
+  align = 'start',
   parent,
 }: {
   point: ContextPoint;
@@ -124,6 +132,9 @@ export function ContextMenu({
   /** Opened with the Menu key or ⇧F10: highlight the first row and take focus
    * so VoiceOver reads it. A pointer-opened menu highlights nothing. */
   openedByKeyboard?: boolean;
+  /** `end` puts the menu's right edge at `point.x`: a menu dropped from a
+   * button at the right of a toolbar opens towards the content, not off it. */
+  align?: 'start' | 'end';
   parent?: ParentMenu;
 }) {
   const tree = useRef<HTMLDivElement>(null);
@@ -370,15 +381,17 @@ export function ContextMenu({
       return;
     }
     const x =
-      point.x + width + MARGIN > window.innerWidth
-        ? Math.max(MARGIN, point.x - width)
-        : point.x;
+      align === 'end'
+        ? Math.max(MARGIN, Math.min(point.x - width, window.innerWidth - width - MARGIN))
+        : point.x + width + MARGIN > window.innerWidth
+          ? Math.max(MARGIN, point.x - width)
+          : point.x;
     const y =
       point.y + height + MARGIN > window.innerHeight
         ? Math.max(MARGIN, point.y - height)
         : point.y;
     setPosition({ x, y });
-  }, [point.x, point.y, parentLeft]);
+  }, [point.x, point.y, parentLeft, align]);
 
   useLayoutEffect(() => {
     if (active)
@@ -495,8 +508,20 @@ export function ContextMenu({
               id={menuItemId(entry.id)}
               type="button"
               tabIndex={-1}
-              role={checkable ? 'menuitemradio' : 'menuitem'}
-              aria-checked={checkable ? entry.selected === true : undefined}
+              role={
+                checkable
+                  ? 'menuitemradio'
+                  : entry.checked !== undefined
+                    ? 'menuitemcheckbox'
+                    : 'menuitem'
+              }
+              aria-checked={
+                checkable
+                  ? entry.selected === true
+                  : entry.checked !== undefined
+                    ? entry.checked
+                    : undefined
+              }
               aria-disabled={entry.disabled || undefined}
               aria-haspopup={entry.submenu ? 'menu' : undefined}
               aria-expanded={entry.submenu ? branch?.id === entry.id : undefined}
@@ -543,18 +568,42 @@ export function ContextMenu({
                 )
               )}
               <span className="truncate">{entry.label}</span>
-              {entry.submenu && (
-                <ChevronRight size={13} className="ml-auto shrink-0" aria-hidden />
-              )}
-              {entry.shortcut && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    'ml-auto pl-5 text-[12px] tracking-wide',
-                    lit(entry.id) ? 'opacity-80' : 'text-nb-text-3',
+              {(entry.detail || entry.checked || entry.submenu || entry.shortcut) && (
+                <span className="ml-auto flex min-w-0 shrink-0 items-center gap-2.5 pl-4">
+                  {entry.detail && (
+                    <span
+                      className={cn(
+                        'max-w-[140px] truncate text-[11.5px]',
+                        lit(entry.id) ? 'opacity-80' : 'text-nb-text-3',
+                      )}
+                    >
+                      {entry.detail}
+                    </span>
                   )}
-                >
-                  {entry.shortcut}
+                  {entry.checked && (
+                    <Check
+                      size={13}
+                      aria-hidden
+                      className={cn(
+                        'shrink-0',
+                        !lit(entry.id) && 'text-[var(--nb-accent)]',
+                      )}
+                    />
+                  )}
+                  {entry.shortcut && (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'text-[12px] tracking-wide',
+                        lit(entry.id) ? 'opacity-80' : 'text-nb-text-3',
+                      )}
+                    >
+                      {entry.shortcut}
+                    </span>
+                  )}
+                  {entry.submenu && (
+                    <ChevronRight size={13} className="shrink-0" aria-hidden />
+                  )}
                 </span>
               )}
             </button>

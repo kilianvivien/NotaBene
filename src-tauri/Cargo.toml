@@ -130,7 +130,7 @@ objc2-vision = { version = "0.3", default-features = false, features = [
 strip = "none"
 
 [dev-dependencies]
-ts-rs = { version = "12", features = ["no-serde-warnings","serde-json-impl"] }
+ts-rs = { version = "12", features = ["no-serde-warnings", "serde-json-impl"] }
 syn = { version = "2", features = ["full"] }
 heck = "0.5"
 notabene-core = { path = "core", features = ["bindings"] }

@@ -13,6 +13,7 @@ export {
   type ContextToolbarItem,
 } from './ContextMenu';
 export { GlassScrollArea } from './GlassScrollArea';
+export { useScrollEdges } from './useScrollEdges';
 export { ModalOverlay } from './ModalOverlay';
 export { Dialog } from './Dialog';
 export { FieldNote, FieldRow, FieldSection, FieldToggle } from './Field';

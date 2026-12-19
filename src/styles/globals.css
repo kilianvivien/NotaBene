@@ -681,6 +681,60 @@ html[data-focus='true'] .nb-popover.nb-status-capsule {
   }
 }
 
+/* Rows fading out where a scroller cuts them off, for a scroller over real
+ * window material (the sidebar) where a painted gradient could never match
+ * what shows through. The mask fades the content itself, so it goes soft into
+ * whatever is behind it. The lengths are registered so the fade eases in as
+ * scrolling starts instead of snapping. */
+@property --nb-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --nb-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.nb-edge-mask {
+  --nb-fade-top: 0px;
+  --nb-fade-bottom: 0px;
+  /* Eased stops rather than a straight ramp: a linear fade leaves a visible
+   * band where it meets solid content. */
+  --nb-edge-mask: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgb(0 0 0 / 35%) calc(var(--nb-fade-top) * 0.4),
+    rgb(0 0 0 / 80%) calc(var(--nb-fade-top) * 0.75),
+    #000 var(--nb-fade-top),
+    #000 calc(100% - var(--nb-fade-bottom)),
+    rgb(0 0 0 / 80%) calc(100% - var(--nb-fade-bottom) * 0.75),
+    rgb(0 0 0 / 35%) calc(100% - var(--nb-fade-bottom) * 0.4),
+    transparent 100%
+  );
+
+  -webkit-mask-image: var(--nb-edge-mask);
+  mask-image: var(--nb-edge-mask);
+}
+
+.nb-edge-mask[data-fade-top] {
+  --nb-fade-top: 28px;
+}
+
+.nb-edge-mask[data-fade-bottom] {
+  --nb-fade-bottom: 28px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nb-edge-mask {
+    transition:
+      --nb-fade-top var(--nb-t-fast) var(--nb-ease-out),
+      --nb-fade-bottom var(--nb-t-fast) var(--nb-ease-out);
+  }
+}
+
 .nb-accent-picker {
   display: flex;
   padding: 3px;

@@ -41,7 +41,7 @@ export function TaskDialog() {
   // still sitting there.
   useEffect(() => {
     if (!draft) return;
-    setTitle('');
+    setTitle(draft.title ?? '');
     setCourseId(draft.courseId ?? '');
     setPriority('none');
     setDueAt(null);

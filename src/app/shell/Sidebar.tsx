@@ -18,7 +18,12 @@ import {
   Waypoints,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ContextMenu, GlassIconButton, type ContextPoint } from '@/components/glass';
+import {
+  ContextMenu,
+  GlassIconButton,
+  useScrollEdges,
+  type ContextPoint,
+} from '@/components/glass';
 import { dialog } from '@/lib/adapters';
 import {
   createNoteCommand,
@@ -134,6 +139,7 @@ export function Sidebar() {
   const [editingSearch, setEditingSearch] = useState<SavedSearch | 'new' | null>(null);
   const [editingSection, setEditingSection] = useState<Section | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
+  const edges = useScrollEdges<HTMLElement>();
 
   const closeMenu = useCallback(() => setMenu(null), []);
 
@@ -243,7 +249,8 @@ export function Sidebar() {
     <>
       <nav
         aria-label={t('sidebar.courses')}
-        className="flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3"
+        {...edges}
+        className="nb-edge-mask flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3"
       >
         <NowLine />
         <ul className="flex flex-col gap-px">

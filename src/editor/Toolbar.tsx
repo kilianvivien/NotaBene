@@ -28,9 +28,17 @@ import {
   Volume2,
   Superscript,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { EditorCommand } from './commandBridge';
+import {
+  ContextMenu,
+  type ContextMenuEntry,
+  type ContextPoint,
+} from '@/components/glass';
+import { commandShortcut } from '@/app/shell/useCommandSearch';
+import { APP_COMMANDS, type AppCommandId } from '@/lib/commands/appCommands';
 import { useSpeechStore } from '@/lib/state/speechStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { cn } from '@/lib/utils/cn';
@@ -160,140 +168,124 @@ function ReadAloudButton({ editor }: { editor: Editor }) {
 
 export function Toolbar({ editor, run }: ToolbarProps) {
   const { t } = useTranslation();
-  const [moreOpen, setMoreOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
+  // The overflow is the same menu as a right-click — one look, one keyboard
+  // model, and the editor keeps its selection while it is open.
+  const [more, setMore] = useState<ContextPoint | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const documentMapVisible = useUiStore((state) => state.documentMapVisible);
   const toggleDocumentMap = useUiStore((state) => state.toggleDocumentMap);
 
-  useEffect(() => {
-    if (!moreOpen) return;
-    const close = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setMoreOpen(false);
-    };
-    // Escape closes it without moving the caret: the menu is opened mid-sentence
-    // and dismissing it should not cost the writer their place.
-    const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMoreOpen(false);
-    };
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', key);
-    };
-  }, [moreOpen]);
+  function toggleMore() {
+    if (more) {
+      setMore(null);
+      return;
+    }
+    const rect = moreButton.current?.getBoundingClientRect();
+    if (rect) setMore({ x: rect.right, y: rect.bottom + 6 });
+  }
+
+  const shortcut = (id: AppCommandId) =>
+    commandShortcut(APP_COMMANDS[id].accelerator) || undefined;
+  const item = (
+    id: string,
+    label: string,
+    icon: typeof List,
+    onSelect: () => void,
+    options: { command?: AppCommandId; checked?: boolean } = {},
+  ): ContextMenuEntry => ({
+    id,
+    label,
+    icon,
+    onSelect,
+    checked: options.checked,
+    shortcut: options.command ? shortcut(options.command) : undefined,
+  });
 
   /**
-   * The overflow menu is a labelled list, not a grid of clipped words: two
-   * columns at a fixed width truncated "Show document map" to "Show the ..."
-   * and made every long-form action unreadable. Grouping also gives the list a
-   * shape — lists, then blocks, then things you insert, then the view toggle —
-   * so the eye lands on a section rather than scanning fourteen equal rows.
+   * Grouped, not a grid of clipped words: two columns at a fixed width
+   * truncated "Show document map" to "Show the ..." Grouping also gives the
+   * list a shape — lists, then blocks, then things you insert, then the view
+   * toggle — so the eye lands on a section rather than scanning equal rows.
    */
-  const menuGroups: {
-    id: string;
-    items: {
-      label: string;
-      icon: typeof List;
-      action(): void;
-      active?: boolean;
-    }[];
-  }[] = [
-    {
-      id: 'lists',
-      items: [
-        {
-          label: t('editor.bulletList'),
-          icon: List,
-          action: () => editor.chain().focus().toggleBulletList().run(),
-          active: editor.isActive('bulletList'),
-        },
-        {
-          label: t('editor.orderedList'),
-          icon: ListOrdered,
-          action: () => editor.chain().focus().toggleOrderedList().run(),
-          active: editor.isActive('orderedList'),
-        },
-        {
-          label: t('editor.taskList'),
-          icon: CheckSquare,
-          action: () => editor.chain().focus().toggleTaskList().run(),
-          active: editor.isActive('taskList'),
-        },
-      ],
-    },
-    {
-      id: 'blocks',
-      items: [
-        {
-          label: t('editor.quote'),
-          icon: Quote,
-          action: () => editor.chain().focus().toggleBlockquote().run(),
-          active: editor.isActive('blockquote'),
-        },
-        {
-          label: t('menu.callout'),
-          icon: MessageSquareWarning,
-          action: () => run('callout'),
-        },
-        {
-          label: t('menu.code'),
-          icon: Code2,
-          action: () => run('code'),
-          active: editor.isActive('code'),
-        },
-        { label: t('menu.math'), icon: Sigma, action: () => run('math') },
-        { label: t('menu.table'), icon: Table2, action: () => run('table') },
-      ],
-    },
-    {
-      id: 'insert',
-      items: [
-        {
-          label: t('menu.link'),
-          icon: Link2,
-          action: () => run('link'),
-          active: editor.isActive('link'),
-        },
-        { label: t('menu.date'), icon: CalendarDays, action: () => run('date') },
-        { label: t('wikipedia.menu'), icon: BookOpen, action: () => run('wikipedia') },
-        { label: t('define.menu'), icon: BookA, action: () => run('define') },
-        { label: t('menu.image'), icon: Image, action: () => run('image') },
-        { label: t('menu.drawing'), icon: PencilRuler, action: () => run('drawing') },
-        {
-          label: t('longForm.footnote'),
-          icon: Superscript,
-          action: () => run('footnote'),
-        },
-        {
-          label: t('longForm.endnote'),
-          icon: BookMarked,
-          action: () => run('endnote'),
-        },
-      ],
-    },
-    {
-      id: 'view',
-      items: [
-        {
-          label: t(
-            documentMapVisible ? 'longForm.hideDocumentMap' : 'longForm.showDocumentMap',
-          ),
-          icon: ListTree,
-          action: toggleDocumentMap,
-          active: documentMapVisible,
-        },
-      ],
-    },
+  const moreItems: ContextMenuEntry[] = [
+    item(
+      'bulletList',
+      t('editor.bulletList'),
+      List,
+      () => editor.chain().focus().toggleBulletList().run(),
+      { checked: editor.isActive('bulletList') },
+    ),
+    item(
+      'orderedList',
+      t('editor.orderedList'),
+      ListOrdered,
+      () => editor.chain().focus().toggleOrderedList().run(),
+      { checked: editor.isActive('orderedList') },
+    ),
+    item(
+      'taskList',
+      t('editor.taskList'),
+      CheckSquare,
+      () => editor.chain().focus().toggleTaskList().run(),
+      { checked: editor.isActive('taskList') },
+    ),
+    null,
+    item(
+      'quote',
+      t('editor.quote'),
+      Quote,
+      () => editor.chain().focus().toggleBlockquote().run(),
+      { checked: editor.isActive('blockquote') },
+    ),
+    item('callout', t('menu.callout'), MessageSquareWarning, () => run('callout'), {
+      command: 'insert.callout',
+    }),
+    item('code', t('menu.code'), Code2, () => run('code'), {
+      command: 'format.code',
+      checked: editor.isActive('code'),
+    }),
+    item('math', t('menu.math'), Sigma, () => run('math'), { command: 'insert.math' }),
+    item('table', t('menu.table'), Table2, () => run('table'), {
+      command: 'insert.table',
+    }),
+    null,
+    item('link', t('menu.link'), Link2, () => run('link'), {
+      command: 'insert.link',
+      checked: editor.isActive('link'),
+    }),
+    item('date', t('menu.date'), CalendarDays, () => run('date'), {
+      command: 'insert.date',
+    }),
+    item('wikipedia', t('wikipedia.menu'), BookOpen, () => run('wikipedia'), {
+      command: 'insert.wikipedia',
+    }),
+    item('define', t('define.menu'), BookA, () => run('define'), {
+      command: 'ai.define',
+    }),
+    item('image', t('menu.image'), Image, () => run('image'), {
+      command: 'insert.image',
+    }),
+    item('drawing', t('menu.drawing'), PencilRuler, () => run('drawing'), {
+      command: 'insert.drawing',
+    }),
+    item('footnote', t('longForm.footnote'), Superscript, () => run('footnote'), {
+      command: 'insert.footnote',
+    }),
+    item('endnote', t('longForm.endnote'), BookMarked, () => run('endnote'), {
+      command: 'insert.endnote',
+    }),
+    null,
+    item(
+      'documentMap',
+      t(documentMapVisible ? 'longForm.hideDocumentMap' : 'longForm.showDocumentMap'),
+      ListTree,
+      toggleDocumentMap,
+      { command: 'view.documentMap' },
+    ),
   ];
 
   return (
-    <div
-      ref={root}
-      className="nb-editor-toolbar"
-      role="toolbar"
-      aria-label={t('editor.toolbar')}
-    >
+    <div className="nb-editor-toolbar" role="toolbar" aria-label={t('editor.toolbar')}>
       <label className="nb-block-select">
         <span className="sr-only">{t('editor.blockStyle')}</span>
         <select
@@ -383,10 +375,11 @@ export function Toolbar({ editor, run }: ToolbarProps) {
         title={t('editor.moreFormatting')}
         aria-label={t('editor.moreFormatting')}
         aria-haspopup="menu"
-        aria-expanded={moreOpen}
+        aria-expanded={more !== null}
+        ref={moreButton}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setMoreOpen((open) => !open)}
-        className={cn('nb-editor-tool', moreOpen && 'is-active')}
+        onClick={toggleMore}
+        className={cn('nb-editor-tool', more && 'is-active')}
       >
         <MoreHorizontal size={15} />
       </button>
@@ -395,37 +388,21 @@ export function Toolbar({ editor, run }: ToolbarProps) {
 
       <ReadAloudButton editor={editor} />
 
-      {moreOpen && (
-        <div
-          className="nb-popover nb-popover-scrolls nb-format-menu"
-          role="menu"
-          aria-label={t('editor.moreFormatting')}
-        >
-          {menuGroups.map((group, groupIndex) => (
-            <div key={group.id} role="group" className="nb-format-menu-group">
-              {groupIndex > 0 && (
-                <span className="nb-format-menu-divider" role="separator" />
-              )}
-              {group.items.map(({ label, icon: Icon, action, active }) => (
-                <button
-                  type="button"
-                  key={label}
-                  role="menuitem"
-                  aria-pressed={active || undefined}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    action();
-                    setMoreOpen(false);
-                  }}
-                >
-                  <Icon size={14} aria-hidden />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+      {more &&
+        // Portalled: a backdrop-filter on the toolbar would otherwise become
+        // the containing block of the menu's `position: fixed`.
+        createPortal(
+          <ContextMenu
+            point={more}
+            align="end"
+            items={moreItems}
+            // Also swallows the click that dismisses it, so a second click on
+            // the button closes the menu rather than reopening it.
+            retainFocus
+            onClose={() => setMore(null)}
+          />,
+          document.body,
+        )}
 
       {/* Table controls are not here: they live in `TableControls`, pinned to
           the table itself, because a control that acts on a cell belongs

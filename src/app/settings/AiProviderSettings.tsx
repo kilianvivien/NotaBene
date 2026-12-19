@@ -53,6 +53,7 @@ import {
 } from '@/lib/ai';
 import { quickReasoningEffort } from '@/lib/ai/budgets';
 import { useAiStore } from '@/lib/state/aiStore';
+import { ModelPicker } from './ModelPicker';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useAppleFmStore } from '@/lib/state/appleFmStore';
 import { cn } from '@/lib/utils/cn';
@@ -646,7 +647,6 @@ function FeatureRow({
     });
   }
 
-  const listId = `nb-models-${feature}`;
   // The suggestion list follows whichever provider the row is *pointing at* —
   // the one explicitly chosen, or the one resolution fell through to.
   const listed = choice?.providerId
@@ -671,33 +671,17 @@ function FeatureRow({
           </option>
         ))}
       </GlassSelect>
-      <input
-        list={listId}
-        spellCheck={false}
-        aria-label={t('ai.model')}
-        title={fromRuntime ? t('ai.detectedHint', { model: modelName }) : undefined}
+      <ModelPicker
+        provider={listed ?? undefined}
+        models={listed ? modelsFor(listed, settings, detected, feature) : []}
+        recommended={(listed && listed.featureSuggestions?.[feature]) || []}
+        loaded={(listed && detected[listed.id]?.loaded) || []}
         value={choice?.model ?? ''}
-        placeholder={modelName || t('ai.modelPlaceholder')}
-        onChange={(event) =>
-          choose(choice?.providerId ?? definition?.id ?? '', event.target.value)
-        }
+        resolvedName={modelName}
+        fromRuntime={fromRuntime}
         disabled={!choice?.providerId && !definition}
-        className={cn(
-          'h-7 min-w-0 rounded-full border border-[var(--nb-control-border)]',
-          'bg-[var(--nb-control-surface)] px-2 text-[12px] disabled:opacity-40',
-          // A detected id is a real answer, not the grey nothing a placeholder
-          // usually is, so the row stops looking unfilled.
-          fromRuntime &&
-            'border-[color-mix(in_srgb,var(--nb-success)_40%,var(--nb-control-border))] placeholder:text-[var(--nb-success)]',
-        )}
+        onChange={(next) => choose(choice?.providerId ?? definition?.id ?? '', next)}
       />
-      <datalist id={listId}>
-        {listed
-          ? modelsFor(listed, settings, detected, feature).map((entry) => (
-              <option key={entry} value={entry} />
-            ))
-          : null}
-      </datalist>
     </div>
   );
 }

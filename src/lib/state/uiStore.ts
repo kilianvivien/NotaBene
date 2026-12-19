@@ -80,6 +80,8 @@ export interface TaskDraft {
   parentId?: string;
   courseId?: string;
   noteIds?: string[];
+  /** Seeds the title field — the passage a task was made from. */
+  title?: string;
 }
 
 /** A sitting at the desk. `startWords` is the note's word count on entry, so

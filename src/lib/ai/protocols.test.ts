@@ -41,6 +41,40 @@ function bodyOf(
 }
 
 describe('openAiRequest', () => {
+  it.each(['mistral-5-0-flash', 'mistral-5-0-nano'])(
+    'lets reasoning control sampling for %s across Ask, Agent and web search',
+    (model) => {
+      const call: AiCall = {
+        provider: resolved('mistral', model),
+        messages: [{ role: 'user', content: 'Quels sont les points clés ?' }],
+        maxTokens: 256,
+        temperature: 0.2,
+        json: false,
+        stream: true,
+      };
+      const chat = JSON.parse(buildRequest(call).body!);
+      expect(chat).not.toHaveProperty('temperature');
+      const structured = {
+        ...call,
+        stream: false,
+        temperature: 0,
+        reasoningEffort: 'low' as const,
+      };
+      const tools = JSON.parse(buildRequest(structured).body!);
+      expect(tools.reasoning_effort).toBe('low');
+      const agent = JSON.parse(buildRequest({ ...structured, responses: true }).body!);
+      expect(agent.reasoning).toEqual({ effort: 'low' });
+      const web = JSON.parse(
+        buildRequest({ ...call, stream: false, webSearch: true }).body!,
+      );
+      expect(web.completion_args).toEqual({ max_tokens: 256 });
+      for (const body of [tools, agent]) {
+        expect(body).not.toHaveProperty('temperature');
+        expect(body).not.toHaveProperty('top_p');
+      }
+    },
+  );
+
   it.each([false, true])(
     'pairs Mistral greedy sampling with top_p 1 (responses: %s)',
     (responses) => {

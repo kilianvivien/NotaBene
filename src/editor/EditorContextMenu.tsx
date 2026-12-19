@@ -36,7 +36,32 @@ import {
   PenLine,
   BookA,
   BookPlus,
+  BookMarked,
+  BookOpen,
   CalendarDays,
+  CheckSquare,
+  Code2,
+  Heading1,
+  Heading2,
+  Heading3,
+  Image,
+  List,
+  ListOrdered,
+  ListTodo,
+  MessageSquareWarning,
+  Pilcrow,
+  PencilRuler,
+  Quote,
+  RemoveFormatting,
+  Search,
+  Sigma,
+  Strikethrough,
+  Superscript,
+  Table2,
+  Type,
+  Plus,
+  Repeat2,
+  WholeWord,
 } from 'lucide-react';
 import {
   ContextMenu,
@@ -344,30 +369,188 @@ export function EditorContextMenu({ editor }: { editor: Editor }) {
         ]
       : [];
 
-  // Ordered as a macOS text menu is: what you can learn about the words
-  // first, then the clipboard, then what you can do to them.
-  const items: ContextMenuEntry[] = selected
+  const plainText = selected
+    ? state.doc.textBetween(state.selection.from, state.selection.to, '\n').trim()
+    : '';
+  const note = useEditorStore.getState().note;
+
+  const block = (
+    id: string,
+    label: string,
+    icon: typeof Bold,
+    active: boolean,
+    apply: () => boolean,
+  ): ContextMenuEntry => ({
+    id,
+    label,
+    icon,
+    checked: active,
+    onSelect: () => {
+      apply();
+    },
+  });
+  const heading = (level: 1 | 2 | 3) => editor.isActive('heading', { level });
+  const turnInto: ContextMenuEntry = {
+    id: 'turnInto',
+    icon: Repeat2,
+    label: t('contextMenu.turnInto'),
+    submenu: [
+      block(
+        'turn-paragraph',
+        t('editor.paragraph'),
+        Pilcrow,
+        editor.isActive('paragraph') &&
+          !editor.isActive('bulletList') &&
+          !editor.isActive('orderedList') &&
+          !editor.isActive('taskList') &&
+          !editor.isActive('blockquote'),
+        () => editor.chain().focus().setParagraph().run(),
+      ),
+      ...([1, 2, 3] as const).map((level) =>
+        block(
+          `turn-h${level}`,
+          t('editor.heading', { level }),
+          [Heading1, Heading2, Heading3][level - 1]!,
+          heading(level),
+          () => editor.chain().focus().toggleHeading({ level }).run(),
+        ),
+      ),
+      null,
+      block(
+        'turn-bullet',
+        t('editor.bulletList'),
+        List,
+        editor.isActive('bulletList'),
+        () => editor.chain().focus().toggleBulletList().run(),
+      ),
+      block(
+        'turn-ordered',
+        t('editor.orderedList'),
+        ListOrdered,
+        editor.isActive('orderedList'),
+        () => editor.chain().focus().toggleOrderedList().run(),
+      ),
+      block(
+        'turn-task',
+        t('editor.taskList'),
+        CheckSquare,
+        editor.isActive('taskList'),
+        () => editor.chain().focus().toggleTaskList().run(),
+      ),
+      block('turn-quote', t('editor.quote'), Quote, editor.isActive('blockquote'), () =>
+        editor.chain().focus().toggleBlockquote().run(),
+      ),
+    ],
+  };
+
+  const mark = (id: AppCommandId, icon: typeof Bold, name: string): ContextMenuEntry => ({
+    ...(appItem(id, icon) as Exclude<ContextMenuEntry, null>),
+    checked: editor.isActive(name),
+  });
+  const format: ContextMenuEntry = {
+    id: 'format',
+    icon: Type,
+    label: t('contextMenu.format'),
+    submenu: [
+      mark('format.bold', Bold, 'bold'),
+      mark('format.italic', Italic, 'italic'),
+      mark('format.underline', Underline, 'underline'),
+      {
+        id: 'strike',
+        icon: Strikethrough,
+        label: t('contextMenu.strike'),
+        checked: editor.isActive('strike'),
+        onSelect: () => {
+          editor.chain().focus().toggleStrike().run();
+        },
+      },
+      mark('format.highlight', Highlighter, 'highlight'),
+      mark('format.code', Code2, 'code'),
+      null,
+      {
+        id: 'clearFormatting',
+        icon: RemoveFormatting,
+        label: t('contextMenu.clearFormatting'),
+        onSelect: () => {
+          editor.chain().focus().unsetAllMarks().run();
+        },
+      },
+    ],
+  };
+
+  const insert: ContextMenuEntry = {
+    id: 'insert',
+    icon: Plus,
+    label: t('contextMenu.insert'),
+    submenu: [
+      ...(onLink ? [] : [appItem('insert.link', Link2)]),
+      appItem('insert.date', CalendarDays),
+      null,
+      appItem('insert.table', Table2),
+      appItem('insert.callout', MessageSquareWarning),
+      appItem('insert.math', Sigma),
+      null,
+      appItem('insert.image', Image),
+      appItem('insert.drawing', PencilRuler),
+      null,
+      appItem('insert.footnote', Superscript),
+      appItem('insert.endnote', BookMarked),
+      appItem('insert.wikipedia', BookOpen),
+    ],
+  };
+
+  const lookUp: ContextMenuEntry[] = shortTerm
     ? [
-        ...(editable && shortTerm
+        ...(editable
           ? [
               appItem('ai.define', BookA, {
                 label: t('contextMenu.defineTerm', { term: termLabel }),
               }),
-              ...(useEditorStore.getState().note?.courseId
+              ...(note?.courseId
                 ? [
                     appItem('vocabulary.addWord', BookPlus, {
                       label: t('contextMenu.addTerm', { term: termLabel }),
                     }),
                   ]
                 : []),
-              null,
             ]
           : []),
+        {
+          id: 'searchNotes',
+          icon: Search,
+          label: t('contextMenu.searchNotes', { term: termLabel }),
+          onSelect: () => useUiStore.getState().setSearchQuery(term),
+        },
+        null,
+      ]
+    : [];
+
+  // Ordered as a macOS text menu is: what you can learn about the words
+  // first, then the clipboard, then what you can do to them.
+  const items: ContextMenuEntry[] = selected
+    ? [
+        ...lookUp,
         ...(editable ? [clipboard('cut')] : []),
         clipboard('copy'),
+        ...(text
+          ? [
+              {
+                id: 'copyPlain',
+                icon: ClipboardType,
+                label: t('contextMenu.copyPlain'),
+                onSelect: () => {
+                  navigator.clipboard
+                    .writeText(plainText)
+                    .catch(() => notice('contextMenu.clipboardFailed'));
+                },
+              },
+            ]
+          : []),
         ...pasteItems,
         null,
         ...linkItems,
+        null,
+        ...(editable ? [format, turnInto] : []),
         null,
         ...(editable && text
           ? [
@@ -381,9 +564,40 @@ export function EditorContextMenu({ editor }: { editor: Editor }) {
               }),
             ]
           : []),
+        null,
+        ...(text && note
+          ? [
+              {
+                id: 'newTask',
+                icon: ListTodo,
+                label: t('contextMenu.newTask'),
+                onSelect: () =>
+                  useUiStore.getState().openTaskDialog({
+                    // A task title is a line, not the paragraph it came from.
+                    title: plainText.replace(/\s+/g, ' ').slice(0, 200),
+                    courseId: note.courseId ?? undefined,
+                    noteIds: [note.id],
+                  }),
+              },
+            ]
+          : []),
       ]
     : [
         ...pasteItems,
+        {
+          id: 'selectParagraph',
+          icon: WholeWord,
+          label: t('contextMenu.selectParagraph'),
+          onSelect: () => {
+            const { $from } = editor.state.selection;
+            if (!$from.parent.isTextblock || !$from.parent.content.size) return;
+            editor
+              .chain()
+              .focus()
+              .setTextSelection({ from: $from.start(), to: $from.end() })
+              .run();
+          },
+        },
         {
           id: 'selectAll',
           icon: TextSelect,
@@ -396,13 +610,19 @@ export function EditorContextMenu({ editor }: { editor: Editor }) {
         null,
         ...linkItems,
         null,
-        ...(editable
-          ? [
-              ...(onLink ? [] : [appItem('insert.link', Link2)]),
-              appItem('insert.date', CalendarDays),
-            ]
-          : []),
+        ...(editable ? [insert, turnInto] : []),
       ];
+
+  const headerText = plainText
+    ? t('contextMenu.quoted', {
+        text:
+          plainText.length > 48
+            ? `${plainText.slice(0, 47).replace(/\s+/g, ' ').trimEnd()}…`
+            : plainText.replace(/\s+/g, ' '),
+      })
+    : heading(1) || heading(2) || heading(3)
+      ? t('editor.heading', { level: heading(1) ? 1 : heading(2) ? 2 : 3 })
+      : undefined;
 
   const formats = [
     { id: 'format.bold', mark: 'bold', icon: Bold },
@@ -437,6 +657,7 @@ export function EditorContextMenu({ editor }: { editor: Editor }) {
         retainFocus
         openedByKeyboard={menu.keyboard}
         toolbar={toolbar}
+        header={headerText}
         footer={editable ? t('contextMenu.spellingHint') : undefined}
       />
     </div>,
