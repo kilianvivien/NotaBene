@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FieldSection } from '@/components/glass';
 import { MAX_AGENT_INSTRUCTIONS, useSettingsStore } from '@/lib/state/settingsStore';
 
 export function AgentInstructionsSettings() {
@@ -16,15 +17,14 @@ export function AgentInstructionsSettings() {
   useEffect(() => setDraft(saved), [saved]);
 
   return (
-    <section data-field-anchor="agentInstructions" className="flex flex-col gap-1.5">
-      <label htmlFor="nb-agent-instructions" className="text-[13px] font-semibold">
-        {t('agent.instructions.title')}
-      </label>
-      <p className="text-[11px] leading-snug text-nb-text-3">
-        {t('agent.instructions.hint')}
-      </p>
+    <FieldSection
+      anchor="agentInstructions"
+      title={t('agent.instructions.title')}
+      description={t('agent.instructions.hint')}
+    >
       <textarea
         id="nb-agent-instructions"
+        aria-label={t('agent.instructions.title')}
         rows={5}
         value={draft}
         maxLength={MAX_AGENT_INSTRUCTIONS}
@@ -33,14 +33,14 @@ export function AgentInstructionsSettings() {
         onBlur={() => {
           if (draft !== saved) void update({ agentInstructions: draft });
         }}
-        className="w-full resize-y rounded-nb-sm border border-[var(--nb-divider)] bg-[var(--nb-control-surface)] px-2.5 py-2 text-[12.5px] leading-relaxed text-nb-text outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
+        className="w-full resize-y rounded-nb-sm border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2.5 py-2 text-[12.5px] leading-relaxed text-nb-text outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]"
       />
-      <p className="text-right text-[10.5px] text-nb-text-3">
+      <p className="mt-1 text-right text-[11px] tabular-nums text-nb-text-3">
         {t('agent.instructions.count', {
           count: draft.length,
           max: MAX_AGENT_INSTRUCTIONS,
         })}
       </p>
-    </section>
+    </FieldSection>
   );
 }

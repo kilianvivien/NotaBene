@@ -4,7 +4,7 @@
  * Pure: the filters, the ceiling and the index the layout and the canvas read
  * are all decided here, away from React, so they can be tested without a DOM.
  */
-import type { GraphEdge, GraphNode, LibraryGraph } from '@/lib/schema';
+import type { GraphEdge, GraphNode, LibraryGraph, MeaningPair } from '@/lib/schema';
 import type { LayoutGraph } from './layout';
 
 /**
@@ -42,6 +42,8 @@ export interface GraphFilters {
   linkedOnly: boolean;
   /** Draw unlinked mentions as dashed edges. */
   mentions: boolean;
+  /** Draw notes the on-device model finds close in meaning. */
+  meaning: boolean;
 }
 
 export const DEFAULT_GRAPH_FILTERS: GraphFilters = {
@@ -50,19 +52,22 @@ export const DEFAULT_GRAPH_FILTERS: GraphFilters = {
   since: 'any',
   linkedOnly: false,
   mentions: false,
+  meaning: false,
 };
 
 export interface GraphSelection {
   nodes: GraphNode[];
   edges: GraphEdge[];
   mentions: GraphEdge[];
+  /** Close in meaning, strongest first; empty unless asked for. */
+  meaning: MeaningPair[];
   /** Notes that passed the filters, before the ceiling. */
   matching: number;
   /** What the ceiling removed, if anything. */
   trimmed: 'none' | 'unlinked' | 'leastLinked';
 }
 
-function within(edges: GraphEdge[], kept: Set<string>): GraphEdge[] {
+function within<T extends GraphEdge>(edges: T[], kept: Set<string>): T[] {
   return edges.filter((edge) => kept.has(edge.sourceId) && kept.has(edge.targetId));
 }
 
@@ -75,8 +80,9 @@ function degrees(edges: GraphEdge[]): Map<string, number> {
   return count;
 }
 
+/** `meaning` is read apart from the graph, and only once it is asked for. */
 export function selectGraph(
-  graph: LibraryGraph,
+  graph: LibraryGraph & { meaning?: MeaningPair[] },
   filters: GraphFilters,
   now: number = Date.now(),
   ceiling: number = NODE_CEILING,
@@ -98,10 +104,16 @@ export function selectGraph(
   });
 
   const shownMentions = filters.mentions ? graph.mentions : [];
+  const shownMeaning = filters.meaning ? (graph.meaning ?? []) : [];
   let kept = new Set(nodes.map((node) => node.id));
   // A mention counts as a connection while mentions are on screen: hiding the
-  // note at one end of a dashed line would hide the suggestion with it.
-  const degree = degrees([...within(graph.edges, kept), ...within(shownMentions, kept)]);
+  // note at one end of a dashed line would hide the suggestion with it. The
+  // same goes for a line of meaning.
+  const degree = degrees([
+    ...within(graph.edges, kept),
+    ...within(shownMentions, kept),
+    ...within(shownMeaning, kept),
+  ]);
 
   if (filters.linkedOnly) {
     nodes = nodes.filter((node) => degree.has(node.id));
@@ -133,6 +145,7 @@ export function selectGraph(
     nodes,
     edges: within(graph.edges, kept),
     mentions: within(shownMentions, kept),
+    meaning: within(shownMeaning, kept),
     matching,
     trimmed,
   };
@@ -145,9 +158,11 @@ export interface GraphIndex extends LayoutGraph {
   groupIds: string[];
   /** Unlinked mentions as flattened index pairs; not part of the layout. */
   mentionLinks: Uint32Array;
+  /** Close in meaning, the same way; not part of the layout either. */
+  meaningLinks: Uint32Array;
   /** Links touching each node — what its size is drawn from. */
   degree: Uint16Array;
-  /** Notes one link away, in either direction, mentions included. */
+  /** Notes one link away, in either direction, mentions and meaning included. */
   neighbours: number[][];
   indexOf: Map<string, number>;
 }
@@ -184,9 +199,10 @@ export function indexGraph(selection: GraphSelection, courseOrder: string[]): Gr
 
   const links = pairs(selection.edges, indexOf);
   const mentionLinks = pairs(selection.mentions, indexOf);
+  const meaningLinks = pairs(selection.meaning, indexOf);
   const degree = new Uint16Array(nodes.length);
   const neighbours: number[][] = nodes.map(() => []);
-  for (const flat of [links, mentionLinks]) {
+  for (const flat of [links, mentionLinks, meaningLinks]) {
     for (let link = 0; link < flat.length; link += 2) {
       const source = flat[link]!;
       const target = flat[link + 1]!;
@@ -207,6 +223,7 @@ export function indexGraph(selection: GraphSelection, courseOrder: string[]): Gr
     groupIds,
     links,
     mentionLinks,
+    meaningLinks,
     degree,
     neighbours,
     indexOf,

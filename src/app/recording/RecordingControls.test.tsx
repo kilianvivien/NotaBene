@@ -30,65 +30,35 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('microphone click and hold', () => {
-  it('keeps a normal click as audio recording, without starting anything on press', () => {
+describe('microphone split button', () => {
+  it('records on a single click, with nothing to hold', () => {
     render(<RecordButton />);
-    const mic = screen.getByRole('button');
-    fireEvent.pointerDown(mic, { button: 0 });
-    expect(runAppCommand).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(4999));
-    fireEvent.pointerUp(mic);
+    const mic = screen.getByRole('button', { name: /Record audio/ });
     fireEvent.click(mic);
     expect(runAppCommand).toHaveBeenCalledExactlyOnceWith('recording.toggle');
   });
 
-  it('shows the hold explanation, starts dictation at five seconds, and swallows the release click', () => {
+  it('offers live dictation from the chevron, and says where the audio goes', () => {
     render(<RecordButton />);
-    const mic = screen.getByRole('button');
-    fireEvent.pointerDown(mic, { button: 0 });
-    expect(screen.getByText(/live dictation in 5 s/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Recording options' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
     expect(screen.getByText(/sends microphone audio to Mistral/)).toBeTruthy();
-    act(() => vi.advanceTimersByTime(5000));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Live dictation/ }));
     expect(runAppCommand).toHaveBeenCalledExactlyOnceWith('recording.dictation');
-    act(() => useDictationStore.setState({ status: 'listening', startedAt: Date.now() }));
-    fireEvent.pointerUp(mic);
-    fireEvent.click(mic);
-    expect(runAppCommand).toHaveBeenCalledTimes(1);
-    fireEvent.pointerDown(mic, { button: 0 });
-    fireEvent.pointerUp(mic);
-    fireEvent.click(mic);
-    expect(runAppCommand).toHaveBeenCalledTimes(2);
-    expect(runAppCommand).toHaveBeenLastCalledWith('recording.dictation');
   });
 
-  it('cancels the pending hold on pointer cancellation and unmount', () => {
-    const view = render(<RecordButton />);
-    const mic = screen.getByRole('button');
-    fireEvent.pointerDown(mic, { button: 0 });
-    fireEvent.pointerCancel(mic);
-    fireEvent.click(mic);
-    act(() => vi.advanceTimersByTime(6000));
-    expect(runAppCommand).not.toHaveBeenCalled();
-    fireEvent.pointerDown(mic, { button: 0 });
-    view.unmount();
-    act(() => vi.advanceTimersByTime(6000));
-    expect(runAppCommand).not.toHaveBeenCalled();
-  });
-
-  it('cancels a hold when the note changes or the window loses focus', () => {
+  it('becomes the Stop control while dictating', () => {
+    useDictationStore.setState({ status: 'listening', startedAt: Date.now() });
     render(<RecordButton />);
-    const mic = screen.getByRole('button');
-    fireEvent.pointerDown(mic, { button: 0 });
-    act(() => useEditorStore.setState({ note: createNote({ title: 'Another note' }) }));
-    act(() => vi.advanceTimersByTime(6000));
-    fireEvent.pointerUp(mic);
-    fireEvent.click(mic);
-    expect(runAppCommand).not.toHaveBeenCalled();
-    fireEvent.pointerDown(mic, { button: 0 });
-    fireEvent(window, new Event('blur'));
-    act(() => vi.advanceTimersByTime(6000));
-    fireEvent.pointerUp(mic);
-    fireEvent.click(mic);
-    expect(runAppCommand).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Recording options' })).toBeNull();
+    fireEvent.click(screen.getByRole('button'));
+    expect(runAppCommand).toHaveBeenCalledExactlyOnceWith('recording.dictation');
+  });
+
+  it('is unavailable without an open note', () => {
+    act(() => useEditorStore.setState({ note: null }));
+    render(<RecordButton />);
+    for (const button of screen.getAllByRole('button'))
+      expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 });

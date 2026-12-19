@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from '@/lib/utils/cn';
 
 interface GlassIconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -8,6 +8,8 @@ interface GlassIconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * a plain action — "New course" is not a switch, and saying "not pressed"
    * about it misdescribes it to VoiceOver. */
   active?: boolean;
+  /** For anchoring a menu to the button. */
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
 
@@ -16,10 +18,12 @@ export function GlassIconButton({
   active,
   className,
   children,
+  ref,
   ...rest
 }: GlassIconButtonProps) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
       title={label}

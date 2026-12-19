@@ -34,11 +34,6 @@
   height: 17px;
 }
 
-.nb-graph-select select {
-  height: 32px;
-  font-size: 13px;
-}
-
 /* The title never gives way: it is the only thing saying what this window is.
    The find field is what flexes. */
 .nb-graph .nb-map-viewer-title {
@@ -175,17 +170,47 @@
 
 /* -- filters -------------------------------------------------------------- */
 
-.nb-graph-filters {
+/* One capsule for every filter; the menu it opens says what each is set to. */
+.nb-graph-filter-button {
   display: flex;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  color: var(--nb-text-2);
+  background: linear-gradient(var(--nb-capsule), var(--nb-capsule)), var(--nb-paper);
+  box-shadow: var(--nb-control-rim);
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: color var(--nb-t-fast);
 }
 
-/* A select is as wide as its longest option, and a course can be called
-   anything. Capped here; the platform truncates the chosen label itself. */
-.nb-graph-select {
-  max-width: 170px;
+.nb-graph-filter-button:hover,
+.nb-graph-filter-button[aria-expanded='true'] {
+  color: var(--nb-text);
+}
+
+.nb-graph-filter-button[data-active] {
+  color: var(--nb-accent);
+}
+
+.nb-graph-filter-button:focus-visible {
+  outline: 2px solid var(--nb-accent-ring);
+  outline-offset: 1px;
+}
+
+.nb-graph-filter-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: var(--nb-text-on-accent);
+  background: var(--nb-accent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
 }
 
 .nb-graph .nb-map-viewer-controls button:focus-visible,
@@ -256,7 +281,6 @@
   max-height: calc(100% - 24px);
   border-radius: 16px;
   color: var(--nb-text);
-  background: var(--nb-menu-surface);
   box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
   flex-direction: column;
   cursor: default;
@@ -485,6 +509,45 @@
   text-overflow: ellipsis;
 }
 
+/* A close-in-meaning row: the title, and under it why. */
+.nb-graph-detail-note:has(.nb-graph-detail-note-text small) {
+  height: auto;
+  min-height: 28px;
+  padding-block: 5px;
+  align-items: flex-start;
+}
+
+.nb-graph-detail-note:has(small) .nb-graph-dot {
+  margin-top: 5px;
+}
+
+.nb-graph-detail-note-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nb-graph-detail-note-text > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nb-graph-detail-note-text small {
+  overflow: hidden;
+  color: var(--nb-text-3);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nb-graph-detail-quiet {
+  margin-top: 10px;
+  color: var(--nb-text-3);
+  font-size: 11.5px;
+}
+
 .nb-graph-detail-link {
   margin-right: 4px;
   padding: 2px 7px;
@@ -540,7 +603,6 @@
   padding: 10px 10px 10px 16px;
   border-radius: 16px;
   color: var(--nb-text);
-  background: var(--nb-menu-surface);
   box-shadow: var(--nb-panel-rim), var(--nb-shadow-card);
   align-items: center;
   gap: 16px;
@@ -631,7 +693,6 @@
   max-height: calc(100% - 24px);
   border-radius: 16px;
   color: var(--nb-text);
-  background: var(--nb-menu-surface);
   box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
   flex-direction: column;
   cursor: default;
@@ -756,8 +817,8 @@
 
 .nb-graph-footer {
   display: flex;
-  height: 40px;
-  padding: 0 10px 0 18px;
+  height: 46px;
+  padding: 0 16px 0 18px;
   align-items: center;
   gap: 12px;
 }
@@ -768,7 +829,7 @@
   display: flex;
   min-width: 0;
   color: var(--nb-text-3);
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex: 1 1 0;
   font-size: 12px;
@@ -780,28 +841,42 @@
 }
 
 .nb-graph-summary {
+  margin-right: 4px;
   color: var(--nb-text-2);
   font-variant-numeric: tabular-nums;
   flex: none;
 }
 
+/* The toolbar's capsules, smaller: the footer's actions belong to the same
+   family as Filters, not to a separate accent-coloured one. Only the icon
+   carries the accent, saying "AI" without shouting it. */
 .nb-graph-agent {
   display: flex;
-  height: 26px;
-  padding: 0 11px;
+  height: 28px;
+  padding: 0 12px 0 10px;
   border-radius: 999px;
-  color: var(--nb-accent);
-  background: var(--nb-accent-soft);
+  color: var(--nb-text-2);
+  background: linear-gradient(var(--nb-capsule), var(--nb-capsule)), var(--nb-paper);
+  box-shadow: var(--nb-control-rim);
   align-items: center;
   gap: 6px;
   flex: none;
   font-size: 12px;
-  font-weight: 550;
-  align-self: center;
+  font-weight: 500;
+  line-height: 1;
+  transition: color var(--nb-t-fast);
 }
 
-.nb-graph-agent:hover {
-  filter: brightness(0.97);
+.nb-graph-agent svg {
+  color: var(--nb-accent);
+}
+
+.nb-graph-agent:hover:not(:disabled) {
+  color: var(--nb-text);
+}
+
+.nb-graph-agent:disabled {
+  opacity: 0.55;
 }
 
 .nb-graph-agent:focus-visible {
@@ -815,77 +890,71 @@
   text-overflow: ellipsis;
 }
 
-.nb-graph-legend {
+/* The key: one sample of each kind of line on screen, drawn as the canvas
+   draws it, so "dashed" and "curved" need no words of explanation. */
+.nb-graph-key {
   display: flex;
-  max-width: 62%;
-  overflow-x: auto;
-  gap: 2px;
-  flex: 0 1 auto;
-  scrollbar-width: none;
-  /* More courses than fit scroll sideways; the fade says there are more,
-     where a hard edge would read as a name cut in half. The padding keeps
-     the fade off the last chip when everything fits. */
-  padding-right: 18px;
-  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
-}
-
-.nb-graph-legend::-webkit-scrollbar {
-  display: none;
-}
-
-.nb-graph-legend li {
-  flex: none;
-}
-
-.nb-graph-legend button {
-  display: flex;
-  max-width: 200px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  color: var(--nb-text-2);
+  color: var(--nb-text-3);
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
+  gap: 14px;
+  flex: none;
+  font-size: 11.5px;
+}
+
+.nb-graph-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
 }
 
-.nb-graph-legend-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.nb-graph-key svg {
+  width: 22px;
+  height: 8px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--nb-text-3);
+  stroke-linecap: round;
+  stroke-width: 1.4;
 }
 
-.nb-graph-legend button:hover {
-  color: var(--nb-text);
-  background: var(--nb-hover);
+.nb-graph-key [data-kind='mention'] svg {
+  stroke: var(--nb-accent);
+  stroke-dasharray: 3 4;
 }
 
-.nb-graph-legend button[aria-pressed='true'] {
-  color: var(--nb-text);
-  background: var(--nb-active);
-}
-
-.nb-graph-legend button:focus-visible {
-  outline: 2px solid var(--nb-accent-ring);
-  outline-offset: -2px;
+.nb-graph-key [data-kind='meaning'] svg {
+  stroke-width: 1.6;
 }
 
 /* -- narrow windows -------------------------------------------------------
    The window can be as narrow as 900px. The controls shed their words before
    anything is allowed to overlap. */
 
-@media (max-width: 1240px) {
-  .nb-graph-toggle-text {
+@media (max-width: 1060px) {
+  .nb-graph .nb-map-viewer-scale {
     display: none;
   }
 }
 
-@media (max-width: 1060px) {
-  .nb-graph-select {
-    max-width: 120px;
-  }
+/* -- glass ---------------------------------------------------------------- */
 
-  .nb-graph .nb-map-viewer-scale {
-    display: none;
-  }
+/* The card, the suggestions and the banner float over the graph, so they
+   frost what is behind them, as the app's popovers do. None of them holds
+   anything positioned against the window, which a backdrop-filter would
+   capture. */
+.nb-graph-detail,
+.nb-graph-suggest,
+.nb-graph-banner {
+  background: var(--nb-menu-float);
+  backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--nb-blur-sm)) saturate(160%);
+}
+
+html[data-reduce-transparency='true'] .nb-graph-detail,
+html[data-reduce-transparency='true'] .nb-graph-suggest,
+html[data-reduce-transparency='true'] .nb-graph-banner {
+  background: var(--nb-menu-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }

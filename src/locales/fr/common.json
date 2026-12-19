@@ -1087,6 +1087,8 @@
     "hint": "Glisser pour déplacer · pincer ou ⌘-défiler pour zoomer · 0 pour ajuster · Échap pour fermer"
   },
   "graph": {
+    "filters": "Filtres",
+    "activeFilters": "{{count}} filtres appliqués",
     "title": "Graphe",
     "notes_one": "{{count}} note",
     "notes_other": "{{count}} notes",
@@ -1113,11 +1115,11 @@
     "linkedOnlyHint": "Masquer les notes qui n’ont aucun lien",
     "mentions": "Mentions",
     "mentionsHint": "Afficher en pointillés les notes qui en citent une autre sans la lier",
-    "legend": "Cours",
     "loading": "Lecture de la bibliothèque…",
     "empty": "Aucune note ne correspond à ces filtres.",
     "noLinks": "Aucun lien pour l’instant — tapez [[ dans une note pour la relier à une autre.",
-    "hint": "Cliquer sur une note pour ses détails · double-cliquer pour l’ouvrir · un point plus gros est une note plus longue · glisser pour déplacer · pincer pour zoomer",
+    "hint": "Cliquer sur une note pour ses détails · double-cliquer pour l’ouvrir",
+    "hintMore": "Un point plus gros est une note plus longue · glisser pour déplacer · pincer pour zoomer",
     "trimmedUnlinked": "Affichage des {{shown}} notes liées sur {{total}}. Choisissez un cours ou une étiquette pour voir les autres.",
     "trimmedLeastLinked": "Affichage des {{shown}} notes les plus liées sur {{total}}. Choisissez un cours ou une étiquette pour voir les autres.",
     "mentionCount_one": "{{count}} mention",
@@ -1184,7 +1186,30 @@
       "invalidResponse": "Le fournisseur IA n’a pas pu renvoyer des suggestions de liens valides. Réessayez ou choisissez un autre modèle dans les réglages.",
       "outputTruncated": "Le modèle a atteint sa limite de sortie avant de terminer. Augmentez la limite dans Réglages → Graphe, puis réessayez."
     },
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "key": {
+      "label": "Types de lignes",
+      "link": "Lien",
+      "mention": "Mention",
+      "meaning": "Proche par le sens"
+    },
+    "meaning": {
+      "toggle": "Proches par le sens",
+      "hint": "Des lignes courbes entre des notes non liées dont le début est jugé proche par le modèle de langue intégré à ce Mac. Rien ne quitte votre Mac.",
+      "unavailable": "« Proches par le sens » demande le modèle de langue intégré de macOS, indisponible pour l’instant : ce Mac ne le propose peut-être pas, il démarre peut-être encore, ou la bibliothèque est ouverte en lecture seule. Réactivez l’option pour réessayer. Les liens et les mentions fonctionnent toujours.",
+      "notHere": "Indisponible pour l’instant",
+      "count_one": "{{count}} proche par le sens",
+      "count_other": "{{count}} proches par le sens",
+      "loading": "Comparaison des notes par le sens…",
+      "failed": "Impossible de comparer les notes par le sens : {{message}}",
+      "indexing": "Lecture des notes pour le sens : {{indexed}} sur {{total}} pour l’instant. Les lignes s’ajoutent au fur et à mesure ; si le compte s’arrête, réactivez l’option.",
+      "none": "Aucune paire de notes non liées ne se distingue par la proximité de sens.",
+      "heading": "Proches par le sens",
+      "shares": "Partage {{terms}}",
+      "reason": "Sujet voisin, en d’autres mots",
+      "linkHint": "Ajouter « Voir aussi : {{title}} » à la fin de cette note",
+      "noneHere": "Aucune autre note ne se distingue par la proximité de sens avec celle-ci."
+    }
   },
   "mcp": {
     "enable": "Activer",
@@ -1195,6 +1220,8 @@
     "desktopOnly": "L’accès agent local est disponible dans l’application NotaBene pour ordinateur.",
     "loopbackHint": "Boucle locale uniquement · jeton d’appairage requis",
     "preferredPort": "Port préféré",
+    "rotate": "Renouveler",
+    "rotateHint": "Les clients configurés par NotaBene reçoivent le nouveau jeton ; tout autre client doit recopier sa configuration.",
     "rotateToken": "Renouveler le jeton",
     "allowWrites": "Autoriser la modification des notes",
     "clientSetup": "Configuration du client",
@@ -1232,6 +1259,7 @@
     "clientHint_codex": "L’interface Codex d’OpenAI et son extension d’éditeur, qui partagent un même fichier TOML. Les commentaires du fichier sont conservés.",
     "clientHint_antigravity": "Google Antigravity. Rechargez ensuite le panneau des serveurs MCP.",
     "clientHint_opencode": "OpenCode. L’entrée désactive OAuth pour que le jeton d’appairage soit utilisé.",
+    "clientHint_vibe": "Mistral Vibe. Le fichier .vibe/config.toml d’un projet passe avant celui-ci, de même que VIBE_HOME s’il est défini.",
     "tool_list_tasks": "Lister les tâches",
     "tool_create_task": "Créer une tâche",
     "tool_update_task": "Modifier une tâche",
@@ -1301,6 +1329,19 @@
     "fontPreviewTitle": "Limites et dérivées",
     "fontPreview": "La tangente en un point est la limite des sécantes qui y passent.",
     "focusSection": "Mode concentration",
+    "toolbarSection": "Barre d’outils",
+    "toolbarSectionHint": "Choisissez les outils affichés dans la barre d’outils des notes. Les autres restent à un clic, dans son menu ….",
+    "toolbarPreview": "Aperçu de la barre d’outils",
+    "toolbarOnBar": "Dans la barre",
+    "toolbarInMenu": "Dans le menu …",
+    "toolbarBarEmpty": "Aucun outil dans la barre : tout est dans le menu ….",
+    "toolbarMenuEmpty": "Tous les outils sont dans la barre.",
+    "toolbarMoveUp": "Déplacer {{tool}} vers la gauche",
+    "toolbarMoveDown": "Déplacer {{tool}} vers la droite",
+    "toolbarToMenu": "Mettre {{tool}} dans le menu …",
+    "toolbarToBar": "Ajouter {{tool}} à la barre",
+    "toolbarRestore": "Rétablir la barre par défaut",
+    "toolbarDocumentMap": "Plan du document",
     "focusSectionHint": "Le comportement de l'application sous ⇧⌘F. Tout reste accessible : la palette de commandes, le menu slash et les panneaux eux-mêmes.",
     "focusAppearance": "Apparence",
     "focusLookTypewriter": "Machine à écrire",
@@ -1372,6 +1413,8 @@
     "graphViewHint": "Ces choix s’appliquent à la prochaine ouverture du graphe. Ses filtres restent modifiables pendant l’exploration.",
     "graphShowMentions": "Afficher les mentions sans lien",
     "graphShowMentionsHint": "Tracer des lignes pointillées lorsqu’une note en cite une autre sans créer de lien.",
+    "graphShowMeaning": "Afficher les notes proches par le sens",
+    "graphShowMeaningHint": "Ouvrir le graphe avec des lignes courbes entre les notes non liées que le modèle de langue intégré juge proches. Nécessite un Mac qui le propose.",
     "graphLinkedOnly": "Afficher uniquement les notes reliées",
     "graphLinkedOnlyHint": "Masquer les notes isolées à l’ouverture. Sans aucun lien, le graphe peut être vide.",
     "graphAi": "Suggestions de liens par l’IA",
@@ -2671,6 +2714,9 @@
     }
   },
   "recording": {
+    "startAudio": "Enregistrer l’audio",
+    "options": "Options d’enregistrement",
+    "more": "Plus d’actions",
     "fileName": "Enregistrement — {{date}}",
     "unsupported": "L’enregistrement nécessite l’application NotaBene pour Mac.",
     "readOnly": "Cette bibliothèque est ouverte en lecture seule : un enregistrement ne pourrait pas être conservé.",
@@ -2708,7 +2754,6 @@
     "anchorsHint": "Enregistrement en cours. Chaque paragraphe commencé maintenant retient le moment où il a été écrit.",
     "stopIn": "Arrêter l’enregistrement dans « {{title}} »",
     "status": "Enregistrement {{time}}",
-    "countdown": "L’enregistrement commence dans {{seconds}}…",
     "preparing": "Préparation du micro…",
     "saving": "Sauvegarde de l’enregistrement…",
     "anchorsElsewhere": "les ancres vont dans « {{title}} »",
@@ -2925,8 +2970,7 @@
     "saveFailed": "La modification est dans l’éditeur mais n’a pas pu être enregistrée. Vérifiez l’état d’enregistrement et réessayez."
   },
   "dictation": {
-    "micHint": "Cliquer pour enregistrer · maintenir 5 secondes pour dicter en direct",
-    "holdCountdown": "Maintenez : dictée en direct dans {{seconds}} s",
+    "start": "Dictée en direct",
     "privacy": "Voxtral 3 envoie le son du microphone à Mistral avec votre clé API. Le texte apparaît au point d’insertion ; aucun fichier audio n’est joint.",
     "starting": "Connexion de la dictée…",
     "listening": "Dictée en direct",
@@ -3003,6 +3047,7 @@
     "agent": "mcp agent claude code clients serveur accès outils",
     "about": "version confidentialité crédits licences intelligence",
     "section_editorFocus": "concentration machine à écrire plein écran distraction",
+    "section_editorToolbar": "barre outils boutons mise en forme menu personnaliser",
     "section_completionSuggestions": "activer présence préfixe",
     "section_completionSources": "apprendre note actuelle oublier",
     "section_completionKeyboard": "indication",
@@ -3164,7 +3209,12 @@
   "tray": {
     "open": "Ouvrir",
     "ask": "Interroger l’IA sur la note ouverte",
-    "agent": "Demander à l’agent"
+    "agent": "Demander à l’agent",
+    "startRecording": "Enregistrer l’audio",
+    "startDictation": "Démarrer la dictée en direct",
+    "stopRecording": "Arrêter l’enregistrement",
+    "stopRecordingIn": "Arrêter l’enregistrement · {{title}}",
+    "stopDictation": "Arrêter la dictée"
   },
   "toolbar": {
     "navigation": "Barre latérale et nouveau",

@@ -141,6 +141,17 @@ export type LibraryGraph = { nodes: Array<GraphNode>, edges: Array<GraphEdge>,
  */
 mentions: Array<GraphEdge>, };
 export type UnlinkedMention = { sourceId: string, sourceTitle: string, snippet: string, updatedAt: string, };
+export type MeaningPair = { sourceId: string, targetId: string,
+/**
+ * Cosine similarity, comparable only within one read.
+ */
+score: number, };
+export type MeaningGraph = { pairs: Array<MeaningPair>,
+/**
+ * Live notes the sentence model has read, and all of them: the graph
+ * says "still reading" rather than showing a partial answer as complete.
+ */
+indexed: number, total: number, };
 export type Recurrence = { freq: string, interval: number,
 /**
  * 0 = Sunday … 6 = Saturday. Only read when `freq` is `weekly`.

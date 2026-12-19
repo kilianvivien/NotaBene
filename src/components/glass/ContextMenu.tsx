@@ -88,6 +88,8 @@ export interface ContextToolbarItem {
 export type ContextMenuEntry = ContextMenuItem | null;
 
 const MARGIN = 8;
+/** Space between a dropdown and the button it hangs from. */
+const GAP = 4;
 /** How long a chosen row stays lit — about AppKit's single blink. */
 const BLINK_MS = 90;
 // Give the pointer time to travel diagonally across adjacent rows.
@@ -115,6 +117,9 @@ export function ContextMenu({
   retainFocus = false,
   openedByKeyboard = false,
   align = 'start',
+  dropdown = false,
+  above = false,
+  anchorTop,
   parent,
 }: {
   point: ContextPoint;
@@ -135,6 +140,17 @@ export function ContextMenu({
   /** `end` puts the menu's right edge at `point.x`: a menu dropped from a
    * button at the right of a toolbar opens towards the content, not off it. */
   align?: 'start' | 'end';
+  /** Dropped from a button rather than opened at the pointer: it stays below
+   * the button and takes all the height there is under it, instead of flipping
+   * up over the toolbar or stopping at a fixed cap with its last rows hidden. */
+  dropdown?: boolean;
+  /** Grow upwards from `point` — a menu opened from a control docked at the
+   * foot of the window, which it must not cover. */
+  above?: boolean;
+  /** The trigger's top edge, for a `dropdown`: when the menu does not fit
+   * below and there is more room above, it opens upwards from here instead —
+   * a picker at the foot of a panel would otherwise drop off the window. */
+  anchorTop?: number;
   parent?: ParentMenu;
 }) {
   const tree = useRef<HTMLDivElement>(null);
@@ -149,6 +165,7 @@ export function ContextMenu({
     keyboard: boolean;
   } | null>(null);
   const [position, setPosition] = useState<ContextPoint>(point);
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const [blinking, setBlinking] = useState<string | null>(null);
   const typed = useRef({ text: '', at: 0 });
   // The blink: the chosen row goes dark for half the interval, then relights.
@@ -386,12 +403,26 @@ export function ContextMenu({
         : point.x + width + MARGIN > window.innerWidth
           ? Math.max(MARGIN, point.x - width)
           : point.x;
-    const y =
-      point.y + height + MARGIN > window.innerHeight
+    if (dropdown) {
+      const below = window.innerHeight - point.y - MARGIN;
+      const top = (anchorTop ?? point.y) - GAP;
+      const room = top - MARGIN;
+      if (height > below && room > below) {
+        setMaxHeight(room);
+        setPosition({ x, y: Math.max(MARGIN, top - height) });
+        return;
+      }
+      setMaxHeight(Math.max(120, below));
+      setPosition({ x, y: point.y });
+      return;
+    }
+    const y = above
+      ? Math.max(MARGIN, point.y - height)
+      : point.y + height + MARGIN > window.innerHeight
         ? Math.max(MARGIN, point.y - height)
         : point.y;
     setPosition({ x, y });
-  }, [point.x, point.y, parentLeft, align]);
+  }, [point.x, point.y, parentLeft, align, dropdown, above, anchorTop]);
 
   useLayoutEffect(() => {
     if (active)
@@ -446,7 +477,11 @@ export function ContextMenu({
           'nb-popover nb-popover-scrolls fixed z-[70] max-h-[min(70vh,520px)] min-w-[212px] max-w-[320px] select-none overflow-y-auto p-1.5 outline-none',
           blinking && 'pointer-events-none',
         )}
-        style={{ left: position.x, top: position.y }}
+        style={{
+          left: position.x,
+          top: position.y,
+          ...(maxHeight ? { maxHeight } : {}),
+        }}
         // Nothing inside may take focus from the pointer: the highlight is the
         // menu's own state, and the editor keeps its selection meanwhile.
         onPointerDown={(event) => {

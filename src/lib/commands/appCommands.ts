@@ -168,6 +168,9 @@ async function openQuickNote(): Promise<CommandResult<unknown>> {
     sectionId: null,
   });
   if (!result.ok) return result;
+  // A quick note is reached from the tray, over whatever is on screen; the
+  // graph covers the editor, so it has to go or the note opens out of sight.
+  useUiStore.getState().setGraphOpen(false);
   useUiStore.getState().setView({ kind: 'inbox' });
   useUiStore.getState().selectNote(result.value.id);
   await useEditorStore.getState().openNote(result.value.id);

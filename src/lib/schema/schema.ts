@@ -453,6 +453,26 @@ export const LibraryGraphSchema = z.object({
 export type LibraryGraph = z.infer<typeof LibraryGraphSchema>;
 
 /**
+ * Notes an on-device sentence model finds close in meaning, for the graph.
+ * Derived like `LibraryGraphSchema`, and like it never part of a backup.
+ */
+export const MeaningPairSchema = z.object({
+  sourceId: id,
+  targetId: id,
+  /** Cosine similarity, comparable only within one read. */
+  score: z.number().min(-1.001).max(1.001),
+});
+export type MeaningPair = z.infer<typeof MeaningPairSchema>;
+
+export const MeaningGraphSchema = z.object({
+  pairs: z.array(MeaningPairSchema).max(20_000),
+  /** Live notes the model has read so far, out of `total`. */
+  indexed: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type MeaningGraph = z.infer<typeof MeaningGraphSchema>;
+
+/**
  * An audio attachment and its size on disk (plan §6 item 7), for Settings →
  * Recording's storage list. A read across IPC, never library data: no
  * `SCHEMA_VERSION`, and it stays out of `LibrarySchema`.

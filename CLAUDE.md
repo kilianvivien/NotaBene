@@ -556,6 +556,16 @@ Graph view notes (phase O, plan §5) worth knowing before touching it:
 - `linkMentionCommand` only replaces a mention that sits inside one text node,
   and never inside code or a web link. It refuses the rest (`not_supported`)
   rather than guessing at marks.
+- *Close in meaning* (`store/src/db/semantic/neighbours.rs`,
+  `library_meaning_graph`) compares one vector per note, its passage 0 —
+  the excerpt Related notes scores — within one language, never linked
+  pairs or transcripts. The cut-off is relative to the library (mean +
+  1.5σ, top three per note, at most 8,000 pairs), never an absolute
+  floor: query and note scales differ by language. Two streaming passes;
+  never hold a score per pair. A separate opt-in read beside the graph,
+  `null` without a sentence model; the view says that, and *still reading*,
+  in words. Its curves are drawn, not layout forces (`meaningLinks`), and
+  are not AI suggestions: *Link* on the card writes `source: 'user'`.
 
 Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 

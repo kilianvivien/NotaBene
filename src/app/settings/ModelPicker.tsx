@@ -48,10 +48,11 @@ export function ModelPicker({
   const trigger = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [point, setPoint] = useState<ContextPoint | null>(null);
+  const [anchorTop, setAnchorTop] = useState<number | undefined>(undefined);
   // The menu closes on the window's capture-phase pointerdown, before the
   // trigger hears it — and React may re-render in between. The time of that
   // close is what stops the same click reopening it.
-  const closedAt = useRef(0);
+  const closedAt = useRef(Number.NEGATIVE_INFINITY);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
 
@@ -69,7 +70,9 @@ export function ModelPicker({
     }
     if (performance.now() - closedAt.current < 300) return;
     const rect = trigger.current?.getBoundingClientRect();
-    if (rect) setPoint({ x: rect.left, y: rect.bottom + 4 });
+    if (!rect) return;
+    setAnchorTop(rect.top);
+    setPoint({ x: rect.left, y: rect.bottom + 4 });
   }
 
   function commit() {
@@ -193,6 +196,8 @@ export function ModelPicker({
           <div className="relative z-[400]">
             <ContextMenu
               point={point}
+              dropdown
+              anchorTop={anchorTop}
               header={provider?.label ?? t('ai.model')}
               items={items}
               onClose={() => {

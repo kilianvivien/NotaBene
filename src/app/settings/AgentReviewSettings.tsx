@@ -6,7 +6,7 @@
  */
 import { ListChecks, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ChoiceGroup } from '@/components/glass';
+import { ChoiceGroup, FieldSection } from '@/components/glass';
 import type { AppSettings } from '@/lib/adapters';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 
@@ -16,9 +16,11 @@ export function AgentReviewSettings() {
   const update = useSettingsStore((state) => state.update);
 
   return (
-    <section data-field-anchor="agentReview" className="flex flex-col gap-1.5">
-      <h3 className="text-[13px] font-semibold">{t('agent.review.title')}</h3>
-      <p className="text-[11px] leading-snug text-nb-text-3">{t('agent.review.hint')}</p>
+    <FieldSection
+      anchor="agentReview"
+      title={t('agent.review.title')}
+      description={t('agent.review.hint')}
+    >
       <ChoiceGroup<AppSettings['agentReview']>
         label={t('agent.review.title')}
         value={value}
@@ -38,6 +40,6 @@ export function AgentReviewSettings() {
           },
         ]}
       />
-    </section>
+    </FieldSection>
   );
 }

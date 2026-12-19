@@ -45,6 +45,7 @@ describe('graph preferences', () => {
     const graph = {
       ...DEFAULT_SETTINGS.graph,
       showMentions: true,
+      showMeaning: true,
       maxOutputTokens: 32_768,
     };
     await useSettingsStore.getState().update({ graph });

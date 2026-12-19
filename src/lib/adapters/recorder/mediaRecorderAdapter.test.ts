@@ -3,6 +3,7 @@ import type { Asset } from '@/lib/schema';
 import {
   createMediaRecorderAdapter,
   SLICE_MS,
+  WARMUP_MS,
   type RecordingSink,
 } from './mediaRecorderAdapter';
 import { RecorderUnavailableError } from './RecorderAdapter';
@@ -80,27 +81,21 @@ afterEach(() => {
 });
 
 describe('createMediaRecorderAdapter', () => {
-  it('opens the microphone for the countdown but starts encoding and anchors only at zero', async () => {
+  it('warms the microphone briefly but starts encoding and anchors only after it', async () => {
     const sink = memorySink();
-    const onCountdown = vi.fn();
     const before = Date.now();
     const pending = createMediaRecorderAdapter(sink).start({
       id: 'rec-1',
       noteId: 'note-1',
-      onCountdown,
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
-    expect(onCountdown).toHaveBeenLastCalledWith(5);
-    await vi.advanceTimersByTimeAsync(4_999);
+    await vi.advanceTimersByTimeAsync(WARMUP_MS - 1);
     expect(FakeRecorder.last).toBeNull();
     expect(sink.begin).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     const session = await pending;
-    expect(onCountdown.mock.calls.map(([seconds]) => seconds)).toEqual([
-      5, 4, 3, 2, 1, 0,
-    ]);
-    expect(session.startedAt).toBe(before + 5_000);
+    expect(session.startedAt).toBe(before + WARMUP_MS);
     expect(FakeRecorder.last?.state).toBe('recording');
     await session.cancel();
   });

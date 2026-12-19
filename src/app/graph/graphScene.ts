@@ -118,6 +118,19 @@ export interface Circle {
   r: number;
 }
 
+/**
+ * A hex colour (`#rgb` or `#rrggbb`, which is what a course colour is) at
+ * some transparency, for gradient stops — `globalAlpha` is one value per
+ * fill. Anything else is `null`, and the caller falls back to `globalAlpha`.
+ */
+export function withAlpha(colour: string, alpha: number): string | null {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(colour.trim())?.[1];
+  if (!hex) return null;
+  const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
+  const [red, green, blue] = [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16));
+  return `rgba(${red}, ${green}, ${blue}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
 /** Room between a region's outermost note and its edge. */
 const REGION_PADDING = 30;
 /** Room kept above a region for its name, in graph units at 100%. */
@@ -233,11 +246,31 @@ export function draw(
     const colour = region.colour || palette.muted;
     context.beginPath();
     context.arc(circle.x, circle.y, circle.r, 0, Math.PI * 2);
-    context.globalAlpha = lit ? 0.04 : 0.09;
-    context.fillStyle = colour;
+    // Brightest where the notes are, fading to the rim: a patch of light the
+    // notes sit in rather than a disc stamped on the stage.
+    const strength = lit ? 0.35 : 1;
+    const stops = [0.2, 0.1, 0.04].map((alpha) => withAlpha(colour, alpha * strength));
+    if (stops.every((stop) => stop !== null)) {
+      const glow = context.createRadialGradient(
+        circle.x,
+        circle.y,
+        0,
+        circle.x,
+        circle.y,
+        circle.r,
+      );
+      glow.addColorStop(0, stops[0]!);
+      glow.addColorStop(0.7, stops[1]!);
+      glow.addColorStop(1, stops[2]!);
+      context.globalAlpha = 1;
+      context.fillStyle = glow;
+    } else {
+      context.globalAlpha = 0.08 * strength;
+      context.fillStyle = colour;
+    }
     context.fill();
-    context.globalAlpha = lit ? 0.14 : 0.32;
-    context.lineWidth = 1.2 / k;
+    context.globalAlpha = lit ? 0.1 : 0.22;
+    context.lineWidth = 1 / k;
     context.strokeStyle = colour;
     // Notes in no course are a holding area, not a course: a dashed edge.
     if (!region.colour) context.setLineDash([5 / k, 5 / k]);
@@ -267,10 +300,53 @@ export function draw(
   // The link ink is the muted text colour at part strength rather than a
   // divider token: a divider is tuned to sit on a panel, and on the stage's
   // inset surface it all but disappears in the dark theme.
+  // A pair close in meaning is a curve: not a link (straight), a mention
+  // (dashed) or a model's proposal (dotted), and readable as "related, not
+  // connected" without a key. Always bowed the same way for the same pair,
+  // so the picture does not flicker between redraws.
+  // Each curve runs from one note's course colour to the other's: a thread
+  // between two courses, where a link is plain ink. One stroke per curve for
+  // the gradient, which there are few enough of to afford.
+  const strokeCurves = (links: Uint32Array, wanted: boolean | null) => {
+    for (let link = 0; link < links.length; link += 2) {
+      const source = links[link]!;
+      const target = links[link + 1]!;
+      if (wanted !== null) {
+        const touches = focus !== null && (source === focus || target === focus);
+        if (touches !== wanted) continue;
+      }
+      const [ax, ay, bx, by] = [x[source]!, y[source]!, x[target]!, y[target]!];
+      // A gentle bend, capped: across the whole map a proportional bow
+      // would sweep through every course in between.
+      const length = Math.hypot(bx - ax, by - ay) || 1;
+      const bend = Math.min(length * 0.18, 48) / length;
+      const from = scene.colours[source] || palette.label;
+      const to = scene.colours[target] || palette.label;
+      const thread = context.createLinearGradient(ax, ay, bx, by);
+      thread.addColorStop(0, from);
+      thread.addColorStop(1, to);
+      context.strokeStyle = thread;
+      context.beginPath();
+      context.moveTo(ax, ay);
+      context.quadraticCurveTo(
+        (ax + bx) / 2 - (by - ay) * bend,
+        (ay + by) / 2 + (bx - ax) * bend,
+        bx,
+        by,
+      );
+      context.stroke();
+    }
+  };
+
   context.lineWidth = 1.4 / k;
   context.strokeStyle = palette.muted;
   context.globalAlpha = lit ? 0.14 : 0.55;
   strokeLinks(index.links, focus === null ? null : false);
+  if (index.meaningLinks.length) {
+    context.lineWidth = 1.6 / k;
+    context.globalAlpha = lit ? 0.12 : 0.5;
+    strokeCurves(index.meaningLinks, focus === null ? null : false);
+  }
   if (index.mentionLinks.length) {
     context.setLineDash([4 / k, 6 / k]);
     context.strokeStyle = palette.accent;
@@ -289,6 +365,9 @@ export function draw(
     context.setLineDash([]);
   }
   if (focus !== null) {
+    context.globalAlpha = 0.95;
+    context.lineWidth = 2.2 / k;
+    strokeCurves(index.meaningLinks, true);
     context.globalAlpha = 0.9;
     context.lineWidth = 2 / k;
     context.strokeStyle = palette.label;
@@ -315,7 +394,7 @@ export function draw(
   context.lineWidth = 1.6 / k;
   context.strokeStyle = palette.surface;
   for (let node = 0; node < index.count; node += 1) {
-    context.globalAlpha = dimmed(node) ? 0.2 : 1;
+    context.globalAlpha = dimmed(node) ? 0.3 : 1;
     context.fillStyle = scene.colours[node] || palette.muted;
     context.beginPath();
     context.arc(x[node]!, y[node]!, radiusOf(node), 0, Math.PI * 2);
@@ -330,6 +409,19 @@ export function draw(
     context.arc(x[node]!, y[node]!, radiusOf(node) + gap / k, 0, Math.PI * 2);
     context.stroke();
   };
+  // The selected note glows in its own colour, so it is found at a glance
+  // even where its course is a crowd.
+  if (selected !== null) {
+    context.save();
+    context.globalAlpha = 1;
+    context.shadowColor = scene.colours[selected] || palette.accent;
+    context.shadowBlur = 18;
+    context.fillStyle = scene.colours[selected] || palette.muted;
+    context.beginPath();
+    context.arc(x[selected]!, y[selected]!, radiusOf(selected), 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
   // Three rings that can land on one note, so each sits a little further out:
   // open in the editor, selected, under the pointer.
   if (current !== null) ring(current, palette.accent, 3.5);
@@ -384,7 +476,7 @@ export function draw(
     const baseline = top.y - 15;
     if (baseline < -10 || baseline > height + 10) return;
     placed.push({
-      left: top.x - textWidth / 2,
+      left: top.x - textWidth / 2 - 16,
       right: top.x + textWidth / 2,
       top: baseline - 9,
       bottom: baseline + 9,
@@ -396,6 +488,11 @@ export function draw(
     context.strokeText(text, top.x, baseline);
     context.fillStyle = palette.label;
     context.fillText(text, top.x, baseline);
+    // The course's colour beside its name, as in the sidebar.
+    context.fillStyle = region.colour || palette.muted;
+    context.beginPath();
+    context.arc(top.x - textWidth / 2 - 9, baseline, 3.5, 0, Math.PI * 2);
+    context.fill();
   });
 
   const labelFont = `500 13px ${palette.font}`;
@@ -537,7 +634,11 @@ export function draw(
     // naming; a well-connected note earns one from further out.
     const visible =
       index.count <= 60 || scene.radius[node]! * k >= 4 || index.degree[node]! >= 3;
-    if (visible && node !== hovered && node !== selected) label(node, false);
+    // With a note in focus, a receded note keeps its dot and loses its name:
+    // forty grey names around three bright ones is noise, not context.
+    if (visible && !dimmed(node) && node !== hovered && node !== selected) {
+      label(node, false);
+    }
   }
   plate?.();
   context.globalAlpha = 1;

@@ -19,11 +19,14 @@ import {
 } from '@/lib/ai';
 import { findMention } from '@/lib/graph/mentions';
 import { selectGraph, type GraphFilters } from '@/lib/graph/selection';
+import { keyTerms } from '@/lib/related/related';
 import {
   LibraryGraphSchema,
+  MeaningGraphSchema,
   UnlinkedMentionSchema,
   type DocNode,
   type LibraryGraph,
+  type MeaningGraph,
   type Note,
   type NoteDoc,
   type UnlinkedMention,
@@ -40,6 +43,53 @@ export async function readGraphCommand(options: {
 }): Promise<CommandResult<LibraryGraph>> {
   try {
     return ok(LibraryGraphSchema.parse(await library.getGraph(options)));
+  } catch (error) {
+    return fail('storage_failed', error instanceof Error ? error.message : String(error));
+  }
+}
+
+/**
+ * Notes close in meaning, for the graph's opt-in lines. `null` means there is
+ * no sentence model to ask — the browser build, or a Mac without one — which
+ * the graph says in words instead of drawing nothing as if nothing were close.
+ */
+export async function readMeaningCommand(): Promise<CommandResult<MeaningGraph | null>> {
+  if (!library.meaningGraph) return ok(null);
+  try {
+    const graph = await library.meaningGraph();
+    return ok(graph === null ? null : MeaningGraphSchema.parse(graph));
+  } catch (error) {
+    return fail('storage_failed', error instanceof Error ? error.message : String(error));
+  }
+}
+
+/** Shared words shown at most, per row. */
+const SHARED_TERMS = 3;
+
+/**
+ * Why each of `otherIds` is close in meaning to `noteId`: the key words the
+ * two share, as this note writes them. Every row the card shows carries a
+ * reason; an empty list leaves only "close in meaning", which is still true.
+ */
+export async function meaningReasonsCommand(
+  noteId: string,
+  otherIds: string[],
+): Promise<CommandResult<Record<string, string[]>>> {
+  try {
+    const note = await library.getNote(noteId);
+    if (!note) return fail('not_found', `no note ${noteId}`);
+    const own = keyTerms(note.title, note.doc);
+    const reasons: Record<string, string[]> = {};
+    for (const otherId of otherIds) {
+      const other = await library.getNote(otherId);
+      if (!other) continue;
+      const theirs = new Set(keyTerms(other.title, other.doc).map((term) => term.key));
+      reasons[otherId] = own
+        .filter((term) => theirs.has(term.key))
+        .slice(0, SHARED_TERMS)
+        .map((term) => term.text);
+    }
+    return ok(reasons);
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }
@@ -470,6 +520,9 @@ export async function acceptSuggestedLinkCommand(input: {
   targetId: string;
   /** The translated "See also:" the line starts with. */
   label: string;
+  /** `user` when no provider proposed it — a pair the on-device model drew
+   * and the student chose to link. A model's proposal stays `ai`. */
+  origin?: 'ai' | 'user';
 }): Promise<CommandResult<Note>> {
   if (input.sourceId === input.targetId) {
     return fail('invalid_input', 'a note cannot link to itself');
@@ -494,6 +547,6 @@ export async function acceptSuggestedLinkCommand(input: {
       doc: appendSeeAlso(source.doc, target, input.label),
       baseUpdatedAt: source.updatedAt,
     },
-    { source: 'ai' },
+    input.origin === 'user' ? USER : { source: 'ai' },
   );
 }

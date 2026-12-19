@@ -24,8 +24,13 @@
  *   lands in the note still focused underneath.
  */
 import {
+  CalendarRange,
   FilterX,
+  FolderClosed,
   Link2,
+  SlidersHorizontal,
+  Spline,
+  Tag,
   Loader2,
   Maximize2,
   Minus,
@@ -40,13 +45,18 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { GlassSelect } from '@/components/glass';
+import {
+  ContextMenu,
+  type ContextMenuEntry,
+  type ContextPoint,
+} from '@/components/glass';
 import { useAiAvailability } from '@/app/ai/useAiAvailability';
 import { aiErrorMessage } from '@/app/ai/aiErrorMessage';
 import { MAX_AI_SOURCES, suggestionKey, type LinkSuggestion } from '@/lib/ai';
 import {
   acceptSuggestedLinkCommand,
   readGraphCommand,
+  readMeaningCommand,
   runAppCommand,
   suggestLinksCommand,
 } from '@/lib/commands';
@@ -62,7 +72,7 @@ import {
   type GraphSince,
 } from '@/lib/graph/selection';
 import { tagLabel } from '@/lib/notes/tagLabel';
-import type { LibraryGraph } from '@/lib/schema';
+import type { LibraryGraph, MeaningGraph } from '@/lib/schema';
 import { fold } from '@/lib/search/fold';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
@@ -105,6 +115,16 @@ const SUGGEST_SPAN = 364;
 /** Below this much free stage, a panel is fitted under and not beside. */
 const MIN_FREE_STAGE = 440;
 const MAX_RESULTS = 8;
+/** How often to look again while the sentence model is still reading notes. */
+const MEANING_POLL_MS = 6_000;
+
+/** Where the "close in meaning" lines stand: each state says so in words. */
+type MeaningState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'unavailable' }
+  | { status: 'failed'; message: string }
+  | { status: 'ready'; graph: MeaningGraph };
 const SINCE: GraphSince[] = ['any', 'week', 'month', 'term', 'year'];
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -131,10 +151,14 @@ export function GraphView() {
     return {
       ...DEFAULT_GRAPH_FILTERS,
       mentions: preferences.showMentions,
+      meaning: preferences.showMeaning,
       linkedOnly: preferences.linkedOnly,
     };
   });
   const [query, setQuery] = useState('');
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const [filterMenu, setFilterMenu] = useState<ContextPoint | null>(null);
+  const filterClosedAt = useRef(Number.NEGATIVE_INFINITY);
   const [hovered, setHovered] = useState<number | null>(null);
   /** The note whose detail card is open — an id, so it survives a re-read. */
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -173,6 +197,35 @@ export function GraphView() {
     };
   }, [graph, hasMentions, filters.mentions, readAttempt]);
 
+  // Close in meaning: read the first time it is asked for, like mentions, and
+  // again while the model is still reading notes, so a fresh library fills in
+  // rather than looking as if nothing were related.
+  const [meaning, setMeaning] = useState<MeaningState>({ status: 'idle' });
+  const readMeaning = useCallback((quiet: boolean) => {
+    if (!quiet) setMeaning({ status: 'loading' });
+    return readMeaningCommand().then((result) => {
+      if (!result.ok) setMeaning({ status: 'failed', message: result.message });
+      else if (result.value === null) setMeaning({ status: 'unavailable' });
+      else setMeaning({ status: 'ready', graph: result.value });
+    });
+  }, []);
+  useEffect(() => {
+    if (filters.meaning && meaning.status === 'idle') void readMeaning(false);
+  }, [filters.meaning, meaning.status, readMeaning]);
+  const stillReading =
+    meaning.status === 'ready' && meaning.graph.indexed < meaning.graph.total;
+  // Look again only while the count moves: a model that stopped part-way
+  // (a read-only library, a helper that gave up) must not have the whole
+  // comparison rerun every few seconds for as long as the graph is open.
+  const lastIndexed = useRef(-1);
+  useEffect(() => {
+    if (!filters.meaning || !stillReading || meaning.status !== 'ready') return;
+    if (meaning.graph.indexed === lastIndexed.current) return;
+    lastIndexed.current = meaning.graph.indexed;
+    const timer = window.setTimeout(() => void readMeaning(true), MEANING_POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [filters.meaning, stillReading, meaning, readMeaning]);
+
   /** Read the graph again after a link was made from here. */
   const reload = useCallback(() => {
     setHovered(null);
@@ -182,11 +235,14 @@ export function GraphView() {
         setGraph(result.value);
       } else setError(result.message);
     });
-  }, [hasMentions]);
+    // A new link takes its pair off the meaning lines.
+    if (meaning.status === 'ready') void readMeaning(true);
+  }, [hasMentions, meaning.status, readMeaning]);
 
+  const meaningPairs = meaning.status === 'ready' ? meaning.graph.pairs : undefined;
   const selection = useMemo(
-    () => (graph ? selectGraph(graph, filters) : null),
-    [graph, filters],
+    () => (graph ? selectGraph({ ...graph, meaning: meaningPairs }, filters) : null),
+    [graph, filters, meaningPairs],
   );
   const courseOrder = useMemo(() => courses.map((course) => course.id), [courses]);
   const index = useMemo(
@@ -501,8 +557,8 @@ export function GraphView() {
   selectedRef.current = selectedId;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // A dialog opened over the graph owns its keys, including Escape.
-      if (document.querySelector('[data-nb-modal]')) return;
+      // A dialog or menu opened over the graph owns its keys, including Escape.
+      if (document.querySelector('[data-nb-modal], [role="menu"]')) return;
       // ⌘F means "find" wherever it is pressed; here that is the find field,
       // and it must not also reach the note search behind the graph.
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
@@ -855,6 +911,16 @@ export function GraphView() {
       linkedFrom: ends(index.links, 1),
       mentions: ends(index.mentionLinks, 0),
       mentionedBy: ends(index.mentionLinks, 1),
+      // In the order they were read — strongest first — not by title.
+      close: (() => {
+        const found: DetailNote[] = [];
+        const flat = index.meaningLinks;
+        for (let link = 0; link < flat.length; link += 2) {
+          if (flat[link] === selected) found.push(entry(flat[link + 1]!));
+          else if (flat[link + 1] === selected) found.push(entry(flat[link]!));
+        }
+        return found;
+      })(),
     };
   }, [selected, scene, courses, tags, t]);
 
@@ -887,7 +953,153 @@ export function GraphView() {
     filters.since !== 'any' ||
     filters.linkedOnly;
   const clearFilters = () =>
-    set({ ...DEFAULT_GRAPH_FILTERS, mentions: filters.mentions });
+    set({
+      ...DEFAULT_GRAPH_FILTERS,
+      mentions: filters.mentions,
+      meaning: filters.meaning,
+    });
+  const activeFilters =
+    Number(filters.course !== 'all') +
+    Number(filters.tagId !== null) +
+    Number(filters.since !== 'any') +
+    Number(filters.linkedOnly);
+
+  const courseName =
+    filters.course === 'all'
+      ? t('graph.allCourses')
+      : filters.course === 'inbox'
+        ? t('graph.noCourse')
+        : (presentCourses.find((course) => `course:${course.id}` === filters.course)
+            ?.name ?? t('graph.allCourses'));
+  const tagName =
+    presentTags.find((tag) => tag.id === filters.tagId)?.label ?? t('graph.allTags');
+  /** One pop-up for every way to narrow the picture, rather than three native
+   * selects and two toggles crowding the toolbar. Each row names its current
+   * value, so the menu doubles as a reading of what is applied. */
+  const filterItems: ContextMenuEntry[] = [
+    {
+      id: 'filter-course',
+      icon: FolderClosed,
+      label: t('graph.filterCourse'),
+      detail: courseName,
+      submenu: [
+        {
+          id: 'course-all',
+          label: t('graph.allCourses'),
+          selected: filters.course === 'all',
+          onSelect: () => set({ course: 'all' }),
+        },
+        ...(hasLooseNotes
+          ? [
+              {
+                id: 'course-inbox',
+                label: t('graph.noCourse'),
+                selected: filters.course === 'inbox',
+                onSelect: () => set({ course: 'inbox' }),
+              },
+            ]
+          : []),
+        null,
+        ...presentCourses.map((course) => ({
+          id: `course-${course.id}`,
+          label: course.name,
+          selected: filters.course === `course:${course.id}`,
+          onSelect: () => set({ course: `course:${course.id}` as GraphCourseFilter }),
+        })),
+      ],
+    },
+    ...(presentTags.length > 0
+      ? [
+          {
+            id: 'filter-tag',
+            icon: Tag,
+            label: t('graph.filterTag'),
+            detail: tagName,
+            submenu: [
+              {
+                id: 'tag-all',
+                label: t('graph.allTags'),
+                selected: filters.tagId === null,
+                onSelect: () => set({ tagId: null }),
+              },
+              null,
+              ...presentTags.map((tag) => ({
+                id: `tag-${tag.id}`,
+                label: tag.label,
+                selected: filters.tagId === tag.id,
+                onSelect: () => set({ tagId: tag.id }),
+              })),
+            ],
+          } satisfies ContextMenuEntry,
+        ]
+      : []),
+    {
+      id: 'filter-since',
+      icon: CalendarRange,
+      label: t('graph.filterSince'),
+      detail: t(`graph.since.${filters.since}`),
+      submenu: SINCE.map((since) => ({
+        id: `since-${since}`,
+        label: t(`graph.since.${since}`),
+        selected: filters.since === since,
+        onSelect: () => set({ since }),
+      })),
+    },
+    null,
+    {
+      id: 'filter-linked',
+      icon: Link2,
+      label: t('graph.linkedOnly'),
+      title: t('graph.linkedOnlyHint'),
+      checked: filters.linkedOnly,
+      onSelect: () => set({ linkedOnly: !filters.linkedOnly }),
+    },
+    {
+      id: 'filter-mentions',
+      icon: Unlink,
+      label: t('graph.mentions'),
+      title: t('graph.mentionsHint'),
+      checked: filters.mentions,
+      onSelect: () => set({ mentions: !filters.mentions }),
+    },
+    {
+      id: 'filter-meaning',
+      icon: Spline,
+      label: t('graph.meaning.toggle'),
+      title:
+        meaning.status === 'unavailable'
+          ? t('graph.meaning.unavailable')
+          : t('graph.meaning.hint'),
+      detail: meaning.status === 'unavailable' ? t('graph.meaning.notHere') : undefined,
+      checked: filters.meaning,
+      onSelect: () => {
+        // Asking again is how a model that was still starting up, a read
+        // that failed, or indexing that had stopped moving gets another
+        // chance; nothing retries on its own.
+        if (
+          !filters.meaning &&
+          (meaning.status === 'unavailable' ||
+            meaning.status === 'failed' ||
+            stillReading)
+        ) {
+          lastIndexed.current = -1;
+          setMeaning({ status: 'idle' });
+        }
+        set({ meaning: !filters.meaning });
+      },
+    },
+    ...(narrowed
+      ? [
+          null,
+          {
+            id: 'filter-clear',
+            icon: FilterX,
+            label: t('graph.clearFilters'),
+            onSelect: clearFilters,
+          } satisfies ContextMenuEntry,
+        ]
+      : []),
+  ];
 
   const shown = selection?.nodes.length ?? 0;
   /** Notes, and not one link between any of them. */
@@ -902,26 +1114,48 @@ export function GraphView() {
         ...(filters.mentions && hasMentions
           ? [t('graph.mentionCount', { count: selection.mentions.length })]
           : []),
+        ...(filters.meaning && meaning.status === 'ready'
+          ? [t('graph.meaning.count', { count: selection.meaning.length })]
+          : []),
       ].join(' · ')
     : '';
+  /** What the meaning lines are doing, when that is not simply "drawn". */
+  const meaningNotice = !filters.meaning
+    ? ''
+    : meaning.status === 'loading'
+      ? t('graph.meaning.loading')
+      : meaning.status === 'unavailable'
+        ? t('graph.meaning.unavailable')
+        : meaning.status === 'failed'
+          ? t('graph.meaning.failed', { message: meaning.message })
+          : meaning.status === 'ready' && stillReading
+            ? t('graph.meaning.indexing', {
+                indexed: meaning.graph.indexed,
+                total: meaning.graph.total,
+              })
+            : meaning.status === 'ready' && (selection?.meaning.length ?? 0) === 0
+              ? t('graph.meaning.none')
+              : '';
   const notice = error
     ? error
     : !selection
       ? t('graph.loading')
       : findingMentions
         ? t('graph.findingMentions')
-        : selection.trimmed === 'leastLinked'
-          ? t('graph.trimmedLeastLinked', { shown, total: selection.matching })
-          : selection.trimmed === 'unlinked'
-            ? t('graph.trimmedUnlinked', { shown, total: selection.matching })
-            : libraryEmpty
-              ? ''
-              : graph && graph.edges.length === 0
-                ? // The banner above says it already, in more words.
-                  unlinked && !bannerDismissed && !suggestions
-                  ? ''
-                  : t('graph.noLinks')
-                : t('graph.hint');
+        : meaningNotice
+          ? meaningNotice
+          : selection.trimmed === 'leastLinked'
+            ? t('graph.trimmedLeastLinked', { shown, total: selection.matching })
+            : selection.trimmed === 'unlinked'
+              ? t('graph.trimmedUnlinked', { shown, total: selection.matching })
+              : libraryEmpty
+                ? ''
+                : graph && graph.edges.length === 0
+                  ? // The banner above says it already, in more words.
+                    unlinked && !bannerDismissed && !suggestions
+                    ? ''
+                    : t('graph.noLinks')
+                  : t('graph.hint');
 
   return createPortal(
     <div
@@ -1003,86 +1237,58 @@ export function GraphView() {
           )}
         </div>
 
-        <div className="nb-graph-filters">
-          <GlassSelect
-            className="nb-graph-select"
-            label={t('graph.filterCourse')}
-            size="sm"
-            value={filters.course}
-            onChange={(event) => set({ course: event.target.value as GraphCourseFilter })}
-          >
-            <option value="all">{t('graph.allCourses')}</option>
-            {hasLooseNotes && <option value="inbox">{t('graph.noCourse')}</option>}
-            {presentCourses.map((course) => (
-              <option key={course.id} value={`course:${course.id}`}>
-                {course.name}
-              </option>
-            ))}
-          </GlassSelect>
-          {presentTags.length > 0 && (
-            <GlassSelect
-              className="nb-graph-select"
-              label={t('graph.filterTag')}
-              size="sm"
-              value={filters.tagId ?? ''}
-              onChange={(event) => set({ tagId: event.target.value || null })}
-            >
-              <option value="">{t('graph.allTags')}</option>
-              {presentTags.map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.label}
-                </option>
-              ))}
-            </GlassSelect>
+        <button
+          ref={filterButton}
+          type="button"
+          className="nb-graph-filter-button"
+          aria-haspopup="menu"
+          aria-expanded={filterMenu !== null}
+          aria-busy={findingMentions || undefined}
+          data-active={activeFilters > 0 || undefined}
+          onClick={() => {
+            if (filterMenu) {
+              setFilterMenu(null);
+              return;
+            }
+            if (performance.now() - filterClosedAt.current < 300) return;
+            const rect = filterButton.current?.getBoundingClientRect();
+            if (rect) setFilterMenu({ x: rect.right, y: rect.bottom + 6 });
+          }}
+        >
+          {findingMentions ? (
+            <Loader2 size={14} className="animate-spin" aria-hidden />
+          ) : (
+            <SlidersHorizontal size={14} aria-hidden />
           )}
-          <GlassSelect
-            className="nb-graph-select"
-            label={t('graph.filterSince')}
-            size="sm"
-            value={filters.since}
-            onChange={(event) => set({ since: event.target.value as GraphSince })}
-          >
-            {SINCE.map((since) => (
-              <option key={since} value={since}>
-                {t(`graph.since.${since}`)}
-              </option>
-            ))}
-          </GlassSelect>
-        </div>
-
-        <div className="nb-map-viewer-controls">
-          <button
-            type="button"
-            aria-pressed={filters.linkedOnly}
-            aria-label={t('graph.linkedOnly')}
-            title={t('graph.linkedOnlyHint')}
-            onClick={() => set({ linkedOnly: !filters.linkedOnly })}
-          >
-            <Link2 size={14} aria-hidden />
-            <span className="nb-graph-toggle-text">{t('graph.linkedOnly')}</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={filters.mentions}
-            aria-busy={findingMentions || undefined}
-            aria-label={t('graph.mentions')}
-            title={t('graph.mentionsHint')}
-            onClick={() => set({ mentions: !filters.mentions })}
-          >
-            <Unlink size={14} aria-hidden />
-            <span className="nb-graph-toggle-text">{t('graph.mentions')}</span>
-          </button>
-          {narrowed && (
-            <button
-              type="button"
-              aria-label={t('graph.clearFilters')}
-              title={t('graph.clearFilters')}
-              onClick={clearFilters}
+          <span>{t('graph.filters')}</span>
+          {activeFilters > 0 && (
+            <span
+              className="nb-graph-filter-count"
+              aria-label={t('graph.activeFilters', { count: activeFilters })}
             >
-              <FilterX size={14} aria-hidden />
-            </button>
+              {activeFilters}
+            </span>
           )}
-        </div>
+        </button>
+        {filterMenu &&
+          createPortal(
+            // Above the graph's own z-index 200.
+            <div className="relative z-[400]">
+              <ContextMenu
+                point={filterMenu}
+                align="end"
+                dropdown
+                header={t('graph.filters')}
+                items={filterItems}
+                onClose={() => {
+                  filterClosedAt.current = performance.now();
+                  setFilterMenu(null);
+                  filterButton.current?.focus({ preventScroll: true });
+                }}
+              />
+            </div>,
+            document.body,
+          )}
 
         <div className="nb-map-viewer-controls">
           <button
@@ -1262,6 +1468,8 @@ export function GraphView() {
           <GraphDetail
             {...detail}
             showMentions={filters.mentions && hasMentions}
+            close={detail.close}
+            showMeaning={filters.meaning && meaning.status === 'ready'}
             onSelect={(noteId) => {
               const node = scene.index.indexOf.get(noteId);
               if (node !== undefined) select(node, false);
@@ -1325,7 +1533,12 @@ export function GraphView() {
                 {t('graph.agentAction')}
               </button>
             )}
-          <span className="nb-graph-notice">{notice}</span>
+          <span
+            className="nb-graph-notice"
+            title={notice === t('graph.hint') ? t('graph.hintMore') : notice}
+          >
+            {notice}
+          </span>
           {error && (
             <button
               type="button"
@@ -1340,45 +1553,45 @@ export function GraphView() {
             </button>
           )}
         </p>
-        {/* The legend is also the fastest course filter: the colour you are
-            looking at is the thing you click. */}
-        <ul className="nb-graph-legend" aria-label={t('graph.legend')}>
-          {hasLooseNotes && (
+        {/* The course names are written on the map; what needs a key is the
+            line types, and only the ones on screen. Courses filter from the
+            Filters menu, which reaches every one of them however many there
+            are — the chip row this replaced cut the last ones off. */}
+        {((filters.mentions && hasMentions) ||
+          (filters.meaning && meaning.status === 'ready')) && (
+          <ul className="nb-graph-key" aria-label={t('graph.key.label')}>
             <li>
-              <button
-                type="button"
-                aria-pressed={filters.course === 'inbox'}
-                onClick={() =>
-                  set({ course: filters.course === 'inbox' ? 'all' : 'inbox' })
-                }
-              >
-                <span
-                  className="nb-graph-dot"
-                  style={{ background: 'var(--nb-text-3)' }}
-                />
-                {t('graph.noCourse')}
-              </button>
+              <svg viewBox="0 0 22 8" aria-hidden>
+                <line x1="1" y1="4" x2="21" y2="4" />
+              </svg>
+              {t('graph.key.link')}
             </li>
-          )}
-          {presentCourses.map((course) => {
-            const value: GraphCourseFilter = `course:${course.id}`;
-            return (
-              <li key={course.id}>
-                <button
-                  type="button"
-                  aria-pressed={filters.course === value}
-                  title={course.name}
-                  onClick={() =>
-                    set({ course: filters.course === value ? 'all' : value })
-                  }
-                >
-                  <span className="nb-graph-dot" style={{ background: course.color }} />
-                  <span className="nb-graph-legend-name">{course.name}</span>
-                </button>
+            {filters.mentions && hasMentions && (
+              <li data-kind="mention">
+                <svg viewBox="0 0 22 8" aria-hidden>
+                  <line x1="1" y1="4" x2="21" y2="4" />
+                </svg>
+                {t('graph.key.mention')}
               </li>
-            );
-          })}
-        </ul>
+            )}
+            {filters.meaning && meaning.status === 'ready' && (
+              <li data-kind="meaning">
+                <svg viewBox="0 0 22 8" aria-hidden>
+                  <defs>
+                    <linearGradient id="nb-graph-key-thread">
+                      <stop offset="0" stopColor="#007aff" />
+                      <stop offset="1" stopColor="#ff9f0a" />
+                    </linearGradient>
+                  </defs>
+                  {/* On the path, not in the stylesheet: a fragment url() in
+                    a bundled stylesheet can resolve against the CSS file. */}
+                  <path d="M1 7 Q11 -2 21 7" stroke="url(#nb-graph-key-thread)" />
+                </svg>
+                {t('graph.key.meaning')}
+              </li>
+            )}
+          </ul>
+        )}
       </footer>
     </div>,
     document.body,

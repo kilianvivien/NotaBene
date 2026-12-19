@@ -60,6 +60,7 @@ import { DataStorageSettings } from './DataStorageSettings';
 import { AiProviderSettings } from './AiProviderSettings';
 import { AgentSettings } from './AgentSettings';
 import { AboutSettings } from './AboutSettings';
+import { ToolbarSettings } from './ToolbarSettings';
 import { SpeechSettings } from './SpeechSettings';
 import { RecordingSettings } from './RecordingSettings';
 import { ensureReminderPermission } from '@/lib/tasks/reminderScheduler';
@@ -344,45 +345,48 @@ export function SettingsWindow() {
               )}
 
               {tab === 'appearance' && (
-                <FieldSection>
-                  <FieldRow label={t('settings.theme')}>
-                    <GlassSegmentedControl<AppSettings['theme']>
-                      fill
-                      label={t('settings.theme')}
-                      value={settings.theme}
-                      onChange={(theme) => set('theme', theme)}
-                      options={[
-                        { value: 'light', label: t('settings.themeLight') },
-                        { value: 'dark', label: t('settings.themeDark') },
-                        { value: 'system', label: t('settings.themeSystem') },
-                      ]}
-                    />
-                  </FieldRow>
-                  <FieldRow label={t('settings.accentColor')} align="end">
-                    <div
-                      role="radiogroup"
-                      aria-label={t('settings.accentColor')}
-                      className="nb-accent-picker"
-                    >
-                      {ACCENTS.map((accent) => (
-                        <button
-                          key={accent.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={settings.accentColor === accent.value}
-                          aria-label={t(`settings.accent_${accent.value}`)}
-                          title={t(`settings.accent_${accent.value}`)}
-                          onClick={() => set('accentColor', accent.value)}
-                          style={
-                            { '--accent-swatch': accent.color } as React.CSSProperties
-                          }
-                        >
-                          <span />
-                        </button>
-                      ))}
-                    </div>
-                  </FieldRow>
-                </FieldSection>
+                <div className="space-y-6">
+                  <FieldSection>
+                    <FieldRow label={t('settings.theme')}>
+                      <GlassSegmentedControl<AppSettings['theme']>
+                        fill
+                        label={t('settings.theme')}
+                        value={settings.theme}
+                        onChange={(theme) => set('theme', theme)}
+                        options={[
+                          { value: 'light', label: t('settings.themeLight') },
+                          { value: 'dark', label: t('settings.themeDark') },
+                          { value: 'system', label: t('settings.themeSystem') },
+                        ]}
+                      />
+                    </FieldRow>
+                    <FieldRow label={t('settings.accentColor')} align="end">
+                      <div
+                        role="radiogroup"
+                        aria-label={t('settings.accentColor')}
+                        className="nb-accent-picker"
+                      >
+                        {ACCENTS.map((accent) => (
+                          <button
+                            key={accent.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={settings.accentColor === accent.value}
+                            aria-label={t(`settings.accent_${accent.value}`)}
+                            title={t(`settings.accent_${accent.value}`)}
+                            onClick={() => set('accentColor', accent.value)}
+                            style={
+                              { '--accent-swatch': accent.color } as React.CSSProperties
+                            }
+                          >
+                            <span />
+                          </button>
+                        ))}
+                      </div>
+                    </FieldRow>
+                  </FieldSection>
+                  <ToolbarSettings />
+                </div>
               )}
 
               {tab === 'editor' && (

@@ -40,6 +40,7 @@ import type {
   Asset,
   Backlink,
   LibraryGraph,
+  MeaningGraph,
   UnlinkedMention,
   Course,
   CourseTerm,
@@ -260,6 +261,12 @@ export interface LibraryAdapter {
    * duplicate titles another note holds first return nothing.
    */
   listUnlinkedMentions(noteId: string): Promise<UnlinkedMention[]>;
+  /**
+   * Notes close in meaning by the on-device sentence model, for the graph.
+   * Absent where there is no such model (the browser build); `null` when the
+   * desktop has none on this Mac.
+   */
+  meaningGraph?(): Promise<MeaningGraph | null>;
 
   /** Journal rows newer than the note they belong to — offered back at launch. */
   pendingRecoveries(): Promise<PendingRecovery[]>;

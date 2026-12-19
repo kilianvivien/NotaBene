@@ -54,7 +54,6 @@ export interface StartRecordingInput {
   /** Settings → Recording. */
   input?: RecordingInput;
   onLevel?(level: number): void;
-  onCountdown?(seconds: number): void;
   onFailure?(error: unknown): void;
   /** Live text only (1.6, off by default): see `RecorderStartRequest.onPcm`. */
   onPcm?(samples: Float32Array): void;
@@ -83,7 +82,6 @@ export async function startRecordingCommand(
         noteId: input.noteId,
         input: input.input,
         onLevel: input.onLevel,
-        onCountdown: input.onCountdown,
         onFailure: input.onFailure,
         ...(input.onPcm ? { onPcm: input.onPcm, onPcmFailure: input.onPcmFailure } : {}),
       }),

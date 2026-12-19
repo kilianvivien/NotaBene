@@ -83,3 +83,60 @@ test('settings opens above the graph and owns Escape and Tab', async ({ page }) 
   await page.keyboard.press('Escape');
   await expect(find).toHaveValue('');
 });
+
+/**
+ * Close in meaning needs macOS's sentence model, which the browser build has
+ * not got. The adapter is patched in the page, as the transcription specs do:
+ * first as a Mac without the model, then as one with a pair to show.
+ */
+test('says when meaning lines are unavailable, and lists a close note with a reason', async ({
+  page,
+}) => {
+  const { graph, find, detail } = await openGraph(page);
+  const toggle = async () => {
+    await graph.getByRole('button', { name: /^Filters/ }).click();
+    await page.getByRole('menuitemcheckbox', { name: /Close in meaning/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+    // The button ignores a click just after its menu closes — the one that
+    // closed it — so a person's next click, not a script's, opens it again.
+    await page.waitForTimeout(350);
+  };
+
+  await page.evaluate(async () => {
+    const path = '/src/lib/adapters/index.ts';
+    const { library } = await import(/* @vite-ignore */ path);
+    library.meaningGraph = async () => null;
+  });
+  await toggle();
+  await expect(graph.getByText(/isn’t available right now/)).toBeVisible();
+  await toggle();
+
+  await page.evaluate(async () => {
+    const path = '/src/lib/adapters/index.ts';
+    const { library } = await import(/* @vite-ignore */ path);
+    const notes = await library.queryNotes({});
+    const start = notes.find((note: { title: string }) => note.title === 'Start here');
+    const other = notes.find((note: { title: string }) => note.title !== 'Start here');
+    library.meaningGraph = async () => ({
+      pairs: [{ sourceId: start.id, targetId: other.id, score: 0.9 }],
+      indexed: notes.length,
+      total: notes.length,
+    });
+  });
+  // Turning it on again is the retry.
+  await toggle();
+  await expect(graph.getByText('1 close in meaning')).toBeVisible();
+  await expect(graph.getByRole('list', { name: 'Line types' })).toContainText(
+    'Close in meaning',
+  );
+
+  await find.fill('start');
+  await find.press('Enter');
+  const close = detail.getByRole('heading', { name: /Close in meaning/ });
+  await expect(close).toBeVisible();
+  const row = close.locator('xpath=..').getByRole('listitem');
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText(/Shares|Similar subject/)).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Link' })).toBeVisible();
+});

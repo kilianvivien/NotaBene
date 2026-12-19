@@ -19,6 +19,9 @@ import {
   type AppCommandId,
 } from '@/lib/commands';
 import { useSettingsStore } from '@/lib/state/settingsStore';
+import { useRecordingStore } from '@/lib/state/recordingStore';
+import { useDictationStore } from '@/lib/state/dictationStore';
+import { useEditorStore } from '@/lib/state/editorStore';
 import { isOverlayOpen, useUiStore } from '@/lib/state/uiStore';
 import { buildMenuBar } from './menuBar';
 import { buildTrayMenu } from './trayMenu';
@@ -70,10 +73,39 @@ export function useAppCommands(): void {
   // who turned it off should not see it flash at every launch.
   const settingsLoaded = useSettingsStore((state) => state.loaded);
   const menuBarIcon = useSettingsStore((state) => state.settings.menuBarIcon);
+  // It also follows the microphone, so it offers Stop while something records,
+  // and the open note, which decides what is available.
+  const recordingStatus = useRecordingStore((state) => state.status);
+  const recordingTitle = useRecordingStore((state) => state.noteTitle);
+  const dictating = useDictationStore((state) => state.status !== 'idle');
+  const openNoteId = useEditorStore((state) => state.note?.id ?? null);
   useEffect(() => {
     if (!nativeMenus || !settingsLoaded) return;
-    void appMenu.applyTray(menuBarIcon ? buildTrayMenu((key) => t(key)) : null);
-  }, [nativeMenus, settingsLoaded, menuBarIcon, t, i18n.language]);
+    void appMenu.applyTray(
+      menuBarIcon
+        ? buildTrayMenu((key, options) => t(key, options), {
+            recording:
+              recordingStatus === 'recording'
+                ? 'recording'
+                : recordingStatus === 'idle'
+                  ? 'idle'
+                  : 'busy',
+            dictating,
+            recordingTitle: recordingTitle || undefined,
+          })
+        : null,
+    );
+  }, [
+    nativeMenus,
+    settingsLoaded,
+    menuBarIcon,
+    t,
+    i18n.language,
+    recordingStatus,
+    recordingTitle,
+    dictating,
+    openNoteId,
+  ]);
 
   useEffect(() => {
     if (nativeMenus) return;

@@ -58,4 +58,39 @@ describe('the menu-bar icon menu', () => {
       expect(translated(fr, key), `fr ${key}`).toEqual(expect.any(String));
     }
   });
+
+  it('says Stop while something records, rather than offering a toggle', () => {
+    const recording = items(
+      buildTrayMenu(
+        (key, options) => (options?.title ? `${key}:${options.title}` : key),
+        {
+          recording: 'recording',
+          dictating: false,
+          recordingTitle: 'Droit civil',
+        },
+      ),
+    );
+    expect(recording.find((item) => item.id === 'recording.toggle')?.label).toBe(
+      'tray.stopRecordingIn:Droit civil',
+    );
+    expect(recording.some((item) => item.id === 'recording.dictation')).toBe(false);
+
+    const dictating = items(
+      buildTrayMenu((key) => key, { recording: 'idle', dictating: true }),
+    );
+    expect(dictating.find((item) => item.id === 'recording.dictation')?.label).toBe(
+      'tray.stopDictation',
+    );
+    expect(dictating.some((item) => item.id === 'recording.toggle')).toBe(false);
+  });
+
+  it('offers recording and live dictation side by side when idle', () => {
+    const idle = items(buildTrayMenu((key) => key));
+    expect(idle.find((item) => item.id === 'recording.toggle')?.label).toBe(
+      'tray.startRecording',
+    );
+    expect(idle.find((item) => item.id === 'recording.dictation')?.label).toBe(
+      'tray.startDictation',
+    );
+  });
 });

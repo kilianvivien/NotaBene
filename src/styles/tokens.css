@@ -227,7 +227,9 @@ html[data-theme='dark'] {
   --nb-shadow-pop: 0 10px 32px rgb(0 0 0 / 45%);
   --nb-shadow-card: 0 0.5px 1.5px rgb(0 0 0 / 40%), 0 4px 14px rgb(0 0 0 / 28%);
 
-  --nb-sidebar-glass: rgb(20 20 21 / 30%);
+  /* Dense enough that a busy desktop does not read through (owner,
+     2026-12-19): at 30% the sidebar looked nearly clear in dark mode. */
+  --nb-sidebar-glass: rgb(28 28 30 / 64%);
   --nb-sidebar-text-2: #d6d3cd;
   --nb-sidebar-text-3: #a6a29b;
   --nb-sidebar-hover: rgb(255 255 255 / 7%);

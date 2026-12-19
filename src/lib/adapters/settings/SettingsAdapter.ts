@@ -267,7 +267,48 @@ export interface AppSettings {
   /** Sort choice per stable view key (`all`, `course:<id>`, …). */
   viewSorts: Record<string, 'updated' | 'created' | 'title' | 'manual' | 'relevance'>;
   recentSearches: string[];
+  /** The tools on the note toolbar, in order. The rest are in its "…" menu. */
+  editorToolbar: ToolbarToolId[];
 }
+
+/** Every tool the note toolbar can show. Each is on the bar or in its "…"
+ * menu, never in neither. Pure data so settings can validate it without
+ * knowing the editor. */
+export const TOOLBAR_TOOL_IDS = [
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'highlight',
+  'code',
+  'bulletList',
+  'orderedList',
+  'taskList',
+  'quote',
+  'callout',
+  'math',
+  'table',
+  'link',
+  'date',
+  'wikipedia',
+  'define',
+  'image',
+  'drawing',
+  'footnote',
+  'endnote',
+  'documentMap',
+] as const;
+export type ToolbarToolId = (typeof TOOLBAR_TOOL_IDS)[number];
+
+/** The bar as it shipped before it could be changed; Restore goes back here. */
+export const DEFAULT_TOOLBAR: readonly ToolbarToolId[] = [
+  'bold',
+  'italic',
+  'underline',
+  'highlight',
+  'bulletList',
+  'taskList',
+];
 
 export interface SettingsAdapter {
   load(): Promise<Partial<AppSettings>>;
@@ -289,6 +330,8 @@ export interface SecretsAdapter {
 
 export interface GraphSettings {
   showMentions: boolean;
+  /** Open with the on-device "close in meaning" lines drawn. */
+  showMeaning: boolean;
   linkedOnly: boolean;
   maxNotes: number;
   excerptChars: number;
@@ -364,6 +407,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiProviders: {},
   graph: {
     showMentions: false,
+    showMeaning: false,
     linkedOnly: false,
     maxNotes: 60,
     excerptChars: 360,
@@ -406,4 +450,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   skippedUpdateVersion: null,
   viewSorts: {},
   recentSearches: [],
+  editorToolbar: [...DEFAULT_TOOLBAR],
 };

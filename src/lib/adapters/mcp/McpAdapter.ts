@@ -12,7 +12,13 @@ export interface McpStatus {
 
 /** Which MCP clients we can write a config file for, one click. */
 export type McpClientId =
-  'claude-code' | 'claude-desktop' | 'codex' | 'antigravity' | 'opencode' | 'custom';
+  | 'claude-code'
+  | 'claude-desktop'
+  | 'codex'
+  | 'antigravity'
+  | 'opencode'
+  | 'vibe'
+  | 'custom';
 
 /**
  * What the settings pane shows for each of them, and where the write lands.
@@ -63,6 +69,12 @@ export const MCP_CLIENTS: McpClientDefinition[] = [
     label: 'OpenCode',
     path: '~/.config/opencode/opencode.json',
     hintKey: 'mcp.clientHint_opencode',
+  },
+  {
+    id: 'vibe',
+    label: 'Mistral Vibe',
+    path: '~/.vibe/config.toml',
+    hintKey: 'mcp.clientHint_vibe',
   },
 ];
 

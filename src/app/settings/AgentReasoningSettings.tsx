@@ -7,7 +7,7 @@
  */
 import { Brain, Gauge, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ChoiceGroup } from '@/components/glass';
+import { ChoiceGroup, FieldSection } from '@/components/glass';
 import { modelDisplayName } from '@/lib/ai';
 import { reasoningEffortFor, type AgentReasoning } from '@/lib/ai/budgets';
 import { useSettingsStore } from '@/lib/state/settingsStore';
@@ -34,11 +34,11 @@ export function AgentReasoningSettings() {
     ) !== undefined;
 
   return (
-    <section data-field-anchor="agentReasoning" className="flex flex-col gap-1.5">
-      <h3 className="text-[13px] font-semibold">{t('agent.reasoning.title')}</h3>
-      <p className="text-[11px] leading-snug text-nb-text-3">
-        {t('agent.reasoning.hint')}
-      </p>
+    <FieldSection
+      anchor="agentReasoning"
+      title={t('agent.reasoning.title')}
+      description={t('agent.reasoning.hint')}
+    >
       <ChoiceGroup<AgentReasoning>
         label={t('agent.reasoning.title')}
         value={value}
@@ -66,12 +66,12 @@ export function AgentReasoningSettings() {
         ]}
       />
       {model && (
-        <p className="text-[10.5px] leading-snug text-nb-text-3">
+        <p className="mt-2 text-[11.5px] leading-snug text-nb-text-3">
           {t(controllable ? 'agent.reasoning.applies' : 'agent.reasoning.modelDecides', {
             model,
           })}
         </p>
       )}
-    </section>
+    </FieldSection>
   );
 }

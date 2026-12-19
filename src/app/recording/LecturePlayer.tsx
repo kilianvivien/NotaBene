@@ -12,18 +12,26 @@
  * its words and its anchors, which fall silent without audio to point at.
  */
 import {
+  AudioLines,
   Download,
   FileSearch,
+  MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import './recording.css';
-import { GlassIconButton, GlassSelect } from '@/components/glass';
+import {
+  ContextMenu,
+  GlassIconButton,
+  type ContextMenuEntry,
+  type ContextPoint,
+} from '@/components/glass';
 import { dialog, library } from '@/lib/adapters';
 import { attachmentPreviewKind } from '@/lib/attachments/previewSupport';
 import {
@@ -91,6 +99,9 @@ export function LecturePlayer({
   const reviewable = useEditorStore(
     (state) => state.note?.id === noteId && !isTranscriptNote(state.note.doc),
   );
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const [more, setMore] = useState<ContextPoint | null>(null);
+  const moreClosedAt = useRef(Number.NEGATIVE_INFINITY);
   const [transcript, setTranscript] = useState<{
     noteId: string;
     attachmentId: string;
@@ -174,13 +185,20 @@ export function LecturePlayer({
           aria-label={t('recording.player')}
         >
           {!readOnly && reviewable && <WrapUp noteId={noteId} />}
-          <GlassIconButton
-            label={playback.playing ? t('recording.pause') : t('recording.play')}
+          <button
+            type="button"
+            className="nb-lecture-play"
+            aria-label={playback.playing ? t('recording.pause') : t('recording.play')}
+            title={playback.playing ? t('recording.pause') : t('recording.play')}
             onClick={() => void playback.toggle()}
             disabled={playback.loading}
           >
-            {playback.playing ? <Pause size={15} /> : <Play size={15} />}
-          </GlassIconButton>
+            {playback.playing ? (
+              <Pause size={14} className="fill-current" aria-hidden />
+            ) : (
+              <Play size={14} className="translate-x-px fill-current" aria-hidden />
+            )}
+          </button>
           <GlassIconButton
             label={t('recording.back', { seconds: SKIP_MS / 1000 })}
             onClick={() => void playback.skip(-SKIP_MS)}
@@ -195,13 +213,8 @@ export function LecturePlayer({
           </GlassIconButton>
 
           <span className="nb-lecture-time" aria-live="off">
-            {playback.loading
-              ? t('recording.loading')
-              : duration
-                ? `${position} / ${duration}`
-                : position}
+            {playback.loading ? t('recording.loading') : position}
           </span>
-
           <input
             type="range"
             className="nb-lecture-scrubber"
@@ -212,34 +225,26 @@ export function LecturePlayer({
             disabled={playback.durationMs === null}
             aria-label={t('recording.position')}
             aria-valuetext={duration ? `${position} / ${duration}` : position}
-            // With one recording its name is only worth a hover: in the row it
-            // was an ellipsis taking the scrubber's room.
             title={current?.name}
             onChange={(event) => void playback.seek(Number(event.target.value))}
           />
-
-          {playback.recordings.length > 1 ? (
-            <GlassSelect
-              label={t('recording.choose')}
-              variant="plain"
-              size="sm"
-              className="max-w-[14rem] shrink"
-              value={playback.currentId ?? ''}
-              onChange={(event) => playback.select(event.target.value)}
-            >
-              {playback.recordings.map((recording) => (
-                <option key={recording.id} value={recording.id}>
-                  {recording.name}
-                </option>
-              ))}
-            </GlassSelect>
-          ) : null}
+          {!playback.loading && duration && (
+            <span className="nb-lecture-time nb-lecture-duration" aria-hidden>
+              {duration}
+            </span>
+          )}
 
           {playback.error && (
-            <span role="status" className="text-[11px] text-[var(--nb-danger)]">
+            <span
+              role="status"
+              className="nb-lecture-error"
+              title={t(`recording.playError.${playback.error}`)}
+            >
               {t(`recording.playError.${playback.error}`)}
             </span>
           )}
+
+          <span className="nb-lecture-rule" aria-hidden />
 
           {transcript && (
             <GlassIconButton
@@ -259,14 +264,74 @@ export function LecturePlayer({
           {!readOnly && current && reviewable && (
             <ReviewControl noteId={noteId} noteTitle={noteTitle} recording={current} />
           )}
-          <GlassIconButton label={t('recording.save')} onClick={() => void save()}>
-            <Download size={14} />
+          <GlassIconButton
+            ref={moreButton}
+            label={t('recording.more')}
+            aria-haspopup="menu"
+            aria-expanded={more !== null}
+            onClick={() => {
+              if (more) {
+                setMore(null);
+                return;
+              }
+              if (performance.now() - moreClosedAt.current < 300) return;
+              const rect = moreButton.current?.getBoundingClientRect();
+              // Opens upwards: the player sits at the foot of the window.
+              if (rect) setMore({ x: rect.right, y: rect.top - 6 });
+            }}
+          >
+            <MoreHorizontal size={15} />
           </GlassIconButton>
-          {!readOnly && (
-            <GlassIconButton label={t('recording.remove')} onClick={() => void remove()}>
-              <Trash2 size={14} />
-            </GlassIconButton>
-          )}
+          {more &&
+            createPortal(
+              <ContextMenu
+                point={more}
+                align="end"
+                above
+                header={current?.name}
+                onClose={() => {
+                  moreClosedAt.current = performance.now();
+                  setMore(null);
+                }}
+                items={[
+                  ...(playback.recordings.length > 1
+                    ? [
+                        {
+                          id: 'recordings',
+                          icon: AudioLines,
+                          label: t('recording.choose'),
+                          submenu: playback.recordings.map((recording) => ({
+                            id: `recording-${recording.id}`,
+                            label: recording.name,
+                            selected: recording.id === playback.currentId,
+                            onSelect: () => playback.select(recording.id),
+                          })),
+                        } satisfies ContextMenuEntry,
+                        null,
+                      ]
+                    : []),
+                  {
+                    id: 'save',
+                    icon: Download,
+                    label: t('recording.save'),
+                    onSelect: () => void save(),
+                  },
+                  ...(!readOnly
+                    ? [
+                        null,
+                        {
+                          id: 'remove',
+                          icon: Trash2,
+                          label: t('recording.remove'),
+                          danger: true,
+                          onSelect: () => void remove(),
+                        } satisfies ContextMenuEntry,
+                      ]
+                    : []),
+                ]}
+              />,
+              document.body,
+            )}
         </div>
       </div>
     </>

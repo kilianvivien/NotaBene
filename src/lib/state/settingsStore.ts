@@ -8,13 +8,16 @@ import {
   appWindow,
   COMPLETION_MIN_PREFIX,
   DEFAULT_SETTINGS,
+  DEFAULT_TOOLBAR,
   GRAPH_LIMITS,
+  TOOLBAR_TOOL_IDS,
   RECORDING_GAIN,
   LOCAL_MODEL_REVISIONS,
   type AppSettings,
   type CompletionHint,
   type CompletionPresence,
   type TtsEngineId,
+  type ToolbarToolId,
 } from '@/lib/adapters';
 import { AGENT_REASONING_LEVELS } from '@/lib/ai/budgets';
 import { normalizeAbbreviations } from '@/lib/notes/abbreviations';
@@ -96,6 +99,19 @@ function normalizeCompletion(value: unknown): AppSettings['completion'] {
 /** Long enough for a page of conventions; every run resends it each turn. */
 export const MAX_AGENT_INSTRUCTIONS = 2_000;
 
+/** Known ids, each once, in the stored order. A file from a later build may
+ * name a tool this one lacks; dropping it beats refusing the whole bar. An
+ * absent or unreadable value is the default bar, an empty list a real choice. */
+export function normalizeToolbar(value: unknown): ToolbarToolId[] {
+  if (!Array.isArray(value)) return [...DEFAULT_TOOLBAR];
+  const known = new Set<string>(TOOLBAR_TOOL_IDS);
+  return [
+    ...new Set(
+      value.filter((id): id is ToolbarToolId => typeof id === 'string' && known.has(id)),
+    ),
+  ];
+}
+
 function normalizeGraph(value: unknown): AppSettings['graph'] {
   const stored = (value ?? {}) as Partial<AppSettings['graph']>;
   const defaults = DEFAULT_SETTINGS.graph;
@@ -111,6 +127,8 @@ function normalizeGraph(value: unknown): AppSettings['graph'] {
       typeof stored.showMentions === 'boolean'
         ? stored.showMentions
         : defaults.showMentions,
+    showMeaning:
+      typeof stored.showMeaning === 'boolean' ? stored.showMeaning : defaults.showMeaning,
     linkedOnly:
       typeof stored.linkedOnly === 'boolean' ? stored.linkedOnly : defaults.linkedOnly,
     maxNotes: integer('maxNotes'),
@@ -178,6 +196,7 @@ export function migrateSettings(stored: Partial<AppSettings>): AppSettings {
     focus: { ...DEFAULT_SETTINGS.focus, ...rest.focus },
     completion: normalizeCompletion(rest.completion),
     graph: normalizeGraph(rest.graph),
+    editorToolbar: normalizeToolbar(rest.editorToolbar),
     speech: {
       ...DEFAULT_SETTINGS.speech,
       ...storedSpeech,
@@ -334,6 +353,8 @@ export const useSettingsStore = create<SettingsState>()(
     async update(patch) {
       const merged = { ...get().settings, ...patch };
       if (patch.graph) merged.graph = normalizeGraph(patch.graph);
+      if (patch.editorToolbar)
+        merged.editorToolbar = normalizeToolbar(patch.editorToolbar);
       applySettingsToDom(merged);
       set((state) => {
         state.settings = merged;

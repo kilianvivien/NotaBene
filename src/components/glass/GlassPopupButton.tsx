@@ -49,6 +49,7 @@ export function GlassPopupButton<T extends string>({
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [point, setPoint] = useState<ContextPoint | null>(null);
+  const [anchorTop, setAnchorTop] = useState<number | undefined>(undefined);
   const current = options.find((option) => option.value === value);
 
   function toggle(): void {
@@ -57,7 +58,9 @@ export function GlassPopupButton<T extends string>({
       return;
     }
     const rect = trigger.current?.getBoundingClientRect();
-    if (rect) setPoint({ x: rect.left, y: rect.bottom + 4 });
+    if (!rect) return;
+    setAnchorTop(rect.top);
+    setPoint({ x: rect.left, y: rect.bottom + 4 });
   }
 
   return (
@@ -93,6 +96,8 @@ export function GlassPopupButton<T extends string>({
       {point && (
         <ContextMenu
           point={point}
+          dropdown
+          anchorTop={anchorTop}
           header={label}
           onClose={() => {
             setPoint(null);

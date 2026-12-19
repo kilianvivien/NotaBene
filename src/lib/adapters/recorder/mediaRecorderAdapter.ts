@@ -28,7 +28,10 @@ export interface RecordingSink {
 /** Short enough that a crash loses seconds, long enough that a ninety-minute
  * lecture is about 1,350 writes rather than tens of thousands. */
 export const SLICE_MS = 4_000;
-export const COUNTDOWN_SECONDS = 5;
+/** How long the microphone runs before encoding starts. Long enough for an
+ * input to settle (the leveller's attack is 10 ms, its release 300 ms) and
+ * short enough that a click starts the recording, not a five-second wait. */
+export const WARMUP_MS = 400;
 
 /** In order of preference. WebKit — the app's webview — produces AAC in MP4;
  * the others are for a Chromium webview should the shell ever change. */
@@ -268,16 +271,12 @@ export function createMediaRecorderAdapter(sink: RecordingSink): RecorderAdapter
       const releaseStream = () => opened.close();
 
       // Warm the same microphone and processing graph that will be recorded.
-      // The countdown is not encoded, and anchors start at the encoder's zero.
+      // The warm-up is not encoded, and anchors start at the encoder's zero.
       try {
-        for (let seconds = COUNTDOWN_SECONDS; seconds > 0; seconds--) {
-          request.onCountdown?.(seconds);
-          await new Promise<void>((resolve) => setTimeout(resolve, 1_000));
-          if (opened.microphone.getAudioTracks()[0]?.readyState === 'ended') {
-            throw new RecorderUnavailableError('no_device', 'input device went away');
-          }
+        await new Promise<void>((resolve) => setTimeout(resolve, WARMUP_MS));
+        if (opened.microphone.getAudioTracks()[0]?.readyState === 'ended') {
+          throw new RecorderUnavailableError('no_device', 'input device went away');
         }
-        request.onCountdown?.(0);
       } catch (error) {
         releaseStream();
         throw error;

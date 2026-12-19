@@ -63,6 +63,8 @@ fn generated_library_types() {
         GraphEdge::decl(&config),
         LibraryGraph::decl(&config),
         UnlinkedMention::decl(&config),
+        MeaningPair::decl(&config),
+        MeaningGraph::decl(&config),
         Recurrence::decl(&config),
         Task::decl(&config),
         TaskPatch::decl(&config),

@@ -166,6 +166,30 @@ pub struct LibraryGraph {
     pub mentions: Vec<GraphEdge>,
 }
 
+/// Two notes whose openings an on-device sentence model finds close, for the
+/// graph. Derived from the semantic cache on every read and, like
+/// `LibraryGraph`, never part of `Library`.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeaningPair {
+    pub source_id: String,
+    pub target_id: String,
+    /// Cosine similarity, comparable only within one read.
+    pub score: f32,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeaningGraph {
+    pub pairs: Vec<MeaningPair>,
+    /// Live notes the sentence model has read, and all of them: the graph
+    /// says "still reading" rather than showing a partial answer as complete.
+    pub indexed: u32,
+    pub total: u32,
+}
+
 /// A note that names another by title without linking to it.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize, Deserialize)]

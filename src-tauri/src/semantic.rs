@@ -36,6 +36,13 @@ pub(crate) fn query_vector(
     Some((model.as_str(), batch.vectors.pop()??))
 }
 
+/// Notes close in meaning, or `None` when there is no sentence model on this
+/// Mac (or it has not started yet) — which the graph says, rather than
+/// showing an empty answer as if there were nothing to find.
+pub fn neighbours(store: &Store) -> Option<notabene_store::db::model::MeaningGraph> {
+    semantic::neighbours(store, MODEL.get()?).ok()
+}
+
 pub fn cached(store: &Store, texts: &[String]) -> Option<Vec<f64>> {
     semantic::scores(store, MODEL.get()?, texts).ok().flatten()
 }

@@ -234,10 +234,13 @@ export type {
   SecretsAdapter,
   TranscriptionSettings,
   SettingsAdapter,
+  ToolbarToolId,
 } from './settings/SettingsAdapter';
 export {
   COMPLETION_MIN_PREFIX,
   DEFAULT_SETTINGS,
+  DEFAULT_TOOLBAR,
+  TOOLBAR_TOOL_IDS,
   GRAPH_LIMITS,
   RECORDING_GAIN,
 } from './settings/SettingsAdapter';

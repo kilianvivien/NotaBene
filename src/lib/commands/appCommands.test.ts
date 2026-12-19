@@ -159,6 +159,14 @@ describe('runAppCommand', () => {
     expect(useUiStore.getState().selectedNoteId).not.toBeNull();
   });
 
+  it('leaves the graph for a quick note, which the graph would otherwise cover', async () => {
+    useUiStore.getState().setGraphOpen(true);
+    const result = await runAppCommand('note.quick');
+    expect(result.ok).toBe(true);
+    expect(useUiStore.getState().graphOpen).toBe(false);
+    expect(useEditorStore.getState().note?.id).toBe(useUiStore.getState().selectedNoteId);
+  });
+
   it('toggles chrome through the same path the menu uses', async () => {
     const before = useUiStore.getState().inspectorVisible;
     await runAppCommand('view.toggleInspector');

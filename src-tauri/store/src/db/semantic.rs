@@ -1,7 +1,9 @@
 //! Rebuildable on-device sentence index. The queue lives in the same
 //! transaction as the source, but extraction and inference hold no DB lock.
+mod neighbours;
 mod search;
 use super::{DbError, DbResult, Store};
+pub use neighbours::neighbours;
 use rusqlite::{params, OptionalExtension};
 pub use search::{query_text, search};
 pub(super) use search::{search_in, with_reader};

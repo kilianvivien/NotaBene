@@ -138,6 +138,72 @@ fn write_codex_config(port: u16, token: &str) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
+/// Mistral Vibe keeps its servers as an array of tables (`[[mcp_servers]]`)
+/// keyed by a `name` field, not as a map, so replacing our entry means finding
+/// the element named `notabene` rather than inserting a key. `toml_edit` for
+/// the same reason as Codex: the file is hand-edited and commented. The bearer
+/// goes in the static auth block's `headers` rather than `api_key_env`, which
+/// names an environment variable this app cannot set in the user's shell.
+fn upsert_vibe_entry(existing: &str, port: u16, token: &str) -> Result<String, String> {
+    let mut document = if existing.trim().is_empty() {
+        toml_edit::DocumentMut::new()
+    } else {
+        existing
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|err| format!("not valid TOML ({err}); fix or move it first"))?
+    };
+
+    let mut headers = toml_edit::InlineTable::new();
+    headers.insert("Authorization", format!("Bearer {token}").into());
+    let mut auth = toml_edit::Table::new();
+    auth.insert("type", toml_edit::value("static"));
+    auth.insert("headers", toml_edit::value(headers));
+
+    let mut entry = toml_edit::Table::new();
+    entry.insert("name", toml_edit::value("notabene"));
+    entry.insert("transport", toml_edit::value("streamable-http"));
+    entry.insert(
+        "url",
+        toml_edit::value(format!("http://127.0.0.1:{port}/mcp")),
+    );
+    entry.insert("auth", toml_edit::Item::Table(auth));
+
+    let servers = document
+        .entry("mcp_servers")
+        .or_insert(toml_edit::Item::ArrayOfTables(
+            toml_edit::ArrayOfTables::new(),
+        ))
+        .as_array_of_tables_mut()
+        .ok_or("mcp_servers is not an array of tables ([[mcp_servers]])")?;
+    let existing_index = servers
+        .iter()
+        .position(|table| table.get("name").and_then(|name| name.as_str()) == Some("notabene"));
+    match existing_index {
+        Some(index) => {
+            *servers
+                .get_mut(index)
+                .ok_or("mcp_servers entry disappeared")? = entry;
+        }
+        None => servers.push(entry),
+    }
+    Ok(document.to_string())
+}
+
+fn write_vibe_config(port: u16, token: &str) -> Result<String, String> {
+    let path = dirs::home_dir()
+        .ok_or("could not locate the home directory")?
+        .join(".vibe")
+        .join("config.toml");
+    let existing = fs::read_to_string(&path).unwrap_or_default();
+    let contents = upsert_vibe_entry(&existing, port, token)
+        .map_err(|err| format!("{}: {err}", path.display()))?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+    }
+    write_private_atomic(&path, &contents)?;
+    Ok(path.display().to_string())
+}
+
 fn write_private_atomic(path: &std::path::Path, contents: &str) -> Result<(), String> {
     let temporary = path.with_extension("notabene-tmp");
     fs::write(&temporary, contents).map_err(|err| err.to_string())?;
@@ -165,6 +231,9 @@ pub fn write_client_config(client: &str, port: u16, token: &str) -> Result<Strin
     }
     if client == "codex" {
         return write_codex_config(port, token);
+    }
+    if client == "vibe" {
+        return write_vibe_config(port, token);
     }
 
     let (path, shape) = json_client(client)?;
@@ -202,7 +271,7 @@ pub fn write_client_config(client: &str, port: u16, token: &str) -> Result<Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{antigravity_entry, opencode_entry, write_client_config};
+    use super::{antigravity_entry, opencode_entry, upsert_vibe_entry, write_client_config};
 
     const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
@@ -227,6 +296,32 @@ mod tests {
         assert_eq!(entry["enabled"], true);
         assert_eq!(entry["oauth"], false);
         assert_eq!(entry["headers"]["Authorization"], format!("Bearer {TOKEN}"));
+    }
+
+    #[test]
+    fn vibe_entry_is_added_beside_other_servers_and_replaced_in_place() {
+        let existing = "# my servers\n[[mcp_servers]]\nname = \"fetch\"\ntransport = \"stdio\"\ncommand = \"uvx\"\n";
+        let first = upsert_vibe_entry(existing, 22600, TOKEN).expect("first write");
+        assert!(first.contains("# my servers"));
+        let second = upsert_vibe_entry(&first, 22601, TOKEN).expect("second write");
+        let value: toml_edit::DocumentMut = second.parse().expect("valid toml");
+        let servers = value["mcp_servers"].as_array_of_tables().expect("array");
+        assert_eq!(servers.len(), 2);
+        assert_eq!(servers.get(0).unwrap()["name"].as_str(), Some("fetch"));
+        let ours = servers.get(1).unwrap();
+        assert_eq!(ours["name"].as_str(), Some("notabene"));
+        assert_eq!(ours["transport"].as_str(), Some("streamable-http"));
+        assert_eq!(ours["url"].as_str(), Some("http://127.0.0.1:22601/mcp"));
+        assert_eq!(ours["auth"]["type"].as_str(), Some("static"));
+        assert_eq!(
+            ours["auth"]["headers"]["Authorization"].as_str(),
+            Some(format!("Bearer {TOKEN}").as_str())
+        );
+    }
+
+    #[test]
+    fn vibe_refuses_a_servers_table_it_would_have_to_rewrite() {
+        assert!(upsert_vibe_entry("[mcp_servers.x]\nurl = \"a\"\n", 22600, TOKEN).is_err());
     }
 
     #[test]

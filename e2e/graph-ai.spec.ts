@@ -124,7 +124,8 @@ test('offers no AI in the graph until a provider is set up', async ({ page }) =>
   await expect(detail.getByRole('button', { name: 'Open note' })).toBeVisible();
   await expect(detail.getByRole('button', { name: 'Synthesise' })).toHaveCount(0);
   await expect(detail.getByRole('button', { name: 'Ask' })).toHaveCount(0);
-  await graph.getByRole('button', { name: 'Mentions' }).click();
+  await graph.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Mentions' }).click();
   await expect(graph.getByText(/1 mention/)).toBeVisible();
   await expect(graph.getByRole('button', { name: /with the agent/ })).toHaveCount(0);
 });
@@ -189,7 +190,8 @@ test('writes the agent a task for the mentions on screen, and starts nothing', a
 
   await page.getByRole('button', { name: 'Graph', exact: true }).click();
   const graph = page.getByRole('dialog', { name: 'Graph' });
-  await graph.getByRole('button', { name: 'Mentions' }).click();
+  await graph.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Mentions' }).click();
   await graph.getByRole('button', { name: /with the agent/ }).click();
 
   await expect(graph).toBeHidden();
@@ -365,9 +367,11 @@ test('graph settings control the next request and opening defaults', async ({ pa
   expect(sent.messages[1].content).not.toContain('[2]');
   await graph.getByRole('button', { name: 'Close', exact: true }).last().click();
   await page.getByRole('button', { name: 'Graph', exact: true }).click();
+  await graph.getByRole('button', { name: /^Filters/ }).click();
   await expect(
-    graph.getByRole('button', { name: 'Mentions', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
+    page.getByRole('menuitemcheckbox', { name: 'Mentions', exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
   await graph.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(
     settings.getByRole('combobox', { name: 'Output allowance (tokens)' }),

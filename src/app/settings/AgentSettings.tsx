@@ -1,7 +1,13 @@
 import { Check, ChevronRight, Circle, Copy, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FieldToggle, GlassButton } from '@/components/glass';
+import {
+  FieldNote,
+  FieldRow,
+  FieldSection,
+  FieldToggle,
+  GlassButton,
+} from '@/components/glass';
 import { MCP_CLIENTS, type McpClientDefinition, type McpClientId } from '@/lib/adapters';
 import { platformRuntime } from '@/lib/platform/runtime';
 import { useMcpStore, type McpActivity } from '@/lib/state/mcpStore';
@@ -30,27 +36,30 @@ export function AgentSettings() {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState<McpClientId | null>(null);
 
+  // A labelled row like every other switch in Settings: the switch alone
+  // said nothing about what it turned on.
   const webSearch = (
-    <section data-field-anchor="mistralWebSearch" className="flex flex-col gap-1.5">
-      <FieldToggle
-        label={t('ai.webTitle')}
-        checked={settings.mistralWebSearch}
-        onChange={(enabled) => void update({ mistralWebSearch: enabled })}
-      />
-      <p className="text-[11px] leading-snug text-nb-text-3">{t('ai.webHint')}</p>
-    </section>
+    <FieldSection anchor="mistralWebSearch">
+      <FieldRow label={t('ai.webTitle')} hint={t('ai.webHint')} align="end">
+        <FieldToggle
+          label={t('ai.webTitle')}
+          checked={settings.mistralWebSearch}
+          onChange={(enabled) => void update({ mistralWebSearch: enabled })}
+        />
+      </FieldRow>
+    </FieldSection>
   );
 
   // The standing instructions belong to the in-app agent, which every build
   // has; only the server below is desktop-only.
   if (!platformRuntime.capabilities.mcpServer) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="space-y-6">
         <AgentInstructionsSettings />
         <AgentReviewSettings />
         <AgentReasoningSettings />
         {webSearch}
-        <p className="text-[13px] text-nb-text-3">{t('mcp.desktopOnly')}</p>
+        <FieldNote tone="notice">{t('mcp.desktopOnly')}</FieldNote>
       </div>
     );
   }
@@ -69,73 +78,80 @@ export function AgentSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="space-y-6">
       <AgentInstructionsSettings />
       <AgentReviewSettings />
       <AgentReasoningSettings />
       {webSearch}
-      <div data-field-anchor="agentServer" className="nb-settings-card p-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-[13px]">
-              <Circle
-                size={9}
-                fill={status.running ? 'var(--nb-success)' : 'var(--nb-text-3)'}
-                className={status.running ? 'text-[var(--nb-success)]' : 'text-nb-text-3'}
-                aria-hidden
-              />
-              {status.running
-                ? t('mcp.running', { port: status.port })
-                : t('mcp.stopped')}
-            </div>
-            <p className="mt-1 text-[11px] text-nb-text-3">{t('mcp.loopbackHint')}</p>
-          </div>
-          <FieldToggle
-            label={t('mcp.enable')}
-            checked={settings.mcpEnabled}
-            disabled={pending}
-            onChange={(enabled) => void setEnabled(enabled)}
-          />
-        </div>
 
-        <div className="mt-3 flex items-end gap-2 border-t border-[var(--nb-divider)] pt-3">
-          <label className="flex flex-col gap-1 text-[11px] text-nb-text-3">
-            {t('mcp.preferredPort')}
-            <input
-              type="number"
-              min={1024}
-              max={65525}
-              value={port}
-              disabled={pending}
-              onChange={(event) => setPort(event.target.value)}
-              onBlur={() => {
-                const next = Number(port);
-                if (next !== settings.mcpPort) void setPreferredPort(next);
-              }}
-              className="h-7 w-28 rounded-nb-xs border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2 text-[12px] text-nb-text focus:outline-none focus:ring-2 focus:ring-[var(--nb-accent-ring)]"
+      <FieldSection
+        anchor="agentServer"
+        title={t('mcp.serverSection')}
+        description={t('mcp.loopbackHint')}
+      >
+        <FieldRow
+          label={t('mcp.enable')}
+          hint={
+            status.running ? t('mcp.running', { port: status.port }) : t('mcp.stopped')
+          }
+          align="end"
+        >
+          <span className="flex items-center gap-2.5">
+            <Circle
+              size={8}
+              fill={status.running ? 'var(--nb-success)' : 'var(--nb-text-3)'}
+              className={status.running ? 'text-[var(--nb-success)]' : 'text-nb-text-3'}
+              aria-hidden
             />
-          </label>
-          <GlassButton size="sm" disabled={pending} onClick={() => void rotateToken()}>
-            <RefreshCw size={12} aria-hidden />
-            {t('mcp.rotateToken')}
-          </GlassButton>
+            <FieldToggle
+              label={t('mcp.enable')}
+              checked={settings.mcpEnabled}
+              disabled={pending}
+              onChange={(enabled) => void setEnabled(enabled)}
+            />
+          </span>
+        </FieldRow>
+        <FieldRow label={t('mcp.allowWrites')} align="end">
           <FieldToggle
             label={t('mcp.allowWrites')}
             checked={settings.mcpScope === 'write'}
             disabled={pending}
             onChange={(enabled) => void setScope(enabled ? 'write' : 'read')}
           />
-        </div>
-      </div>
+        </FieldRow>
+        <FieldRow label={t('mcp.preferredPort')} htmlFor="nb-mcp-port" align="end">
+          <input
+            id="nb-mcp-port"
+            type="number"
+            min={1024}
+            max={65525}
+            value={port}
+            disabled={pending}
+            onChange={(event) => setPort(event.target.value)}
+            onBlur={() => {
+              const next = Number(port);
+              if (next !== settings.mcpPort) void setPreferredPort(next);
+            }}
+            className="h-7 w-24 rounded-nb-xs border border-[var(--nb-control-border)] bg-[var(--nb-control-surface)] px-2 text-right text-[12px] tabular-nums text-nb-text focus:outline-none focus:ring-2 focus:ring-[var(--nb-accent-ring)]"
+          />
+        </FieldRow>
+        <FieldRow label={t('mcp.rotateToken')} hint={t('mcp.rotateHint')} align="end">
+          <GlassButton size="sm" disabled={pending} onClick={() => void rotateToken()}>
+            <RefreshCw size={12} aria-hidden />
+            {t('mcp.rotate')}
+          </GlassButton>
+        </FieldRow>
+      </FieldSection>
 
       {/* Same shape as the AI provider list: one row per client, expanded to
           show exactly which file is about to be edited. Five buttons in a row
           told the student nothing about what pressing one would do. */}
-      <div data-field-anchor="agentClients">
-        <h3 className="text-[13px] font-medium">{t('mcp.clientSetup')}</h3>
-        <p className="mt-0.5 text-[11px] text-nb-text-3">{t('mcp.clientSetupHint')}</p>
-
-        <ul className="nb-settings-list mt-2">
+      <FieldSection
+        anchor="agentClients"
+        title={t('mcp.clientSetup')}
+        description={t('mcp.clientSetupHint')}
+      >
+        <ul className="nb-settings-list">
           {MCP_CLIENTS.map((client) => (
             <ClientRow
               key={client.id}
@@ -149,7 +165,7 @@ export function AgentSettings() {
               onSetup={() => void setup(client.id)}
             />
           ))}
-          <li className="flex items-center gap-2 px-3 py-2">
+          <li className="flex min-h-10 items-center gap-2 py-1.5 pr-2 pl-[33px]">
             <span className="min-w-0 flex-1 text-[13px]">{t('mcp.otherClient')}</span>
             <GlassButton
               size="sm"
@@ -161,37 +177,33 @@ export function AgentSettings() {
             </GlassButton>
           </li>
         </ul>
-
+        {!status.running && (
+          <p className="mt-2 text-[11.5px] text-nb-text-3">{t('mcp.enableFirst')}</p>
+        )}
         {setupResult && (
-          <p className="mt-2 break-all text-[11px] text-[var(--nb-success)]">
+          <p className="mt-2 break-all text-[11.5px] text-[var(--nb-success)]">
             {setupResult === 'custom'
               ? t('mcp.configCopied')
               : t('mcp.configWritten', { path: setupResult })}
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-2 text-[11px] text-[var(--nb-danger)]">
+          <p role="alert" className="mt-2 text-[11.5px] text-[var(--nb-danger)]">
             {error}
           </p>
         )}
-      </div>
+      </FieldSection>
 
-      <div data-field-anchor="agentActivity">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-[13px] font-medium">{t('mcp.activityTitle')}</h3>
-            <p className="mt-0.5 text-[11px] text-nb-text-3">{t('mcp.activityHint')}</p>
-          </div>
-          {activities.length > 0 && (
-            <GlassButton size="sm" variant="ghost" onClick={clearActivity}>
-              <Trash2 size={12} aria-hidden />
-              {t('mcp.clearActivity')}
-            </GlassButton>
-          )}
-        </div>
-        <div className="nb-settings-card mt-2 max-h-40 overflow-y-auto">
+      <FieldSection
+        anchor="agentActivity"
+        title={t('mcp.activityTitle')}
+        description={t('mcp.activityHint')}
+      >
+        <div className="nb-settings-card max-h-48 overflow-y-auto">
           {activities.length === 0 ? (
-            <p className="p-3 text-[11px] text-nb-text-3">{t('mcp.noActivity')}</p>
+            <p className="px-3 py-2.5 text-[12px] text-nb-text-3">
+              {t('mcp.noActivity')}
+            </p>
           ) : (
             <ul className="divide-y divide-[var(--nb-divider)]">
               {activities.map((activity) => (
@@ -200,7 +212,15 @@ export function AgentSettings() {
             </ul>
           )}
         </div>
-      </div>
+        {activities.length > 0 && (
+          <div className="mt-2 flex justify-end">
+            <GlassButton size="sm" variant="ghost" onClick={clearActivity}>
+              <Trash2 size={12} aria-hidden />
+              {t('mcp.clearActivity')}
+            </GlassButton>
+          </div>
+        )}
+      </FieldSection>
     </div>
   );
 }
@@ -228,7 +248,7 @@ function ClientRow({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--nb-hover)]"
+        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)]"
       >
         <ChevronRight
           size={13}
@@ -242,16 +262,24 @@ function ClientRow({
       </button>
 
       {open && (
-        <div className="space-y-2 border-t border-[var(--nb-divider)] px-3 py-2.5">
-          <p className="text-[11px] leading-snug text-nb-text-3">{t(client.hintKey)}</p>
-          <p className="text-[11px] text-nb-text-3">
-            {t('mcp.willWrite')}{' '}
-            <code className="break-all font-mono text-nb-text-2">{client.path}</code>
-          </p>
-          <GlassButton size="sm" disabled={!ready || busy} onClick={onSetup}>
+        <div className="flex items-end gap-3 border-t border-[var(--nb-divider)] py-2.5 pr-3 pl-[33px]">
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-[11.5px] leading-snug text-nb-text-2">
+              {t(client.hintKey)}
+            </p>
+            <p className="text-[11.5px] text-nb-text-3">
+              {t('mcp.willWrite')}{' '}
+              <code className="break-all font-mono text-nb-text-2">{client.path}</code>
+            </p>
+          </div>
+          <GlassButton
+            size="sm"
+            disabled={!ready || busy}
+            title={!ready ? t('mcp.enableFirst') : undefined}
+            onClick={onSetup}
+          >
             {t('mcp.configure')}
           </GlassButton>
-          {!ready && <p className="text-[11px] text-nb-text-3">{t('mcp.enableFirst')}</p>}
         </div>
       )}
     </li>

@@ -33,6 +33,31 @@ const GRAPH: LibraryGraph = {
 const ids = (nodes: { id: string }[]) => nodes.map((entry) => entry.id);
 
 describe('selectGraph', () => {
+  it('draws meaning only when asked, keeps it out of the layout, and names it a neighbour', () => {
+    const meaning = [
+      { sourceId: 'd', targetId: 'e', score: 0.9 },
+      { sourceId: 'b', targetId: 'x', score: 0.8 },
+    ];
+    const hidden = selectGraph({ ...GRAPH, meaning }, DEFAULT_GRAPH_FILTERS, NOW);
+    expect(hidden.meaning).toEqual([]);
+
+    const shown = selectGraph(
+      { ...GRAPH, meaning },
+      { ...DEFAULT_GRAPH_FILTERS, meaning: true, linkedOnly: true },
+      NOW,
+    );
+    // A pair with an end outside the graph is dropped; one with both ends in
+    // keeps both notes while linked-only is on.
+    expect(shown.meaning).toEqual([meaning[0]]);
+    expect(ids(shown.nodes)).toEqual(['a', 'b', 'c', 'd', 'e']);
+
+    const index = indexGraph(shown, ['physics', 'maths']);
+    expect(Array.from(index.meaningLinks)).toEqual([3, 4]);
+    expect(index.links).toHaveLength(4);
+    expect(index.degree[4]).toBe(0);
+    expect(index.neighbours[3]).toContain(4);
+  });
+
   it('draws everything by default, without the mentions', () => {
     const selection = selectGraph(GRAPH, DEFAULT_GRAPH_FILTERS, NOW);
     expect(ids(selection.nodes)).toEqual(['a', 'b', 'c', 'd', 'e']);

@@ -14,6 +14,8 @@ import {
   linkMentionCommand,
   linkMentionsCommand,
   listUnlinkedMentionsCommand,
+  meaningReasonsCommand,
+  readMeaningCommand,
   readGraphCommand,
   suggestLinksCommand,
 } from './graphCommands';
@@ -249,6 +251,24 @@ describe('linkMentionCommand', () => {
     expect((await library.getNote(week.id))!.updatedAt).toBe(week.updatedAt);
   });
 
+  it('writes a link the student chose from the meaning lines as their own edit', async () => {
+    const damping = await create('Damping', paragraph(text('The target.')));
+    const week = await create('Week 4', paragraph(text('Nothing names it here.')));
+    // No version is kept for the student's own edit, as for typing.
+    const result = await acceptSuggestedLinkCommand({
+      sourceId: week.id,
+      targetId: damping.id,
+      label: 'See also:',
+      origin: 'user',
+    });
+    if (!result.ok) throw new Error(result.message);
+    expect((await library.listBacklinks(damping.id)).map((l) => l.sourceId)).toEqual([
+      week.id,
+    ]);
+    const versions = await library.listSnapshots(week.id);
+    expect(versions.map((version) => version.cause)).not.toContain('ai');
+  });
+
   it('refuses a note that is gone, and a note linking to itself', async () => {
     const damping = await create('Damping', paragraph(text('damping')));
     const missing = await linkMentionCommand({ sourceId: 'nope', targetId: damping.id });
@@ -419,5 +439,31 @@ describe('acceptSuggestedLinkCommand', () => {
       label: 'See also:',
     });
     expect(!gone.ok && gone.code).toBe('not_found');
+  });
+});
+
+describe('meaning', () => {
+  it('says there is no model to ask rather than an empty answer', async () => {
+    const result = await readMeaningCommand();
+    expect(result).toEqual({ ok: true, value: null });
+  });
+
+  it('gives each close note the key words the two share, as this note writes them', async () => {
+    const one = await create(
+      'Oscillateurs amortis',
+      paragraph(text('Le frottement visqueux dissipe l’énergie des oscillateurs.')),
+    );
+    const two = await create(
+      'Résonance',
+      paragraph(text('Sans frottement, l’énergie des oscillateurs diverge.')),
+    );
+    const three = await create(
+      'Thermodynamique',
+      paragraph(text('Entropie et chaleur.')),
+    );
+    const result = await meaningReasonsCommand(one.id, [two.id, three.id]);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.value[two.id]!.length).toBeGreaterThan(0);
+    expect(result.value[three.id]).toEqual([]);
   });
 });

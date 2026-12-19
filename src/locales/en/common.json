@@ -1087,6 +1087,8 @@
     "hint": "Drag to move · pinch or ⌘-scroll to zoom · 0 to fit · Esc to close"
   },
   "graph": {
+    "filters": "Filters",
+    "activeFilters": "{{count}} filters applied",
     "title": "Graph",
     "notes_one": "{{count}} note",
     "notes_other": "{{count}} notes",
@@ -1113,11 +1115,11 @@
     "linkedOnlyHint": "Hide notes that nothing links to or from",
     "mentions": "Mentions",
     "mentionsHint": "Show notes that name another without linking to it, as dashed lines",
-    "legend": "Courses",
     "loading": "Reading your library…",
     "empty": "No notes match these filters.",
     "noLinks": "No links yet — type [[ in a note to link it to another.",
-    "hint": "Click a note for details · double-click to open it · bigger dots are longer notes · drag to move · pinch to zoom",
+    "hint": "Click a note for details · double-click to open it",
+    "hintMore": "Bigger dots are longer notes · drag to move · pinch to zoom",
     "trimmedUnlinked": "Showing the {{shown}} linked notes out of {{total}}. Pick a course or a tag to see the rest.",
     "trimmedLeastLinked": "Showing the {{shown}} most connected notes out of {{total}}. Pick a course or a tag to see the rest.",
     "mentionCount_one": "{{count}} mention",
@@ -1184,7 +1186,30 @@
       "invalidResponse": "The AI provider could not return valid link suggestions. Try again, or choose another model in Settings.",
       "outputTruncated": "The model reached its output limit before finishing. Increase the output allowance in Settings → Graph and try again."
     },
-    "retry": "Retry"
+    "retry": "Retry",
+    "key": {
+      "label": "Line types",
+      "link": "Link",
+      "mention": "Mention",
+      "meaning": "Close in meaning"
+    },
+    "meaning": {
+      "toggle": "Close in meaning",
+      "hint": "Curved lines between unlinked notes whose openings this Mac’s on-device language model finds close. Nothing leaves your Mac.",
+      "unavailable": "Close in meaning needs macOS’s on-device language model, which isn’t available right now: this Mac may not offer it, it may still be starting, or the library is open read-only. Turn it on again to retry. Links and mentions still work.",
+      "notHere": "Not available now",
+      "count_one": "{{count}} close in meaning",
+      "count_other": "{{count}} close in meaning",
+      "loading": "Comparing notes by meaning…",
+      "failed": "Could not compare notes by meaning: {{message}}",
+      "indexing": "Reading notes for meaning: {{indexed}} of {{total}} so far. Lines are added as it goes; if the count stops, turn the option on again.",
+      "none": "No two unlinked notes stand out as close in meaning.",
+      "heading": "Close in meaning",
+      "shares": "Shares {{terms}}",
+      "reason": "Similar subject, in other words",
+      "linkHint": "Add “See also: {{title}}” at the end of this note",
+      "noneHere": "Nothing else stands out as close in meaning to this note."
+    }
   },
   "mcp": {
     "enable": "Enable",
@@ -1195,6 +1220,8 @@
     "desktopOnly": "Local agent access is available in the NotaBene desktop app.",
     "loopbackHint": "Loopback only · pairing token required",
     "preferredPort": "Preferred port",
+    "rotate": "Rotate",
+    "rotateHint": "Clients NotaBene set up are updated with the new token; any other client needs its configuration copied again.",
     "rotateToken": "Rotate token",
     "allowWrites": "Allow note changes",
     "clientSetup": "Client setup",
@@ -1232,6 +1259,7 @@
     "clientHint_codex": "The OpenAI Codex CLI and its IDE extension, which share one TOML config. Existing comments in the file are preserved.",
     "clientHint_antigravity": "Google Antigravity. Reload the MCP servers panel afterwards.",
     "clientHint_opencode": "OpenCode. The entry disables OAuth so the pairing token is used instead.",
+    "clientHint_vibe": "Mistral Vibe. A project’s own .vibe/config.toml takes precedence over this one, as does VIBE_HOME if you set it.",
     "tool_list_tasks": "List tasks",
     "tool_create_task": "Create task",
     "tool_update_task": "Update task",
@@ -1301,6 +1329,19 @@
     "fontPreviewTitle": "Limits and derivatives",
     "fontPreview": "The tangent at a point is the limit of the secants through it.",
     "focusSection": "Concentration mode",
+    "toolbarSection": "Toolbar",
+    "toolbarSectionHint": "Choose which tools sit on the note toolbar. The others stay one click away in its … menu.",
+    "toolbarPreview": "Toolbar preview",
+    "toolbarOnBar": "On the toolbar",
+    "toolbarInMenu": "In the … menu",
+    "toolbarBarEmpty": "No tools on the toolbar: everything is in the … menu.",
+    "toolbarMenuEmpty": "Every tool is on the toolbar.",
+    "toolbarMoveUp": "Move {{tool}} left",
+    "toolbarMoveDown": "Move {{tool}} right",
+    "toolbarToMenu": "Move {{tool}} to the … menu",
+    "toolbarToBar": "Add {{tool}} to the toolbar",
+    "toolbarRestore": "Restore default toolbar",
+    "toolbarDocumentMap": "Document map",
     "focusSectionHint": "How the app behaves under ⇧⌘F. Everything stays reachable — the command palette, the slash menu, and the panes themselves.",
     "focusAppearance": "Look",
     "focusLookTypewriter": "Typewriter",
@@ -1372,6 +1413,8 @@
     "graphViewHint": "These defaults apply next time you open the graph. You can still change its filters while exploring.",
     "graphShowMentions": "Show unlinked mentions",
     "graphShowMentionsHint": "Draw dashed lines where a note names another without linking to it.",
+    "graphShowMeaning": "Show notes close in meaning",
+    "graphShowMeaningHint": "Open the graph with curved lines between unlinked notes the on-device language model finds close. Needs a Mac that offers it.",
     "graphLinkedOnly": "Show connected notes only",
     "graphLinkedOnlyHint": "Hide isolated notes when the graph opens. With no links, the graph may be empty.",
     "graphAi": "AI link suggestions",
@@ -2671,6 +2714,9 @@
     }
   },
   "recording": {
+    "startAudio": "Record audio",
+    "options": "Recording options",
+    "more": "More",
     "fileName": "Recording — {{date}}",
     "unsupported": "Recording needs the NotaBene desktop app.",
     "readOnly": "This library is open read-only, so a recording could not be kept.",
@@ -2708,7 +2754,6 @@
     "anchorsHint": "Recording. Each paragraph you start now remembers when it was written.",
     "stopIn": "Stop recording in “{{title}}”",
     "status": "Recording {{time}}",
-    "countdown": "Recording starts in {{seconds}}…",
     "preparing": "Preparing microphone…",
     "saving": "Saving recording…",
     "anchorsElsewhere": "anchors go to “{{title}}”",
@@ -2925,8 +2970,7 @@
     "saveFailed": "The change is in the editor but could not be saved. Check the save status and retry."
   },
   "dictation": {
-    "micHint": "Click to record audio · hold 5 seconds for live dictation",
-    "holdCountdown": "Keep holding: live dictation in {{seconds}} s",
+    "start": "Live dictation",
     "privacy": "Voxtral 3 sends microphone audio to Mistral using your API key. Text appears at the insertion point; no audio attachment is saved.",
     "starting": "Connecting dictation…",
     "listening": "Live dictation",
@@ -3003,6 +3047,7 @@
     "agent": "mcp agent claude code clients server access tools",
     "about": "version privacy credits licences licenses intelligence",
     "section_editorFocus": "concentration focus typewriter fullscreen distraction chrome",
+    "section_editorToolbar": "toolbar tools buttons formatting menu customise customize bar",
     "section_completionSuggestions": "enable presence prefix eager quiet",
     "section_completionSources": "learn current note forget",
     "section_completionKeyboard": "hint",
@@ -3164,7 +3209,12 @@
   "tray": {
     "open": "Open",
     "ask": "Ask AI about the open note",
-    "agent": "Ask the agent"
+    "agent": "Ask the agent",
+    "startRecording": "Record Audio",
+    "startDictation": "Start Live Dictation",
+    "stopRecording": "Stop Recording",
+    "stopRecordingIn": "Stop Recording · {{title}}",
+    "stopDictation": "Stop Dictation"
   },
   "toolbar": {
     "navigation": "Sidebar and new",

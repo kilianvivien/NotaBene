@@ -47,6 +47,17 @@ export function GraphSettings() {
           />
         </FieldRow>
         <FieldRow
+          label={t('settings.graphShowMeaning')}
+          hint={t('settings.graphShowMeaningHint')}
+          align="end"
+        >
+          <FieldToggle
+            label={t('settings.graphShowMeaning')}
+            checked={preferences.showMeaning}
+            onChange={(value) => set('showMeaning', value)}
+          />
+        </FieldRow>
+        <FieldRow
           label={t('settings.graphLinkedOnly')}
           hint={t('settings.graphLinkedOnlyHint')}
           align="end"

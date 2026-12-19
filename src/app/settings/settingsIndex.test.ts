@@ -60,6 +60,7 @@ describe('the Settings index', () => {
   it('carries every anchor into a pane', () => {
     const sources = [
       'SettingsWindow',
+      'ToolbarSettings',
       'GraphSettings',
       'SpeechSettings',
       'RecordingSettings',

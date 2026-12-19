@@ -1,34 +1,6 @@
 import type { Editor } from '@tiptap/core';
-import {
-  Bold,
-  BookA,
-  BookMarked,
-  BookOpen,
-  CalendarDays,
-  CheckSquare,
-  ChevronDown,
-  Code2,
-  Highlighter,
-  Image,
-  Italic,
-  Link2,
-  List,
-  ListTree,
-  ListOrdered,
-  Loader2,
-  MessageSquareWarning,
-  MoreHorizontal,
-  PencilRuler,
-  Play,
-  Quote,
-  Sigma,
-  Square,
-  Table2,
-  Underline as UnderlineIcon,
-  Volume2,
-  Superscript,
-} from 'lucide-react';
-import { useRef, useState } from 'react';
+import { ChevronDown, Loader2, MoreHorizontal, Play, Square, Volume2 } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { EditorCommand } from './commandBridge';
@@ -38,7 +10,13 @@ import {
   type ContextPoint,
 } from '@/components/glass';
 import { commandShortcut } from '@/app/shell/useCommandSearch';
-import { APP_COMMANDS, type AppCommandId } from '@/lib/commands/appCommands';
+import { APP_COMMANDS } from '@/lib/commands/appCommands';
+import {
+  TOOLBAR_TOOLS,
+  TOOL_BY_ID,
+  type ToolbarContext,
+  type ToolbarTool,
+} from './toolbarTools';
 import { useSpeechStore } from '@/lib/state/speechStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { cn } from '@/lib/utils/cn';
@@ -166,14 +144,32 @@ function ReadAloudButton({ editor }: { editor: Editor }) {
   );
 }
 
+/** The width of `.nb-rich-editor` at which `editor.css` hides every bar tool
+ * but the formatting ones. Kept a little wider here, so a tool is listed in
+ * the menu whenever it might be hidden from the bar — twice beats nowhere. */
+const COMPACT_WIDTH = 370;
+
 export function Toolbar({ editor, run }: ToolbarProps) {
   const { t } = useTranslation();
   // The overflow is the same menu as a right-click — one look, one keyboard
   // model, and the editor keeps its selection while it is open.
   const [more, setMore] = useState<ContextPoint | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
   const documentMapVisible = useUiStore((state) => state.documentMapVisible);
   const toggleDocumentMap = useUiStore((state) => state.toggleDocumentMap);
+  const barIds = useSettingsStore((state) => state.settings.editorToolbar);
+
+  useEffect(() => {
+    const container = root.current?.closest('.nb-rich-editor');
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) =>
+      setCompact((entry?.contentRect.width ?? Infinity) <= COMPACT_WIDTH),
+    );
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
   function toggleMore() {
     if (more) {
@@ -184,22 +180,10 @@ export function Toolbar({ editor, run }: ToolbarProps) {
     if (rect) setMore({ x: rect.right, y: rect.bottom + 6 });
   }
 
-  const shortcut = (id: AppCommandId) =>
-    commandShortcut(APP_COMMANDS[id].accelerator) || undefined;
-  const item = (
-    id: string,
-    label: string,
-    icon: typeof List,
-    onSelect: () => void,
-    options: { command?: AppCommandId; checked?: boolean } = {},
-  ): ContextMenuEntry => ({
-    id,
-    label,
-    icon,
-    onSelect,
-    checked: options.checked,
-    shortcut: options.command ? shortcut(options.command) : undefined,
-  });
+  const context: ToolbarContext = { editor, run, documentMapVisible, toggleDocumentMap };
+  const bar = barIds.flatMap((id) => TOOL_BY_ID.get(id) ?? []);
+  const onBar = new Set(bar.map((tool) => tool.id));
+  const hiddenWhenCompact = (tool: ToolbarTool) => tool.group !== 'format';
 
   /**
    * Grouped, not a grid of clipped words: two columns at a fixed width
@@ -207,85 +191,32 @@ export function Toolbar({ editor, run }: ToolbarProps) {
    * list a shape — lists, then blocks, then things you insert, then the view
    * toggle — so the eye lands on a section rather than scanning equal rows.
    */
-  const moreItems: ContextMenuEntry[] = [
-    item(
-      'bulletList',
-      t('editor.bulletList'),
-      List,
-      () => editor.chain().focus().toggleBulletList().run(),
-      { checked: editor.isActive('bulletList') },
-    ),
-    item(
-      'orderedList',
-      t('editor.orderedList'),
-      ListOrdered,
-      () => editor.chain().focus().toggleOrderedList().run(),
-      { checked: editor.isActive('orderedList') },
-    ),
-    item(
-      'taskList',
-      t('editor.taskList'),
-      CheckSquare,
-      () => editor.chain().focus().toggleTaskList().run(),
-      { checked: editor.isActive('taskList') },
-    ),
-    null,
-    item(
-      'quote',
-      t('editor.quote'),
-      Quote,
-      () => editor.chain().focus().toggleBlockquote().run(),
-      { checked: editor.isActive('blockquote') },
-    ),
-    item('callout', t('menu.callout'), MessageSquareWarning, () => run('callout'), {
-      command: 'insert.callout',
-    }),
-    item('code', t('menu.code'), Code2, () => run('code'), {
-      command: 'format.code',
-      checked: editor.isActive('code'),
-    }),
-    item('math', t('menu.math'), Sigma, () => run('math'), { command: 'insert.math' }),
-    item('table', t('menu.table'), Table2, () => run('table'), {
-      command: 'insert.table',
-    }),
-    null,
-    item('link', t('menu.link'), Link2, () => run('link'), {
-      command: 'insert.link',
-      checked: editor.isActive('link'),
-    }),
-    item('date', t('menu.date'), CalendarDays, () => run('date'), {
-      command: 'insert.date',
-    }),
-    item('wikipedia', t('wikipedia.menu'), BookOpen, () => run('wikipedia'), {
-      command: 'insert.wikipedia',
-    }),
-    item('define', t('define.menu'), BookA, () => run('define'), {
-      command: 'ai.define',
-    }),
-    item('image', t('menu.image'), Image, () => run('image'), {
-      command: 'insert.image',
-    }),
-    item('drawing', t('menu.drawing'), PencilRuler, () => run('drawing'), {
-      command: 'insert.drawing',
-    }),
-    item('footnote', t('longForm.footnote'), Superscript, () => run('footnote'), {
-      command: 'insert.footnote',
-    }),
-    item('endnote', t('longForm.endnote'), BookMarked, () => run('endnote'), {
-      command: 'insert.endnote',
-    }),
-    null,
-    item(
-      'documentMap',
-      t(documentMapVisible ? 'longForm.hideDocumentMap' : 'longForm.showDocumentMap'),
-      ListTree,
-      toggleDocumentMap,
-      { command: 'view.documentMap' },
-    ),
-  ];
+  const menuTools = TOOLBAR_TOOLS.filter(
+    (tool) => !onBar.has(tool.id) || (compact && hiddenWhenCompact(tool)),
+  );
+  const moreItems: ContextMenuEntry[] = menuTools.flatMap((tool, index) => {
+    const entry: ContextMenuEntry = {
+      id: tool.id,
+      label: tool.label(t, { documentMapVisible }),
+      icon: tool.icon,
+      // The document map's label already says which way it will go.
+      checked: tool.group === 'view' ? undefined : tool.active?.(context),
+      shortcut: tool.command
+        ? commandShortcut(APP_COMMANDS[tool.command].accelerator) || undefined
+        : undefined,
+      onSelect: () => tool.run(context),
+    };
+    const previous = menuTools[index - 1];
+    return previous && previous.group !== tool.group ? [null, entry] : [entry];
+  });
 
   return (
-    <div className="nb-editor-toolbar" role="toolbar" aria-label={t('editor.toolbar')}>
+    <div
+      ref={root}
+      className="nb-editor-toolbar"
+      role="toolbar"
+      aria-label={t('editor.toolbar')}
+    >
       <label className="nb-block-select">
         <span className="sr-only">{t('editor.blockStyle')}</span>
         <select
@@ -320,55 +251,40 @@ export function Toolbar({ editor, run }: ToolbarProps) {
 
       <span className="nb-toolbar-divider" />
 
-      <ToolButton
-        label={t('menu.bold')}
-        active={editor.isActive('bold')}
-        onClick={() => run('bold')}
-      >
-        <Bold size={14} />
-      </ToolButton>
-      <ToolButton
-        label={t('menu.italic')}
-        active={editor.isActive('italic')}
-        onClick={() => run('italic')}
-      >
-        <Italic size={14} />
-      </ToolButton>
-      <ToolButton
-        label={t('menu.underline')}
-        active={editor.isActive('underline')}
-        onClick={() => run('underline')}
-      >
-        <UnderlineIcon size={14} />
-      </ToolButton>
-      <ToolButton
-        label={t('menu.highlight')}
-        active={editor.isActive('highlight')}
-        onClick={() => run('highlight')}
-      >
-        <Highlighter size={14} />
-      </ToolButton>
+      {bar.map((tool, index) => {
+        const previous = bar[index - 1];
+        const Icon = tool.icon;
+        const compactHide = hiddenWhenCompact(tool);
+        return (
+          <Fragment key={tool.id}>
+            {previous && previous.group !== tool.group && (
+              <span
+                className={cn(
+                  'nb-toolbar-divider',
+                  compactHide && 'nb-toolbar-compact-hide',
+                )}
+              />
+            )}
+            <ToolButton
+              label={tool.label(t, { documentMapVisible })}
+              active={tool.active?.(context)}
+              compactHide={compactHide}
+              onClick={() => tool.run(context)}
+            >
+              <Icon size={14} />
+            </ToolButton>
+          </Fragment>
+        );
+      })}
 
-      <span className="nb-toolbar-divider nb-toolbar-compact-hide" />
-
-      <ToolButton
-        label={t('editor.bulletList')}
-        active={editor.isActive('bulletList')}
-        compactHide
-        onClick={() => editor.chain().focus().toggleBulletList().run()}
-      >
-        <List size={14} />
-      </ToolButton>
-      <ToolButton
-        label={t('editor.taskList')}
-        active={editor.isActive('taskList')}
-        compactHide
-        onClick={() => editor.chain().focus().toggleTaskList().run()}
-      >
-        <CheckSquare size={14} />
-      </ToolButton>
-
-      <span className="nb-toolbar-divider nb-toolbar-compact-hide" />
+      {bar.length > 0 && (
+        <span
+          className={cn(
+            'nb-toolbar-divider',
+            bar.at(-1) && hiddenWhenCompact(bar.at(-1)!) && 'nb-toolbar-compact-hide',
+          )}
+        />
+      )}
 
       <button
         type="button"
@@ -395,6 +311,7 @@ export function Toolbar({ editor, run }: ToolbarProps) {
           <ContextMenu
             point={more}
             align="end"
+            dropdown
             items={moreItems}
             // Also swallows the click that dismisses it, so a second click on
             // the button closes the menu rather than reopening it.

@@ -14,6 +14,7 @@ import type {
   Asset,
   Backlink,
   LibraryGraph,
+  MeaningGraph,
   UnlinkedMention,
   CourseTerm,
   Library,
@@ -90,6 +91,7 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_graph', { mentions }),
   listUnlinkedMentions: (noteId: string): Promise<UnlinkedMention[]> =>
     invoke('library_list_unlinked_mentions', { noteId }),
+  meaningGraph: (): Promise<MeaningGraph | null> => invoke('library_meaning_graph'),
 
   pendingRecoveries: (): Promise<PendingRecovery[]> => invoke('journal_pending'),
   recoverJournal: (offer): Promise<Note | null> => invoke('journal_recover', { offer }),

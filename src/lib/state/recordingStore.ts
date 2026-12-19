@@ -47,7 +47,6 @@ interface RecordingState {
   /** Captured at the start so the status bar can name the note from any view. */
   noteTitle: string;
   startedAt: number | null;
-  countdown: number | null;
   /** The recording that has just been kept, for the player's wrap-up offer.
    * Cleared by the next recording, or once dismissed. */
   justKept: { noteId: string; recordingId: string } | null;
@@ -71,7 +70,6 @@ const IDLE = {
   noteId: null,
   noteTitle: '',
   startedAt: null,
-  countdown: null,
   level: 0,
 };
 
@@ -101,9 +99,6 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
     const started = await startRecordingCommand({
       noteId,
       input: useSettingsStore.getState().settings.recording,
-      onCountdown: (countdown) => {
-        if (get().status === 'starting') set({ countdown });
-      },
       onLevel: (level) => {
         if (get().status === 'recording') set({ level });
       },
@@ -132,7 +127,6 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
     if (feed && liveContext) feed.connect(started.value.id, noteId, liveContext.terms);
     set({
       status: 'recording',
-      countdown: null,
       recordingId: started.value.id,
       startedAt: started.value.startedAt,
     });

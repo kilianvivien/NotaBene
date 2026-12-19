@@ -65,7 +65,12 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
     labelKey: 'settings.groupApp',
     panes: [
       { id: 'general', icon: SlidersHorizontal, tint: '#8e8e93', sections: [] },
-      { id: 'appearance', icon: Palette, tint: '#48484a', sections: [] },
+      {
+        id: 'appearance',
+        icon: Palette,
+        tint: '#48484a',
+        sections: [section('editorToolbar', 'settings.toolbarSection')],
+      },
       {
         id: 'editor',
         icon: Type,

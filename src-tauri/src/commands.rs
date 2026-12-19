@@ -15,10 +15,10 @@ use tauri::{AppHandle, Manager, State};
 use crate::db::journal::PendingRecovery;
 use crate::db::location::LibraryAccess;
 use crate::db::model::{
-    Asset, Attachment, Backlink, Course, CourseTerm, ImportedNote, Library, LibraryGraph, Note,
-    NoteMatch, NoteQuery, NoteSummary, NoteTemplate, NoteText, NoteTitle, SavedSearch, Section,
-    Snapshot, SnapshotMeta, SnapshotRetentionPolicy, Tag, Task, TaskNoteLink, TaskQuery,
-    UnlinkedMention,
+    Asset, Attachment, Backlink, Course, CourseTerm, ImportedNote, Library, LibraryGraph,
+    MeaningGraph, Note, NoteMatch, NoteQuery, NoteSummary, NoteTemplate, NoteText, NoteTitle,
+    SavedSearch, Section, Snapshot, SnapshotMeta, SnapshotRetentionPolicy, Tag, Task, TaskNoteLink,
+    TaskQuery, UnlinkedMention,
 };
 use crate::db::{
     assets, collections, graph, journal, notes, organization, tasks, transfer, vocabulary, DbError,
@@ -328,6 +328,19 @@ pub async fn library_graph(app: AppHandle, mentions: bool) -> DbResult<LibraryGr
     })
     .await
     .map_err(|error| DbError::Other(format!("graph read failed: {error}")))?
+}
+
+/// Notes close in meaning, for the graph's opt-in lines. `null` when this
+/// Mac has no sentence model. A full comparison of every note's vector, so
+/// it stays off the main thread like the graph read itself.
+#[tauri::command]
+pub async fn library_meaning_graph(app: AppHandle) -> DbResult<Option<MeaningGraph>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = app.state::<Store>();
+        crate::semantic::neighbours(&store)
+    })
+    .await
+    .map_err(|error| DbError::Other(format!("meaning read failed: {error}")))
 }
 
 /// Live notes that name this one by title without linking to it.

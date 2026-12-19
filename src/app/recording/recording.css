@@ -45,35 +45,37 @@
   opacity: 0.6;
 }
 
-.nb-dictation-hint {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 280px;
-  border-radius: 12px;
-  padding: 10px 12px;
-  background: var(--nb-menu-surface);
-  box-shadow: var(--nb-panel-rim), var(--nb-shadow-pop);
-  color: var(--nb-text-2);
-  font-size: 11px;
-  line-height: 1.4;
+/* Microphone and chevron as one control, like an AppKit pull-down segment:
+ * the mic records, the chevron opens the menu with live dictation. */
+.nb-record-split {
+  display: inline-flex;
+  align-items: center;
+}
+
+.nb-record-split-more {
+  display: grid;
+  width: 14px;
+  height: 28px;
+  margin-left: -4px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: var(--nb-text-3);
+  background: transparent;
+  transition:
+    color var(--nb-t-fast) var(--nb-ease-out),
+    background var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-record-split-more:hover,
+.nb-record-split-more[aria-expanded='true'] {
+  color: var(--nb-text);
+  background: var(--nb-hover);
+}
+
+.nb-record-split-more:disabled {
+  opacity: 0.4;
   pointer-events: none;
-}
-.nb-dictation-hold-track {
-  height: 3px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--nb-divider);
-}
-.nb-dictation-hold-track > span {
-  display: block;
-  height: 100%;
-  background: var(--nb-accent);
-  transition: width 150ms linear;
 }
 
 .nb-level-meter {
@@ -128,12 +130,15 @@
   position: relative;
   z-index: 0;
   display: flex;
-  flex-wrap: wrap;
-  max-width: 100%;
+  /* One row, always. The secondary actions live in the "…" menu so the row
+   * never breaks onto a second line; the scrubber gives up width instead. */
+  flex-wrap: nowrap;
+  width: min(100%, 640px);
   min-width: 0;
+  height: 44px;
   align-items: center;
   gap: 2px;
-  padding: 4px 8px 4px 4px;
+  padding: 0 6px;
   border-radius: 22px;
   color: var(--nb-text-2);
   font-size: 12px;
@@ -149,16 +154,77 @@
 
 .nb-lecture-time {
   flex-shrink: 0;
-  padding: 0 6px 0 4px;
+  min-width: 2.6em;
+  padding: 0 2px 0 6px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.nb-lecture-duration {
+  padding: 0 6px 0 2px;
+  color: var(--nb-text-3);
+  text-align: left;
+}
+
+/* Play is the control: filled, in the accent, a size above the rest. */
+.nb-lecture-play {
+  display: grid;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  margin-right: 2px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: var(--nb-paper);
+  background: var(--nb-accent);
+  transition:
+    filter var(--nb-t-fast) var(--nb-ease-out),
+    transform var(--nb-t-fast) var(--nb-ease-out);
+}
+
+.nb-lecture-play:hover {
+  filter: brightness(1.08);
+}
+
+.nb-lecture-play:active {
+  transform: scale(0.95);
+}
+
+.nb-lecture-play:disabled {
+  opacity: 0.5;
+}
+
+.nb-lecture-play:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--nb-accent-ring);
+}
+
+.nb-lecture-rule {
+  flex-shrink: 0;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--nb-divider);
+}
+
+.nb-lecture-error {
+  min-width: 0;
+  max-width: 10rem;
+  overflow: hidden;
+  color: var(--nb-danger);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A thin track and a round thumb, as AppKit's sliders draw them. */
 .nb-lecture-scrubber {
-  min-width: 6rem;
+  min-width: 3rem;
   flex: 1 1 11rem;
   height: 18px;
-  margin: 0 8px 0 2px;
+  margin: 0 4px;
   background: transparent;
   appearance: none;
   -webkit-appearance: none;
@@ -493,7 +559,12 @@
 
 /* Offered on a line of its own, above the transport. */
 .nb-lecture-player:has(> .nb-wrap-up) {
+  /* The wrap-up takes a full line of its own; the controls stay one row
+   * beneath it. */
+  flex-wrap: wrap;
+  height: auto;
   padding-top: 6px;
+  padding-bottom: 6px;
   border-radius: 18px;
 }
 

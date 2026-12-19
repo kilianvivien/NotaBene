@@ -10,6 +10,10 @@
  * Unlinked mentions are listed with the same *Link* action the inspector
  * offers. It is `linkMentionCommand` either way, so a link made here is the
  * same versioned edit.
+ *
+ * Notes close in meaning are the lines the on-device model drew, in the same
+ * order, each with its reason — the words the two share, where they share
+ * any. *Link* there adds a "See also" line, the student's own edit.
  */
 import {
   ArrowDownLeft,
@@ -18,6 +22,7 @@ import {
   MessageCircleQuestion,
   Loader2,
   Sparkles,
+  Spline,
   Unlink,
   X,
 } from 'lucide-react';
@@ -25,8 +30,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { aiErrorMessage } from '@/app/ai/aiErrorMessage';
 import {
+  acceptSuggestedLinkCommand,
   askAboutNotesCommand,
   linkMentionCommand,
+  meaningReasonsCommand,
   readNoteCommand,
 } from '@/lib/commands';
 import type { DocNode, NoteDoc } from '@/lib/schema';
@@ -54,6 +61,9 @@ export interface GraphDetailProps {
   mentionedBy: DetailNote[];
   /** Whether mentions are on screen at all; the two lists are empty if not. */
   showMentions: boolean;
+  /** Close in meaning, strongest first; empty unless those lines are drawn. */
+  close: DetailNote[];
+  showMeaning: boolean;
   onSelect(noteId: string): void;
   /** Light a note on the canvas while its row is hovered or focused. */
   onPreview(noteId: string | null): void;
@@ -119,6 +129,8 @@ export function GraphDetail({
   mentions,
   mentionedBy,
   showMentions,
+  close,
+  showMeaning,
   onSelect,
   onPreview,
   onOpen,
@@ -133,6 +145,21 @@ export function GraphDetail({
   const [excerpt, setExcerpt] = useState<Excerpt | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  /** Shared words per close note, once read. */
+  const [reasons, setReasons] = useState<Record<string, string[]>>({});
+  const closeIds = close.map((other) => other.id).join(' ');
+  useEffect(() => {
+    let active = true;
+    setReasons({});
+    const ids = closeIds ? closeIds.split(' ') : [];
+    if (ids.length === 0) return;
+    void meaningReasonsCommand(note.id, ids).then((result) => {
+      if (active && result.ok) setReasons(result.value);
+    });
+    return () => {
+      active = false;
+    };
+  }, [note.id, closeIds]);
 
   // The quick summary: a few sentences about this one note, written into the
   // card and kept nowhere. It is Ask with the question already asked — the
@@ -200,6 +227,26 @@ export function GraphDetail({
     };
   }, [note.id]);
 
+  async function seeAlso(targetId: string) {
+    const key = `${note.id}~${targetId}`;
+    setLinking(key);
+    setFailure(null);
+    const result = await acceptSuggestedLinkCommand({
+      sourceId: note.id,
+      targetId,
+      label: t('graph.seeAlso'),
+      origin: 'user',
+    });
+    setLinking(null);
+    if (result.ok) onLinked();
+    else
+      setFailure({
+        key,
+        message:
+          result.code === 'conflict' ? t('inspector.mentionConflict') : result.message,
+      });
+  }
+
   async function link(sourceId: string, targetId: string) {
     const key = `${sourceId}>${targetId}`;
     setLinking(key);
@@ -231,12 +278,19 @@ export function GraphDetail({
     notes: DetailNote[],
     /** For a mention row: the edit *Link* would make. */
     linkable?: (other: DetailNote) => { sourceId: string; targetId: string },
+    /** For a close-in-meaning row: its reason, and *Link* as "See also". */
+    meaningRow = false,
   ): ReactNode {
     return (
       <ul>
         {notes.map((other) => {
           const edit = linkable?.(other);
-          const key = edit ? `${edit.sourceId}>${edit.targetId}` : other.id;
+          const key = edit
+            ? `${edit.sourceId}>${edit.targetId}`
+            : meaningRow
+              ? `${note.id}~${other.id}`
+              : other.id;
+          const shared = reasons[other.id];
           return (
             <li key={other.id}>
               <div className="nb-graph-detail-row">
@@ -250,8 +304,28 @@ export function GraphDetail({
                   onBlur={() => onPreview(null)}
                 >
                   <Dot colour={other.colour} />
-                  <span>{other.title}</span>
+                  <span className="nb-graph-detail-note-text">
+                    <span>{other.title}</span>
+                    {meaningRow && (
+                      <small>
+                        {shared && shared.length > 0
+                          ? t('graph.meaning.shares', { terms: shared.join(', ') })
+                          : t('graph.meaning.reason')}
+                      </small>
+                    )}
+                  </span>
                 </button>
+                {meaningRow && !readOnly && (
+                  <button
+                    type="button"
+                    className="nb-graph-detail-link"
+                    disabled={linking !== null}
+                    title={t('graph.meaning.linkHint', { title: other.title })}
+                    onClick={() => void seeAlso(other.id)}
+                  >
+                    {t('inspector.mentionLink')}
+                  </button>
+                )}
                 {edit && !readOnly && (
                   <button
                     type="button"
@@ -289,7 +363,12 @@ export function GraphDetail({
     );
 
   const connected =
-    linksTo.length + linkedFrom.length + mentions.length + mentionedBy.length > 0;
+    linksTo.length +
+      linkedFrom.length +
+      mentions.length +
+      mentionedBy.length +
+      close.length >
+    0;
 
   return (
     <aside
@@ -446,6 +525,15 @@ export function GraphDetail({
           t('graph.detail.mentions'),
           mentions.length,
           rows(mentions, (other) => ({ sourceId: note.id, targetId: other.id })),
+        )}
+        {section(
+          <Spline size={12} aria-hidden />,
+          t('graph.meaning.heading'),
+          close.length,
+          rows(close, undefined, true),
+        )}
+        {showMeaning && close.length === 0 && connected && (
+          <p className="nb-graph-detail-quiet">{t('graph.meaning.noneHere')}</p>
         )}
         {!connected && (
           <p className="nb-graph-detail-alone">
