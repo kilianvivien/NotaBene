@@ -10,7 +10,7 @@
 
 <p align="center">
   A note-taking app for the Mac, made for students. Take notes in class, keep
-  them organized by course, and turn them into revision material, with
+  them organized by course, and turn them into revision material — with
   everything stored on your own Mac.
 </p>
 
@@ -21,211 +21,218 @@
   <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
+<p align="center">
+  <a href="#download"><strong>Download</strong></a> ·
+  <a href="#whats-new-in-20">What's new</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#build-from-source">Build from source</a>
+</p>
+
 ![NotaBene 2.0 in French: the floating sidebar with courses and the library, a law course note on its paper page under a glass formatting toolbar, and the Ask panel explaining the hardest passage of the note](./assets/screenshots/notabene-2.0.0.png)
 
-## What NotaBene is for
+## At a glance
 
-NotaBene follows a class from the lecture to the exam:
+NotaBene follows a class from the lecture to the exam.
 
-1. **In the lecture, write fast** — and record the lecture if you like. Each
-   paragraph remembers the moment it was typed, so you can replay what the
-   lecturer said about it or turn the recording into a linked transcript.
-2. **After class, file it.** Courses, sections, tags, `[[wiki links]]` and
-   attachments. A PDF or Word handout can become an editable note.
-3. **Before the deadline, see what is due.** Tasks with reminders and repeats,
-   in and out of Apple Calendar, Moodle or Canvas.
-4. **Before the exam, revise from what you wrote.** Instant search,
-   flashcards (in the app or Anki), revision sheets, mind maps, podcasts, and
-   questions answered from your notes.
+| When                    | What NotaBene does                                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **During the lecture**  | Write fast and, if you like, record. Each paragraph remembers when it was typed, so you can replay what was said about it.          |
+| **After class**         | File notes by course, section and tag. Link them with `[[wiki links]]`. Turn a PDF or Word handout into an editable note.           |
+| **Before the deadline** | See what is due: tasks with reminders and repeats, to and from Apple Calendar, Moodle or Canvas.                                    |
+| **Before the exam**     | Revise from what you wrote: instant search, flashcards (in the app or Anki), mind maps, revision sheets, podcasts and AI questions. |
 
-The AI tools are optional. Everything else works without an account, a
-subscription or a connection.
-
-**Who it is for.** Students first; graduate students and researchers too —
-bring a library from Obsidian, Markdown or Notion, write long documents with
-footnotes, and annotate PDFs.
-
-**What it is not.** A Mac app only, with no iPhone, iPad or web version, no
-cloud sync and no collaboration. Your library is a folder on your Mac.
+- **AI is optional.** Everything else works with no account, no subscription
+  and no connection.
+- **Your library is a folder on your Mac.** No cloud, no tracking, nothing
+  sent anywhere unless you ask.
+- **Who it is for:** students first, and graduate students and researchers
+  too — bring a library from Obsidian, Markdown or Notion, write long
+  documents with footnotes, and annotate PDFs.
+- **What it is not:** there is no iPhone, iPad or web version, no sync and no
+  collaboration.
 
 ## Download
 
-**[NotaBene 2.0.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.0/NotaBene_2.0.0_aarch64.dmg)**
-— macOS 15 Sequoia or newer, designed for macOS 26 Tahoe. On macOS 13 or 14,
-use [NotaBene 1.9.0](https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0). The 1.9.0 updater cannot tell your macOS version, so
-on macOS 13 or 14 it will still offer 2.0.0, which will not open there: skip
-that update and keep 1.9.0. On-device transcription needs macOS 26 or newer;
-on older versions, transcription is available through Mistral or Albert API
-with your own API key. Apple Intelligence as a provider needs macOS 27.
+### **[⬇ NotaBene 2.0.0 for Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.0/NotaBene_2.0.0_aarch64.dmg)**
+
+Needs **macOS 15 Sequoia or newer**; designed for macOS 26 Tahoe.
 
 > [!IMPORTANT]
-> The DMG is ad-hoc signed and not notarized, so Gatekeeper may block it. Go to
-> System Settings → Privacy & Security and choose **Open Anyway**. From 1.4.9,
-> NotaBene updates itself; copies of 1.4.8 or earlier need this download once.
+> **First launch.** The app is not notarized by Apple, so macOS may block it
+> the first time. Open System Settings → Privacy & Security and choose
+> **Open Anyway**.
 
-A first launch offers a short tour and asks how to begin: import your notes,
-explore a sample course, or start empty. Help → NotaBene help (⇧⌘/) covers the
-rest.
+> [!WARNING]
+> **Still on macOS 13 or 14?** Keep
+> [NotaBene 1.9.0](https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0).
+> Its updater cannot tell which macOS you run, so it will still offer 2.0.0,
+> which does not open there. Skip that update.
+
+**Updates.** NotaBene updates itself (from 1.4.9 on). It checks after launch
+and every few hours, installs while you work, and restarts when you choose.
+Each download is checked against NotaBene's signature. **Make a backup
+(⌘⇧B) before updating to 2.0:** it upgrades the library to a format earlier
+versions can only read.
+
+**First steps.** The first launch offers a short tour, then asks how to
+begin: import your notes, explore a sample course, or start empty.
+Help → NotaBene help (⇧⌘/) covers the rest.
+
+## What's new in 2.0
+
+- **A Mac app that looks like one.** A floating sidebar over the window's own
+  material, glass toolbars, dialogs that open as sheets, and a graphite dark
+  mode. Your note stays on plain paper. Reduce transparency is honoured.
+- **Search by meaning.** Search, ⌘K and Ask also find notes that say the same
+  thing in other words — on your Mac, with no AI provider.
+- **A redesigned graph** that can show notes _close in meaning_ that are not
+  linked yet, with a button to link them.
+- **Agents work alongside you.** An agent's edit merges into the note you are
+  typing in, never over the paragraph you are changing.
+- **Record in one click**, with live dictation in the menu beside the
+  microphone.
+- **Your toolbar, your way** in Settings → Appearance, a richer right-click
+  menu, and a model picker for every provider.
+
+Everything else is in the [2.0.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0).
 
 ## Features
 
-| Write                                 | Organize                              | Study                              | Own                              |
-| ------------------------------------- | ------------------------------------- | ---------------------------------- | -------------------------------- |
-| Rich text with Markdown shortcuts     | Courses, sections, and smart folders  | AI summaries and Q&A with sources  | Everything stored on your Mac    |
-| Lecture recording anchored to blocks  | Namespaced tags you can combine       | Audio transcription and flashcards | API keys in the Keychain         |
-| LaTeX maths, tables, callouts, code   | Graph, wiki links, and unlinked mentions | Mind maps and diagrams             | Autosave and version history     |
-| Re-editable Excalidraw drawings       | Tasks, subtasks, and reminders        | Read aloud and note-to-podcast     | Backups and portable exports     |
-| Abbreviations and word completion     | Calendar import and export (`.ics`)   | Define a term in context           | Images stripped of location data |
-| PDF, Word, and slides as notes (+OCR) | Bulk select, move, tag, and merge     | Study tools over a whole selection | No account, no telemetry         |
-| Attachments and saved web pages       | Import Obsidian, Markdown, and Notion | An agent for multi-step jobs       | Nothing leaves without asking    |
+### Write
 
-**Editor.** Slash menu, toolbar, find and replace, footnotes and endnotes, a
-document map, and word-count targets. Abbreviations expand as you type
-(`tvi` → "théorème des valeurs intermédiaires"), and word completion learns
-each course's vocabulary — Tab to accept, never inserted on its own.
-Settings → Appearance chooses which tools sit in the editor toolbar and which
-move to its overflow menu.
-Right-click a word or selection for clipboard, formatting, links and vocabulary
-commands, or use Correct selection and Rewrite selection to review an AI
-proposal for just that passage. Shift-right-click opens the native macOS menu.
-Markdown imports and agent-written notes recognize callouts such as
-`[!SUMMARY]`, `[!TIP]` and `[!WARNING]`, including titles and collapsible boxes.
+- **A rich editor** with Markdown shortcuts, a `/` slash menu, tables,
+  callouts, code, LaTeX maths, footnotes and endnotes, find and replace, a
+  document map, and word-count targets.
+- **Re-editable drawings** (Excalidraw), attachments, and saved web pages.
+- **Write faster.** Abbreviations expand as you type
+  (`tvi` → "théorème des valeurs intermédiaires"). Word completion learns
+  each course's vocabulary: press Tab to accept, it never inserts on its own.
+- **Right-click** a word or selection for formatting, links, vocabulary, and
+  _Correct_ or _Rewrite selection_ with AI (you review the proposal first).
+- **Choose your toolbar** in Settings → Appearance: which tools stay in the
+  bar and which go in its overflow menu.
 
-**Lecture recording.** ⌥⌘R records into the open note. Every paragraph or
-heading started during the recording gets a marker that plays from two
-seconds before it. Audio stays on your Mac as an attachment; Settings →
-Recording picks the microphone and level. A click on the microphone starts
-at once.
+### In the lecture
 
-**Timetable and lecture notes.** Give a course its sessions, by hand or from a
-calendar file. When a lecture is about to start, a line in the sidebar (⇧⌥⌘L)
-opens today's note for it. Recording and a notification are each course's choice.
+| Feature                 | How it works                                                                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recording** ⌥⌘R       | Click the microphone to start at once. Every paragraph typed while recording gets a marker that plays from two seconds before it. The audio stays on your Mac.              |
+| **Timetable**           | Give a course its sessions, by hand or from a calendar file. When a lecture is about to start, a line in the sidebar (⇧⌥⌘L) opens today's note for it.                      |
+| **Slides beside you**   | ⌥⌘Y docks an attached PDF next to the editor; ⌥⌘[ and ⌥⌘] turn the pages while you type. Each paragraph remembers its slide, and the slides follow the recording on replay. |
+| **Transcription** ⇧⌥⌘R  | Turn a recording into text, in the note or as a linked note. Each paragraph plays its audio, and uncertain words are highlighted for review.                                |
+| **Lecture review** ⇧⌥⌘A | Compare your notes with what was said: points you missed, moments the lecturer stressed, and work announced. You accept or skip each one; it only ever adds to your notes.  |
+| **Live dictation** ⇧⌥⌘S | Speak and the words appear at the caret, through Mistral's Voxtral 3 with your own key. Start it from the menu beside the microphone. No audio is kept.                     |
 
-**Slides beside the note.** ⌥⌘Y docks an attached PDF next to the editor, and
-⌥⌘[ and ⌥⌘] turn its pages while you type. Each paragraph remembers its slide.
+Transcription runs on your Mac with Apple's speech recognition (macOS 26 or
+newer). Mistral Voxtral 3 and Albert API are optional hosted engines, used
+with your key and only when you start a transcription.
 
-**Lecture review.** After a transcription, compare your notes with what was
-said (⇧⌥⌘A): points missed, moments stressed and work announced, each one yours
-to play, accept or skip. It only adds to your notes, and uses your AI provider.
+### Organize and find
 
-**Live dictation.** Choose live dictation from the menu beside the microphone
-to write speech directly into the open note with Voxtral 3; click the
-microphone again to stop. Dictation inserts text at the caret without saving
-an audio attachment.
-Connect your Mistral API key in Settings → AI Providers first: microphone audio
-is streamed to Mistral while dictation is active. View → Start/stop live
-dictation (⇧⌥⌘S) offers the same action from the keyboard.
+- **Courses, sections, tags and smart folders.** Tags can be combined,
+  notes moved, tagged or merged in bulk.
+- **Search** titles, text, tags and courses, ignoring accents, with filters
+  such as `course:Analysis has:drawing after:2026-01-01`, `"exact phrases"`,
+  `-exclusions` and `OR`. It also finds text inside attached PDFs and slides.
+- **Search by meaning.** On-device sentence embeddings add notes that say the
+  same thing in other words, after the word matches. ⌘K searches notes and
+  commands together.
+- **Related notes** in the inspector's Links tab, each with the reason it was
+  suggested, plus places where another note names this one without a link.
+- **Tasks** with subtasks, due dates, reminders and repeats. Import and export
+  `.ics`, or subscribe to a school calendar by its link.
+- **Imports.** Bring in an Obsidian vault, a Markdown folder or a Notion
+  export (⇧⌥⌘O), with a preview first and links kept. Convert PDF, Word,
+  PowerPoint, Excel, EPUB and more into editable notes (⌘⇧O), with OCR for
+  scans.
 
-**Transcription.** Transcribe a lecture recording or another audio attachment
-from its player (⇧⌥⌘R). Add the transcript to the note or create a linked note;
-each paragraph can play the corresponding audio, and uncertain words are
-highlighted for review. On macOS 26+, Apple's speech recognition runs on this
-Mac after you install its language assets in Settings → Recording. Mistral
-Voxtral 3 and Albert API's Whisper Large v3 are optional hosted choices that
-send audio to their API using your key, only when you start a transcription.
+### See how your notes connect
 
-**Documents and imports.** File → Convert a document to note (⌘⇧O) turns PDF,
-Word, PowerPoint, Excel, OpenDocument, EPUB and more into editable notes,
-on-device, with Vision OCR for scans. File → Import notes from another app
-(⇧⌥⌘O) brings in an Obsidian vault, a Markdown folder or a Notion export,
-with a preview first, links intact, and re-imports that update instead of
-duplicating.
+The **graph** (View → Graph, ⌥⇧⌘G) maps your library by course.
 
-**Search.** Titles, bodies, tags and courses, accent-insensitive, with
-filters such as `course:Analysis has:drawing after:2026-01-01`, and
-`"exact phrases"`, `-exclusions` and `OR`. ⌘K finds
-commands beside notes. With on-device sentence embeddings, search, ⌘K and Ask
-also find notes that say the same thing in other words, listed after the word
-matches.
+- Each course is a tinted area; bigger dots are longer notes.
+- Lines show links, and dotted lines show where one note mentions another.
+- **Close in meaning** (in Filters) draws curves between notes that discuss
+  the same ideas without being linked.
+- Click a note for its details and connections; double-click to open it.
+- Pan, zoom, filter by course, tag or date, and find a note by name.
+- With an AI provider: _Suggest links_, a quick summary, and Ask or Synthesise
+  over a note and its links. You approve every link before it is written.
 
-**Connect your notes.** View → Graph (⌥⇧⌘G) maps your library by course,
-with links between notes, named course areas, and larger dots for longer notes.
-Pan, zoom, filter by course, tag or last edit, and find a note by name. Click
-for its details and connections; double-click or press Return to open it.
-Unlinked mentions in the graph and the inspector's Links tab show where one
-note names another, with a **Link** button to connect them. With an AI provider,
-the graph can suggest links for an unlinked library, show a quick summary,
-and open Ask or Synthesise over a note and its links. You review suggested
-links before accepting them; the graph and mention detection work offline.
-Suggestions follow your current graph filters and remain available after you
-have made links. Settings → Graph remembers whether to show mentions or only
-connected notes, and lets you adjust how many notes the AI considers, excerpt
-length, suggestion count and output allowance. Open it directly from the graph's
-Settings button; cancel a request or ask for fresh suggestions at any time.
-Turn on **Close in meaning** in the graph's filters to draw lines between notes
-that discuss the same ideas without linking each other. This runs on your Mac
-with on-device sentence embeddings, not an AI provider. The detail card lists
-those notes and lets you link them.
+### Revise
 
-**Visualize.** Turn a note into a focused mind map or a diagram that explains
-steps, decisions, dependencies or feedback loops. The preview shows the
-learning question and takeaway, with the reasoning behind the structure and
-what was left out. Generated mind maps stay shallow and selective; longer
-explanations appear below the tree. Both outputs remain editable and export
-with the note.
+- **Ask** questions about a note, a course or the whole library. Answers cite
+  their sources, including the moment in a lecture where something was said.
+- **Flashcards**, reviewed in the app or exported to Anki.
+- **Mind maps and diagrams** that explain steps, decisions and dependencies.
+  Both stay editable and export with the note.
+- **Revision sheets** that combine several notes, and **Define** for a term in
+  context.
+- **Listen** to a note read aloud or as a podcast, with macOS voices,
+  on-device neural voices, or hosted ones.
 
-**AI, on your terms.** Anthropic, OpenAI, Mistral, Albert API, Gemini, OpenRouter, Ollama,
-LM Studio, Apple Intelligence on-device, or any OpenAI-compatible endpoint —
-or none. AI editing tools show proposals for review; the Agent follows your
-scope and review settings. Model outputs are validated. Voices can be macOS
-system voices, on-device neural voices (Kokoro, Voxtral), or opt-in hosted ones. Hosted speech uses
-Gemini 3.8 Flash-Lite TTS or Voxtral 3, with your main Gemini or Mistral API key;
-configure each key once in Settings → AI Providers. Local voices are unchanged.
+### AI on your terms
 
-**Agent and MCP.** A local, token-protected
-[Model Context Protocol](https://modelcontextprotocol.io/) server lets an
-assistant search, read, write, organize and archive notes through the same
-checks and history as your own typing, and never delete permanently. The
-in-app Agent uses the same 33 tools, including study features and linking
-unlinked mentions. Small tasks run after planning; larger tasks, merging and
-Trash wait for plan review. Settings → Agent access can require review for
-every new task. Follow-ups continue directly with the previous task's context.
-Large bulk changes still wait for approval, and each run can be undone as one
-step. A budget meter shows progress through the allowance; **Keep going**
-continues a task stopped at its limit. An agent's edit to the note you are
-typing in merges around your typing. It never overwrites a paragraph you are
-changing, and ⌘Z stops at the agent's change. Settings → Agent access sets up
-Claude, Codex, Mistral Vibe and other MCP clients.
+| You choose              | Options                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **A provider, or none** | Anthropic, OpenAI, Mistral, Albert API, Gemini, OpenRouter, Ollama, LM Studio, Apple Intelligence, or any OpenAI-compatible endpoint |
+| **A model**             | Picked from each provider's list in Settings → AI Providers. Keys are stored in the macOS Keychain.                                  |
+| **Local only**          | Ollama, LM Studio and Apple Intelligence (macOS 27) run on your Mac.                                                                 |
+| **What gets written**   | Edits from AI are proposals you review. Everything a model returns is checked before it reaches a note.                              |
 
-Settings → Agent access also offers **Automatic**, **Light** and **Thorough**
-reasoning for supported models. On Mistral, the Agent uses the Responses API
-and defaults to DeepSeek V4.1 Flash, as does the lecture review; other AI
-features keep their model choices.
+**The Agent** handles multi-step jobs — "tag every note from this week's
+lectures", "link these notes together", "make flashcards for chapter 3". It
+plans first, waits for your review on large or destructive plans, and each
+run can be undone in one step. It can never delete anything permanently.
 
-**Exports.** Markdown, HTML, PDF, DOCX and Anki, for a note, a course or a
-selection. Manuscript export adds a title page, contents and numbering.
-Secrets never appear in an export or backup.
+**MCP.** A local, token-protected
+[Model Context Protocol](https://modelcontextprotocol.io/) server lets Claude,
+Codex, Mistral Vibe and other assistants search, read and edit your notes with
+the same 33 tools and the same safety rules. Set it up in Settings →
+Agent access.
+
+### Keep it safe
+
+- Autosave, version history, and backups (⌘⇧B) you can restore.
+- Export to Markdown, HTML, PDF, Word and Anki, for one note, a course or a
+  selection. Manuscript export adds a title page, contents and numbering.
+- API keys never appear in an export or a backup. Location data is stripped
+  from images.
 
 ## Privacy
 
-No accounts, cloud sync, telemetry, analytics or ads. Network use covers
-configured AI providers, hosted transcription or voice, model downloads,
-requested web sources and automatic update checks. Local models and Apple
-Intelligence stay on your Mac. Subscribing to a calendar also lets
-NotaBene contact that calendar on launch and when you refresh it.
+No accounts, cloud sync, telemetry, analytics or ads. NotaBene only goes
+online for:
 
-## Status
+- the AI providers you configure, and hosted transcription or voices if you
+  choose them;
+- model downloads you start, and web pages or web search you ask for;
+- calendars you subscribe to (on launch and when you refresh);
+- update checks.
 
-**NotaBene 2.0.0** brings a new look built for macOS. The sidebar floats over the
-window's own material, toolbars are glass capsules, and dialogs open as sheets.
-It also adds search by meaning, a redesigned graph that shows notes close in
-meaning, and agent edits that merge into the note you are typing in. You can
-customise the editor toolbar and record in one click. It needs macOS 15 Sequoia
-or newer. It upgrades the library to schema 13, which earlier versions open
-read-only, so make a backup before updating. NotaBene updates itself from 1.4.9 on — it checks GitHub after launch
-and every few hours, installs while you keep working, and restarts when you
-choose, after checking each download against NotaBene's update signature.
-Copies of 1.4.8 or earlier need one manual install. Details are in the
-[2.0.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0).
-The app is not signed with a Developer ID or notarized.
+Local models and Apple Intelligence stay on your Mac.
 
-See also the [security policy](./SECURITY.md) and
+## Requirements
+
+| Feature                              | Needs                                                |
+| ------------------------------------ | ---------------------------------------------------- |
+| NotaBene 2.0                         | macOS 15 Sequoia or newer, Apple silicon             |
+| On-device transcription              | macOS 26 Tahoe or newer (or a hosted engine and key) |
+| Apple Intelligence as an AI provider | macOS 27                                             |
+| Search by meaning, Close in meaning  | On-device sentence embeddings for your language      |
+
+The app is ad-hoc signed and not notarized. See the
+[security policy](./SECURITY.md) and
 [third-party notices](./THIRD_PARTY_NOTICES.md).
+
+---
 
 ## Build from source
 
-Requires macOS 15+, Node.js 22.22+ (or 24.15+), pnpm, a stable Rust toolchain, Xcode Command
-Line Tools, and CMake and Ninja (for the on-device speech runtime).
+Requires macOS 15+, Node.js 22.22+ (or 24.15+), pnpm, a stable Rust toolchain,
+Xcode Command Line Tools, and CMake and Ninja (for the on-device speech
+runtime).
 
 ```bash
 xcode-select --install
@@ -247,31 +254,42 @@ The first Tauri run builds the pinned CrispASR/GGML runtime
 
 Before a pull request, run `pnpm typecheck && pnpm lint && pnpm test`, plus
 `cargo check` in `src-tauri/` when Rust changed. `pnpm e2e` runs the
-Playwright suite and `pnpm format` applies Prettier.
+Playwright suite.
 
 ```mermaid
 flowchart LR
-    UI["React UI<br/>Editor · AI · MCP bridge"] --> CMD["Shared command layer<br/>validation · history · autosave"]
+    UI["React UI<br/>Editor · AI · Agent"] --> CMD["Command layer<br/>validation · editor coordination"]
     CMD --> ADAPTERS["Platform adapters"]
-    ADAPTERS --> MEMORY["In-memory store<br/>browser development"]
+    ADAPTERS --> MEMORY["In-memory store + WASM core<br/>browser development"]
     ADAPTERS --> TAURI["Tauri IPC"]
-    TAURI --> DB["SQLite + FTS5"]
-    TAURI --> OS["Keychain · files · audio · TTS"]
-    MCP["Authenticated local MCP client"] --> GATEWAY["Rust MCP gateway"]
-    GATEWAY --> CMD
+    TAURI --> CORE["Rust core<br/>write plans · search · documents"]
+    CORE --> DB["SQLite + FTS5"]
+    TAURI --> OS["Keychain · files · audio · speech"]
+    MCP["Authenticated local MCP client"] --> GATEWAY["Rust MCP server"]
+    GATEWAY --> CORE
+    GATEWAY -. edits to the open note .-> CMD
 ```
 
 Four boundaries keep the app predictable:
 
-1. `src/lib/commands/` is the only mutation path.
-2. `src/lib/adapters/` isolates browser and Tauri implementations.
-3. `src/lib/schema/` validates everything crossing a trust boundary.
-4. MCP writes return through the webview and the command layer, so an agent's
-   edit gets the same validation and history as a keystroke.
+1. **Rust owns library writes.** Each change is planned in `src-tauri/core`
+   and committed in one transaction in `src-tauri/store`; the browser build
+   runs the same plans through WASM.
+2. **`src/lib/adapters/`** is the only place that knows about Tauri.
+3. **`src/lib/schema/`** validates everything that crosses a trust boundary:
+   backups, MCP payloads, model output.
+4. **MCP and the in-app Agent** call the same commands as the interface, and
+   an edit to the note open in the editor goes through the editor, so it gets
+   the same checks, history and undo as typing.
 
 React 19, TypeScript, Vite, Tailwind CSS, Zustand, Zod, TipTap and Excalidraw
 in front; Tauri 2 and Rust with `rusqlite`, FTS5, `rmcp` and `axum` behind.
 Read [CLAUDE.md](./CLAUDE.md) before changing code.
+
+Browser tests use the installed stable Google Chrome
+(`channel: "chrome"`), version **156.0.8078.73 or later**, rather than
+Playwright's bundled Chromium. On a new machine, run
+`pnpm exec playwright install chrome` first.
 
 ## Contributing
 
@@ -319,10 +337,3 @@ the complete notices.
 ## License
 
 NotaBene is available under the [Apache License 2.0](./LICENSE).
-
-## Playwright browser requirement
-
-Browser tests use the installed stable Google Chrome (`channel: "chrome"`),
-version **156.0.8078.73 or later**, instead of Playwright's older bundled Chromium.
-Keep Chrome up to date. On a new machine, install stable Google Chrome before
-running the tests. Install command: `pnpm exec playwright install chrome`.
