@@ -2844,7 +2844,7 @@
     "useCourseVocabulary": "Use course vocabulary",
     "useCourseVocabularyHint": "Gives the recognition the words of the lecture note and its course, and fixes the doubtful words that are near misses of them. The fixes stay highlighted for you to check.",
     "dictationSection": "Dictation",
-    "dictationBody": "Hold the microphone button in the editor for five seconds to dictate straight into the note. Click it again to stop. No recording is kept.",
+    "dictationBody": "Open the menu beside the microphone in the title bar and choose live dictation (⇧⌥⌘S) to dictate straight into the note. Click the microphone again to stop. No recording is kept.",
     "dictationPrivacy": "Dictation streams your voice to Mistral AI (Voxtral 3) as you speak, using your Mistral key.",
     "live": "Live text while recording",
     "liveHint": "Shows what is said as it is said, on this Mac, and keeps it as the transcript when you stop. Uses the transcription language (not Automatic), or the course's last one. Off by default: it costs battery."

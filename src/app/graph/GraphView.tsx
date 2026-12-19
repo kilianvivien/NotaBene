@@ -60,6 +60,7 @@ import {
   runAppCommand,
   suggestLinksCommand,
 } from '@/lib/commands';
+import { distinctCourseColours } from '@/lib/graph/courseColours';
 import { spreadFor } from '@/lib/graph/layout';
 import { createSettlingLayout, type SettlingLayout } from '@/lib/graph/settling';
 import {
@@ -285,6 +286,9 @@ export function GraphView() {
   const scene = useMemo<Scene | null>(() => {
     if (!index || !layout) return null;
     const courseOf = new Map(courses.map((course) => [course.id, course]));
+    // Same-coloured courses get shades of their colour here, so two patches
+    // side by side never read as one course (`courseColours.ts`).
+    const shade = distinctCourseColours(courses);
     return {
       index,
       x: layout.x,
@@ -295,7 +299,7 @@ export function GraphView() {
       minDot:
         index.count <= 40 ? 6.5 : index.count <= 160 ? 4.5 : index.count <= 600 ? 3 : 1.8,
       colours: index.nodes.map((node) =>
-        node.courseId ? (courseOf.get(node.courseId)?.color ?? '') : '',
+        node.courseId ? (shade.get(node.courseId) ?? '') : '',
       ),
       // One patch per course that has notes on screen, and one for the notes
       // in none.
@@ -305,7 +309,7 @@ export function GraphView() {
             group < 0
               ? t('graph.noCourse')
               : (courseOf.get(index.groupIds[group]!)?.name ?? ''),
-          colour: group < 0 ? '' : (courseOf.get(index.groupIds[group]!)?.color ?? ''),
+          colour: group < 0 ? '' : (shade.get(index.groupIds[group]!) ?? ''),
           members: index.nodes.flatMap((_, node) =>
             index.groups[node] === group ? [node] : [],
           ),

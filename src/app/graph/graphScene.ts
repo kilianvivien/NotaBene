@@ -466,34 +466,86 @@ export function draw(
 
   // Course names first: they are the map's legend, written on the map, and
   // every note's name gives way to them.
+  //
+  // A name goes where it covers neither another course's patch nor another
+  // course's name: above its own patch, else below it, else at one of its
+  // upper corners. Where nothing is free it takes the spot it overlaps least —
+  // a course is never left unnamed. The largest courses choose first.
   const regionFont = `600 14px ${palette.font}`;
   context.font = regionFont;
-  scene.regions.forEach((region, position) => {
-    const circle = circles[position]!;
-    const top = toScreen(circle.x, circle.y - circle.r);
+  const onScreen = circles.map((circle) => {
+    const centre = toScreen(circle.x, circle.y);
+    return { x: centre.x, y: centre.y, r: circle.r * k };
+  });
+  type Box = (typeof placed)[number];
+  const titles: Box[] = [];
+  /** How much of `box` lies over other patches and names, in square pixels. */
+  const overlap = (box: Box, own: number) => {
+    let total = 0;
+    onScreen.forEach((circle, position) => {
+      if (position === own) return;
+      // Box against circle: the overlap of the box with the circle's square,
+      // weighted down by how far the nearest point is inside the circle.
+      const nearX = Math.max(box.left, Math.min(circle.x, box.right));
+      const nearY = Math.max(box.top, Math.min(circle.y, box.bottom));
+      const depth = circle.r - Math.hypot(nearX - circle.x, nearY - circle.y);
+      if (depth > 0) total += depth * (box.bottom - box.top);
+    });
+    for (const other of titles) {
+      const width = Math.min(box.right, other.right) - Math.max(box.left, other.left);
+      const tall = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
+      if (width > -8 && tall > -2) total += (width + 8) * (tall + 2) * 4;
+    }
+    return total;
+  };
+  const order = scene.regions
+    .map((_, position) => position)
+    .sort(
+      (a, b) =>
+        scene.regions[b]!.members.length - scene.regions[a]!.members.length || a - b,
+    );
+  for (const position of order) {
+    const region = scene.regions[position]!;
+    const circle = onScreen[position]!;
     const text = `${truncate(region.name, 34)}  ·  ${region.members.length}`;
     const textWidth = context.measureText(text).width;
-    const baseline = top.y - 15;
-    if (baseline < -10 || baseline > height + 10) return;
-    placed.push({
-      left: top.x - textWidth / 2 - 16,
-      right: top.x + textWidth / 2,
-      top: baseline - 9,
-      bottom: baseline + 9,
+    const full = textWidth + 16;
+    const lean = circle.r * 0.62;
+    const spots = [
+      { x: circle.x, y: circle.y - circle.r - 15 },
+      { x: circle.x, y: circle.y + circle.r + 15 },
+      { x: circle.x - lean, y: circle.y - circle.r * 0.82 - 15 },
+      { x: circle.x + lean, y: circle.y - circle.r * 0.82 - 15 },
+    ].map((spot) => {
+      const box = {
+        left: spot.x - full / 2,
+        right: spot.x + full / 2,
+        top: spot.y - 9,
+        bottom: spot.y + 9,
+      };
+      return { ...spot, box, cost: overlap(box, position) };
     });
+    const spot =
+      spots.find((candidate) => candidate.cost === 0) ??
+      spots.reduce((best, candidate) => (candidate.cost < best.cost ? candidate : best));
+    if (spot.y < -10 || spot.y > height + 10) continue;
+    titles.push(spot.box);
+    placed.push(spot.box);
+    // Text starts after the colour dot, so the pair is centred as one.
+    const textX = spot.x + 8;
     context.globalAlpha = lit ? 0.45 : 1;
     context.textAlign = 'center';
     context.lineWidth = 4;
     context.strokeStyle = palette.surface;
-    context.strokeText(text, top.x, baseline);
+    context.strokeText(text, textX, spot.y);
     context.fillStyle = palette.label;
-    context.fillText(text, top.x, baseline);
+    context.fillText(text, textX, spot.y);
     // The course's colour beside its name, as in the sidebar.
     context.fillStyle = region.colour || palette.muted;
     context.beginPath();
-    context.arc(top.x - textWidth / 2 - 9, baseline, 3.5, 0, Math.PI * 2);
+    context.arc(textX - textWidth / 2 - 9, spot.y, 3.5, 0, Math.PI * 2);
     context.fill();
-  });
+  }
 
   const labelFont = `500 13px ${palette.font}`;
   const strongFont = `600 13px ${palette.font}`;

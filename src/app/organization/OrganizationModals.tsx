@@ -29,6 +29,7 @@ import {
   type Tag,
 } from '@/lib/schema';
 import { tagLabel } from '@/lib/notes/tagLabel';
+import { leastUsedColour } from '@/lib/graph/courseColours';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { TimetableEditor } from './TimetableEditor';
 import { checkMeeting, sortDrafts, toDraft, type MeetingDraft } from './timetableDraft';
@@ -141,7 +142,12 @@ export function CourseDialog({ open, course, onClose }: CourseDialogProps) {
     if (!open) return;
     setName(course?.name ?? '');
     setIcon(course?.icon ?? '📘');
-    setColor(course?.color ?? COURSE_COLORS[0]);
+    // A new course starts on the colour used least, so a library does not
+    // fill up with courses that all look like the first one.
+    setColor(
+      course?.color ??
+        leastUsedColour(useLibraryStore.getState().courses.map((entry) => entry.color)),
+    );
     setProfessor(course?.professor ?? '');
     setSemester(course?.semester ?? '');
     setCredits(course?.credits?.toString() ?? '');
