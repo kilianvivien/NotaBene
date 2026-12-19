@@ -22,16 +22,14 @@ import {
   type CalendarPlan,
   type PlannedCalendarTask,
 } from '@/lib/import/ics';
-import { CourseSchema, createTask, type Task } from '@/lib/schema';
+import { newId, type Task } from '@/lib/schema';
 import {
-  applyTimetableChoices,
+  timetableCommand,
   planTimetableImport,
   type GroupChoice,
   type TimetablePlan,
 } from '@/lib/import/timetable';
-import { normalizeMeeting } from '@/lib/timetable/meetings';
-import { createCourseCommand } from './organizationCommands';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { fail, ok, type CommandResult } from './types';
 
 declare const __APP_VERSION__: string | undefined;
@@ -225,60 +223,32 @@ export async function applyCalendarImportCommand(
   planned: readonly PlannedCalendarTask[],
   options: { courseId: string | null },
 ): Promise<CommandResult<CalendarImportSummary>> {
-  const summary: CalendarImportSummary = { created: 0, updated: 0, unchanged: 0 };
-  const now = new Date().toISOString();
   try {
-    for (const task of planned) {
-      if (task.status === 'unchanged') {
-        summary.unchanged += 1;
-        continue;
-      }
-      const existing = task.existingId ? await library.getTask(task.existingId) : null;
-      if (existing) {
-        await library.upsertTask({
-          ...existing,
-          title: task.title,
-          details: task.details,
-          dueAt: task.dueAt,
-          remindAt: task.remindAt,
-          // A moved reminder is a new one; a stale delivery stamp would
-          // silence it.
-          remindedAt: task.remindAt !== existing.remindAt ? null : existing.remindedAt,
-          // Only a top-level task repeats.
-          recurrence: existing.parentId ? null : task.recurrence,
-          importKey: existing.importKey ?? task.importKey,
-          updatedAt: now,
-        });
-        summary.updated += 1;
-        continue;
-      }
-      await library.upsertTask(
-        createTask({
-          title: task.title,
-          details: task.details,
-          courseId: options.courseId,
-          dueAt: task.dueAt,
-          remindAt: task.remindAt,
-          recurrence: task.recurrence,
-          status: task.event.completed ? 'done' : 'todo',
-          completedAt: task.event.completed ? now : null,
-          importKey: task.importKey,
-        }),
-      );
-      summary.created += 1;
-    }
+    const summary = await library.taskBatch({
+      kind: 'calendar',
+      courseId: options.courseId,
+      rows: planned.map((task) => ({
+        id: newId(),
+        existingId: task.existingId,
+        unchanged: task.status === 'unchanged',
+        title: task.title,
+        details: task.details,
+        dueAt: task.dueAt,
+        remindAt: task.remindAt,
+        recurrence: task.recurrence,
+        completed: task.event.completed,
+        importKey: task.importKey,
+      })),
+    });
+    await syncLibrary('tasks').catch(() => {});
+    return ok(summary);
   } catch (error) {
-    await useLibraryStore
-      .getState()
-      .refreshTasks()
-      .catch(() => {});
-    return fail('storage_failed', String(error), summary);
+    return fail('storage_failed', String(error), {
+      created: 0,
+      updated: 0,
+      unchanged: 0,
+    });
   }
-  await useLibraryStore
-    .getState()
-    .refreshTasks()
-    .catch(() => {});
-  return ok(summary);
 }
 
 export interface TimetableImportSummary {
@@ -301,55 +271,12 @@ export async function applyTimetableImportCommand(
   choices: ReadonlyMap<string, GroupChoice>,
 ): Promise<CommandResult<TimetableImportSummary>> {
   try {
-    let courses = await library.listCourses();
-    let coursesCreated = 0;
-    const created = new Map<string, string>();
-    for (const group of plan.groups) {
-      const choice = choices.get(group.key);
-      if (choice?.kind !== 'new') continue;
-      if (!group.sessions.some((session) => !session.existing)) continue;
-      const result = await createCourseCommand({
-        name: choice.name.trim().slice(0, 200),
-      });
-      if (!result.ok) return result;
-      created.set(`new:${group.key}`, result.value.id);
-      coursesCreated += 1;
-    }
-    if (coursesCreated) courses = await library.listCourses();
-
-    const { meetings, added, updated, removed } = applyTimetableChoices(
-      plan,
-      courses,
-      choices,
-    );
-    const now = new Date().toISOString();
-    for (const [key, list] of meetings) {
-      const courseId = created.get(key) ?? key;
-      const course = courses.find((entry) => entry.id === courseId);
-      if (!course) continue;
-      const before = JSON.stringify(course.meetings);
-      if (key.startsWith('new:')) {
-        list.unshift(...course.meetings);
-      } else if (JSON.stringify(list) === before) {
-        continue;
-      }
-      const parsed = CourseSchema.safeParse({
-        ...course,
-        meetings: list.map(normalizeMeeting),
-        updatedAt: now,
-      });
-      if (!parsed.success) {
-        return fail('invalid_input', 'invalid timetable', parsed.error.issues);
-      }
-      await library.upsertCourse(parsed.data);
-    }
-    await useLibraryStore.getState().refreshCourses();
-    return ok({ added, updated, removed, coursesCreated });
+    const command = timetableCommand(plan, choices);
+    const result = await library.organizationCommand(command);
+    await syncLibrary('courses');
+    return ok(result.timetable);
   } catch (error) {
-    await useLibraryStore
-      .getState()
-      .refreshCourses()
-      .catch(() => {});
+    await syncLibrary('courses').catch(() => {});
     return fail('storage_failed', String(error));
   }
 }

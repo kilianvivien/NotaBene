@@ -1,9 +1,10 @@
+import type { RecordCommand } from '@/lib/adapters/library/wire.generated';
 import { assets, dialog, exporter, library } from '@/lib/adapters';
 import { canPreviewAttachment } from '@/lib/attachments/previewSupport';
 import { documentImportSupported } from '@/lib/import/documentImport';
 import { AttachmentSchema, newId, type Asset, type Attachment } from '@/lib/schema';
 import { optimizeImage } from '@/lib/images/optimize';
-import { attachmentsChanged } from '@/lib/state/attachmentStore';
+import { invalidateAttachments } from '@/lib/state/libraryChanges';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { fail, ok, type CommandResult } from './types';
 
@@ -38,25 +39,7 @@ export async function addAttachmentCommand(
   const stored = await storeAssetCommand(file);
   if (!stored.ok) return stored;
 
-  const parsed = AttachmentSchema.safeParse({
-    id: newId(),
-    noteId,
-    assetId: stored.value.id,
-    name: file.name,
-    createdAt: new Date().toISOString(),
-    annotations: [],
-  });
-  if (!parsed.success) {
-    return fail('invalid_input', 'invalid attachment', parsed.error.issues);
-  }
-
-  try {
-    await library.upsertAttachment(parsed.data);
-    attachmentsChanged();
-    return ok(parsed.data);
-  } catch (error) {
-    return fail('storage_failed', String(error));
-  }
+  return attach(newId(), noteId, stored.value.id, file.name);
 }
 
 /** Point another note at the same immutable asset bytes. `id` lets a caller
@@ -67,18 +50,49 @@ export async function copyAttachmentCommand(
   noteId: string,
   id: string = newId(),
 ): Promise<CommandResult<Attachment>> {
-  const parsed = AttachmentSchema.safeParse({
-    ...attachment,
+  return attach(id, noteId, attachment.assetId, attachment.name, attachment);
+}
+
+async function attach(
+  id: string,
+  noteId: string,
+  assetId: string,
+  name: string,
+  source?: Attachment,
+): Promise<CommandResult<Attachment>> {
+  return saveAttachment({
+    kind: 'attach',
     id,
     noteId,
-    createdAt: new Date().toISOString(),
+    assetId,
+    name,
+    source: source ?? null,
+    url: null,
+    fetched: false,
   });
-  if (!parsed.success) {
-    return fail('invalid_input', 'invalid attachment', parsed.error.issues);
-  }
+}
+
+export async function saveAttachment(
+  command: Extract<RecordCommand, { kind: 'attach' | 'refreshLink' }>,
+): Promise<CommandResult<Attachment>> {
+  if (
+    !command.id ||
+    !command.assetId ||
+    !command.name ||
+    !AttachmentSchema.shape.url.safeParse(command.url).success ||
+    (command.kind === 'attach' &&
+      (!command.noteId ||
+        (command.source !== null && !AttachmentSchema.safeParse(command.source).success)))
+  )
+    return fail('invalid_input', 'invalid attachment');
   try {
-    await library.upsertAttachment(parsed.data);
-    attachmentsChanged();
+    const result = await library.recordCommand(command);
+    if (result.kind !== 'attachment')
+      return fail('storage_failed', 'unexpected attachment response');
+    const parsed = AttachmentSchema.safeParse(result.value);
+    if (!parsed.success)
+      return fail('storage_failed', 'invalid attachment response', parsed.error.issues);
+    invalidateAttachments();
     return ok(parsed.data);
   } catch (error) {
     return fail('storage_failed', String(error));
@@ -90,7 +104,7 @@ export async function deleteAttachmentCommand(
 ): Promise<CommandResult<void>> {
   try {
     await library.deleteAttachment(attachmentId);
-    attachmentsChanged();
+    invalidateAttachments();
     return ok(undefined);
   } catch (error) {
     return fail('storage_failed', String(error));

@@ -6,14 +6,17 @@ import { discardJournalCommand, recoverJournalCommand } from './recoveryCommands
 import type { Note, NoteDoc } from '@/lib/schema';
 
 function docOf(text: string): NoteDoc {
-  return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] };
+  return {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  };
 }
 
 /** Stand in for the editor's journal timer: record in-flight state one minute
  * after the note was last saved, which is what a crash leaves behind. */
 async function journalAfterSave(note: Note, text: string): Promise<void> {
   const writtenAt = new Date(Date.parse(note.updatedAt) + 60_000).toISOString();
-  await library.writeJournal({
+  await memoryLibraryAdapter.writeJournal({
     noteId: note.id,
     doc: docOf(text),
     title: note.title,
@@ -40,7 +43,7 @@ describe('crash recovery', () => {
     const created = await createNoteCommand({ doc: docOf('saved text') });
     if (!created.ok) throw new Error(created.message);
 
-    await library.writeJournal({
+    await memoryLibraryAdapter.writeJournal({
       noteId: created.value.id,
       doc: docOf('older in-flight text'),
       title: created.value.title,
@@ -68,6 +71,27 @@ describe('crash recovery', () => {
     expect(await library.pendingRecoveries()).toHaveLength(0);
   });
 
+  it('refuses both actions on a superseded offer even in the same millisecond', async () => {
+    const saved = memoryLibraryAdapter.seedNote({
+      title: 'saved',
+      doc: docOf('original'),
+    });
+    await journalAfterSave(saved, 'first');
+    const [offer] = await library.pendingRecoveries();
+    await journalAfterSave(saved, 'second');
+    expect(await recoverJournalCommand(offer!)).toMatchObject({
+      ok: false,
+      code: 'conflict',
+    });
+    expect(await discardJournalCommand(offer!)).toMatchObject({
+      ok: false,
+      code: 'conflict',
+    });
+    expect((await library.pendingRecoveries())[0]?.doc).toEqual(docOf('second'));
+    expect(await library.listSnapshots(saved.id)).toHaveLength(0);
+    expect(await library.getNote(saved.id)).toEqual(saved);
+  });
+
   it('discards only the unsaved tail, never the saved note', async () => {
     const created = await createNoteCommand({ doc: docOf('saved text') });
     if (!created.ok) throw new Error(created.message);
@@ -84,7 +108,10 @@ describe('crash recovery', () => {
     if (!created.ok) throw new Error(created.message);
     await journalAfterSave(created.value, 'in flight');
 
-    await library.upsertNote({ ...created.value, updatedAt: new Date().toISOString() });
+    await memoryLibraryAdapter.upsertNote({
+      ...created.value,
+      updatedAt: new Date().toISOString(),
+    });
 
     expect(await library.pendingRecoveries()).toHaveLength(0);
   });

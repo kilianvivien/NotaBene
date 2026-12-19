@@ -61,9 +61,13 @@ export function editorExtensions(
   // Always registered, even with nothing recording: an editor without the
   // attribute in its schema would drop every anchor on the next save.
   lectureAnchors: Partial<LectureAnchorsOptions> = {},
+  sharedHistory = false,
 ): Extensions {
   return [
     StarterKit.configure({
+      // Standalone editors keep local history. The note pane uses the
+      // revision-checked command for both typing and external writes.
+      ...(sharedHistory ? { undoRedo: false as const } : {}),
       link: false,
       underline: false,
     }),

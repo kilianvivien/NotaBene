@@ -22,6 +22,7 @@ import {
   organizeNotesCommand,
   queryNotesCommand,
   readNoteCommand,
+  coeditOpenNoteCommand,
   updateNoteCommand,
   updateTagCommand,
   type CommandContext,
@@ -119,6 +120,7 @@ const MergeNotesArgs = VersionedNotesArgs.extend({
 });
 
 const SearchArgs = z.object({
+  semantic: z.boolean().optional(),
   query: z.string().min(1),
   limit: z.number().int().positive().max(200).default(50),
 });
@@ -404,7 +406,9 @@ const TaskTimeArg = z
     'A date (2026-10-05, all day) or a local time without offset (2026-10-05T14:00), both in the student’s time zone; or an instant with an explicit offset.',
   )
   .transform((value, context) => {
-    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(value)) return value;
+    // Stored as UTC so due dates compare as instants when compared as text
+    // (`list_tasks`'s `dueBefore`, the reminder sweep, sorting).
+    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(value)) return new Date(value).toISOString();
     const [day, time = '00:00'] = value.split('T');
     const [year, month, date] = day!.split('-').map(Number);
     const [hours, minutes, seconds = 0] = time.split(':').map(Number);
@@ -513,7 +517,7 @@ const ReadVersionArgs = z.object({
   format: z.enum(['markdown', 'blocks']).default('markdown'),
 });
 
-const DefineArgs = z.object({
+export const DefineArgs = z.object({
   term: z.string().trim().min(1).max(120),
   /** The passage the term appears in; it decides which sense is meant. */
   context: z.string().max(20_000).default(''),
@@ -522,7 +526,7 @@ const DefineArgs = z.object({
 
 const SourceNoteIds = z.array(z.string().min(1)).min(1).max(MAX_AI_SOURCES);
 
-const GenerateFlashcardsArgs = z.object({
+export const GenerateFlashcardsArgs = z.object({
   noteIds: SourceNoteIds,
   style: z.enum(['basic', 'cloze', 'mixed']).default('mixed'),
   count: z.number().int().min(1).max(40).default(12),
@@ -530,7 +534,7 @@ const GenerateFlashcardsArgs = z.object({
   target: VersionedNoteArgs,
 });
 
-const SynthesizeNotesArgs = z.object({
+export const SynthesizeNotesArgs = z.object({
   noteIds: SourceNoteIds,
   /** Saves the second call that only renamed what the first had just written. */
   title: z.string().trim().min(1).max(500).optional(),
@@ -541,7 +545,7 @@ const SynthesizeNotesArgs = z.object({
   instructions: z.string().max(2_000).optional(),
 });
 
-const VisualizeNoteArgs = VersionedNoteArgs.extend({
+export const VisualizeNoteArgs = VersionedNoteArgs.extend({
   kind: z.enum(['mindmap', 'diagram']).default('mindmap'),
   /** Inline image asset id from read_note.images, not an attachment id. */
   imageAssetId: z.string().min(1).optional(),
@@ -566,7 +570,7 @@ const FindRelatedArgs = z.object({
   limit: z.number().int().positive().max(100).default(30),
 });
 
-const ReviewLectureArgs = z.object({
+export const ReviewLectureArgs = z.object({
   /** The lecture note: the one the student typed during the recording. */
   noteId: z.string().min(1),
   /** The recording to review against. Omitted: the newest one with a transcript. */
@@ -714,7 +718,9 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     if (resolved.unresolvable) return ok([]);
 
     const { unresolvable: _unresolvable, ...query } = resolved;
-    return queryNotesCommand({ ...query, limit: parsed.data.limit });
+    const { limit, semantic } = parsed.data;
+    if (!semantic) return queryNotesCommand({ ...query, limit });
+    return queryNotesCommand({ ...query, limit, pdfPages: true }, true);
   },
 
   async read_note(args: unknown, context: CommandContext) {
@@ -846,28 +852,46 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
       parsed.data.prependMarkdown !== undefined ||
       parsed.data.appendMarkdown !== undefined ||
       parsed.data.patches !== undefined;
+    const whole =
+      parsed.data.doc ??
+      (parsed.data.markdown !== undefined
+        ? markdownToDoc(parsed.data.markdown)
+        : undefined);
+    // The note the student has open: the edit is merged with their typing
+    // rather than refused for it (`docs/m3-coediting.md` §4).
+    if (
+      context.source === 'agent' &&
+      (hasDeltaBodyEdit || whole || parsed.data.title !== undefined) &&
+      useEditorStore.getState().note?.id === parsed.data.noteId
+    ) {
+      const merged = await coeditOpenNoteCommand(
+        {
+          noteId: parsed.data.noteId,
+          baseUpdatedAt: parsed.data.baseUpdatedAt,
+          title: parsed.data.title,
+          body: hasDeltaBodyEdit
+            ? {
+                prependMarkdown: parsed.data.prependMarkdown,
+                appendMarkdown: parsed.data.appendMarkdown,
+                patches: parsed.data.patches,
+              }
+            : whole && { content: whole.content },
+          courseId: parsed.data.courseId,
+          sectionId: parsed.data.sectionId,
+          archived: parsed.data.archived,
+        },
+        context,
+      );
+      if (merged) return merged;
+    }
     const existing = hasDeltaBodyEdit ? await readNoteCommand(parsed.data.noteId) : null;
     if (existing && !existing.ok) return existing;
-    const prefix = parsed.data.prependMarkdown
-      ? markdownToDoc(parsed.data.prependMarkdown)
+    const delta = existing?.ok
+      ? applyDeltaContent(existing.value.doc.content, parsed.data)
       : null;
-    const suffix = parsed.data.appendMarkdown
-      ? markdownToDoc(parsed.data.appendMarkdown)
-      : null;
-    const patched =
-      existing?.ok && parsed.data.patches
-        ? applyNoteBlockPatches(existing.value.doc.content, parsed.data.patches)
-        : null;
-    if (patched && !patched.ok) return patched;
-    const deltaDoc = existing?.ok
-      ? {
-          type: 'doc' as const,
-          content: [
-            ...(prefix?.content ?? []),
-            ...(patched?.ok ? patched.value : existing.value.doc.content),
-            ...(suffix?.content ?? []),
-          ],
-        }
+    if (delta && !delta.ok) return delta;
+    const deltaDoc = delta?.ok
+      ? { type: 'doc' as const, content: delta.value }
       : undefined;
 
     return updateNoteCommand(
@@ -878,12 +902,7 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
         courseId: parsed.data.courseId,
         sectionId: parsed.data.sectionId,
         archived: parsed.data.archived,
-        doc:
-          deltaDoc ??
-          parsed.data.doc ??
-          (parsed.data.markdown !== undefined
-            ? markdownToDoc(parsed.data.markdown)
-            : undefined),
+        doc: deltaDoc ?? whole,
       },
       context,
     );
@@ -1104,7 +1123,15 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     if (cancelled) return cancelled;
     const parsed = ListTasksArgs.safeParse(args ?? {});
     if (!parsed.success) return invalidArguments(parsed.error.issues);
-    return listTasksCommand(parsed.data, context);
+    // Due dates are stored as UTC and compared as text, so an offset has to
+    // become the same instant in that form first. The native read does too.
+    const { dueBefore } = parsed.data;
+    return listTasksCommand(
+      dueBefore === undefined
+        ? parsed.data
+        : { ...parsed.data, dueBefore: new Date(dueBefore).toISOString() },
+      context,
+    );
   },
 
   async create_task(args: unknown, context: CommandContext) {
@@ -1217,13 +1244,14 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
     }
     const body = withoutImportedImages(text.value);
     const { offset, maxChars } = parsed.data;
-    const end = Math.min(body.length, offset + maxChars);
+    const start = Math.min(body.length, pairStart(body, offset));
+    const end = pairStart(body, Math.min(body.length, start + maxChars));
     return ok({
       attachmentId: attachment.value.id,
       name: attachment.value.name,
       totalChars: body.length,
       offset,
-      text: body.slice(offset, end),
+      text: body.slice(start, end),
       nextOffset: end < body.length ? end : null,
     });
   },
@@ -1417,8 +1445,11 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
             .getState()
             .tasks.find((task) => task.id === ui.selectedTaskId) ?? null)
         : null;
+    // With the window closed the server answers for itself, with
+    // `windowOpen: false` and nothing open (`closed_window_state` in Rust).
     return ok({
       appVersion: __APP_VERSION__,
+      windowOpen: true,
       openNoteId: editor.note?.id ?? null,
       openNoteTitle: editor.note?.title ?? null,
       saveState: editor.saveState,
@@ -1426,6 +1457,8 @@ export const TOOL_HANDLERS: Record<AgentToolName, Handler> = {
       selection: ui.multiSelection,
       openTaskId: openTask?.id ?? null,
       openTaskTitle: openTask?.title ?? null,
+      // Only the closed window has something to explain.
+      notice: null,
     });
   },
 };
@@ -1448,6 +1481,17 @@ async function findAttachment(
 
 /** Imported images arrive as `nb-import-asset:` placeholders that mean
  * nothing outside an import; to a reader they are noise. */
+/**
+ * `at`, or one before it when it falls between the halves of a surrogate
+ * pair, so a page never carries half a character and the next page starts on
+ * it. The native read pages the same way.
+ */
+function pairStart(text: string, at: number): number {
+  const low = text.charCodeAt(at);
+  const high = text.charCodeAt(at - 1);
+  return low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff ? at - 1 : at;
+}
+
 function withoutImportedImages(markdown: string): string {
   return markdown.replaceAll(/!\[[^\]]*\]\(nb-import-asset:[^)]*\)\n?/g, '');
 }
@@ -1474,6 +1518,28 @@ async function readTask(taskId: string): Promise<CommandResult<Task>> {
   if (!tasks.ok) return tasks;
   const task = tasks.value.find((entry) => entry.id === taskId);
   return task ? ok(task) : fail('not_found', `no task ${taskId}`);
+}
+
+/**
+ * `update_note`'s body edit without resending the body: Markdown before, the
+ * patched blocks, Markdown after. `notabene_core::note::blocks` is the native
+ * copy, held to this one by `fixtures/block-patches.json`.
+ */
+export function applyDeltaContent(
+  original: Note['doc']['content'],
+  edit: {
+    prependMarkdown?: string;
+    appendMarkdown?: string;
+    patches?: z.infer<typeof NoteBlockPatchArgs>[];
+  },
+): CommandResult<Note['doc']['content']> {
+  const prefix = edit.prependMarkdown ? markdownToDoc(edit.prependMarkdown).content : [];
+  const suffix = edit.appendMarkdown ? markdownToDoc(edit.appendMarkdown).content : [];
+  const patched = edit.patches
+    ? applyNoteBlockPatches(original, edit.patches)
+    : ok(original);
+  if (!patched.ok) return patched;
+  return ok([...prefix, ...patched.value, ...suffix]);
 }
 
 function applyNoteBlockPatches(

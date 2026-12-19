@@ -132,6 +132,10 @@ export const AI_PROVIDERS: ProviderDefinition[] = [
     // generation, which is the right default for a list we cannot update
     // between releases.
     models: [
+      // Mistral 5, pinned to the API's own ids: "5 Flash" is `5-0` there,
+      // and no `-latest` alias is published. Both read images.
+      'mistral-5-0-flash',
+      'mistral-5-0-nano',
       // Large 4 is a public preview with its own explicit API names.
       'mistral-large-4',
       'mistral-large-4-0',
@@ -212,11 +216,15 @@ export const AI_PROVIDERS: ProviderDefinition[] = [
     requiresKey: true,
     editableBaseUrl: false,
     models: [
+      'gemini-helium',
       'gemini-3.8-flash',
       'gemini-3.7-flash',
       'gemini-3.5-flash',
       'gemini-3.5-flash-lite',
     ],
+    // Helium leads the suggestions but is not the default: changing what an
+    // existing setup is billed for is the student's call. It thinks at `high`
+    // unless a call asks for less (`GEMINI_REASONING` in budgets.ts).
     defaultModel: 'gemini-3.8-flash',
     keyUrl: 'https://aistudio.google.com/apikey',
     nativeTools: true,

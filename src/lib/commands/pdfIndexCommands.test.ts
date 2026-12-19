@@ -43,7 +43,7 @@ it('opens the full reader for a note that was not already open', async () => {
   const note = memoryLibraryAdapter.seedNote({ title: 'Lecture' });
   useEditorStore.setState({ note: null });
   useUiStore.getState().selectNote(note.id);
-  await library.upsertAttachment({
+  await memoryLibraryAdapter.upsertAttachment({
     id: 'deck',
     assetId: 'd'.repeat(64),
     noteId: note.id,
@@ -79,10 +79,53 @@ it('exports the whole matching view, with page search and the displayed count', 
     expect.objectContaining({ text: 'energy', pdfPages: true, offset: 0, limit: 206 }),
   );
   expect(prepare.mock.calls[0]?.[0]).toEqual(rows.map((note) => note.id));
-  useLibraryStore.setState({ totalNotes: 204 });
+  useLibraryStore.setState({
+    notes: [
+      ...rows.map((note) => ({ ...note, snippet: '' })),
+      { ...rows[0]!, id: 'related', snippet: '', semanticBlock: 0 },
+    ],
+    totalNotes: 206,
+  });
+  await exportNotesCommand('view', options);
+  expect(prepare.mock.calls[1]?.[0]).toEqual(rows.map((note) => note.id));
+  useLibraryStore.setState({ notes: [], totalNotes: 204 });
   expect(await exportNotesCommand('view', options)).toMatchObject({
     ok: false,
     code: 'conflict',
   });
-  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(prepare).toHaveBeenCalledTimes(2);
+});
+
+it('opens the actual passage from search and from Ask, and clears it on navigation', async () => {
+  const anchor = { recordingId: 'lecture', offsetMs: 1200 };
+  const note = memoryLibraryAdapter.seedNote({
+    title: 'Lecture',
+    doc: {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Introduction' }] },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'The mechanism of photosynthesis' }],
+        },
+        {
+          type: 'paragraph',
+          attrs: { audioAnchor: anchor },
+          content: [{ type: 'text', text: 'Explanation' }],
+        },
+      ],
+    },
+  });
+  useUiStore.getState().selectNote(note.id);
+  await openSearchHitCommand({
+    id: note.id,
+    semanticBlock: 0,
+    updatedAt: note.updatedAt,
+    snippet: 'The mechanism of photosynthesis',
+  });
+  expect(useUiStore.getState().passage).toEqual({ noteId: note.id, index: 1 });
+  await openSearchHitCommand({ id: note.id, anchor });
+  expect(useUiStore.getState().passage).toEqual({ noteId: note.id, index: 2 });
+  useUiStore.getState().selectNote(null);
+  expect(useUiStore.getState().passage).toBeNull();
 });

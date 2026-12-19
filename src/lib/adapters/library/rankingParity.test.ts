@@ -1,7 +1,7 @@
 /**
  * The TypeScript half of the ranking-parity contract.
  *
- * `src-tauri/src/db/notes.rs` reads the same fixture and asserts the same order
+ * `src-tauri/store/src/db/notes.rs` reads the same fixture and asserts the same order
  * against SQLite's `bm25()`. Two independent BM25 implementations will drift
  * unless something pins them, and the drift would surface as `pnpm dev` and the
  * desktop build disagreeing about which notes answer a question — the kind of
@@ -124,7 +124,7 @@ describe('search syntax parity', () => {
  * attachments); getting that mapping wrong silently swaps two weights rather
  * than failing anywhere.
  *
- * This stays out of the fixture on purpose: `src-tauri/src/db/notes.rs` reads
+ * This stays out of the fixture on purpose: `src-tauri/store/src/db/notes.rs` reads
  * the same JSON, and widening it means changing the Rust half in step.
  */
 describe('indexed column weights', () => {
@@ -178,4 +178,31 @@ describe('indexed column weights', () => {
       'tagged',
     );
   });
+});
+
+it('orders title and manual ties like SQLite and uses its default page size', async () => {
+  const library = new MemoryLibraryAdapter();
+  const notes = ['école', 'Zen', 'alpha', 'Alpha'].map((title, i) => ({
+    ...createNote({ title }),
+    id: String(4 - i),
+    order: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }));
+  notes[0]!.updatedAt = '2026-02-01T00:00:00.000Z';
+  await library.upsertNotes(notes);
+  expect((await library.queryNotes({ sort: 'title' })).map((n) => n.id)).toEqual([
+    '1',
+    '2',
+    '3',
+    '4',
+  ]);
+  expect((await library.queryNotes({ sort: 'manual' })).map((n) => n.id)).toEqual([
+    '4',
+    '1',
+    '2',
+    '3',
+  ]);
+  await library.upsertNotes(Array.from({ length: 200 }, () => createNote()));
+  expect(await library.queryNotes({})).toHaveLength(200);
+  expect(await library.countNotes({})).toBe(204);
 });

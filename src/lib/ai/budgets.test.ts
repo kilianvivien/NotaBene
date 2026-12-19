@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { migrateSettings } from '@/lib/state/settingsStore';
-import { reasoningEffortFor, structuredReasoningEffort } from './budgets';
+import {
+  defaultReasoningEffort,
+  quickReasoningEffort,
+  reasoningEffortFor,
+  structuredReasoningEffort,
+} from './budgets';
 import type { ResolvedProvider } from './protocols';
 import { providerById } from './providers';
 
@@ -16,6 +21,8 @@ describe('agent reasoning', () => {
     ['zai-glm-5-3', 'low', 'low', 'high'],
     ['zai-glm-5-3-flash', 'low', 'low', 'high'],
     ['deepseek-v4-1-flash-1017', 'low', 'none', 'high'],
+    ['mistral-5-0-flash', 'low', 'low', 'high'],
+    ['mistral-5-0-nano', 'low', 'low', 'high'],
     ['mistral-large-4', 'low', 'low', 'high'],
     ['mistral-large-4-0', 'low', 'low', 'high'],
     ['mistral-medium-3-5', 'none', 'none', 'high'],
@@ -27,6 +34,26 @@ describe('agent reasoning', () => {
     expect(reasoningEffortFor(provider, 'light')).toBe(light);
     expect(reasoningEffortFor(provider, 'thorough')).toBe(thorough);
     expect(structuredReasoningEffort(provider)).toBe(auto);
+  });
+
+  it('asks Gemini Helium for less than its default high thinking', () => {
+    const helium = on('gemini', 'gemini-helium');
+    expect(reasoningEffortFor(helium, 'auto')).toBe('low');
+    expect(reasoningEffortFor(helium, 'light')).toBe('none');
+    expect(reasoningEffortFor(helium, 'thorough')).toBe('high');
+    expect(quickReasoningEffort(helium)).toBe('none');
+    // Earlier Gemini models keep their own default, as before.
+    expect(
+      reasoningEffortFor(on('gemini', 'gemini-3.8-flash'), 'thorough'),
+    ).toBeUndefined();
+    expect(quickReasoningEffort(on('gemini', 'gemini-3.8-flash'))).toBeUndefined();
+  });
+
+  it("gives a call that names no level Helium's automatic one, and no one else", () => {
+    expect(defaultReasoningEffort(on('gemini', 'gemini-helium'))).toBe('low');
+    expect(defaultReasoningEffort(on('gemini', 'gemini-3.8-flash'))).toBeUndefined();
+    // Mistral's models keep the default every feature was measured against.
+    expect(defaultReasoningEffort(on('mistral', 'mistral-large-4'))).toBeUndefined();
   });
 
   it('leaves every other model to decide for itself', () => {

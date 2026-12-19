@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { matchReason } from './matchReason';
+import { watchSearchPaint } from '@/lib/perf';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
@@ -114,6 +116,11 @@ export function NoteList() {
     }));
   }, [notes, scrollTop, viewportHeight]);
 
+  const lastQuery = useLibraryStore((state) => state.lastQuery);
+  useLayoutEffect(() => {
+    if (view.kind === 'search') return watchSearchPaint(view, lastQuery);
+  }, [view, lastQuery]);
+
   // The view *is* the query — changing views re-runs it rather than filtering
   // an in-memory list, so behaviour stays identical once FTS5 is behind it.
   useEffect(() => {
@@ -126,6 +133,8 @@ export function NoteList() {
         searchScope,
         searchCourseId,
       }),
+      false,
+      view.kind === 'search' ? view : undefined,
     );
   }, [
     view,
@@ -388,9 +397,11 @@ export function NoteList() {
                   </span>
                   <span className="flex items-baseline gap-2">
                     <span className="nb-note-row-date shrink-0 text-[12px]">
-                      {note.pdfHit
-                        ? t('pdf.pageShort', { page: note.pdfHit.page })
-                        : formatDate(note.updatedAt, i18n.language)}
+                      {view.kind === 'search' && lastQuery.text
+                        ? t(matchReason(note))
+                        : !note.pdfHit && formatDate(note.updatedAt, i18n.language)}
+                      {note.pdfHit && view.kind === 'search' && lastQuery.text && ' · '}
+                      {note.pdfHit && t('pdf.pageShort', { page: note.pdfHit.page })}
                     </span>
                     <span className="nb-note-row-snippet truncate text-[12px]">
                       <HighlightedSnippet value={note.snippet} />

@@ -15,7 +15,7 @@ async function add(
   fields: Partial<Note> = {},
 ): Promise<void> {
   const doc = markdownToDoc(markdown);
-  await library.upsertNote(
+  await memoryLibraryAdapter.upsertNote(
     createNote({ id, title, doc, plainText: flattenDoc(doc), ...fields }),
   );
 }
@@ -76,6 +76,17 @@ describe('quality, on a labelled library', () => {
       delete library.relatedSimilarity;
     }
   });
+  it('ignores repeated template text but still matches independently relevant titles', async () => {
+    await add('source', 'Cellular respiration', 'ATP synthesis in mitochondria');
+    for (const [id, title] of [
+      ['one', 'Workshop'],
+      ['two', 'Assignment'],
+      ['three', 'Cellular respiration lab'],
+    ] as const)
+      await add(id, title, 'ATP synthesis in mitochondria');
+    expect((await related('source')).map((row) => row.noteId)).toEqual(['three']);
+  });
+
   it('finds what belongs together and little else', async () => {
     await seed();
     const result = await score(tuned);
@@ -162,7 +173,7 @@ describe('what is left out', () => {
       type: 'doc' as const,
       content: [p('Essay due Friday.'), heading, p('3:00 · English'), said(text)],
     };
-    await library.upsertNote(
+    await memoryLibraryAdapter.upsertNote(
       createNote({
         id: 'appended',
         title: 'Seminar',
@@ -183,7 +194,7 @@ describe('what is left out', () => {
         said(text),
       ],
     };
-    await library.upsertNote(
+    await memoryLibraryAdapter.upsertNote(
       createNote({
         id: 'whole',
         title: 'Transcript — Seminar',

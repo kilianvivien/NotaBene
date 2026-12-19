@@ -1,4 +1,4 @@
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { textResultCount, useLibraryStore } from '@/lib/state/libraryStore';
 import { assets, dialog, exporter, library, type NoteExportFormat } from '@/lib/adapters';
 import { loadExportAssets } from '@/lib/export/assets';
 import type { ManuscriptExportOptions } from '@/lib/export/manuscript';
@@ -87,7 +87,9 @@ export async function exportNotesCommand(
   const { format, layout, includeToc, language, manuscript, signal } = options;
   try {
     signal?.throwIfAborted();
-    const { lastQuery, totalNotes } = useLibraryStore.getState();
+    const state = useLibraryStore.getState();
+    const { lastQuery } = state;
+    const totalNotes = textResultCount(state);
     const noteIds =
       selection === 'view'
         ? (

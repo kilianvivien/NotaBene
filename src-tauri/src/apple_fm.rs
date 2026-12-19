@@ -23,6 +23,7 @@ const HEALTH_TIMEOUT: Duration = Duration::from_millis(350);
 const LOG_ROTATE_BYTES: u64 = 1_000_000;
 const MAX_TOKEN_COUNT_CHARS: usize = 2_000_000;
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AppleFmModelState {
@@ -33,6 +34,7 @@ pub enum AppleFmModelState {
     Unknown,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppleFmPreflight {
@@ -43,6 +45,7 @@ pub struct AppleFmPreflight {
     detail: Option<String>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppleFmStatus {

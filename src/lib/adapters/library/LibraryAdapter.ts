@@ -10,6 +10,32 @@
  * synchronously, so swapping in a slower backend is never a signature change.
  */
 import type {
+  UndoRequest,
+  UndoOutcome,
+  EditorChange,
+  EditorReceipt,
+  NoteEdit,
+  ReviewCommand,
+  ReviewError,
+  ReviewPlan,
+  ReviewReceipt,
+  NoteBatch,
+  NoteBatchError,
+  NewNote,
+  NoteSelection,
+  SelectionPlan,
+  RecordCommand,
+  RecordResult,
+  TaskBatch,
+  CalendarSummary,
+  TaskCommand,
+  TaskError,
+  TaskPlan,
+  LibraryChange,
+  OrganizationCommand,
+  OrganizationPlan,
+} from './wire.generated';
+import type {
   Attachment,
   Asset,
   Backlink,
@@ -17,9 +43,9 @@ import type {
   UnlinkedMention,
   Course,
   CourseTerm,
-  JournalEntry,
   Library,
   Note,
+  NoteDoc,
   NoteMatch,
   NoteSummary,
   NoteTemplate,
@@ -131,7 +157,33 @@ export interface SnapshotRetentionPolicy {
   forever?: boolean;
 }
 
+export type HistoryResult =
+  | Exclude<UndoOutcome, { kind: 'applied' }>
+  | { kind: 'applied'; note: Note; runId: string | null };
+
+export type LectureReviewReceipt = Omit<ReviewReceipt, 'notes'> & {
+  notes: { noteId: string; updatedAt: string; before: NoteDoc }[];
+};
+export type ReviewOutcome =
+  | { Err: ReviewError }
+  | {
+      Ok: Omit<ReviewPlan, 'receipt' | 'notes' | 'create'> & {
+        receipt: LectureReviewReceipt;
+        notes: Note[];
+        create: Task[];
+      };
+    };
+
+export type NoteBatchOutcome = { Ok: Note | null } | { Err: NoteBatchError };
+export type TaskOutcome = { Ok: TaskPlan } | { Err: TaskError };
+
 export interface LibraryAdapter {
+  watchChanges?(receive: (change: LibraryChange) => void): Promise<() => void>;
+  organizationCommand(command: OrganizationCommand): Promise<OrganizationPlan>;
+  recordCommand(command: RecordCommand): Promise<RecordResult>;
+  taskBatch(command: TaskBatch): Promise<CalendarSummary>;
+  taskCommand(command: TaskCommand): Promise<TaskOutcome>;
+  claimReminders(): Promise<Task[]>;
   /** Open the store and run pending migrations. Safe to call more than once. */
   init(): Promise<void>;
   relatedSimilarity?(texts: string[]): Promise<number[]>;
@@ -139,15 +191,15 @@ export interface LibraryAdapter {
   indexPdf?(attachmentId: string, assetId: string): Promise<void>;
 
   listCourses(): Promise<Course[]>;
-  upsertCourse(course: Course): Promise<void>;
   deleteCourse(courseId: string): Promise<void>;
 
   listSections(courseId: string): Promise<Section[]>;
-  upsertSection(section: Section): Promise<void>;
   deleteSection(sectionId: string): Promise<void>;
 
   /** Summaries only — the note list must never pay for full documents. */
   queryNotes(query: NoteQuery): Promise<NoteSummary[]>;
+  /** Optional on-device matches excluding every text hit for this query. */
+  semanticNotes?(query: NoteQuery): Promise<NoteSummary[]>;
   /** Count the same filtered query without its limit or offset. */
   countNotes(query: NoteQuery): Promise<number>;
   /**
@@ -158,17 +210,8 @@ export interface LibraryAdapter {
    */
   searchNotes(query: NoteQuery): Promise<NoteMatch[]>;
   getNote(noteId: string): Promise<Note | null>;
-  upsertNote(note: Note): Promise<void>;
-  /**
-   * Write a batch of notes atomically.
-   *
-   * Not a convenience over `upsertNote`: the notes in a batch may link to one
-   * another, and writing them together is what lets those links resolve in
-   * both directions whatever order they arrive in. One transaction also means
-   * a bad note rolls the batch back rather than leaving a half-imported
-   * library nobody can tell the shape of.
-   */
-  upsertNotes(notes: Note[]): Promise<void>;
+  /** Create only. An existing id fails the whole chunk. */
+  createNotes(inputs: NewNote[]): Promise<Note[]>;
   /**
    * The note a bare `[[Title]]` points at, or null.
    *
@@ -188,10 +231,20 @@ export interface LibraryAdapter {
   /** Every note's title, trashed included, as `resolveWikiTitle` sees them. */
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
-  upsertNoteIfUnchanged(note: Note, baseUpdatedAt: string): Promise<boolean>;
-  /** Soft delete: sets `trashedAt`. Hard removal is `purgeNote`. */
-  trashNote(noteId: string): Promise<void>;
-  restoreNote(noteId: string): Promise<void>;
+  moveHistory(requests: UndoRequest[]): Promise<HistoryResult[]>;
+  editNote(edit: NoteEdit): Promise<Note | null>;
+  saveSteps(
+    change: EditorChange,
+    cause: 'session' | 'auto' | null,
+  ): Promise<EditorReceipt | null>;
+  journalSteps(change: EditorChange): Promise<boolean>;
+  reviewCommand(command: ReviewCommand): Promise<ReviewOutcome>;
+  applyNoteBatch(
+    command: NoteBatch,
+    runId: string | null,
+    editorId: string | null,
+  ): Promise<NoteBatchOutcome>;
+  applyNoteSelection(command: NoteSelection): Promise<SelectionPlan>;
   purgeNote(noteId: string): Promise<void>;
   /** Notes whose id-backed wiki links point at this note. */
   listBacklinks(noteId: string): Promise<Backlink[]>;
@@ -208,18 +261,12 @@ export interface LibraryAdapter {
    */
   listUnlinkedMentions(noteId: string): Promise<UnlinkedMention[]>;
 
-  /**
-   * Crash recovery. The editor writes in-flight state here on every keystroke
-   * batch, well ahead of the debounced save; `upsertNote` retires the row in
-   * the same transaction as the save it supersedes.
-   */
-  writeJournal(entry: JournalEntry): Promise<void>;
   /** Journal rows newer than the note they belong to — offered back at launch. */
   pendingRecoveries(): Promise<PendingRecovery[]>;
-  discardJournal(noteId: string): Promise<void>;
+  recoverJournal(offer: PendingRecovery): Promise<Note | null>;
+  discardJournal(offer: PendingRecovery): Promise<boolean>;
 
   listTags(): Promise<Tag[]>;
-  upsertTag(tag: Tag): Promise<void>;
   deleteTag(tagId: string): Promise<void>;
   /** Rewrites every note referencing `fromTagId` to point at `intoTagId`. */
   mergeTags(fromTagId: string, intoTagId: string): Promise<void>;
@@ -234,7 +281,8 @@ export interface LibraryAdapter {
   purgeTrash(trashedBefore: string): Promise<number>;
 
   listAttachments(noteId: string): Promise<Attachment[]>;
-  upsertAttachment(attachment: Attachment): Promise<void>;
+  saveAnnotations(expected: Attachment, updated: Attachment): Promise<boolean>;
+  editTaskLink(taskId: string, noteId: string, linked: boolean): Promise<string[]>;
   /** Repoint every copy of a recording together, including copies in Trash. */
   replaceRecordingAsset?(previousId: string, replacementId: string): Promise<void>;
   deleteAttachment(attachmentId: string): Promise<void>;
@@ -242,16 +290,12 @@ export interface LibraryAdapter {
   listAssets(): Promise<Asset[]>;
 
   listSavedSearches(): Promise<SavedSearch[]>;
-  upsertSavedSearch(search: SavedSearch): Promise<void>;
   deleteSavedSearch(searchId: string): Promise<void>;
 
   listTasks(query: TaskQuery): Promise<Task[]>;
   getTask(taskId: string): Promise<Task | null>;
   /** Ranked free-text search, for the title bar's command search. */
   searchTasks(text: string, limit: number): Promise<Task[]>;
-  upsertTask(task: Task): Promise<void>;
-  /** Atomic optimistic write, for editor and MCP updates. */
-  upsertTaskIfUnchanged(task: Task, baseUpdatedAt: string): Promise<boolean>;
   /** Soft delete, cascading to subtasks. Hard removal is `purgeTrashedTasks`. */
   trashTasks(taskIds: string[]): Promise<void>;
   restoreTasks(taskIds: string[]): Promise<void>;
@@ -263,8 +307,6 @@ export interface LibraryAdapter {
    */
   listDueReminders(): Promise<Task[]>;
   listTaskNoteLinks(): Promise<TaskNoteLink[]>;
-  /** Replaces one task's `manual` links; inline `mention` rows are untouched. */
-  setTaskNoteLinks(taskId: string, noteIds: string[]): Promise<void>;
 
   /**
    * The text of a course's notes, newest first, for the vocabulary harvest.
@@ -274,12 +316,9 @@ export interface LibraryAdapter {
   listNoteTexts(courseId: string | null): Promise<NoteText[]>;
   /** One course's curated vocabulary, or every course's when `null`. */
   listCourseTerms(courseId: string | null): Promise<CourseTerm[]>;
-  /** Replaces a row with the same id *or* the same course and spelling. */
-  upsertCourseTerm(term: CourseTerm): Promise<void>;
   deleteCourseTerm(termId: string): Promise<void>;
 
   listTemplates(): Promise<NoteTemplate[]>;
-  upsertTemplate(template: NoteTemplate): Promise<void>;
   deleteTemplate(templateId: string): Promise<void>;
 
   /** Whole-library read for backup/export. Never includes secrets. */

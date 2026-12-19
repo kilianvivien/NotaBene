@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import { z } from 'zod';
 import type { NotionArchiveAdapter } from './NotionArchiveAdapter';
 
@@ -13,9 +13,9 @@ export const tauriNotionArchiveAdapter: NotionArchiveAdapter = {
     return {
       ...manifest,
       async read(entry) {
-        return new Uint8Array(await invoke<ArrayBuffer>('notion_read', { path: entry }));
+        return new Uint8Array(await invoke('notion_read', { path: entry }));
       },
     };
   },
-  close: () => invoke<void>('notion_close'),
+  close: () => invoke('notion_close'),
 };

@@ -1,5 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { library } from '@/lib/adapters';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { undoNoteCommand, redoNoteCommand } from './historyCommands';
+import { executeToolHandler } from '@/lib/mcp/toolHandlers';
+import { useEditorStore } from '@/lib/state/editorStore';
+import { library, mcp } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import {
   AgentRunRecordSchema,
@@ -10,7 +13,7 @@ import {
   type AgentToolName,
 } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
-import { createNoteCommand, updateNoteCommand } from './noteCommands';
+import { createNoteCommand, trashNoteCommand, updateNoteCommand } from './noteCommands';
 import {
   executeAgentTool,
   finalizeAgentPlan,
@@ -57,6 +60,114 @@ beforeEach(() => {
 });
 
 describe('agent command boundary', () => {
+  it('scopes native reads and only retries an explicitly deferred write in the editor', async () => {
+    const created = await createNoteCommand({ title: 'Before' });
+    if (!created.ok) throw new Error('fixture failed');
+    const { id, updatedAt } = created.value;
+    const record = run({ kind: 'selection', noteIds: [id] });
+    const signal = new AbortController().signal;
+    const read = vi
+      .fn()
+      .mockResolvedValue({ ok: true, value: [{ id }, { id: 'outside' }] });
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('lost receipt'))
+      .mockResolvedValueOnce(null);
+    const args = { noteId: id, baseUpdatedAt: updatedAt, title: 'After' };
+    vi.stubEnv('VITE_AGENT_LOOP', 'rust');
+    try {
+      Object.assign(mcp, { readForAgent: read, writeForAgent: write });
+      expect(
+        await executeAgentTool(record, 'read_note', { noteId: 'outside' }, signal),
+      ).toMatchObject({ ok: false, code: 'scope_denied' });
+      expect(read).not.toHaveBeenCalled();
+      expect(await executeAgentTool(record, 'list_notes', {}, signal)).toEqual({
+        ok: true,
+        value: [{ id }],
+      });
+      expect(read).toHaveBeenCalledOnce();
+      expect(await executeAgentTool(record, 'update_note', args, signal)).toMatchObject({
+        ok: false,
+        code: 'storage_failed',
+      });
+      expect(write).toHaveBeenCalledWith('update_note', args, record.id);
+      expect((await library.getNote(id))?.title).toBe('Before');
+      expect(await executeAgentTool(record, 'update_note', args, signal)).toMatchObject({
+        ok: true,
+      });
+      expect((await library.getNote(id))?.title).toBe('After');
+      expect(write).toHaveBeenCalledTimes(2);
+    } finally {
+      delete mcp.readForAgent;
+      delete mcp.writeForAgent;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('does not start an editor write after Stop during native lease routing', async () => {
+    const created = await createNoteCommand({ title: 'Before' });
+    if (!created.ok) throw new Error(created.message);
+    const { id, updatedAt } = created.value;
+    const record = run({ kind: 'selection', noteIds: [id] });
+    const controller = new AbortController();
+    vi.stubEnv('VITE_AGENT_LOOP', 'rust');
+    try {
+      mcp.writeForAgent = async () => {
+        controller.abort();
+        return null;
+      };
+      const outcome = await executeAgentTool(
+        record,
+        'update_note',
+        { noteId: id, baseUpdatedAt: updatedAt, title: 'After' },
+        controller.signal,
+      );
+      expect(outcome).toMatchObject({ ok: false, code: 'cancelled' });
+      expect((await library.getNote(id))?.title).toBe('Before');
+      expect(record.touchedNotes).toHaveLength(0);
+      expect(record.undoJournal.notesBefore).toEqual([]);
+    } finally {
+      delete mcp.writeForAgent;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps a native write committed just before Stop in whole-run Undo', async () => {
+    const created = await createNoteCommand({ title: 'Before' });
+    if (!created.ok) throw new Error(created.message);
+    const { id, updatedAt } = created.value;
+    const record = run({ kind: 'selection', noteIds: [id] });
+    const controller = new AbortController();
+    vi.stubEnv('VITE_AGENT_LOOP', 'rust');
+    try {
+      mcp.writeForAgent = async (_tool, args, agentRunId) => {
+        const receipt = await executeToolHandler('update_note', args, {
+          source: 'agent',
+          agentRunId,
+        });
+        controller.abort();
+        return receipt;
+      };
+      const outcome = await executeAgentTool(
+        record,
+        'update_note',
+        { noteId: id, baseUpdatedAt: updatedAt, title: 'After' },
+        controller.signal,
+      );
+      expect(outcome.ok).toBe(true);
+      expect((await library.getNote(id))?.title).toBe('After');
+      const snapshot = await library.getSnapshot(record.touchedNotes[0]!.snapshotId!);
+      expect(snapshot?.runId).toBe(record.id);
+      record.status = 'cancelled';
+      useAgentStore.getState().putRun(record);
+      expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
+      expect((await library.getNote(id))?.title).toBe('Before');
+    } finally {
+      delete mcp.writeForAgent;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps follow-up linkage compatible with the persisted run schema', () => {
     const parent = run({ kind: 'library' });
     const parsed = AgentRunRecordSchema.parse({
@@ -305,6 +416,151 @@ describe('agent command boundary', () => {
     expect((await library.getNote(second.value.id))?.tagIds).toEqual([]);
   });
 
+  it('shares one ordered history across typing, AI and a grouped run, and stops ⌘Z at an agent', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Original' });
+    const id = note.id;
+    const editor = useEditorStore.getState();
+    await editor.openNote(id);
+    try {
+      editor.setTitle('Typed');
+      expect(
+        (await updateNoteCommand({ noteId: id, title: 'AI' }, { source: 'ai' })).ok,
+      ).toBe(true);
+      const record = run({ kind: 'library' });
+      for (const title of ['First tool', 'Last tool']) {
+        const current = (await library.getNote(id))!;
+        expect(
+          (
+            await executeAgentTool(
+              record,
+              'update_note',
+              { noteId: id, title, baseUpdatedAt: current.updatedAt },
+              new AbortController().signal,
+            )
+          ).ok,
+        ).toBe(true);
+      }
+      useAgentStore.getState().putRun({ ...record, status: 'completed' });
+      // ⌘Z undoes only the student's own edits: the run is the run's undo.
+      expect(await undoNoteCommand(id)).toMatchObject({
+        ok: false,
+        details: { agentChange: true },
+      });
+      expect((await library.getNote(id))?.title).toBe('Last tool');
+      expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
+      expect(useEditorStore.getState().note?.title).toBe('AI');
+      let revision = useEditorStore.getState().note!.updatedAt;
+      for (const title of ['Typed', 'Original']) {
+        expect((await undoNoteCommand(id)).ok).toBe(true);
+        const current = (await library.getNote(id))!;
+        expect(current.title).toBe(title);
+        expect(current.updatedAt > revision).toBe(true);
+        expect(useEditorStore.getState().note).toEqual(current);
+        revision = current.updatedAt;
+      }
+      for (const title of ['Typed', 'AI', 'Last tool']) {
+        expect((await redoNoteCommand(id)).ok).toBe(true);
+        expect(useEditorStore.getState().note?.title).toBe(title);
+      }
+      const last = (await library.getNote(id))!;
+      const external = await executeToolHandler(
+        'update_note',
+        {
+          noteId: id,
+          title: 'MCP',
+          markdown: 'External body',
+          baseUpdatedAt: last.updatedAt,
+        },
+        { source: 'agent', agentName: 'test' },
+      );
+      expect(external.ok).toBe(true);
+      expect(useEditorStore.getState().note?.plainText).toBe('External body');
+      expect(await undoNoteCommand(id)).toMatchObject({
+        details: { agentChange: true },
+      });
+      editor.setTitle('New branch');
+      await editor.flush();
+      expect((await undoNoteCommand(id)).ok).toBe(true);
+      expect((await library.getNote(id))?.title).toBe('MCP');
+      expect(await undoNoteCommand(id)).toMatchObject({
+        details: { agentChange: true },
+      });
+    } finally {
+      await editor.closeNote();
+    }
+  });
+
+  it('lets ⌘Z take back a run the student undid and then redid', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Before' });
+    const record = run({ kind: 'library' });
+    expect(
+      (
+        await executeAgentTool(
+          record,
+          'update_note',
+          { noteId: note.id, title: 'Run', baseUpdatedAt: note.updatedAt },
+          new AbortController().signal,
+        )
+      ).ok,
+    ).toBe(true);
+    useAgentStore.getState().putRun({ ...record, status: 'completed' });
+    expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
+    expect((await redoNoteCommand(note.id)).ok).toBe(true);
+    expect((await library.getNote(note.id))?.title).toBe('Run');
+    // The redo was the student's; their ⌘Z undoes it again.
+    expect((await undoNoteCommand(note.id)).ok).toBe(true);
+    expect((await library.getNote(note.id))?.title).toBe('Before');
+  });
+
+  it('refuses to undo a run with another agent’s edit on top', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Before' });
+    const record = run({ kind: 'library' });
+    expect(
+      (
+        await executeAgentTool(
+          record,
+          'update_note',
+          { noteId: note.id, title: 'Run', baseUpdatedAt: note.updatedAt },
+          new AbortController().signal,
+        )
+      ).ok,
+    ).toBe(true);
+    useAgentStore.getState().putRun({ ...record, status: 'completed' });
+    const last = (await library.getNote(note.id))!;
+    expect(
+      (
+        await executeToolHandler(
+          'update_note',
+          { noteId: note.id, title: 'MCP', baseUpdatedAt: last.updatedAt },
+          { source: 'agent', agentName: 'test' },
+        )
+      ).ok,
+    ).toBe(true);
+    expect(await undoAgentRunCommand(record.id)).toMatchObject({
+      ok: false,
+      code: 'conflict',
+    });
+    expect((await library.getNote(note.id))?.title).toBe('MCP');
+  });
+
+  it('uses the linked version after reopening and can redo that undo', async () => {
+    const note = memoryLibraryAdapter.seedNote({ title: 'Before' });
+    const record = run({ kind: 'library' });
+    const result = await executeAgentTool(
+      record,
+      'update_note',
+      { noteId: note.id, title: 'Run', baseUpdatedAt: note.updatedAt },
+      new AbortController().signal,
+    );
+    expect(result.ok).toBe(true);
+    useAgentStore.getState().putRun({ ...record, status: 'completed' });
+    await library.importLibrary(await library.exportLibrary(), 'replace');
+    expect((await undoAgentRunCommand(record.id)).ok).toBe(true);
+    expect((await library.getNote(note.id))?.title).toBe('Before');
+    expect((await redoNoteCommand(note.id)).ok).toBe(true);
+    expect((await library.getNote(note.id))?.title).toBe('Run');
+  });
+
   it('links the first pre-edit snapshot to the run and restores it as one undo', async () => {
     const created = await createNoteCommand({ title: 'Original', doc: emptyDoc() });
     if (!created.ok) throw new Error(created.message);
@@ -398,7 +654,7 @@ describe('agent command boundary', () => {
   it('returns an originally trashed note to Trash when a restore run is undone', async () => {
     const created = await createNoteCommand({ title: 'In Trash', doc: emptyDoc() });
     if (!created.ok) throw new Error(created.message);
-    await library.trashNote(created.value.id);
+    await trashNoteCommand(created.value.id);
     const trashed = await library.getNote(created.value.id);
     if (!trashed) throw new Error('fixture failed');
     const record = run({ kind: 'selection', noteIds: [trashed.id] });

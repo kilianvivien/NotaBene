@@ -1,16 +1,7 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import { decodeBase64 } from '@/lib/archive/base64';
-import type {
-  FolderImportAdapter,
-  FolderManifest,
-  FolderNotes,
-} from './FolderImportAdapter';
-
-interface FolderFile {
-  path: string;
-  text?: string;
-  data?: string;
-}
+import type { FolderImportAdapter } from './FolderImportAdapter';
 
 /**
  * How much one `folder_read` asks for. Rust refuses a call over 96 MB, so the
@@ -44,16 +35,16 @@ const knownSizes = new Map<string, Map<string, number>>();
 
 export const tauriFolderImportAdapter: FolderImportAdapter = {
   supported: true,
-  pickFolder: () => invoke<string | null>('folder_import_pick'),
+  pickFolder: () => invoke('folder_import_pick'),
   async scan(root) {
-    const manifest = await invoke<FolderManifest>('folder_scan', { root });
+    const manifest = await invoke('folder_scan', { root });
     knownSizes.set(root, new Map(manifest.files.map((file) => [file.path, file.bytes])));
     return manifest;
   },
   async readText(root, paths) {
     const out = new Map<string, string>();
     for (const batch of batches(paths, knownSizes.get(root) ?? new Map())) {
-      const files = await invoke<FolderFile[]>('folder_read', {
+      const files = await invoke('folder_read', {
         root,
         paths: batch,
         text: true,
@@ -70,7 +61,7 @@ export const tauriFolderImportAdapter: FolderImportAdapter = {
     const cancel = () => void invoke('folder_import_cancel', { jobId });
     options.signal?.addEventListener('abort', cancel, { once: true });
     try {
-      return await invoke<FolderNotes>('folder_import_notes', {
+      return await invoke('folder_import_notes', {
         root,
         flavour,
         jobId,
@@ -86,7 +77,7 @@ export const tauriFolderImportAdapter: FolderImportAdapter = {
   async readBytes(root, paths) {
     const out = new Map<string, Blob>();
     for (const batch of batches(paths, knownSizes.get(root) ?? new Map())) {
-      const files = await invoke<FolderFile[]>('folder_read', {
+      const files = await invoke('folder_read', {
         root,
         paths: batch,
         text: false,

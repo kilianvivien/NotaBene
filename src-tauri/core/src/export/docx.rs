@@ -64,6 +64,7 @@ const NO_BORDER: &str = r#"w:val="nil" w:color="FFFFFF" w:sz="0""#;
 const TOC_BEGIN: &str = r#"<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/><w:instrText xml:space="preserve">TOC \h \o &quot;1-6&quot;</w:instrText><w:fldChar w:fldCharType="separate"/></w:r>"#;
 
 /// `ManuscriptExportOptions`: a long piece of work as one document.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Manuscript {

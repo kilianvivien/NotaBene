@@ -1,40 +1,60 @@
 //! Tauri commands — the IPC surface the TypeScript adapters call.
 //!
-//! Thin by design: parse, delegate to `db`, return. Anything resembling a
-//! decision belongs in the TypeScript command layer, which is the code path
-//! agent writes share with user writes.
+//! Desktop handlers pass typed requests to the native store. The shared core
+//! owns task, organization and attachment rules. Agent and user edits enter
+//! through the same command wrappers.
 
 use base64::Engine;
+use notabene_core::note::batch::{NoteBatch, NoteBatchError};
+use notabene_core::note::steps::{EditorChange, EditorReceipt};
+use notabene_core::note::{NewNote, NoteEdit, NoteSelection, SelectionPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
-use crate::db::journal::{JournalEntry, PendingRecovery};
+use crate::db::journal::PendingRecovery;
 use crate::db::location::LibraryAccess;
 use crate::db::model::{
     Asset, Attachment, Backlink, Course, CourseTerm, ImportedNote, Library, LibraryGraph, Note,
     NoteMatch, NoteQuery, NoteSummary, NoteTemplate, NoteText, NoteTitle, SavedSearch, Section,
-    Snapshot, SnapshotMeta, Tag, Task, TaskNoteLink, TaskQuery, UnlinkedMention,
+    Snapshot, SnapshotMeta, SnapshotRetentionPolicy, Tag, Task, TaskNoteLink, TaskQuery,
+    UnlinkedMention,
 };
 use crate::db::{
     assets, collections, graph, journal, notes, organization, tasks, transfer, vocabulary, DbError,
     DbResult, Store,
 };
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 
 // -- lifecycle ---------------------------------------------------------------
 
 #[tauri::command]
+pub fn library_save_annotations(
+    store: State<'_, Store>,
+    expected: Attachment,
+    updated: Attachment,
+) -> DbResult<bool> {
+    assets::save_annotations(&store, &expected, &updated)
+}
+
+#[tauri::command]
+pub fn library_edit_task_link(
+    store: State<'_, Store>,
+    task_id: String,
+    note_id: String,
+    linked: bool,
+) -> DbResult<Vec<String>> {
+    tasks::edit_link(&store, &task_id, &note_id, linked)
+}
+
+#[tauri::command]
 pub fn library_init(store: State<'_, Store>) -> DbResult<()> {
     // Opening the store already ran migrations; this exists so the frontend has
     // one call that proves the database is reachable before it renders.
-    store.with(|connection| {
-        connection.query_row("SELECT 1", [], |_| Ok(()))?;
-        Ok(())
-    })
+    store.ping()
 }
 
 #[tauri::command]
@@ -61,12 +81,6 @@ pub async fn pdf_index_attachment(
         Some(format!("index-{}", rand::random::<u64>())),
     )
     .await?;
-    if result.len() > 5000
-        || result.iter().any(|entry| !(1..=5000).contains(&entry.page))
-        || result.iter().map(|entry| entry.text.len()).sum::<usize>() > 16 * 1024 * 1024
-    {
-        return Err("too_large:pdf index".into());
-    }
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         crate::db::pdf_index::publish(&store, &attachment_id, &asset_id, result)
@@ -77,7 +91,14 @@ pub async fn pdf_index_attachment(
 }
 
 #[tauri::command]
-pub async fn related_similarity(texts: Vec<String>) -> Result<Vec<f64>, String> {
+pub async fn related_similarity(
+    store: State<'_, Store>,
+    texts: Vec<String>,
+) -> Result<Vec<f64>, String> {
+    score_related(store.inner().clone(), texts).await
+}
+
+pub(crate) async fn score_related(store: Store, texts: Vec<String>) -> Result<Vec<f64>, String> {
     if !(2..=6).contains(&texts.len()) || texts.iter().any(|text| text.len() > 4096) {
         return Err("invalid excerpts".into());
     }
@@ -86,6 +107,9 @@ pub async fn related_similarity(texts: Vec<String>) -> Result<Vec<f64>, String> 
         return Err("invalid excerpts".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(scores) = crate::semantic::cached(&store, &texts) {
+            return Ok(scores);
+        }
         let result = crate::asr::apple::run_with_input(&["similarity".into()], None, Some(bytes))?;
         serde_json::from_value(result).map_err(|e| e.to_string())
     })
@@ -96,13 +120,20 @@ pub async fn related_similarity(texts: Vec<String>) -> Result<Vec<f64>, String> 
 // -- courses & sections ------------------------------------------------------
 
 #[tauri::command]
-pub fn library_list_courses(store: State<'_, Store>) -> DbResult<Vec<Course>> {
-    organization::list_courses(&store)
+pub fn library_organization_command(
+    store: State<'_, Store>,
+    command: notabene_core::organization::OrganizationCommand,
+) -> DbResult<notabene_core::organization::OrganizationPlan> {
+    organization::execute(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
 }
 
 #[tauri::command]
-pub fn library_upsert_course(store: State<'_, Store>, course: Course) -> DbResult<()> {
-    organization::upsert_course(&store, &course)
+pub fn library_list_courses(store: State<'_, Store>) -> DbResult<Vec<Course>> {
+    organization::list_courses(&store)
 }
 
 #[tauri::command]
@@ -113,11 +144,6 @@ pub fn library_delete_course(store: State<'_, Store>, course_id: String) -> DbRe
 #[tauri::command]
 pub fn library_list_sections(store: State<'_, Store>, course_id: String) -> DbResult<Vec<Section>> {
     organization::list_sections(&store, &course_id)
-}
-
-#[tauri::command]
-pub fn library_upsert_section(store: State<'_, Store>, section: Section) -> DbResult<()> {
-    organization::upsert_section(&store, &section)
 }
 
 #[tauri::command]
@@ -133,6 +159,22 @@ pub fn library_query_notes(
     query: NoteQuery,
 ) -> DbResult<Vec<NoteSummary>> {
     notes::query(&store, &query)
+}
+
+#[tauri::command]
+pub async fn library_semantic_notes(
+    store: State<'_, Store>,
+    query: NoteQuery,
+) -> DbResult<Vec<NoteSummary>> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some((model, vector)) = crate::semantic::query_vector(&query) else {
+            return Ok(vec![]);
+        };
+        notabene_store::db::semantic::search(&store, &query, model, &vector)
+    })
+    .await
+    .map_err(|error| DbError::Other(error.to_string()))?
 }
 
 #[tauri::command]
@@ -152,18 +194,12 @@ pub fn library_get_note(store: State<'_, Store>, note_id: String) -> DbResult<Op
 }
 
 #[tauri::command]
-pub fn library_upsert_note(store: State<'_, Store>, note: Note) -> DbResult<()> {
-    notes::upsert(&store, &note)
-}
-
-/// Write a batch of notes in one transaction.
-///
-/// The webview chunks large imports before calling this; the whole point is
-/// that each chunk is atomic and resolves its own cross-references, so the
-/// chunk size is a payload decision rather than a correctness one.
-#[tauri::command]
-pub fn library_upsert_notes(store: State<'_, Store>, notes: Vec<Note>) -> DbResult<()> {
-    notes::upsert_many(&store, &notes)
+pub fn library_create_notes(store: State<'_, Store>, inputs: Vec<NewNote>) -> DbResult<Vec<Note>> {
+    notes::create(
+        &store,
+        inputs,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
 }
 
 /// The note a bare `[[Title]]` points at. Shares its query with the backlink
@@ -200,22 +236,78 @@ pub fn library_list_note_titles(store: State<'_, Store>) -> DbResult<Vec<NoteTit
 }
 
 #[tauri::command]
-pub fn library_upsert_note_if_unchanged(
+pub fn library_move_history(
     store: State<'_, Store>,
-    note: Note,
-    base_updated_at: String,
-) -> DbResult<bool> {
-    notes::upsert_if_unchanged(&store, &note, &base_updated_at)
+    requests: Vec<notabene_core::note::undo::UndoRequest>,
+) -> DbResult<Vec<notabene_core::note::undo::UndoOutcome>> {
+    notes::move_history(&store, requests, &now(), || format!("snap_{}", uuid_like()))
 }
 
 #[tauri::command]
-pub fn library_trash_note(store: State<'_, Store>, note_id: String) -> DbResult<()> {
-    notes::set_trashed(&store, &note_id, Some(&now()))
+pub fn library_save_steps(
+    store: State<'_, Store>,
+    change: EditorChange,
+    cause: Option<String>,
+) -> DbResult<Option<EditorReceipt>> {
+    notes::save_steps(
+        &store,
+        change,
+        cause,
+        &format!("snap_{}", uuid_like()),
+        &now(),
+    )
 }
 
 #[tauri::command]
-pub fn library_restore_note(store: State<'_, Store>, note_id: String) -> DbResult<()> {
-    notes::set_trashed(&store, &note_id, None)
+pub fn journal_write_steps(store: State<'_, Store>, change: EditorChange) -> DbResult<bool> {
+    journal::write_steps(&store, change, &now())
+}
+
+#[tauri::command]
+pub fn library_edit_note(store: State<'_, Store>, edit: NoteEdit) -> DbResult<Option<Note>> {
+    notes::edit(&store, edit, &format!("snap_{}", uuid_like()), &now())
+}
+
+#[tauri::command]
+pub fn library_review_command(
+    store: State<'_, Store>,
+    command: notabene_core::review::ReviewCommand,
+) -> DbResult<Result<notabene_core::review::ReviewPlan, notabene_core::review::ReviewError>> {
+    notes::review(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        || format!("snap_{}", uuid_like()),
+    )
+}
+
+#[tauri::command]
+pub fn library_apply_note_batch(
+    store: State<'_, Store>,
+    command: NoteBatch,
+    run_id: Option<String>,
+    editor_id: Option<String>,
+) -> DbResult<Result<Option<Note>, NoteBatchError>> {
+    notes::apply_batch(
+        &store,
+        command,
+        run_id.as_deref(),
+        editor_id.as_deref(),
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        || format!("snap_{}", uuid_like()),
+    )
+}
+
+#[tauri::command]
+pub fn library_apply_note_selection(
+    store: State<'_, Store>,
+    command: NoteSelection,
+) -> DbResult<SelectionPlan> {
+    notes::apply_selection(
+        &store,
+        &command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
 }
 
 #[tauri::command]
@@ -262,11 +354,6 @@ pub fn library_list_backlinks(store: State<'_, Store>, note_id: String) -> DbRes
 #[tauri::command]
 pub fn library_list_tags(store: State<'_, Store>) -> DbResult<Vec<Tag>> {
     organization::list_tags(&store)
-}
-
-#[tauri::command]
-pub fn library_upsert_tag(store: State<'_, Store>, tag: Tag) -> DbResult<()> {
-    organization::upsert_tag(&store, &tag)
 }
 
 #[tauri::command]
@@ -321,16 +408,6 @@ pub fn library_prune_snapshots(
     notes::prune_snapshots(&store, &note_id, &policy)
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SnapshotRetentionPolicy {
-    pub(crate) keep_all_days: f64,
-    pub(crate) keep_hourly_days: f64,
-    pub(crate) keep_daily_days: f64,
-    #[serde(default)]
-    pub(crate) forever: bool,
-}
-
 #[tauri::command]
 pub fn library_purge_trash(store: State<'_, Store>, trashed_before: String) -> DbResult<usize> {
     notes::purge_trash(&store, &trashed_before)
@@ -339,18 +416,18 @@ pub fn library_purge_trash(store: State<'_, Store>, trashed_before: String) -> D
 // -- crash recovery ----------------------------------------------------------
 
 #[tauri::command]
-pub fn journal_write(store: State<'_, Store>, entry: JournalEntry) -> DbResult<()> {
-    journal::write(&store, &entry)
-}
-
-#[tauri::command]
 pub fn journal_pending(store: State<'_, Store>) -> DbResult<Vec<PendingRecovery>> {
     journal::pending(&store)
 }
 
 #[tauri::command]
-pub fn journal_discard(store: State<'_, Store>, note_id: String) -> DbResult<()> {
-    journal::discard(&store, &note_id)
+pub fn journal_recover(store: State<'_, Store>, offer: PendingRecovery) -> DbResult<Option<Note>> {
+    journal::recover(&store, &offer, &format!("snap_{}", uuid_like()), &now())
+}
+
+#[tauri::command]
+pub fn journal_discard(store: State<'_, Store>, offer: PendingRecovery) -> DbResult<bool> {
+    journal::discard(&store, &offer)
 }
 
 // -- assets & attachments ----------------------------------------------------
@@ -361,11 +438,6 @@ pub fn library_list_attachments(
     note_id: String,
 ) -> DbResult<Vec<Attachment>> {
     assets::list_attachments(&store, &note_id)
-}
-
-#[tauri::command]
-pub fn library_upsert_attachment(store: State<'_, Store>, attachment: Attachment) -> DbResult<()> {
-    assets::upsert_attachment(&store, &attachment)
 }
 
 #[tauri::command]
@@ -540,6 +612,7 @@ pub async fn assets_read_range(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetGarbageResult {
@@ -574,11 +647,6 @@ pub fn library_list_saved_searches(store: State<'_, Store>) -> DbResult<Vec<Save
 }
 
 #[tauri::command]
-pub fn library_upsert_saved_search(store: State<'_, Store>, search: SavedSearch) -> DbResult<()> {
-    collections::upsert_saved_search(&store, &search)
-}
-
-#[tauri::command]
 pub fn library_delete_saved_search(store: State<'_, Store>, search_id: String) -> DbResult<()> {
     collections::delete_saved_search(&store, &search_id)
 }
@@ -602,16 +670,55 @@ pub fn library_list_course_terms(
 }
 
 #[tauri::command]
-pub fn library_upsert_course_term(store: State<'_, Store>, term: CourseTerm) -> DbResult<()> {
-    vocabulary::upsert_course_term(&store, &term)
-}
-
-#[tauri::command]
 pub fn library_delete_course_term(store: State<'_, Store>, term_id: String) -> DbResult<()> {
     vocabulary::delete_course_term(&store, &term_id)
 }
 
 // -- tasks -------------------------------------------------------------------
+
+#[tauri::command]
+pub fn library_record_command(
+    store: State<'_, Store>,
+    command: notabene_core::command::RecordCommand,
+) -> DbResult<notabene_core::command::RecordResult> {
+    notabene_store::db::command::execute(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
+
+#[tauri::command]
+pub fn library_task_batch(
+    store: State<'_, Store>,
+    command: notabene_core::command::TaskBatch,
+) -> DbResult<notabene_core::command::CalendarSummary> {
+    tasks::execute_batch(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
+
+#[tauri::command]
+pub fn library_task_command(
+    store: State<'_, Store>,
+    command: notabene_core::task::TaskCommand,
+) -> DbResult<Result<notabene_core::task::TaskPlan, notabene_core::task::TaskError>> {
+    tasks::execute(
+        &store,
+        command,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
+
+#[tauri::command]
+pub fn library_claim_reminders(store: State<'_, Store>) -> DbResult<Vec<Task>> {
+    tasks::claim_reminders(
+        &store,
+        &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    )
+}
 
 #[tauri::command]
 pub fn library_list_tasks(store: State<'_, Store>, query: TaskQuery) -> DbResult<Vec<Task>> {
@@ -630,20 +737,6 @@ pub fn library_search_tasks(
     limit: i64,
 ) -> DbResult<Vec<Task>> {
     tasks::search(&store, &text, limit)
-}
-
-#[tauri::command]
-pub fn library_upsert_task(store: State<'_, Store>, task: Task) -> DbResult<()> {
-    tasks::upsert(&store, &task)
-}
-
-#[tauri::command]
-pub fn library_upsert_task_if_unchanged(
-    store: State<'_, Store>,
-    task: Task,
-    base_updated_at: String,
-) -> DbResult<bool> {
-    tasks::upsert_if_unchanged(&store, &task, &base_updated_at)
 }
 
 #[tauri::command]
@@ -675,22 +768,8 @@ pub fn library_list_task_note_links(store: State<'_, Store>) -> DbResult<Vec<Tas
 }
 
 #[tauri::command]
-pub fn library_set_task_note_links(
-    store: State<'_, Store>,
-    task_id: String,
-    note_ids: Vec<String>,
-) -> DbResult<()> {
-    tasks::set_manual_note_links(&store, &task_id, &note_ids)
-}
-
-#[tauri::command]
 pub fn library_list_templates(store: State<'_, Store>) -> DbResult<Vec<NoteTemplate>> {
     collections::list_templates(&store)
-}
-
-#[tauri::command]
-pub fn library_upsert_template(store: State<'_, Store>, template: NoteTemplate) -> DbResult<()> {
-    collections::upsert_template(&store, &template)
 }
 
 #[tauri::command]
@@ -708,6 +787,7 @@ pub fn library_import(store: State<'_, Store>, library: Library, mode: String) -
     transfer::import_library(&store, &library, &mode)
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportPayload {
@@ -715,6 +795,7 @@ pub struct ExportPayload {
     data: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportRequest {
@@ -723,6 +804,7 @@ pub struct ExportRequest {
     files: Vec<ExportPayload>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Serialize)]
 pub struct ExportResult {
     ok: bool,

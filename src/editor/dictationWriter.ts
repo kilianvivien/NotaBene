@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { Fragment } from '@tiptap/pm/model';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory } from '@/editor/historyBoundary';
 import type { Transaction } from '@tiptap/pm/state';
 import type { DictationWriter } from './commandBridge';
 

@@ -6,24 +6,24 @@
  * inspector, the MCP server and the in-app agent all come through here, which is
  * what makes an agent-created assignment indistinguishable from a typed one.
  *
- * Two rules live in this file rather than in SQL, because they are decisions
- * rather than integrity constraints: subtasks are one level deep, and completing
- * a recurring task rolls it forward instead of closing it.
+ * Rust plans the transition for both adapters. SQLite applies the whole
+ * plan in the transaction that read the task.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { z } from 'zod';
 import { library } from '@/lib/adapters';
 import type { TaskQuery } from '@/lib/adapters';
 import {
   createTask,
+  TaskSchema,
   RecurrenceSchema,
   TASK_PRIORITIES,
   TASK_STATUSES,
   type Task,
 } from '@/lib/schema';
-import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { anchorRecurrence, nextOccurrenceAfter, shiftReminder } from '@/lib/tasks/recurrence';
+import type { TaskCommand } from '@/lib/adapters/library/wire.generated';
 import {
   cancelledIfRequested,
   fail,
@@ -34,7 +34,7 @@ import {
 } from './types';
 
 async function refreshTasks(): Promise<void> {
-  await useLibraryStore.getState().refreshTasks();
+  await syncLibrary('tasks');
 }
 
 const isoDateTime = z.string().datetime({ offset: true });
@@ -66,39 +66,26 @@ export async function createTaskCommand(
     return fail('invalid_input', 'invalid task input', parsed.error.issues);
   }
 
-  const { noteIds, parentId, ...fields } = parsed.data;
+  const { noteIds = [], ...fields } = parsed.data;
+  const result = await runTask({ kind: 'create', task: createTask(fields), noteIds });
+  if (result.ok) await refreshTasks().catch(() => {});
+  return result;
+}
 
-  if (parentId) {
-    const parent = await library.getTask(parentId);
-    if (!parent) return fail('not_found', `no task ${parentId}`);
-    // One level only. A tree of arbitrary depth is a different feature, and
-    // every consumer — the list, the cascade rules, the MCP payload — would
-    // have to learn about it.
-    if (parent.parentId) {
-      return fail('invalid_input', 'a subtask cannot have subtasks of its own');
-    }
-    // A recurring parent would roll forward and leave its children behind on a
-    // date that no longer means anything.
-    if (fields.recurrence) {
-      return fail('invalid_input', 'only a top-level task can repeat');
-    }
-  }
-
-  const task = createTask({
-    ...fields,
-    recurrence: anchorRecurrence(fields.recurrence ?? null, fields.dueAt ?? null),
-    parentId: parentId ?? null,
-  });
-
+async function runTask(command: TaskCommand): Promise<CommandResult<Task>> {
   try {
-    await library.upsertTask(task);
-    if (noteIds?.length) await library.setTaskNoteLinks(task.id, noteIds);
+    const result = await library.taskCommand(command);
+    if ('Ok' in result) return ok(TaskSchema.parse(result.Ok.task));
+    const error = result.Err;
+    if (error.code === 'conflict')
+      return fail('conflict', 'the task changed after it was read', {
+        expectedUpdatedAt: error.expected,
+        actualUpdatedAt: error.actual,
+      });
+    return fail(error.code, error.message);
   } catch (error) {
     return fail('storage_failed', String(error));
   }
-
-  await refreshTasks().catch(() => {});
-  return ok(task);
 }
 
 const UpdateTaskInput = z.object({
@@ -135,95 +122,8 @@ export async function applyTaskUpdate(
     return fail('invalid_input', 'invalid task input', parsed.error.issues);
   }
 
-  const existing = await library.getTask(parsed.data.taskId);
-  if (!existing) return fail('not_found', `no task ${parsed.data.taskId}`);
-
-  if (parsed.data.parentId) {
-    if (parsed.data.parentId === existing.id) {
-      return fail('invalid_input', 'a task cannot be its own parent');
-    }
-    const parent = await library.getTask(parsed.data.parentId);
-    if (!parent) return fail('not_found', `no task ${parsed.data.parentId}`);
-    if (parent.parentId) {
-      return fail('invalid_input', 'a subtask cannot have subtasks of its own');
-    }
-    // Re-parenting a task that already has children would create depth 2 from
-    // the other direction, which the check above cannot see.
-    const children = await library.listTasks({ parentId: existing.id, scope: 'all' });
-    if (children.length) {
-      return fail('invalid_input', 'a task with subtasks cannot become one');
-    }
-  }
-
-  // Optional fields passed explicitly as `undefined` must not overwrite the
-  // persisted value, so each is copied only when present. An object spread
-  // would turn a partial update into a malformed task.
-  const patch: Partial<Task> = {};
-  if (parsed.data.title !== undefined) patch.title = parsed.data.title;
-  if (parsed.data.details !== undefined) patch.details = parsed.data.details;
-  if (parsed.data.status !== undefined) patch.status = parsed.data.status;
-  if (parsed.data.priority !== undefined) patch.priority = parsed.data.priority;
-  if (parsed.data.courseId !== undefined) patch.courseId = parsed.data.courseId;
-  if (parsed.data.parentId !== undefined) patch.parentId = parsed.data.parentId;
-  if (parsed.data.tagIds !== undefined) patch.tagIds = parsed.data.tagIds;
-  if (parsed.data.dueAt !== undefined) patch.dueAt = parsed.data.dueAt;
-  if (parsed.data.remindAt !== undefined) patch.remindAt = parsed.data.remindAt;
-  if (parsed.data.remindedAt !== undefined) patch.remindedAt = parsed.data.remindedAt;
-  if (parsed.data.recurrence !== undefined) patch.recurrence = parsed.data.recurrence;
-  if (parsed.data.order !== undefined) patch.order = parsed.data.order;
-
-  if (patch.recurrence && (patch.parentId ?? existing.parentId)) {
-    return fail('invalid_input', 'only a top-level task can repeat');
-  }
-
-  // A monthly rule belongs to the day the student chose: a new rule takes it
-  // from the due date, and moving the due date by hand moves the anchor. A
-  // rollover (completeTaskCommand) never comes through here, so the clamped
-  // February date cannot re-anchor the task to the 28th.
-  {
-    const rule = patch.recurrence !== undefined ? patch.recurrence : existing.recurrence;
-    const dueAt = patch.dueAt !== undefined ? patch.dueAt : existing.dueAt;
-    const anchored = anchorRecurrence(
-      rule,
-      dueAt,
-      patch.recurrence !== undefined || patch.dueAt !== undefined,
-    );
-    if (anchored !== rule) patch.recurrence = anchored;
-  }
-
-  // Moving a reminder is the student saying "tell me then", so the delivery
-  // stamp is cleared and the reminder becomes eligible again.
-  if (patch.remindAt !== undefined && patch.remindAt !== existing.remindAt) {
-    patch.remindedAt = parsed.data.remindedAt ?? null;
-  }
-
-  // `completedAt` is derived from status rather than settable, so the two can
-  // never disagree about whether a task is done.
-  if (patch.status !== undefined && patch.status !== existing.status) {
-    patch.completedAt = patch.status === 'done' ? new Date().toISOString() : null;
-  }
-
-  const updated: Task = {
-    ...existing,
-    ...patch,
-    updatedAt: new Date().toISOString(),
-  };
-
-  try {
-    const baseUpdatedAt = parsed.data.baseUpdatedAt ?? existing.updatedAt;
-    const saved = await library.upsertTaskIfUnchanged(updated, baseUpdatedAt);
-    if (!saved) {
-      const current = await library.getTask(existing.id);
-      return fail('conflict', 'the task changed after it was read', {
-        expectedUpdatedAt: baseUpdatedAt,
-        actualUpdatedAt: current?.updatedAt,
-      });
-    }
-  } catch (error) {
-    return fail('storage_failed', String(error));
-  }
-
-  return ok(updated);
+  const { taskId, baseUpdatedAt, ...patch } = parsed.data;
+  return runTask({ kind: 'update', taskId, baseUpdatedAt: baseUpdatedAt ?? null, patch });
 }
 
 export async function updateTaskCommand(
@@ -231,7 +131,7 @@ export async function updateTaskCommand(
   context: CommandContext = USER,
 ): Promise<CommandResult<Task>> {
   const result = await applyTaskUpdate(input, context);
-  await refreshTasks();
+  if (result.ok) await syncLibrary({ taskUpdated: result.value.id });
   return result;
 }
 
@@ -261,72 +161,15 @@ export async function completeTaskCommand(
     return fail('invalid_input', 'invalid task input', parsed.error.issues);
   }
 
-  const existing = await library.getTask(parsed.data.taskId);
-  if (!existing) return fail('not_found', `no task ${parsed.data.taskId}`);
-
-  const now = new Date().toISOString();
-  let updated: Task;
-
-  if (parsed.data.done && existing.recurrence) {
-    // A rule written before schema v9 has no anchor yet; it takes the current
-    // due day, which is the best evidence left of what was meant.
-    const rule = anchorRecurrence(existing.recurrence, existing.dueAt) ?? existing.recurrence;
-    const nextDueAt = nextOccurrenceAfter(existing.dueAt ?? now, rule, now);
-    updated = {
-      ...existing,
-      // Deliberately still `todo`: the occurrence was completed, the task was
-      // not. `lastCompletedAt` is the record that it happened.
-      status: 'todo',
-      completedAt: null,
-      lastCompletedAt: now,
-      recurrence: rule,
-      dueAt: nextDueAt,
-      remindAt: shiftReminder(existing.remindAt, existing.dueAt, nextDueAt),
-      remindedAt: null,
-      updatedAt: now,
-    };
-  } else {
-    updated = {
-      ...existing,
-      status: parsed.data.done ? 'done' : 'todo',
-      completedAt: parsed.data.done ? now : null,
-      lastCompletedAt: parsed.data.done ? now : existing.lastCompletedAt,
-      updatedAt: now,
-    };
-  }
-
-  try {
-    const baseUpdatedAt = parsed.data.baseUpdatedAt ?? existing.updatedAt;
-    const saved = await library.upsertTaskIfUnchanged(updated, baseUpdatedAt);
-    if (!saved) {
-      const current = await library.getTask(existing.id);
-      return fail('conflict', 'the task changed after it was read', {
-        expectedUpdatedAt: baseUpdatedAt,
-        actualUpdatedAt: current?.updatedAt,
-      });
-    }
-
-    // Closing a parent closes what it was broken into. A non-recurring parent
-    // only; a recurring one stayed open above and its children go with it.
-    if (!existing.parentId && !(parsed.data.done && existing.recurrence)) {
-      const children = await library.listTasks({ parentId: existing.id, scope: 'live' });
-      for (const child of children) {
-        if ((child.status === 'done') === parsed.data.done) continue;
-        await library.upsertTask({
-          ...child,
-          status: parsed.data.done ? 'done' : 'todo',
-          completedAt: parsed.data.done ? now : null,
-          lastCompletedAt: parsed.data.done ? now : child.lastCompletedAt,
-          updatedAt: now,
-        });
-      }
-    }
-  } catch (error) {
-    return fail('storage_failed', String(error));
-  }
-
-  await refreshTasks();
-  return ok(updated);
+  const { taskId, baseUpdatedAt, done } = parsed.data;
+  const result = await runTask({
+    kind: 'complete',
+    taskId,
+    baseUpdatedAt: baseUpdatedAt ?? null,
+    done,
+  });
+  if (result.ok) await refreshTasks();
+  return result;
 }
 
 export async function trashTasksCommand(
@@ -416,20 +259,13 @@ export async function linkTaskToNoteCommand(
   const note = await library.getNote(parsed.data.noteId);
   if (!note) return fail('not_found', `no note ${parsed.data.noteId}`);
 
-  const links = await library.listTaskNoteLinks();
-  const manual = links
-    .filter((link) => link.taskId === task.id && link.origin === 'manual')
-    .map((link) => link.noteId);
-  const next = parsed.data.linked
-    ? [...new Set([...manual, note.id])]
-    : manual.filter((noteId) => noteId !== note.id);
-
+  let next: string[];
   try {
-    await library.setTaskNoteLinks(task.id, next);
+    next = await library.editTaskLink(task.id, note.id, parsed.data.linked);
   } catch (error) {
     return fail('storage_failed', String(error));
   }
-  await refreshTasks();
+  await syncLibrary('taskLinks');
   return ok(next);
 }
 

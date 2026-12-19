@@ -1,11 +1,10 @@
 /** macOS system voices through `say(1)` in the Rust bridge. */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import type {
   TtsEngine,
   TtsEngineCapabilities,
   TtsRequest,
   TtsSegmentResult,
-  TtsVoice,
 } from './TtsEngine';
 import { decodeNativeWav } from './wav';
 
@@ -27,7 +26,7 @@ export const systemTtsEngine: TtsEngine = {
     return CAPABILITIES;
   },
   async status() {
-    return (await invoke<boolean>('tts_system_available'))
+    return (await invoke('tts_system_available'))
       ? ({ kind: 'ready' } as const)
       : ({
           kind: 'unsupported',
@@ -35,8 +34,8 @@ export const systemTtsEngine: TtsEngine = {
           reason: 'System speech is unavailable.',
         } as const);
   },
-  isAvailable: () => invoke<boolean>('tts_system_available'),
-  listVoices: () => invoke<TtsVoice[]>('tts_system_voices'),
+  isAvailable: () => invoke('tts_system_available'),
+  listVoices: () => invoke('tts_system_voices'),
 
   /**
    * `invoke` has no abort channel for `say`; cancellation is therefore checked
@@ -44,10 +43,7 @@ export const systemTtsEngine: TtsEngine = {
    */
   async synthesize(request: TtsRequest, signal?: AbortSignal): Promise<TtsSegmentResult> {
     if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
-    const result = await invoke<{ data: string; mime: string; durationMs: number }>(
-      'tts_system_synthesize',
-      { request },
-    );
+    const result = await invoke('tts_system_synthesize', { request });
     if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
     return decodeNativeWav(result);
   },

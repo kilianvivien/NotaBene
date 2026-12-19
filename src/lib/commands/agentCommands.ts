@@ -6,8 +6,11 @@
  * things an in-app run needs that a remote client supplies for itself: scope
  * enforcement and a durable undo journal.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { VISUALIZATION_OUTPUT_TOKENS, IMAGE_INPUT_TOKENS } from '@/lib/ai/budgets';
-import { library } from '@/lib/adapters';
+import { library, mcp } from '@/lib/adapters';
+import { z } from 'zod';
+import { agentPlanFlags } from '@/lib/core';
 import {
   AGENT_READ_TOOLS,
   AgentBudgetError,
@@ -59,11 +62,13 @@ import {
   type AgentSkillId,
   type SkillContext,
 } from '@/lib/ai/agentSkills';
+import { searchWeb, webContext } from '@/lib/ai/webSearch';
+import type { WebEvidence } from '@/lib/schema/webSearch';
 import i18n from '@/lib/i18n';
 import { localDay } from '@/lib/utils/calendar';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { useEditorStore } from '@/lib/state/editorStore';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { aiFailure, language, providerFor } from './aiCommands';
@@ -75,6 +80,7 @@ import {
   refersToNewSection,
   updateTagCommand,
 } from './organizationCommands';
+import { undoRunNotes } from './historyCommands';
 import { updateNoteCommand } from './noteCommands';
 import { estimateReviewForToolCommand } from './reviewCommands';
 import {
@@ -89,6 +95,7 @@ import {
 import { fail, ok, type CommandResult } from './types';
 
 export interface PlanAgentInput {
+  webSearch?: boolean;
   instruction: string;
   scope?: AgentScope;
   budget?: AgentBudget;
@@ -234,8 +241,20 @@ export async function planAgentCommand(
   await useEditorStore.getState().flush();
   const lookup = await providerFor('agent');
   if (!lookup.ok) return fail('not_supported', lookup.reason);
-  if (parent) return ok(followUpRun(parent, instruction, input.budget));
-  const scopeDescription = await describeScope(parsedScope.data);
+  let web: WebEvidence | undefined;
+  if (input.webSearch && useSettingsStore.getState().settings.mistralWebSearch) {
+    try {
+      const result = await searchWeb(lookup.provider, instruction, options);
+      if (!result) return fail('invalid_input', i18n.t('ai.webNoSources'));
+      web = result;
+    } catch (error) {
+      return aiFailure(error, options.signal);
+    }
+  }
+  if (parent && !web) return ok(followUpRun(parent, instruction, input.budget));
+  // A web-assisted follow-up needs a reviewable plan of its own.
+  const scope = parent?.scope ?? parsedScope.data;
+  const scopeDescription = await describeScope(scope);
   const standingInstructions =
     useSettingsStore.getState().settings.agentInstructions.trim() || undefined;
 
@@ -244,8 +263,13 @@ export async function planAgentCommand(
       {
         provider: lookup.provider,
         instruction,
-        scope: parsedScope.data,
-        scopeContext: scopeDescription.context,
+        scope,
+        scopeContext:
+          scopeDescription.context +
+          (parent
+            ? '\nPrevious run: ' + JSON.stringify(contextForFollowUp(parent))
+            : '') +
+          webContext(web),
         language: language(),
         standingInstructions,
         reasoning: useSettingsStore.getState().settings.agentReasoning,
@@ -257,7 +281,7 @@ export async function planAgentCommand(
       plan,
       useSettingsStore.getState().settings.agentReview,
     );
-    if (parsedScope.data.kind !== 'library' && requiredScopeForPlan(plan) === 'library') {
+    if (scope.kind !== 'library' && requiredScopeForPlan(plan) === 'library') {
       return fail('scope_denied', i18n.t('agent.scopeRequiredLibrary'), {
         kind: 'scope_required',
         requiredScope: 'library',
@@ -266,12 +290,16 @@ export async function planAgentCommand(
     const run: AgentRunRecord = {
       id: `agent_${newId()}`,
       instruction,
-      scope: parsedScope.data,
+      ...(parent && { parentRunId: parent.id }),
+      scope,
       plan,
       budget:
-        input.budget ?? (isLargePlan(plan) ? LARGE_AGENT_BUDGET : DEFAULT_AGENT_BUDGET),
+        input.budget ??
+        parent?.budget ??
+        (isLargePlan(plan) ? LARGE_AGENT_BUDGET : DEFAULT_AGENT_BUDGET),
       status: 'planned',
-      reviewed,
+      reviewed: !!web || reviewed,
+      web,
       calls: [],
       touchedNotes: [],
       undoJournal: {
@@ -437,7 +465,7 @@ export async function runAgentCommand(
         provider: lookup.provider,
         instruction: record.instruction,
         scope: record.scope,
-        scopeContext: scopeDescription.context,
+        scopeContext: scopeDescription.context + webContext(record.web),
         followUpContext: parent ? contextForFollowUp(parent) : undefined,
         plan: record.plan,
         budget: record.budget,
@@ -632,19 +660,9 @@ export const LARGE_AGENT_BUDGET: AgentBudget = {
   wallClockMs: 1_500_000,
 };
 
-function changingSteps(plan: AgentPlan): number {
-  return plan.steps.filter((step) =>
-    step.expectedTools.some((tool) => !AGENT_READ_TOOLS.has(tool)),
-  ).length;
-}
-
 export function isLargePlan(plan: AgentPlan): boolean {
-  return plan.complexity === 'complex' || changingSteps(plan) > 4;
+  return agentPlanFlags(plan) === 2;
 }
-
-/** Tools whose plan the student sees before it runs, whatever its size: the
- * two that take notes out of the library as the student knows it. */
-const REVIEWED_TOOLS = new Set<AgentToolName>(['trash_notes', 'merge_notes']);
 
 /**
  * Whether the student reviews this plan before it runs. A small task runs
@@ -655,11 +673,7 @@ const REVIEWED_TOOLS = new Set<AgentToolName>(['trash_notes', 'merge_notes']);
  * still waits in a changeset either way.
  */
 export function planNeedsReview(plan: AgentPlan, setting: 'large' | 'always'): boolean {
-  if (setting === 'always') return true;
-  return (
-    isLargePlan(plan) ||
-    plan.steps.some((step) => step.expectedTools.some((tool) => REVIEWED_TOOLS.has(tool)))
-  );
+  return setting === 'always' || agentPlanFlags(plan) > 0;
 }
 
 /**
@@ -721,8 +735,10 @@ export async function undoAgentRunCommand(
   // deciding against them.
   if (record.changeset?.state === 'pending') record.changeset.state = 'discarded';
 
-  // Restore pre-existing notes from the exact pre-run snapshot plus the
-  // metadata snapshots do not carry. Created notes are archived, never purged.
+  const moved = await undoRunNotes(record);
+  if (!moved.ok) return moved;
+  // Created notes are archived, never purged. Trash and task changes
+  // have separate lifecycles from the note revision.
   for (const touched of [...record.touchedNotes].reverse()) {
     if (touched.created) {
       const note = await library.getNote(touched.noteId);
@@ -738,68 +754,30 @@ export async function undoAgentRunCommand(
     const metadata = record.undoJournal.notesBefore.find(
       (entry) => entry.noteId === touched.noteId,
     );
-    let current = await library.getNote(touched.noteId);
+    const current = await library.getNote(touched.noteId);
     if (!current) continue;
 
-    // Trash is recoverable but is not part of a content snapshot. Restore a
-    // live pre-run note before applying its snapshot, and put an originally
-    // trashed note back only after all metadata/content restoration is done.
     if (metadata?.trashedAt === null && current.trashedAt !== null) {
       const restoredFromTrash = await restoreNotesCommand([current.id]);
       if (!restoredFromTrash.ok) return restoredFromTrash;
-      current = (await library.getNote(current.id)) ?? current;
     }
-
-    if (touched.snapshotId) {
-      const snapshot = await library.getSnapshot(touched.snapshotId);
-      if (snapshot) {
-        const restored = await updateNoteCommand(
-          {
-            noteId: current.id,
-            baseUpdatedAt: current.updatedAt,
-            title: snapshot.title,
-            doc: snapshot.doc,
-            courseId: metadata?.courseId,
-            sectionId: metadata?.sectionId,
-            tagIds: metadata?.tagIds,
-            pinned: metadata?.pinned,
-            archived: metadata?.archived,
-          },
-          { source: 'user', snapshotCause: 'restore' },
-        );
-        if (!restored.ok) return restored;
-        current = restored.value;
-      }
-    }
-
     if (metadata?.trashedAt && current.trashedAt === null) {
       const returnedToTrash = await trashNotesCommand([current.id]);
       if (!returnedToTrash.ok) return returnedToTrash;
     }
   }
 
-  // Tasks go back whole. `upsertTask` rather than `updateTaskCommand` because
-  // the journalled row *is* the answer, including its `updatedAt` — running it
-  // through the patching command would stamp a new one and defeat the point.
-  for (const task of record.undoJournal.tasksBefore ?? []) {
-    await library.upsertTask(task);
-  }
-  for (const links of record.undoJournal.taskLinksBefore ?? []) {
-    await library.setTaskNoteLinks(links.taskId, links.noteIds);
-  }
-  // Created tasks go to recoverable Trash, never purged — the same rule that
-  // archives an agent-created note rather than destroying it.
-  const createdTaskIds = record.undoJournal.createdTaskIds ?? [];
-  if (createdTaskIds.length) {
-    const live = [];
-    for (const taskId of createdTaskIds) {
-      const task = await library.getTask(taskId);
-      if (task && !task.trashedAt) live.push(taskId);
+  // Journal rows, manual links and created tasks move in one transaction.
+  const before = record.undoJournal.tasksBefore ?? [];
+  const links = record.undoJournal.taskLinksBefore ?? [];
+  const created = record.undoJournal.createdTaskIds ?? [];
+  if (before.length || links.length || created.length) {
+    try {
+      await library.taskBatch({ kind: 'undoRun', before, links, created });
+      await syncLibrary('tasks');
+    } catch (error) {
+      return fail('storage_failed', String(error));
     }
-    if (live.length) await library.trashTasks(live);
-  }
-  if (createdTaskIds.length || (record.undoJournal.tasksBefore ?? []).length) {
-    await useLibraryStore.getState().refreshTasks();
   }
 
   for (const tag of record.undoJournal.tagsBeforeRename) {
@@ -835,7 +813,7 @@ export async function undoAgentRunCommand(
   record.status = 'undone';
   record.completedAt = new Date().toISOString();
   put(record);
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('notes');
   return ok(record);
 }
 
@@ -847,6 +825,14 @@ export async function executeAgentTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
+  if (signal.aborted) return fail('cancelled', 'cancelled');
+  if (
+    record.web &&
+    !AGENT_READ_TOOLS.has(tool) &&
+    !record.plan.steps.some((step) => step.expectedTools.includes(tool))
+  ) {
+    return fail('scope_denied', 'This action was not in the reviewed web-assisted plan.');
+  }
   // Staging parses without reaching the handler, so the size check is here too.
   const excess = overBounds(args, TOOL_CALL_BOUNDS);
   if (excess) {
@@ -861,6 +847,7 @@ export async function executeAgentTool(
     );
   }
   const scoped = await enforceScope(record, tool, writtenNulls(tool, args));
+  if (signal.aborted) return fail('cancelled', 'cancelled');
   if (!scoped.ok) return scoped;
   if (record.changeset?.state === 'staging' && STAGEABLE_TOOLS.has(tool)) {
     // Staging never reaches the handler, so it must refuse what the handler
@@ -946,6 +933,7 @@ async function stageTool(
   if (changeset.calls.length >= MAX_STAGED_CALLS) {
     return fail('invalid_input', 'too many changes are waiting for review in this run');
   }
+  if (signal.aborted) return fail('cancelled', 'cancelled');
   changeset.calls.push(call);
   put(record);
   return ok({
@@ -1089,8 +1077,7 @@ async function applyChangeset(
   changeset.state = 'applied';
   changeset.skipped = [...skipped].map(([noteId, title]) => ({ noteId, title }));
   put(record);
-  await useLibraryStore.getState().refreshCurrentView();
-  await useLibraryStore.getState().refreshTags();
+  await syncLibrary('notes', 'tags');
 }
 
 /** Apply a run's pending changeset — the student's Apply. */
@@ -1126,6 +1113,80 @@ export function discardAgentChangesetCommand(
   return ok(record);
 }
 
+const STORE_READS = new Set<AgentToolName>([
+  'list_courses',
+  'list_tags',
+  'list_notes',
+  'search_notes',
+  'read_note',
+  'list_tasks',
+  'list_versions',
+  'read_version',
+  'list_annotations',
+  'read_attachment',
+  'find_mentions',
+  'find_related',
+]);
+const STORE_WRITES = new Set<AgentToolName>([
+  'create_task',
+  'update_task',
+  'complete_task',
+  'link_task_note',
+  'trash_notes',
+  'restore_notes',
+  'archive_notes',
+  'manage_tags',
+  'create_course',
+  'organize',
+  'create_note',
+  'update_note',
+  'link_mentions',
+  'merge_notes',
+]);
+const StoreOutcome = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), value: z.unknown() }),
+  z.object({
+    ok: z.literal(false),
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional(),
+  }),
+]);
+
+async function storeTool(
+  runId: string,
+  tool: AgentToolName,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<AgentToolOutcome | null> {
+  const write = STORE_WRITES.has(tool);
+  if (
+    import.meta.env.VITE_AGENT_LOOP === 'typescript' ||
+    (write ? !mcp.writeForAgent : !mcp.readForAgent || !STORE_READS.has(tool))
+  )
+    return null;
+  const parsed = TOOL_ARGUMENT_SCHEMAS[tool]?.safeParse(args);
+  if (parsed && !parsed.success) return invalidArguments(parsed.error.issues);
+  if (
+    (write && tool === 'create_note' && args.copyFrom) ||
+    (tool === 'read_note' && useEditorStore.getState().note?.id === args.noteId)
+  )
+    await useEditorStore.getState().flush();
+  if (signal.aborted) return null;
+  try {
+    const response = write
+      ? await mcp.writeForAgent!(tool, args, runId)
+      : await mcp.readForAgent!(tool, parsed?.data ?? {});
+    if (!write && signal.aborted) return fail('cancelled', 'cancelled');
+    if (write && response === null) return null;
+    // Once committed, always report the receipt to journalAfter, even on Stop.
+    if (write) await syncLibrary().catch(() => {});
+    return StoreOutcome.parse(response);
+  } catch (error) {
+    return fail('storage_failed', String(error));
+  }
+}
+
 /** Run one tool for real: the ceiling check, the before-image, the handler,
  * and the journal entry that makes it undoable. */
 async function performTool(
@@ -1134,26 +1195,32 @@ async function performTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
+  if (signal.aborted) return fail('cancelled', 'cancelled');
   const reserved = await modelCallFits(record, tool, args);
   if (reserved === null) {
     return { ok: false, code: BUDGET_EXHAUSTED, message: budgetError('tokens') };
   }
-  const before = await captureBefore(record, tool, args).catch((error: unknown) => {
-    releaseModelCall(record.id, reserved);
-    throw error;
-  });
+  let before: BeforeTool | undefined;
   let result: AgentToolOutcome | undefined;
   let modelTokens = 0;
   try {
-    const handled = await executeToolHandler(tool, args, {
-      source: 'agent',
-      agentName: 'NotaBene in-app agent',
-      agentRunId: record.id,
-      signal,
-      onModelUsage: (tokens) => {
-        modelTokens += tokens;
-      },
-    });
+    const pending = await captureBefore(record.undoJournal, tool, args);
+    const native = signal.aborted ? null : await storeTool(record.id, tool, args, signal);
+    // A null receipt leaves dispatch to the editor. Stop may have arrived
+    // during the lease check. A committed receipt must still reach Undo.
+    if (native === null && signal.aborted) return fail('cancelled', 'cancelled');
+    before = pending;
+    const handled =
+      native ??
+      (await executeToolHandler(tool, args, {
+        source: 'agent',
+        agentName: 'NotaBene in-app agent',
+        agentRunId: record.id,
+        signal,
+        onModelUsage: (tokens) => {
+          modelTokens += tokens;
+        },
+      }));
     result = handled.ok
       ? {
           ok: true,
@@ -1167,10 +1234,18 @@ async function performTool(
     // A handler can be cancelled or fail after an earlier step already wrote
     // (for example, creating a tag before updating its note). Journal the
     // observed delta even on that path so whole-run undo remains whole.
-    await journalAfter(record, tool, args, result?.ok ? result.value : undefined, before);
-    if (record.changeset && result?.ok)
-      await recordVersions(record, tool, args, result.value);
-    put(record);
+    if (before) {
+      await journalAfter(
+        record,
+        tool,
+        args,
+        result?.ok ? result.value : undefined,
+        before,
+      );
+      if (record.changeset && result?.ok)
+        await recordVersions(record, tool, args, result.value);
+      put(record);
+    }
   }
 }
 
@@ -1272,27 +1347,35 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
+type UndoJournal = AgentRunRecord['undoJournal'];
+
 interface BeforeTool {
+  notes: UndoJournal['notesBefore'];
+  tasks: NonNullable<UndoJournal['tasksBefore']>;
+  links: NonNullable<UndoJournal['taskLinksBefore']>;
   tags: Tag[];
   courses: Course[];
   sections: Section[];
 }
 
 async function captureBefore(
-  record: AgentRunRecord,
+  journal: UndoJournal,
   tool: AgentToolName,
   args: Record<string, unknown>,
 ): Promise<BeforeTool> {
-  for (const noteId of writeNoteIds(tool, args)) {
+  const notes: BeforeTool['notes'] = [];
+  const tasks: BeforeTool['tasks'] = [];
+  const links: BeforeTool['links'] = [];
+  for (const noteId of new Set(writeNoteIds(tool, args))) {
     if (
-      record.undoJournal.createdNoteIds.includes(noteId) ||
-      record.undoJournal.notesBefore.some((entry) => entry.noteId === noteId)
+      journal.createdNoteIds.includes(noteId) ||
+      journal.notesBefore.some((entry) => entry.noteId === noteId)
     ) {
       continue;
     }
     const note = await library.getNote(noteId);
     if (note) {
-      record.undoJournal.notesBefore.push({
+      notes.push({
         noteId: note.id,
         courseId: note.courseId,
         sectionId: note.sectionId,
@@ -1318,32 +1401,28 @@ async function captureBefore(
   // "put it back exactly as it was" is the only undo worth offering for one.
   const taskId = referencedTaskId(tool, args);
   if (taskId !== null) {
-    const journal = record.undoJournal;
-    journal.tasksBefore ??= [];
-    journal.createdTaskIds ??= [];
-    journal.taskLinksBefore ??= [];
     if (
-      !journal.createdTaskIds.includes(taskId) &&
-      !journal.tasksBefore.some((entry) => entry.id === taskId)
+      !journal.createdTaskIds?.includes(taskId) &&
+      !journal.tasksBefore?.some((entry) => entry.id === taskId)
     ) {
       const task = await library.getTask(taskId);
-      if (task) journal.tasksBefore.push(task);
+      if (task) tasks.push(task);
     }
     if (
       tool === 'link_task_note' &&
-      !journal.taskLinksBefore.some((entry) => entry.taskId === taskId)
+      !journal.taskLinksBefore?.some((entry) => entry.taskId === taskId)
     ) {
-      const links = await library.listTaskNoteLinks();
-      journal.taskLinksBefore.push({
+      const current = await library.listTaskNoteLinks();
+      links.push({
         taskId,
-        noteIds: links
+        noteIds: current
           .filter((link) => link.taskId === taskId && link.origin === 'manual')
           .map((link) => link.noteId),
       });
     }
   }
 
-  return { tags, courses, sections };
+  return { tags, courses, sections, notes, tasks, links };
 }
 
 async function journalAfter(
@@ -1353,6 +1432,10 @@ async function journalAfter(
   value: unknown,
   before: BeforeTool,
 ): Promise<void> {
+  const journal = record.undoJournal;
+  for (const note of before.notes) journal.notesBefore.push(note);
+  for (const task of before.tasks) (journal.tasksBefore ??= []).push(task);
+  for (const link of before.links) (journal.taskLinksBefore ??= []).push(link);
   if (tool === 'create_task' && isObject(value) && typeof value.id === 'string') {
     record.undoJournal.createdTaskIds ??= [];
     addUnique(record.undoJournal.createdTaskIds, value.id);
@@ -1362,7 +1445,7 @@ async function journalAfter(
     isNote(value)
   ) {
     addUnique(record.undoJournal.createdNoteIds, value.id);
-    upsertTouched(record, value.id, value.title, null, true);
+    upsertTouched(record, value.id, value.title, null, true, value.updatedAt);
   }
   if (tool === 'create_course') {
     const beforeIds = new Set(before.courses.map((course) => course.id));
@@ -1412,7 +1495,14 @@ async function journalAfter(
     const firstInRun = snapshots
       .filter((snapshot) => snapshot.runId === record.id)
       .at(-1);
-    upsertTouched(record, note.id, note.title, firstInRun?.id ?? null, false);
+    upsertTouched(
+      record,
+      note.id,
+      note.title,
+      firstInRun?.id ?? null,
+      false,
+      note.updatedAt,
+    );
   }
 }
 
@@ -1855,15 +1945,17 @@ function upsertTouched(
   title: string,
   snapshotId: string | null,
   created: boolean,
+  updatedAt: string,
 ): void {
   const existing = record.touchedNotes.find((entry) => entry.noteId === noteId);
   if (existing) {
     existing.title = title;
+    existing.updatedAt = updatedAt;
     existing.created ||= created;
     existing.snapshotId ??= snapshotId;
     return;
   }
-  record.touchedNotes.push({ noteId, title, snapshotId, created });
+  record.touchedNotes.push({ noteId, title, snapshotId, created, updatedAt });
 }
 
 function put(record: AgentRunRecord): void {

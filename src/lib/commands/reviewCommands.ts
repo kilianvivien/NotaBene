@@ -5,6 +5,7 @@
  * whole of it. Applying is one `source: 'ai'` version per note touched, it
  * only ever inserts into the student's note, and marks only the transcript.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { assets, documentImporter, library } from '@/lib/adapters';
 import {
   AiParseError,
@@ -19,28 +20,28 @@ import {
 import i18n from '@/lib/i18n';
 import {
   appendedTranscript,
-  highlightStressed,
-  insertMissedPoints,
+  reviewHeadings,
+  reviewPrefixes,
   isTranscriptNote,
   noteUnits,
   transcriptNoteParagraphs,
-  type MissedPoint,
   type NoteUnit,
   type SaidParagraph,
 } from '@/lib/review/lecture';
-import type { Attachment, Note, NoteDoc } from '@/lib/schema';
+import { newId, type Attachment, type Note } from '@/lib/schema';
+import type { ReviewCommand, ReviewItem } from '@/lib/adapters/library/wire.generated';
+import type { LectureReviewReceipt } from '@/lib/adapters/library/LibraryAdapter';
+import { withNoteWrite } from '@/lib/notes/writeQueue';
+import { SNAPSHOT_RETENTION_POLICIES } from '@/lib/history/retention';
+import { useSettingsStore } from '@/lib/state/settingsStore';
 import { slideKey } from '@/lib/slides/anchors';
-import { useEditorStore } from '@/lib/state/editorStore';
+import { syncEditorNote, useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { formatOffset } from '@/lib/recording/anchors';
 import { parseLocalDay } from '@/lib/timetable/meetings';
 import { aiFailure, language, providerFor } from './aiCommands';
-import { applyNoteUpdate } from './noteCommands';
-import { createTaskCommand, trashTasksCommand } from './taskCommands';
 import { findTranscriptCommand, isAudioAttachment } from './transcriptionCommands';
 import { fail, ok, type CommandResult } from './types';
-
-const AI = { source: 'ai' } as const;
 
 export interface LectureTranscript {
   noteId: string;
@@ -401,29 +402,58 @@ export async function estimateReviewForToolCommand(
   return prepared.ok ? estimateLectureReview(prepared.value.request) : 0;
 }
 
-/** Everything one Apply did, so that one Undo can take it back. */
-export interface ReviewReceipt {
-  notes: { noteId: string; before: NoteDoc; updatedAt: string }[];
-  tasks: { id: string; updatedAt: string }[];
-  applied: string[];
-  /** Accepted, but their place in the note is gone. */
-  skipped: string[];
-  /** Set when a write failed part-way; what is listed above still landed. */
-  error?: string;
-}
+export type ReviewReceipt = LectureReviewReceipt;
 
-/** The note as it is on disk, with nothing the student typed left behind. */
-async function settledNote(noteId: string): Promise<CommandResult<Note>> {
+/** Flush the editor before the store reads its durable rows. A student can
+ * still type during IPC, so reconcile the returned revision against the
+ * editor copy captured immediately before the transaction. */
+async function runReview(command: ReviewCommand): Promise<CommandResult<ReviewReceipt>> {
+  const ids =
+    command.kind === 'undo'
+      ? command.notes.map((note) => note.noteId)
+      : [
+          command.noteId,
+          ...(command.items.some((p) => p.kind === 'stressed')
+            ? [command.transcriptId]
+            : []),
+        ];
   const editor = useEditorStore.getState();
-  if (editor.note?.id === noteId) {
-    await editor.flush();
-    const after = useEditorStore.getState();
-    if (after.conflict || after.saveState === 'error') {
+  const openId = editor.note && ids.includes(editor.note.id) ? editor.note.id : null;
+  const commit = async (): Promise<CommandResult<ReviewReceipt>> => {
+    const current = useEditorStore.getState();
+    const previous = current.note?.id === openId ? current.note : null;
+    if (
+      previous &&
+      (current.conflict || current.saveState === 'error' || current.saveState === 'dirty')
+    ) {
       return fail('conflict', i18n.t('review.changed'));
     }
+    const result = await library.reviewCommand(command);
+    if ('Err' in result) {
+      return fail(
+        result.Err,
+        i18n.t(command.kind === 'undo' ? 'review.undoChanged' : 'review.changed'),
+      );
+    }
+    const policy =
+      SNAPSHOT_RETENTION_POLICIES[useSettingsStore.getState().settings.snapshotRetention];
+    for (const updated of result.Ok.notes) {
+      if (previous?.id === updated.id) syncEditorNote(previous, updated);
+      void library.pruneSnapshots(updated.id, policy).catch(() => {});
+    }
+    // A refresh failure cannot invalidate the receipt for a committed review.
+    await syncLibrary('review').catch(() => {});
+    return ok(result.Ok.receipt);
+  };
+  try {
+    if (openId) {
+      await editor.flush();
+      return await withNoteWrite(openId, commit);
+    }
+    return await commit();
+  } catch (error) {
+    return fail('storage_failed', error instanceof Error ? error.message : String(error));
   }
-  const note = await library.getNote(noteId);
-  return note && !note.trashedAt ? ok(note) : fail('not_found', `no note ${noteId}`);
 }
 
 export async function applyReviewCommand(
@@ -431,144 +461,34 @@ export async function applyReviewCommand(
   acceptedIds: readonly string[],
 ): Promise<CommandResult<ReviewReceipt>> {
   const wanted = new Set(acceptedIds);
-  const accepted = review.proposals.filter((proposal) => wanted.has(proposal.id));
-  if (!accepted.length) return fail('invalid_input', 'nothing accepted');
-  const points: MissedPoint[] = accepted.filter((entry) => entry.kind === 'missed');
-  const stressed = accepted.filter((entry) => entry.kind === 'stressed');
-  const tasks = accepted.filter((entry) => entry.kind === 'task');
-  const receipt: ReviewReceipt = { notes: [], tasks: [], applied: [], skipped: [] };
-
-  try {
-    const lecture = await settledNote(review.noteId);
-    if (!lecture.ok) return lecture;
-    // The transcript may be in this same note, and then both edits are one write.
-    const sameNote = review.transcript.noteId === review.noteId;
-    let transcript = lecture.value;
-    if (!sameNote && stressed.length) {
-      const read = await settledNote(review.transcript.noteId);
-      if (!read.ok) return read;
-      transcript = read.value;
-    }
-
-    let spoken = transcript.doc;
-    const marked: string[] = [];
-    for (const moment of stressed) {
-      const next = highlightStressed(spoken, {
-        recordingId: review.transcript.recordingId,
-        startMs: moment.offsetMs,
-        quote: moment.quote,
-      });
-      if (next) {
-        spoken = next;
-        marked.push(moment.id);
-      } else {
-        receipt.skipped.push(moment.id);
-      }
-    }
-    const placed = insertMissedPoints(
-      sameNote ? spoken : lecture.value.doc,
-      points,
-      i18n.t('review.fromLecture'),
+  const items: ReviewItem[] = review.proposals
+    .filter((p) => wanted.has(p.id))
+    .map((p) =>
+      p.kind === 'task'
+        ? { kind: 'task', id: p.id, title: p.title, dueAt: p.dueAt, taskId: newId() }
+        : p,
     );
-    receipt.skipped.push(...placed.skipped);
-    const landed = points
-      .map((point) => point.id)
-      .filter((id) => !placed.skipped.includes(id));
-
-    const writes: { note: Note; doc: NoteDoc; ids: string[] }[] = [];
-    if (landed.length || (sameNote && marked.length)) {
-      writes.push({
-        note: lecture.value,
-        doc: placed.doc,
-        ids: sameNote ? [...landed, ...marked] : landed,
-      });
-    }
-    if (!sameNote && marked.length) {
-      writes.push({ note: transcript, doc: spoken, ids: marked });
-    }
-
-    for (const { note, doc, ids } of writes) {
-      const written = await applyNoteUpdate(
-        { noteId: note.id, doc, baseUpdatedAt: note.updatedAt },
-        AI,
-      );
-      if (!written.ok) {
-        // Nothing has landed yet: an ordinary failure, with nothing to undo.
-        if (!receipt.applied.length) return written;
-        receipt.error = written.message;
-        break;
-      }
-      receipt.notes.push({
-        noteId: note.id,
-        before: note.doc,
-        updatedAt: written.value.updatedAt,
-      });
-      receipt.applied.push(...ids);
-    }
-
-    for (const task of receipt.error ? [] : tasks) {
-      const created = await createTaskCommand(
-        {
-          title: task.title,
-          courseId: lecture.value.courseId,
-          dueAt: task.dueAt,
-          noteIds: [review.noteId],
-        },
-        AI,
-      );
-      if (!created.ok) {
-        if (!receipt.applied.length) return created;
-        receipt.error = created.message;
-        break;
-      }
-      receipt.tasks.push({ id: created.value.id, updatedAt: created.value.updatedAt });
-      receipt.applied.push(task.id);
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!receipt.applied.length) return fail('storage_failed', message);
-    receipt.error = message;
-  }
-
-  await useLibraryStore.getState().refreshCurrentView();
-  return ok(receipt);
+  if (!items.length) return fail('invalid_input', 'nothing accepted');
+  return runReview({
+    kind: 'apply',
+    noteId: review.noteId,
+    recordingId: review.recordingId,
+    transcriptId: review.transcript.noteId,
+    transcriptRecordingId: review.transcript.recordingId,
+    items,
+    label: i18n.t('review.fromLecture'),
+    headings: reviewHeadings,
+    prefixes: reviewPrefixes,
+  });
 }
 
-/**
- * Take a review back. Checked whole before anything is undone: a note edited
- * since would lose those edits, so nothing moves and the version list is named
- * instead. A task the student has changed since is theirs, and stays.
- */
 export async function undoReviewCommand(
   receipt: ReviewReceipt,
 ): Promise<CommandResult<void>> {
-  try {
-    for (const { noteId, updatedAt } of receipt.notes) {
-      const current = await settledNote(noteId);
-      if (!current.ok) return current;
-      if (current.value.updatedAt !== updatedAt) {
-        return fail('conflict', i18n.t('review.undoChanged'));
-      }
-    }
-    for (const { noteId, before, updatedAt } of receipt.notes) {
-      const restored = await applyNoteUpdate(
-        { noteId, doc: before, baseUpdatedAt: updatedAt },
-        { source: 'user', snapshotCause: 'restore' },
-      );
-      if (!restored.ok) return restored;
-    }
-    const untouched: string[] = [];
-    for (const { id, updatedAt } of receipt.tasks) {
-      const task = await library.getTask(id);
-      if (task && !task.trashedAt && task.updatedAt === updatedAt) untouched.push(id);
-    }
-    if (untouched.length) {
-      const trashed = await trashTasksCommand(untouched);
-      if (!trashed.ok) return trashed;
-    }
-  } catch (error) {
-    return fail('storage_failed', error instanceof Error ? error.message : String(error));
-  }
-  await useLibraryStore.getState().refreshCurrentView();
-  return ok(undefined);
+  const result = await runReview({
+    kind: 'undo',
+    notes: receipt.notes,
+    tasks: receipt.tasks,
+  });
+  return result.ok ? ok(undefined) : result;
 }

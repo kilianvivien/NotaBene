@@ -57,6 +57,7 @@ export const CorePlanSchema = z.object({
       importKey: z.string(),
       noteId: z.string().min(1),
       existingId: z.string().nullable(),
+      baseUpdatedAt: z.string().nullable(),
       title: z.string(),
       renamed: z.boolean(),
       status: z.enum(['new', 'changed', 'unchanged']),

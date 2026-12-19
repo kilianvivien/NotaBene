@@ -21,8 +21,8 @@ import {
   type RecordingHealth,
   type RecordingInput,
 } from '@/lib/adapters';
-import { AttachmentSchema, newId, type Asset, type Attachment } from '@/lib/schema';
-import { attachmentsChanged } from '@/lib/state/attachmentStore';
+import { newId, type Asset, type Attachment } from '@/lib/schema';
+import { saveAttachment } from './assetCommands';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { fail, ok, type CommandResult } from './types';
@@ -106,24 +106,16 @@ async function attach(
   asset: Asset,
   startedAt: Date,
 ): Promise<CommandResult<Attachment>> {
-  const parsed = AttachmentSchema.safeParse({
+  return saveAttachment({
+    kind: 'attach',
     id: recordingId,
     noteId,
     assetId: asset.id,
     name: recordingFileName(startedAt, asset.mime),
-    createdAt: new Date().toISOString(),
-    annotations: [],
+    source: null,
+    url: null,
+    fetched: false,
   });
-  if (!parsed.success) {
-    return fail('invalid_input', 'invalid recording attachment', parsed.error.issues);
-  }
-  try {
-    await library.upsertAttachment(parsed.data);
-    attachmentsChanged();
-    return ok(parsed.data);
-  } catch (error) {
-    return fail('storage_failed', String(error));
-  }
 }
 
 /**

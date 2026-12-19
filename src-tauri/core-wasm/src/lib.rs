@@ -6,13 +6,65 @@
 //! `src/lib/core/index.ts`.
 
 use notabene_core::{
-    doc, doc_text, export, fold, ics, markdown, mentions, transcript, unicode, vocabulary,
+    doc, doc_text, export, fold, ics, markdown, mentions, related, search, transcript, unicode,
+    vocabulary,
 };
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = coreVersion)]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
+}
+
+#[wasm_bindgen(js_name = parseSearchQuery)]
+pub fn parse_search_query(input: &str) -> String {
+    serde_json::to_string(&notabene_core::search::parse(input)).expect("serializable search query")
+}
+
+#[wasm_bindgen(js_name = searchWeights)]
+pub fn search_weights() -> Result<String, JsError> {
+    to_json(&(search::NOTE_BM25_WEIGHTS, search::TASK_BM25_WEIGHTS))
+}
+
+#[wasm_bindgen(js_name = maxRelated)]
+pub fn max_related() -> usize {
+    related::MAX_RELATED
+}
+
+#[wasm_bindgen(js_name = relatedKeyTerms)]
+pub fn related_key_terms(title: &str, json: &str) -> Result<String, JsError> {
+    to_json(&related::key_terms(
+        title,
+        &doc::parse_json(json).map_err(js_error)?,
+    ))
+}
+
+#[wasm_bindgen(js_name = relatedExcerpt)]
+pub fn related_excerpt(title: &str, json: &str) -> Result<String, JsError> {
+    Ok(related::excerpt(
+        title,
+        &doc::parse_json(json).map_err(js_error)?,
+    ))
+}
+
+#[wasm_bindgen(js_name = rankRelated)]
+pub fn rank_related(
+    course_id: Option<String>,
+    terms: &str,
+    candidates: &str,
+) -> Result<String, JsError> {
+    let rows: Vec<related::Candidate> =
+        serde_json::from_value(doc::parse_json(candidates).map_err(js_error)?).map_err(js_error)?;
+    to_json(&related::rank(
+        course_id.as_deref(),
+        &from_json::<Vec<_>>(terms)?,
+        &rows,
+    ))
+}
+
+#[wasm_bindgen(js_name = pruneRelated)]
+pub fn prune_related(rows: &str, scores: &[f64]) -> Result<String, JsError> {
+    to_json(&related::prune(from_json(rows)?, scores))
 }
 
 fn contract_result(result: Result<String, doc::ContractError>) -> String {
@@ -692,4 +744,361 @@ pub fn ics_timetable(courses: &str, options: &str) -> Result<String, JsError> {
         &courses,
         &from_json(options)?,
     )))
+}
+
+use notabene_core::{
+    library::{Recurrence, Task},
+    task,
+};
+
+#[wasm_bindgen(js_name = taskBatchPlan)]
+pub fn task_batch_plan(command: &str, tasks: &str, now: &str) -> Result<String, JsError> {
+    let batch: notabene_core::command::TaskBatch = from_json(command)?;
+    to_json(&batch.plan(from_json(tasks)?, now).map_err(js_error)?)
+}
+
+#[wasm_bindgen(js_name = taskPlan)]
+pub fn task_plan(command: &str, tasks: &str, now: &str) -> Result<String, JsError> {
+    let command: task::TaskCommand = serde_json::from_str(command).map_err(js_error)?;
+    let tasks: Vec<Task> = serde_json::from_str(tasks).map_err(js_error)?;
+    let current = tasks.iter().find(|t| t.id == command.id()).cloned();
+    let parent = tasks
+        .iter()
+        .find(|t| Some(t.id.as_str()) == command.parent())
+        .cloned();
+    let children = tasks
+        .into_iter()
+        .filter(|t| t.parent_id.as_deref() == Some(command.id()))
+        .collect();
+    to_json(&command.plan(current, parent, children, now))
+}
+
+#[wasm_bindgen(js_name = nextOccurrence)]
+pub fn next_occurrence(from: &str, rule: &str, now: Option<String>) -> Result<String, JsError> {
+    task::occurrence(
+        from,
+        &serde_json::from_str(rule).map_err(js_error)?,
+        now.as_deref(),
+    )
+    .map_err(js_error)
+}
+
+#[wasm_bindgen(js_name = anchorRecurrence)]
+pub fn anchor_recurrence(rule: &str, due: Option<String>, reset: bool) -> Result<String, JsError> {
+    let mut rule: Recurrence = serde_json::from_str(rule).map_err(js_error)?;
+    task::anchor(&mut rule, due.as_deref(), reset);
+    to_json(&rule)
+}
+
+#[wasm_bindgen(js_name = shiftReminder)]
+pub fn shift_reminder(
+    at: Option<String>,
+    old: Option<String>,
+    due: &str,
+) -> Result<Option<String>, JsError> {
+    task::reminder(at.as_deref(), old.as_deref(), due).map_err(js_error)
+}
+
+#[wasm_bindgen(js_name = organizationPlan)]
+pub fn organization_plan(input: &str, now: &str) -> Result<String, JsError> {
+    let (command, courses, sections, tags) = serde_json::from_str(input).map_err(js_error)?;
+    to_json(
+        &notabene_core::organization::plan(command, courses, sections, tags, now)
+            .map_err(js_error)?,
+    )
+}
+
+#[wasm_bindgen(js_name = editMeeting)]
+pub fn edit_meeting(input: &str, weekly: Option<bool>) -> Result<String, JsError> {
+    to_json(&notabene_core::organization::edit_meeting(
+        serde_json::from_str(input).map_err(js_error)?,
+        weekly,
+    ))
+}
+
+#[wasm_bindgen(js_name = meetsOn)]
+pub fn meets_on(input: &str, day: &str) -> Result<bool, JsError> {
+    Ok(notabene_core::organization::meets_on(
+        &serde_json::from_str(input).map_err(js_error)?,
+        day,
+    ))
+}
+
+#[wasm_bindgen(js_name = mergeAnnotations)]
+pub fn merge_annotations(
+    input: &str,
+    now: &str,
+    mint: &js_sys::Function,
+) -> Result<String, JsError> {
+    let (current, keys, foreign) = serde_json::from_str(input).map_err(js_error)?;
+    let result = notabene_core::annotations::merge(current, keys, foreign, now, || {
+        mint.call0(&JsValue::NULL)
+            .ok()
+            .and_then(|v| v.as_string())
+            .ok_or_else(|| JsError::new("expected a highlight id"))
+    })?;
+    to_json(&result)
+}
+
+#[wasm_bindgen(js_name = editTaskLinks)]
+pub fn edit_task_links(input: &str, note_id: &str, linked: bool) -> Result<String, JsError> {
+    to_json(&task::edit_links(from_json(input)?, note_id, linked))
+}
+
+#[wasm_bindgen(js_name = meetingsOn)]
+pub fn meetings_on(input: &str, day: &str) -> Result<String, JsError> {
+    let courses: Vec<notabene_core::library::Course> = from_json(input)?;
+    to_json(&notabene_core::organization::meetings_on(&courses, day))
+}
+
+#[wasm_bindgen(js_name = currentMeeting)]
+pub fn current_meeting(input: &str, now: f64, lead: f64) -> Result<Option<usize>, JsError> {
+    let times: Vec<(f64, f64)> = from_json(input)?;
+    Ok(notabene_core::organization::current_meeting(
+        &times, now, lead,
+    ))
+}
+
+#[wasm_bindgen(js_name = filingPatch)]
+pub fn filing_patch(command: &str, metadata: &str) -> Result<String, JsError> {
+    let command: notabene_core::command::Filing = from_json(command)?;
+    let (course, section, tags, archived) = from_json(metadata)?;
+    to_json(&command.patch(course, section, tags, archived))
+}
+
+#[wasm_bindgen(js_name = applyRewrite)]
+pub fn apply_rewrite(input: &str) -> Result<String, JsError> {
+    let (doc, blocks, accepted) =
+        serde_json::from_value(notabene_core::doc::parse_json(input).map_err(js_error)?)
+            .map_err(js_error)?;
+    to_json(&notabene_core::command::rewrite(doc, blocks, accepted).map_err(js_error)?)
+}
+
+#[wasm_bindgen(js_name = recordPlan)]
+pub fn record_plan(input: &str, now: &str) -> Result<String, JsError> {
+    let (command, terms, current): (notabene_core::command::RecordCommand, _, _) =
+        serde_json::from_value(notabene_core::doc::parse_json(input).map_err(js_error)?)
+            .map_err(js_error)?;
+    to_json(&command.plan(terms, current, now).map_err(js_error)?)
+}
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct PdfBackfill(notabene_core::attachments::Backfill);
+
+#[wasm_bindgen]
+impl PdfBackfill {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn request(&mut self) -> bool {
+        self.0.request()
+    }
+    pub fn advance(&mut self, rows: Option<String>) -> Result<String, JsError> {
+        let rows = rows
+            .as_deref()
+            .map(from_json)
+            .transpose()?
+            .unwrap_or_default();
+        to_json(&self.0.advance(rows))
+    }
+}
+
+#[wasm_bindgen(js_name = taskReminders)]
+pub fn task_reminders(input: &str, now: &str, claim: bool) -> Result<String, JsError> {
+    to_json(&task::reminders(from_json(input)?, now, claim))
+}
+
+#[wasm_bindgen(js_name = migrateLibrary)]
+pub fn migrate_library(input: &str) -> Result<String, JsError> {
+    let value = notabene_core::doc::parse_json(input).map_err(js_error)?;
+    to_json(&notabene_core::backup::migrate(value).map_err(js_error)?)
+}
+
+#[wasm_bindgen(js_name = journalDecision)]
+pub fn journal_decision(input: &str, discard: bool, now: &str) -> Result<String, JsError> {
+    use notabene_core::note::recovery::{JournalEntry, PendingRecovery};
+    let (offer, note, entry): (PendingRecovery, notabene_core::library::Note, JournalEntry) =
+        serde_json::from_value(notabene_core::doc::parse_json(input).map_err(js_error)?)
+            .map_err(js_error)?;
+    if discard {
+        return to_json(&offer.matches(&note, &entry));
+    }
+    to_json(&offer.plan(note, entry, now).map_err(js_error)?)
+}
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct NoteUndo(notabene_core::note::undo::UndoHistory);
+
+#[wasm_bindgen]
+impl NoteUndo {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn forget(&mut self, id: &str) {
+        self.0.forget(id);
+    }
+    pub fn clear(&mut self) {
+        self.0 = Default::default();
+    }
+    pub fn record(
+        &mut self,
+        before: &str,
+        after: &str,
+        run: Option<String>,
+        agent: Option<bool>,
+    ) -> Result<(), JsError> {
+        let read = |s: &str| {
+            serde_json::from_value(notabene_core::doc::parse_json(s).map_err(js_error)?)
+                .map_err(js_error)
+        };
+        self.0.record_by(
+            &read(before)?,
+            &read(after)?,
+            run.as_deref(),
+            agent.unwrap_or(false),
+        );
+        Ok(())
+    }
+    pub fn travel(&mut self, request: &str, note: &str, now: &str) -> Result<String, JsError> {
+        let note = serde_json::from_value(notabene_core::doc::parse_json(note).map_err(js_error)?)
+            .map_err(js_error)?;
+        to_json(
+            &self
+                .0
+                .travel_batch(
+                    serde_json::from_value(
+                        notabene_core::doc::parse_json(request).map_err(js_error)?,
+                    )
+                    .map_err(js_error)?,
+                    note,
+                    now,
+                )
+                .map_err(js_error)?,
+        )
+    }
+}
+
+#[wasm_bindgen(js_name = editorSteps)]
+pub fn editor_steps(
+    history: &mut NoteUndo,
+    change: &str,
+    note: &str,
+    journal: bool,
+    cause: Option<String>,
+    now: &str,
+) -> Result<String, JsError> {
+    let change: notabene_core::note::steps::EditorChange =
+        serde_json::from_value(notabene_core::doc::parse_json(change).map_err(js_error)?)
+            .map_err(js_error)?;
+    let note = serde_json::from_value(notabene_core::doc::parse_json(note).map_err(js_error)?)
+        .map_err(js_error)?;
+    if journal {
+        to_json(&change.journal(note, now).map_err(js_error)?)
+    } else {
+        to_json(
+            &change
+                .save(&mut history.0, note, cause, now)
+                .map_err(js_error)?,
+        )
+    }
+}
+
+#[wasm_bindgen(js_name = noteEditPlan)]
+pub fn note_edit_plan(edit: &str, note: &str, now: &str) -> Result<String, JsError> {
+    let edit: notabene_core::note::NoteEdit =
+        serde_json::from_value(notabene_core::doc::parse_json(edit).map_err(js_error)?)
+            .map_err(js_error)?;
+    let note = serde_json::from_value(notabene_core::doc::parse_json(note).map_err(js_error)?)
+        .map_err(js_error)?;
+    to_json(&edit.plan(note, now).map_err(js_error)?)
+}
+
+#[wasm_bindgen(js_name = buildNotes)]
+pub fn build_notes(inputs: &str, now: &str) -> Result<String, JsError> {
+    let inputs: Vec<notabene_core::note::NewNote> =
+        serde_json::from_value(notabene_core::doc::parse_json(inputs).map_err(js_error)?)
+            .map_err(js_error)?;
+    let notes = inputs
+        .into_iter()
+        .map(|input| input.build(now))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(js_error)?;
+    to_json(&notes)
+}
+
+#[wasm_bindgen(js_name = noteSelectionPlan)]
+pub fn note_selection_plan(command: &str, rows: &str, now: &str) -> Result<String, JsError> {
+    let command: notabene_core::note::NoteSelection =
+        serde_json::from_str(command).map_err(js_error)?;
+    let rows = serde_json::from_str(rows).map_err(js_error)?;
+    to_json(&command.plan(rows, now))
+}
+
+#[wasm_bindgen(js_name = noteBatchPlan)]
+pub fn note_batch_plan(command: &str, rows: &str, now: &str) -> Result<String, JsError> {
+    let command: notabene_core::note::batch::NoteBatch =
+        serde_json::from_value(doc::parse_json(command).map_err(js_error)?).map_err(js_error)?;
+    let rows =
+        serde_json::from_value(doc::parse_json(rows).map_err(js_error)?).map_err(js_error)?;
+    to_json(&command.plan(rows, now))
+}
+
+#[wasm_bindgen(js_name = lectureReviewPlan)]
+pub fn lecture_review_plan(
+    command: &str,
+    notes: &str,
+    tasks: &str,
+    now: &str,
+) -> Result<String, JsError> {
+    let command: notabene_core::review::ReviewCommand =
+        serde_json::from_value(doc::parse_json(command).map_err(js_error)?).map_err(js_error)?;
+    let notes =
+        serde_json::from_value(doc::parse_json(notes).map_err(js_error)?).map_err(js_error)?;
+    to_json(&command.plan(notes, from_json(tasks)?, now))
+}
+
+#[wasm_bindgen(js_name = agentStep)]
+pub fn agent_step(input: &str) -> Result<String, JsError> {
+    notabene_core::agent::step(input).map_err(|e| JsError::new(&e))
+}
+
+#[wasm_bindgen(js_name = agentPrompt)]
+pub fn agent_prompt(kind: &str, input: &str) -> Result<String, JsError> {
+    let fields = serde_json::from_str(input)?;
+    notabene_core::agent::prompt(kind, &fields).map_err(|e| JsError::new(&e))
+}
+
+#[wasm_bindgen(js_name = agentSkill)]
+pub fn agent_skill(id: &str, input: &str) -> Result<String, JsError> {
+    let fields = serde_json::from_str(input)?;
+    notabene_core::agent::skill(id, &fields).map_err(|e| JsError::new(&e))
+}
+
+#[wasm_bindgen(js_name = agentReads)]
+pub fn agent_reads() -> String {
+    serde_json::to_string(notabene_core::agent::READS).unwrap()
+}
+
+#[wasm_bindgen(js_name = agentCandidates)]
+pub fn agent_candidates(input: &str, tools: &str) -> Result<String, JsError> {
+    let response: serde_json::Value = serde_json::from_str(input)?;
+    let names: Vec<String> = serde_json::from_str(tools)?;
+    to_json(&notabene_core::agent::decision::candidates(
+        response, &names,
+    ))
+}
+#[wasm_bindgen(js_name = agentPlanFlags)]
+pub fn agent_plan_flags(steps: &str, complex: bool) -> Result<u8, JsError> {
+    Ok(notabene_core::agent::decision::plan_flags(
+        serde_json::from_str(steps)?,
+        complex,
+    ))
+}
+#[wasm_bindgen(js_name = agentSkillSteps)]
+pub fn agent_skill_steps(id: &str) -> Result<String, JsError> {
+    to_json(&notabene_core::agent::decision::skill_steps(id).map_err(js_error)?)
 }

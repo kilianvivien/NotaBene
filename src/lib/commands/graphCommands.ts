@@ -7,6 +7,7 @@
  * through `updateNoteCommand`, so it is versioned, concurrency-checked and
  * undoable from the version list like anything typed.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { library } from '@/lib/adapters';
 import i18n from '@/lib/i18n';
 import {
@@ -308,7 +309,7 @@ export async function linkMentionsCommand(
         context,
       );
       if (!written.ok) {
-        await useLibraryStore.getState().refreshCurrentView();
+        await syncLibrary('notes');
         return fail(written.code, written.message, {
           ...result,
           failedNoteId: source.id,
@@ -322,7 +323,7 @@ export async function linkMentionsCommand(
   }
 
   // One refresh for the whole batch, as every bulk write does.
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('notes');
   if (openId && sources.has(openId) && context.source === 'user') {
     await useEditorStore.getState().openNote(openId);
   }

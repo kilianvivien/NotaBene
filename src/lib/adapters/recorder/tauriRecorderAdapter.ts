@@ -1,9 +1,8 @@
 /** Slices go to `src-tauri/src/recording.rs`, which appends and flushes each
  * one before answering. */
-import { invoke } from '@tauri-apps/api/core';
-import type { Asset } from '@/lib/schema';
+import { invoke } from '../ipc';
+
 import { createMediaRecorderAdapter, type RecordingSink } from './mediaRecorderAdapter';
-import type { InterruptedRecording, RecordingHealth } from './RecorderAdapter';
 
 const tauriRecordingSink: RecordingSink = {
   begin: (id, noteId, mime) => invoke('recording_begin', { id, noteId, mime }),
@@ -13,14 +12,14 @@ const tauriRecordingSink: RecordingSink = {
       headers: { 'x-notabene-recording': id },
     });
   },
-  finish: (id) => invoke<Asset>('recording_finish', { id }),
+  finish: (id) => invoke('recording_finish', { id }),
   discard: (id) => invoke('recording_discard', { id }),
-  interrupted: () => invoke<InterruptedRecording[]>('recording_interrupted'),
+  interrupted: () => invoke('recording_interrupted'),
 };
 
 export const tauriRecorderAdapter = Object.assign(
   createMediaRecorderAdapter(tauriRecordingSink),
   {
-    probe: (id: string) => invoke<RecordingHealth>('recording_probe', { id }),
+    probe: (id: string) => invoke('recording_probe', { id }),
   },
 );

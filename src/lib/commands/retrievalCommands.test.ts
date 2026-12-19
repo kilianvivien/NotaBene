@@ -5,9 +5,13 @@
  * exactly as the Ask panel did before retrieval existed — one source, no search.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { library } from '@/lib/adapters';
+import { memoryLibraryAdapter as library } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createCourse, createNote, type Note } from '@/lib/schema';
+import type { LibraryAdapter } from '@/lib/adapters/library/LibraryAdapter';
 import { gatherAskSourcesCommand } from './retrievalCommands';
+
+/** The memory adapter has no meaning reader; these tests lend it one. */
+const meaningReader = library as typeof library & Pick<LibraryAdapter, 'semanticNotes'>;
 
 function seed(
   id: string,
@@ -218,6 +222,78 @@ describe('gatherAskSourcesCommand', () => {
     expect(result.value.sources[0]!.noteId).toBe('anchor');
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it('adds a local meaning match the text search missed, in scope', async () => {
+    await library.upsertNote(seed('anchor', 'Sommaire', 'plan du cours'));
+    await library.upsertNote(seed('lecture', 'Vecteurs propres', 'un vecteur propre'));
+    await library.upsertNote(seed('spectral', 'Théorème spectral', 'diagonalisable'));
+    const spectralRow = (await library.queryNotes({ scope: 'all' })).find(
+      (note) => note.id === 'spectral',
+    )!;
+    const semanticNotes = vi.fn<NonNullable<LibraryAdapter['semanticNotes']>>(
+      async () => [{ ...spectralRow, semanticBlock: 0 }],
+    );
+    meaningReader.semanticNotes = semanticNotes;
+    try {
+      const result = await gatherAskSourcesCommand({
+        anchorNoteId: 'anchor',
+        scope: 'library',
+        question: 'quel vecteur garde sa direction ?',
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const spectral = result.value.sources.find(
+        (source) => source.noteId === 'spectral',
+      );
+      expect(spectral?.reason).toBe('meaning');
+      // The question goes whole — the reader declines an any-word query.
+      expect(semanticNotes).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: 'quel vecteur garde sa direction ?',
+          scope: 'live',
+        }),
+      );
+      expect(semanticNotes.mock.calls[0]![0]).not.toHaveProperty('textMatch');
+    } finally {
+      delete meaningReader.semanticNotes;
+    }
+  });
+
+  it('keeps text results when the meaning reader fails, and never asks it at linked scope', async () => {
+    await library.upsertNote(seed('anchor', 'Sommaire', 'plan du cours'));
+    await library.upsertNote(seed('lecture', 'Vecteurs propres', 'un vecteur propre'));
+    const semanticNotes = vi.fn<NonNullable<LibraryAdapter['semanticNotes']>>(
+      async () => {
+        throw new Error('model unavailable');
+      },
+    );
+    meaningReader.semanticNotes = semanticNotes;
+    try {
+      const wide = await gatherAskSourcesCommand({
+        anchorNoteId: 'anchor',
+        scope: 'library',
+        question: 'quel vecteur garde sa direction ?',
+      });
+      expect(wide.ok && wide.value.sources.map((source) => source.noteId)).toEqual([
+        'anchor',
+        'lecture',
+      ]);
+      semanticNotes.mockClear();
+      await gatherAskSourcesCommand({
+        anchorNoteId: 'anchor',
+        scope: 'linked',
+        question: 'quel vecteur garde sa direction ?',
+      });
+      await gatherAskSourcesCommand({
+        anchorNoteId: 'anchor',
+        scope: 'note',
+        question: 'quel vecteur garde sa direction ?',
+      });
+      expect(semanticNotes).not.toHaveBeenCalled();
+    } finally {
+      delete meaningReader.semanticNotes;
+    }
   });
 
   it('reports a missing anchor rather than answering from nothing', async () => {

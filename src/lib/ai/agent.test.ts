@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_TOOL_NAMES, type AgentDecision } from '@/lib/schema';
 import { executeToolHandler, TOOL_HANDLERS } from '@/lib/mcp/toolHandlers';
 import { providerById } from './providers';
@@ -94,6 +94,30 @@ describe('a run that meets its own work', () => {
     );
     return { carried, executed: executeTool.mock.calls.length };
   }
+
+  it('finishes a second turn after the window becomes hidden', async () => {
+    const hidden = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('visible');
+    const turns = runtime([
+      { action: 'tool', ...call('read_note') },
+      { action: 'done', outcomeAchieved: true, summary: 'Done.' },
+    ]);
+    try {
+      const executeTool = async () => {
+        hidden.mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        return { ok: true as const, value: written('v1') };
+      };
+      await expect(
+        runAgentLoop(request({ executeTool }), {}, turns),
+      ).resolves.toMatchObject({ outcomeAchieved: true });
+      expect(turns.decide).toHaveBeenCalledTimes(2);
+      expect(document.visibilityState).toBe('hidden');
+    } finally {
+      hidden.mockRestore();
+    }
+  });
 
   it('is told, on reading a note back, that the change it sees is its own', async () => {
     const read = { ok: true, value: { id: 'note-1', updatedAt: 'v2', markdown: 'x' } };
@@ -531,5 +555,52 @@ describe('in-app agent loop', () => {
     });
 
     await expect(runAgentLoop(input, {}, clock)).rejects.toBeInstanceOf(AgentBudgetError);
+  });
+});
+
+describe.each(['rust', 'typescript'])('%s agent cancellation', (loop) => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_AGENT_LOOP', loop);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('never sends a decision request for an already stopped run', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const turns = runtime([{ action: 'done', outcomeAchieved: true, summary: 'Done' }]);
+    await expect(
+      runAgentLoop(request(), { signal: controller.signal }, turns),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(turns.decide).not.toHaveBeenCalled();
+  });
+
+  it('keeps the first receipt but starts no further writes after Stop', async () => {
+    const controller = new AbortController();
+    const finish = vi.fn();
+    const executeTool = vi.fn(async () => {
+      controller.abort();
+      return { ok: true as const, value: { id: 'saved' } };
+    });
+    const turns = runtime([
+      {
+        action: 'batch',
+        calls: ['first', 'second'].map((title) => ({
+          tool: 'create_note' as const,
+          arguments: { title },
+          rationale: 'Create notes.',
+        })),
+      },
+    ]);
+    await expect(
+      runAgentLoop(
+        request({ executeTool, onToolFinish: finish }),
+        { signal: controller.signal },
+        turns,
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(executeTool).toHaveBeenCalledOnce();
+    expect(finish).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ outcome: { ok: true, value: { id: 'saved' } } }),
+    );
   });
 });

@@ -58,6 +58,7 @@ const MAX_NOTES_TEXT_BYTES: u64 = 256 * 1024 * 1024;
 #[derive(Default)]
 pub struct ImportRoots(Mutex<HashSet<PathBuf>>);
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderEntry {
@@ -68,6 +69,7 @@ pub struct FolderEntry {
     created_at: Option<String>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderSkip {
@@ -76,6 +78,7 @@ pub struct FolderSkip {
     reason: &'static str,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderManifest {
@@ -116,12 +119,14 @@ impl FolderImportCancel {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 pub struct NotesProgress {
     done: usize,
     total: usize,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderNotes {
@@ -132,6 +137,7 @@ pub struct FolderNotes {
     scan: sources::folder::FolderScan,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderFile {

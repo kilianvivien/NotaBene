@@ -1,0 +1,6319 @@
+[
+ {
+  "tool": "define",
+  "args": {
+   "term": "  entropy "
+  },
+  "error": null,
+  "value": {
+   "term": "entropy",
+   "context": "",
+   "noteTitle": ""
+  }
+ },
+ {
+  "tool": "define",
+  "args": {
+   "term": " ",
+   "noteTitle": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — term: Too small: expected string to have >=1 characters; noteTitle: Too big: expected string to have <=300 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "term"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 300,
+     "inclusive": true,
+     "path": [
+      "noteTitle"
+     ],
+     "message": "Too big: expected string to have <=300 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "generate_flashcards",
+  "args": {
+   "noteIds": [
+    "a"
+   ],
+   "target": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   }
+  },
+  "error": null,
+  "value": {
+   "noteIds": [
+    "a"
+   ],
+   "style": "mixed",
+   "count": 12,
+   "target": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   }
+  }
+ },
+ {
+  "tool": "generate_flashcards",
+  "args": {
+   "noteIds": [
+    ""
+   ],
+   "style": "bad",
+   "count": 0,
+   "target": {
+    "noteId": "",
+    "baseUpdatedAt": "x"
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds.0: Too small: expected string to have >=1 characters; style: Invalid option: expected one of \"basic\"|\"cloze\"|\"mixed\"; count: Too small: expected number to be >=1",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds",
+      0
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "basic",
+      "cloze",
+      "mixed"
+     ],
+     "path": [
+      "style"
+     ],
+     "message": "Invalid option: expected one of \"basic\"|\"cloze\"|\"mixed\""
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "count"
+     ],
+     "message": "Too small: expected number to be >=1"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "target",
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "target",
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "synthesize_notes",
+  "args": {
+   "noteIds": [
+    "a"
+   ],
+   "title": "  Summary  "
+  },
+  "error": null,
+  "value": {
+   "noteIds": [
+    "a"
+   ],
+   "title": "Summary",
+   "style": "summary"
+  }
+ },
+ {
+  "tool": "synthesize_notes",
+  "args": {
+   "noteIds": [],
+   "title": " ",
+   "style": "bad"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds: Too small: expected array to have >=1 items; title: Too small: expected string to have >=1 characters; style: Invalid option: expected one of \"summary\"|\"revision\"|\"outline\"|\"qa\"|\"glossary\"|\"custom\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "summary",
+      "revision",
+      "outline",
+      "qa",
+      "glossary",
+      "custom"
+     ],
+     "path": [
+      "style"
+     ],
+     "message": "Invalid option: expected one of \"summary\"|\"revision\"|\"outline\"|\"qa\"|\"glossary\"|\"custom\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "visualize_note",
+  "args": {
+   "noteId": "a",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z"
+  },
+  "error": null,
+  "value": {
+   "noteId": "a",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "kind": "mindmap",
+   "imageOccurrence": 0,
+   "placement": "after"
+  }
+ },
+ {
+  "tool": "visualize_note",
+  "args": {
+   "noteId": "",
+   "baseUpdatedAt": "x",
+   "kind": "bad",
+   "imageOccurrence": 1001,
+   "placement": "bad"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; kind: Invalid option: expected one of \"mindmap\"|\"diagram\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "mindmap",
+      "diagram"
+     ],
+     "path": [
+      "kind"
+     ],
+     "message": "Invalid option: expected one of \"mindmap\"|\"diagram\""
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 1000,
+     "inclusive": true,
+     "path": [
+      "imageOccurrence"
+     ],
+     "message": "Too big: expected number to be <=1000"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "after",
+      "replace"
+     ],
+     "path": [
+      "placement"
+     ],
+     "message": "Invalid option: expected one of \"after\"|\"replace\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "review_lecture",
+  "args": {
+   "noteId": "a"
+  },
+  "error": null,
+  "value": {
+   "noteId": "a"
+  }
+ },
+ {
+  "tool": "review_lecture",
+  "args": {
+   "noteId": "",
+   "attachmentId": "",
+   "kinds": [
+    "unknown"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; attachmentId: Too small: expected string to have >=1 characters — call list_annotations on the note for its attachments’ ids; kinds.0: Invalid option: expected one of \"missed\"|\"stressed\"|\"task\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "attachmentId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "missed",
+      "stressed",
+      "task"
+     ],
+     "path": [
+      "kinds",
+      0
+     ],
+     "message": "Invalid option: expected one of \"missed\"|\"stressed\"|\"task\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "export_notes",
+  "args": {
+   "noteIds": [],
+   "format": "text",
+   "fileName": "",
+   "layout": "bad"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds: Too small: expected array to have >=1 items; format: Invalid option: expected one of \"markdown\"|\"html\"|\"pdf\"|\"docx\"; fileName: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "markdown",
+      "html",
+      "pdf",
+      "docx"
+     ],
+     "path": [
+      "format"
+     ],
+     "message": "Invalid option: expected one of \"markdown\"|\"html\"|\"pdf\"|\"docx\""
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "fileName"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "combined",
+      "separate"
+     ],
+     "path": [
+      "layout"
+     ],
+     "message": "Invalid option: expected one of \"combined\"|\"separate\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "export_notes",
+  "args": {
+   "noteIds": [
+    "n"
+   ],
+   "format": "docx",
+   "fileName": "Lecture.docx"
+  },
+  "error": null,
+  "value": {
+   "noteIds": [
+    "n"
+   ],
+   "format": "docx",
+   "fileName": "Lecture.docx",
+   "layout": "combined",
+   "includeToc": true
+  }
+ },
+ {
+  "tool": "merge_notes",
+  "args": {
+   "notes": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes: Too small: expected array to have >=1 items; notes: choose at least two notes to merge",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    },
+    {
+     "code": "custom",
+     "path": [
+      "notes"
+     ],
+     "message": "choose at least two notes to merge"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "merge_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    }
+   ],
+   "sourceFate": "delete"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes.0.noteId: Too small: expected string to have >=1 characters; notes.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; sourceFate: Invalid option: expected one of \"keep\"|\"archive\"|\"trash\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes",
+      0,
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "notes",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "keep",
+      "archive",
+      "trash"
+     ],
+     "path": [
+      "sourceFate"
+     ],
+     "message": "Invalid option: expected one of \"keep\"|\"archive\"|\"trash\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "merge_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "a",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    },
+    {
+     "noteId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "notes": [
+    {
+     "noteId": "a",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    },
+    {
+     "noteId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ],
+   "sourceFate": "keep"
+  }
+ },
+ {
+  "tool": "link_mentions",
+  "args": {
+   "links": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — links: Too small: expected array to have >=1 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "links"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "link_mentions",
+  "args": {
+   "links": [
+    {
+     "sourceId": "",
+     "targetId": "",
+     "baseUpdatedAt": "x"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — links.0.sourceId: Too small: expected string to have >=1 characters; links.0.targetId: Too small: expected string to have >=1 characters; links.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "links",
+      0,
+      "sourceId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "links",
+      0,
+      "targetId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "links",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "link_mentions",
+  "args": {
+   "links": [
+    {
+     "sourceId": "a",
+     "targetId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "links": [
+    {
+     "sourceId": "a",
+     "targetId": "b",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_notes",
+  "args": {
+   "scope": "all",
+   "limit": 0
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — scope: Invalid option: expected one of \"live\"|\"archived\"|\"trashed\"; limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "live",
+      "archived",
+      "trashed"
+     ],
+     "path": [
+      "scope"
+     ],
+     "message": "Invalid option: expected one of \"live\"|\"archived\"|\"trashed\""
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_notes",
+  "args": {
+   "limit": 501
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — limit: Too big: expected number to be <=500",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=500"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "search_notes",
+  "args": {
+   "query": "",
+   "limit": 201
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — query: Too small: expected string to have >=1 characters; limit: Too big: expected number to be <=200",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "query"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 200,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=200"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_note",
+  "args": {
+   "noteId": "",
+   "format": "html"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; format: Invalid option: expected one of \"json\"|\"markdown\"|\"blocks\"|\"both\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "json",
+      "markdown",
+      "blocks",
+      "both"
+     ],
+     "path": [
+      "format"
+     ],
+     "message": "Invalid option: expected one of \"json\"|\"markdown\"|\"blocks\"|\"both\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {},
+  "error": null,
+  "value": {
+   "scope": "live",
+   "sort": "due",
+   "limit": 200,
+   "offset": 0
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "status": [
+    "todo",
+    "bogus",
+    "x"
+   ],
+   "courseId": null,
+   "parentId": null
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — status.1: Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\"; status.2: Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\"",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "todo",
+      "inProgress",
+      "done"
+     ],
+     "path": [
+      "status",
+      1
+     ],
+     "message": "Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\""
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "todo",
+      "inProgress",
+      "done"
+     ],
+     "path": [
+      "status",
+      2
+     ],
+     "message": "Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "scope": "x",
+   "sort": "y",
+   "limit": 0,
+   "offset": -1
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — scope: Invalid option: expected one of \"live\"|\"trashed\"|\"all\"; sort: Invalid option: expected one of \"due\"|\"created\"|\"updated\"|\"priority\"|\"manual\"; limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "live",
+      "trashed",
+      "all"
+     ],
+     "path": [
+      "scope"
+     ],
+     "message": "Invalid option: expected one of \"live\"|\"trashed\"|\"all\""
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "due",
+      "created",
+      "updated",
+      "priority",
+      "manual"
+     ],
+     "path": [
+      "sort"
+     ],
+     "message": "Invalid option: expected one of \"due\"|\"created\"|\"updated\"|\"priority\"|\"manual\""
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": true,
+     "path": [
+      "offset"
+     ],
+     "message": "Too small: expected number to be >=0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "limit": 501,
+   "dueBefore": "soon"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime; limit: Too big: expected number to be <=500",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=500"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "limit": -3
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-10-05T10:00Z"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-02-30T10:00:00Z"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-10-05T10:00:00"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueBefore: Invalid ISO datetime",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "dueBefore"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2026-10-05T10:00:00+02:00",
+   "scope": "all",
+   "sort": "manual"
+  },
+  "error": null,
+  "value": {
+   "dueBefore": "2026-10-05T10:00:00+02:00",
+   "scope": "all",
+   "sort": "manual",
+   "limit": 200,
+   "offset": 0
+  }
+ },
+ {
+  "tool": "list_tasks",
+  "args": {
+   "dueBefore": "2028-02-29T10:00:00.123456Z"
+  },
+  "error": null,
+  "value": {
+   "dueBefore": "2028-02-29T10:00:00.123456Z",
+   "scope": "live",
+   "sort": "due",
+   "limit": 200,
+   "offset": 0
+  }
+ },
+ {
+  "tool": "list_versions",
+  "args": {
+   "noteId": "",
+   "limit": 101
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; limit: Too big: expected number to be <=100",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 100,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_versions",
+  "args": {
+   "noteId": "n",
+   "limit": 0
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — limit: Too small: expected number to be >0",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [
+      "limit"
+     ],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_version",
+  "args": {
+   "noteId": "",
+   "versionId": "",
+   "format": "json"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; versionId: Too small: expected string to have >=1 characters; format: Invalid option: expected one of \"markdown\"|\"blocks\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "versionId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "markdown",
+      "blocks"
+     ],
+     "path": [
+      "format"
+     ],
+     "message": "Invalid option: expected one of \"markdown\"|\"blocks\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_version",
+  "args": {
+   "noteId": "n",
+   "versionId": "v",
+   "format": "blocks"
+  },
+  "error": null,
+  "value": {
+   "noteId": "n",
+   "versionId": "v",
+   "format": "blocks"
+  }
+ },
+ {
+  "tool": "list_annotations",
+  "args": {
+   "noteId": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "",
+   "attachmentId": "",
+   "maxChars": 5
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; attachmentId: Too small: expected string to have >=1 characters — call list_annotations on the note for its attachments’ ids; maxChars: Too small: expected number to be >=1000",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "attachmentId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1000,
+     "inclusive": true,
+     "path": [
+      "maxChars"
+     ],
+     "message": "Too small: expected number to be >=1000"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "a",
+   "attachmentId": "b",
+   "maxChars": 60001
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — maxChars: Too big: expected number to be <=60000",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 60000,
+     "inclusive": true,
+     "path": [
+      "maxChars"
+     ],
+     "message": "Too big: expected number to be <=60000"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "a",
+   "attachmentId": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — attachmentId: Too small: expected string to have >=1 characters — call list_annotations on the note for its attachments’ ids",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "attachmentId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "read_attachment",
+  "args": {
+   "noteId": "a",
+   "attachmentId": "b",
+   "offset": 12,
+   "maxChars": 1000
+  },
+  "error": null,
+  "value": {
+   "noteId": "a",
+   "attachmentId": "b",
+   "offset": 12,
+   "maxChars": 1000
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {},
+  "error": null,
+  "value": {
+   "limit": 100
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {
+   "noteIds": [
+    "a",
+    ""
+   ],
+   "courseId": "",
+   "limit": 501
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds.1: Too small: expected string to have >=1 characters; courseId: Too small: expected string to have >=1 characters; limit: Too big: expected number to be <=500",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds",
+      1
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "courseId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=500"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "find_mentions",
+  "args": {
+   "noteIds": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds: Too big: expected array to have <=500 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "noteIds"
+     ],
+     "message": "Too big: expected array to have <=500 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "",
+   "courseId": "",
+   "noteIds": [
+    ""
+   ],
+   "limit": 101
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; courseId: Too small: expected string to have >=1 characters; noteIds.0: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "courseId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteIds",
+      0
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 100,
+     "inclusive": true,
+     "path": [
+      "limit"
+     ],
+     "message": "Too big: expected number to be <=100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "find_related",
+  "args": {
+   "noteId": "n",
+   "noteIds": [
+    "a"
+   ],
+   "limit": 100
+  },
+  "error": null,
+  "value": {
+   "noteId": "n",
+   "noteIds": [
+    "a"
+   ],
+   "limit": 100
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "  Essay  "
+  },
+  "error": null,
+  "value": {
+   "title": "Essay"
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "   "
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — title: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — title: Too big: expected string to have <=500 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too big: expected string to have <=500 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "details": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "status": "no",
+   "priority": "urgent"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — details: Too big: expected string to have <=10000 characters; status: Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\"; priority: Invalid option: expected one of \"none\"|\"low\"|\"medium\"|\"high\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 10000,
+     "inclusive": true,
+     "path": [
+      "details"
+     ],
+     "message": "Too big: expected string to have <=10000 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "todo",
+      "inProgress",
+      "done"
+     ],
+     "path": [
+      "status"
+     ],
+     "message": "Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\""
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "none",
+      "low",
+      "medium",
+      "high"
+     ],
+     "path": [
+      "priority"
+     ],
+     "message": "Invalid option: expected one of \"none\"|\"low\"|\"medium\"|\"high\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-10-05",
+   "remindAt": "2026-10-04T18:00"
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "dueAt": "2026-10-04T22:00:00.000Z",
+   "remindAt": "2026-10-04T16:00:00.000Z"
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-10-05T14:00:30.5"
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "dueAt": "2026-10-05T12:00:30.000Z"
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-03-29T02:30"
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "dueAt": "2026-03-29T01:30:00.000Z"
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-10-25T02:30"
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "dueAt": "2026-10-25T00:30:00.000Z"
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-02-30"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueAt: 2026-02-30 is not a real date",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "message": "2026-02-30 is not a real date",
+     "path": [
+      "dueAt"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-10-05T25:00"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueAt: 2026-10-05T25:00 is not a real date",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "message": "2026-10-05T25:00 is not a real date",
+     "path": [
+      "dueAt"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-10-05T10:75"
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "dueAt": "2026-10-05T09:15:00.000Z"
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "2026-10-05T10:00:00+02:00"
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "dueAt": "2026-10-05T08:00:00.000Z"
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": "next friday"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueAt: Invalid input",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "origin": "string",
+        "code": "invalid_format",
+        "format": "datetime",
+        "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+        "path": [],
+        "message": "Invalid ISO datetime"
+       }
+      ],
+      [
+       {
+        "origin": "string",
+        "code": "invalid_format",
+        "format": "regex",
+        "pattern": "/^\\d{4}-\\d{2}-\\d{2}$/",
+        "path": [],
+        "message": "Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}$/"
+       }
+      ],
+      [
+       {
+        "origin": "string",
+        "code": "invalid_format",
+        "format": "regex",
+        "pattern": "/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?$/",
+        "path": [],
+        "message": "Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?$/"
+       }
+      ]
+     ],
+     "path": [
+      "dueAt"
+     ],
+     "message": "Invalid input"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "dueAt": null,
+   "remindAt": null,
+   "courseId": null,
+   "parentId": null,
+   "recurrence": null
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "courseId": null,
+   "parentId": null,
+   "dueAt": null,
+   "remindAt": null,
+   "recurrence": null
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "recurrence": {
+    "freq": "weekly"
+   },
+   "noteIds": [
+    ""
+   ]
+  },
+  "error": null,
+  "value": {
+   "title": "a",
+   "recurrence": {
+    "freq": "weekly",
+    "interval": 1,
+    "weekdays": []
+   },
+   "noteIds": [
+    ""
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "recurrence": {
+    "freq": "yearly",
+    "interval": 0,
+    "weekdays": [
+     7,
+     -1
+    ]
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — recurrence.freq: Invalid option: expected one of \"daily\"|\"weekly\"|\"monthly\"; recurrence.interval: Too small: expected number to be >=1; recurrence.weekdays.0: Too big: expected number to be <=6",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "daily",
+      "weekly",
+      "monthly"
+     ],
+     "path": [
+      "recurrence",
+      "freq"
+     ],
+     "message": "Invalid option: expected one of \"daily\"|\"weekly\"|\"monthly\""
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "recurrence",
+      "interval"
+     ],
+     "message": "Too small: expected number to be >=1"
+    },
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 6,
+     "inclusive": true,
+     "path": [
+      "recurrence",
+      "weekdays",
+      0
+     ],
+     "message": "Too big: expected number to be <=6"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": true,
+     "path": [
+      "recurrence",
+      "weekdays",
+      1
+     ],
+     "message": "Too small: expected number to be >=0"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_task",
+  "args": {
+   "title": "a",
+   "noteIds": [
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n",
+    "n"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteIds: Too big: expected array to have <=100 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 100,
+     "inclusive": true,
+     "path": [
+      "noteIds"
+     ],
+     "message": "Too big: expected array to have <=100 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "",
+   "baseUpdatedAt": "yesterday",
+   "title": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — taskId: Too small: expected string to have >=1 characters; baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; title: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "taskId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "details": "x",
+   "appendDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — details cannot be combined with prependDetails or appendDetails",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "details cannot be combined with prependDetails or appendDetails"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "",
+   "details": "x",
+   "prependDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — taskId: Too small: expected string to have >=1 characters; details cannot be combined with prependDetails or appendDetails",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "taskId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "details cannot be combined with prependDetails or appendDetails"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "status": "bad",
+   "details": "x",
+   "appendDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — status: Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\"",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "todo",
+      "inProgress",
+      "done"
+     ],
+     "path": [
+      "status"
+     ],
+     "message": "Invalid option: expected one of \"todo\"|\"inProgress\"|\"done\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "dueAt": "2026-02-30",
+   "details": "x",
+   "appendDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueAt: 2026-02-30 is not a real date",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "message": "2026-02-30 is not a real date",
+     "path": [
+      "dueAt"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "dueAt": "soon",
+   "details": "x",
+   "appendDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — dueAt: Invalid input",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "origin": "string",
+        "code": "invalid_format",
+        "format": "datetime",
+        "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+        "path": [],
+        "message": "Invalid ISO datetime"
+       }
+      ],
+      [
+       {
+        "origin": "string",
+        "code": "invalid_format",
+        "format": "regex",
+        "pattern": "/^\\d{4}-\\d{2}-\\d{2}$/",
+        "path": [],
+        "message": "Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}$/"
+       }
+      ],
+      [
+       {
+        "origin": "string",
+        "code": "invalid_format",
+        "format": "regex",
+        "pattern": "/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?$/",
+        "path": [],
+        "message": "Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?$/"
+       }
+      ]
+     ],
+     "path": [
+      "dueAt"
+     ],
+     "message": "Invalid input"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "baseUpdatedAt": "x",
+   "details": "x",
+   "appendDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; details cannot be combined with prependDetails or appendDetails",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "details cannot be combined with prependDetails or appendDetails"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "recurrence": {
+    "freq": "weekly",
+    "interval": 0
+   },
+   "details": "x",
+   "appendDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — recurrence.interval: Too small: expected number to be >=1; details cannot be combined with prependDetails or appendDetails",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "recurrence",
+      "interval"
+     ],
+     "message": "Too small: expected number to be >=1"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "details cannot be combined with prependDetails or appendDetails"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "recurrence": {
+    "freq": "hourly"
+   },
+   "details": "x",
+   "appendDetails": "y"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — recurrence.freq: Invalid option: expected one of \"daily\"|\"weekly\"|\"monthly\"",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "daily",
+      "weekly",
+      "monthly"
+     ],
+     "path": [
+      "recurrence",
+      "freq"
+     ],
+     "message": "Invalid option: expected one of \"daily\"|\"weekly\"|\"monthly\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "trashed": true
+  },
+  "error": null,
+  "value": {
+   "taskId": "t",
+   "trashed": true
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "dueAt": "2026-10-05",
+   "recurrence": {
+    "freq": "monthly",
+    "interval": 53
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — recurrence.interval: Too big: expected number to be <=52",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 52,
+     "inclusive": true,
+     "path": [
+      "recurrence",
+      "interval"
+     ],
+     "message": "Too big: expected number to be <=52"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_task",
+  "args": {
+   "taskId": "t",
+   "baseUpdatedAt": "2026-12-15T12:00:00.000Z",
+   "prependDetails": "a",
+   "appendDetails": "b",
+   "courseId": null
+  },
+  "error": null,
+  "value": {
+   "taskId": "t",
+   "baseUpdatedAt": "2026-12-15T12:00:00.000Z",
+   "prependDetails": "a",
+   "appendDetails": "b",
+   "courseId": null
+  }
+ },
+ {
+  "tool": "complete_task",
+  "args": {
+   "taskId": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — taskId: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "taskId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "complete_task",
+  "args": {
+   "taskId": "t"
+  },
+  "error": null,
+  "value": {
+   "taskId": "t",
+   "done": true
+  }
+ },
+ {
+  "tool": "complete_task",
+  "args": {
+   "taskId": "t",
+   "done": false,
+   "baseUpdatedAt": "x"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "link_task_note",
+  "args": {
+   "taskId": "",
+   "noteId": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — taskId: Too small: expected string to have >=1 characters; noteId: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "taskId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "link_task_note",
+  "args": {
+   "taskId": "t",
+   "noteId": "n"
+  },
+  "error": null,
+  "value": {
+   "taskId": "t",
+   "noteId": "n",
+   "linked": true
+  }
+ },
+ {
+  "tool": "trash_notes",
+  "args": {
+   "notes": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes: Too small: expected array to have >=1 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "trash_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes.0.noteId: Too small: expected string to have >=1 characters; notes.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes",
+      0,
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "notes",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "trash_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "notes": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "trash_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    },
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes: Too big: expected array to have <=500 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "notes"
+     ],
+     "message": "Too big: expected array to have <=500 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "restore_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "notes",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "archive_notes",
+  "args": {
+   "notes": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes: Too small: expected array to have >=1 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "archive_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "notes": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ],
+   "archived": true
+  }
+ },
+ {
+  "tool": "archive_notes",
+  "args": {
+   "notes": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ],
+   "archived": false
+  },
+  "error": null,
+  "value": {
+   "notes": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z"
+    }
+   ],
+   "archived": false
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {},
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "noteId": "n",
+   "add": [
+    "exam"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "add": [
+    "topic:limits"
+   ]
+  },
+  "error": null,
+  "value": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "add": [
+    "topic:limits"
+   ],
+   "remove": [],
+   "rename": []
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "notes": [],
+   "add": [
+    "x"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "notes": [
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x"
+    }
+   ],
+   "remove": [
+    "t"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — notes.0.noteId: Too small: expected string to have >=1 characters; notes.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "notes",
+      0,
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "notes",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "rename": [
+    {
+     "tagId": "t",
+     "name": " topic:Thermo ",
+     "namespace": "topic"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "add": [],
+   "remove": [],
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "Thermo",
+     "namespace": "topic"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "topic:",
+     "namespace": "topic"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "add": [],
+   "remove": [],
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "topic:",
+     "namespace": "topic"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "null:x",
+     "namespace": null
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "add": [],
+   "remove": [],
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "x",
+     "namespace": null
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "rename": [
+    {
+     "tagId": "",
+     "name": "  ",
+     "namespace": "bogus"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — rename.0.tagId: Too small: expected string to have >=1 characters; rename.0.name: Too small: expected string to have >=1 characters; rename.0.namespace: Invalid option: expected one of \"topic\"|\"prof\"|\"semester\"|\"exam\"|\"type\"|\"author\"|\"source\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "rename",
+      0,
+      "tagId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "rename",
+      0,
+      "name"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "topic",
+      "prof",
+      "semester",
+      "exam",
+      "type",
+      "author",
+      "source"
+     ],
+     "path": [
+      "rename",
+      0,
+      "namespace"
+     ],
+     "message": "Invalid option: expected one of \"topic\"|\"prof\"|\"semester\"|\"exam\"|\"type\"|\"author\"|\"source\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "namespace": 3
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — rename.0.name: Too big: expected string to have <=100 characters; rename.0.namespace: Invalid option: expected one of \"topic\"|\"prof\"|\"semester\"|\"exam\"|\"type\"|\"author\"|\"source\"",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 100,
+     "inclusive": true,
+     "path": [
+      "rename",
+      0,
+      "name"
+     ],
+     "message": "Too big: expected string to have <=100 characters"
+    },
+    {
+     "code": "invalid_value",
+     "values": [
+      "topic",
+      "prof",
+      "semester",
+      "exam",
+      "type",
+      "author",
+      "source"
+     ],
+     "path": [
+      "rename",
+      0,
+      "namespace"
+     ],
+     "message": "Invalid option: expected one of \"topic\"|\"prof\"|\"semester\"|\"exam\"|\"type\"|\"author\"|\"source\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "add": [
+    "x"
+   ],
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "namespace": null
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — rename.0.name: Too big: expected string to have <=100 characters; nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 100,
+     "inclusive": true,
+     "path": [
+      "rename",
+      0,
+      "name"
+     ],
+     "message": "Too big: expected string to have <=100 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "add": [
+    "x"
+   ],
+   "rename": [
+    {
+     "tagId": "t",
+     "name": "n",
+     "namespace": "bogus"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — rename.0.namespace: Invalid option: expected one of \"topic\"|\"prof\"|\"semester\"|\"exam\"|\"type\"|\"author\"|\"source\"",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "topic",
+      "prof",
+      "semester",
+      "exam",
+      "type",
+      "author",
+      "source"
+     ],
+     "path": [
+      "rename",
+      0,
+      "namespace"
+     ],
+     "message": "Invalid option: expected one of \"topic\"|\"prof\"|\"semester\"|\"exam\"|\"type\"|\"author\"|\"source\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "manage_tags",
+  "args": {
+   "add": [
+    "x"
+   ],
+   "rename": [
+    {
+     "tagId": "",
+     "name": "n",
+     "namespace": null
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — rename.0.tagId: Too small: expected string to have >=1 characters; nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "rename",
+      0,
+      "tagId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change, or no notes to change: add or remove tags on notes [{noteId, baseUpdatedAt}] from a read, list or search (or noteId with baseUpdatedAt), or rename [{tagId, name, namespace}]; only a rename may omit the notes"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "",
+   "baseUpdatedAt": "x"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — noteId: Too small: expected string to have >=1 characters; baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "nothing to change: pass the edit itself — appendMarkdown, prependMarkdown, patches, markdown, title, or a move"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00+01:00",
+   "appendMarkdown": "x"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "markdown": "# A",
+   "appendMarkdown": "b",
+   "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — title: Too big: expected string to have <=500 characters; delta body edits cannot be combined with markdown or doc",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too big: expected string to have <=500 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "delta body edits cannot be combined with markdown or doc"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "markdown": "# A",
+   "doc": {
+    "type": "doc",
+    "content": [
+     {
+      "type": "paragraph"
+     }
+    ]
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — supply markdown or doc, not both",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "supply markdown or doc, not both"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": []
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — patches: Too small: expected array to have >=1 items",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "patches"
+     ],
+     "message": "Too small: expected array to have >=1 items"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 0,
+     "action": "replace",
+     "markdown": "  "
+    },
+    {
+     "index": 1,
+     "action": "insert"
+    },
+    {
+     "index": 2,
+     "action": "remove"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — patches.0.markdown: replace requires markdown; patches.1.markdown: insert requires markdown",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [
+      "patches",
+      0,
+      "markdown"
+     ],
+     "message": "replace requires markdown"
+    },
+    {
+     "code": "custom",
+     "path": [
+      "patches",
+      1,
+      "markdown"
+     ],
+     "message": "insert requires markdown"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 0,
+     "action": "move"
+    }
+   ],
+   "markdown": "x"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — patches.0.action: Invalid option: expected one of \"insert\"|\"replace\"|\"remove\"",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "insert",
+      "replace",
+      "remove"
+     ],
+     "path": [
+      "patches",
+      0,
+      "action"
+     ],
+     "message": "Invalid option: expected one of \"insert\"|\"replace\"|\"remove\""
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 3,
+     "action": "insert",
+     "markdown": "New."
+    }
+   ],
+   "courseId": null,
+   "sectionId": "s",
+   "archived": false
+  },
+  "error": null,
+  "value": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "patches": [
+    {
+     "index": 3,
+     "action": "insert",
+     "markdown": "New."
+    }
+   ],
+   "courseId": null,
+   "sectionId": "s",
+   "archived": false
+  }
+ },
+ {
+  "tool": "update_note",
+  "args": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "doc": {
+    "type": "doc",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "a"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "error": null,
+  "value": {
+   "noteId": "n",
+   "baseUpdatedAt": "2026-12-15T12:00:00Z",
+   "doc": {
+    "type": "doc",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "a"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {},
+  "error": null,
+  "value": {}
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "markdown": "a",
+   "doc": {
+    "type": "doc",
+    "content": []
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — title: Too big: expected string to have <=500 characters; supply markdown or doc, not both",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 500,
+     "inclusive": true,
+     "path": [
+      "title"
+     ],
+     "message": "Too big: expected string to have <=500 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "supply markdown or doc, not both"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "appendMarkdown": "x",
+   "tags": [
+    "topic:a"
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — prependMarkdown and appendMarkdown require copyFrom",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "prependMarkdown and appendMarkdown require copyFrom"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "copyFrom": {
+    "noteId": "",
+    "baseUpdatedAt": "x"
+   },
+   "markdown": "a",
+   "prependMarkdown": "p"
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — copyFrom.noteId: Too small: expected string to have >=1 characters; copyFrom.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; copyFrom cannot be combined with markdown or doc",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "copyFrom",
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "copyFrom",
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "copyFrom cannot be combined with markdown or doc"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "title": "Copy",
+   "courseId": "c",
+   "copyFrom": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   },
+   "prependMarkdown": "## Summary"
+  },
+  "error": null,
+  "value": {
+   "title": "Copy",
+   "courseId": "c",
+   "copyFrom": {
+    "noteId": "n",
+    "baseUpdatedAt": "2026-12-15T12:00:00Z"
+   },
+   "prependMarkdown": "## Summary"
+  }
+ },
+ {
+  "tool": "create_note",
+  "args": {
+   "title": "Plain",
+   "markdown": "# Hello",
+   "sectionId": "s",
+   "tags": []
+  },
+  "error": null,
+  "value": {
+   "title": "Plain",
+   "sectionId": "s",
+   "markdown": "# Hello",
+   "tags": []
+  }
+ },
+ {
+  "tool": "create_course",
+  "args": {
+   "name": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — name: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "name"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_course",
+  "args": {
+   "name": "Calculus",
+   "professor": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+   "semester": ""
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — professor: Too big: expected string to have <=200 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 200,
+     "inclusive": true,
+     "path": [
+      "professor"
+     ],
+     "message": "Too big: expected string to have <=200 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_course",
+  "args": {
+   "name": " Calculus ",
+   "semester": "Fall"
+  },
+  "error": null,
+  "value": {
+   "name": " Calculus ",
+   "semester": "Fall"
+  }
+ },
+ {
+  "tool": "organize",
+  "args": {},
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — createSection or at least one move is required",
+   "recoverable": true,
+   "details": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "createSection or at least one move is required"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "organize",
+  "args": {
+   "createSection": {
+    "courseId": "",
+    "name": "  "
+   }
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — createSection.courseId: Too small: expected string to have >=1 characters; createSection.name: Too small: expected string to have >=1 characters",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "createSection",
+      "courseId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "createSection",
+      "name"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "organize",
+  "args": {
+   "createSection": {
+    "courseId": "c",
+    "name": " Week 1 "
+   }
+  },
+  "error": null,
+  "value": {
+   "createSection": {
+    "courseId": "c",
+    "name": "Week 1"
+   },
+   "moves": []
+  }
+ },
+ {
+  "tool": "organize",
+  "args": {
+   "moves": [
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x",
+     "courseId": 4,
+     "sectionId": null
+    },
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z",
+     "courseId": null,
+     "sectionId": []
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — moves.0.noteId: Too small: expected string to have >=1 characters; moves.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written; moves.0.courseId: Invalid input: expected string, received number",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "moves",
+      0,
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "moves",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "moves",
+      0,
+      "courseId"
+     ],
+     "message": "Invalid input: expected string, received number"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "moves",
+      1,
+      "sectionId"
+     ],
+     "message": "Invalid input: expected string, received array"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "organize",
+  "args": {
+   "moves": [
+    {
+     "noteId": "",
+     "baseUpdatedAt": "x",
+     "courseId": "c",
+     "sectionId": "new"
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_input",
+   "message": "invalid arguments — moves.0.noteId: Too small: expected string to have >=1 characters; moves.0.baseUpdatedAt: Invalid ISO datetime — pass the updatedAt you were given when you last read, listed or changed it, exactly as it was written",
+   "recoverable": true,
+   "details": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [
+      "moves",
+      0,
+      "noteId"
+     ],
+     "message": "Too small: expected string to have >=1 characters"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [
+      "moves",
+      0,
+      "baseUpdatedAt"
+     ],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "organize",
+  "args": {
+   "createSection": {
+    "courseId": "c",
+    "name": "Week 2"
+   },
+   "moves": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z",
+     "courseId": "c",
+     "sectionId": "new"
+    }
+   ]
+  },
+  "error": null,
+  "value": {
+   "createSection": {
+    "courseId": "c",
+    "name": "Week 2"
+   },
+   "moves": [
+    {
+     "noteId": "n",
+     "baseUpdatedAt": "2026-12-15T12:00:00Z",
+     "courseId": "c",
+     "sectionId": "new"
+    }
+   ]
+  }
+ }
+]

@@ -24,6 +24,9 @@ import {
   StickyNote,
   type LucideIcon,
 } from 'lucide-react';
+import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
+import { WebSources } from './WebSearch';
+import { useWebSearch } from './useWebSearch';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassPopupButton } from '@/components/glass';
@@ -78,6 +81,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
   const availability = useAiAvailability('ask');
 
   const knowledge = mode === 'knowledge';
+  const web = useWebSearch(availability, running, knowledge);
   const [question, setQuestion] = useState('');
   const [error, setError] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
@@ -111,6 +115,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
         scope,
         mode,
         question: asked,
+        ...(web.consume() && { webSearch: true }),
         history: thread.turns,
       },
       {
@@ -125,6 +130,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
         role: 'assistant',
         content: result.value.answer,
         sources: result.value.sources,
+        webSources: result.value.webSources,
         droppedCount: result.value.droppedCount,
       });
       return;
@@ -146,9 +152,9 @@ export function AskPanel({ noteId }: { noteId: string }) {
   }
 
   /** A citation is a way back into the note, which is the point of showing it. */
-  async function openSource(sourceNoteId: string) {
-    selectNote(sourceNoteId);
-    await useEditorStore.getState().openNote(sourceNoteId);
+  async function openSource(source: NonNullable<AskTurn['sources']>[number]) {
+    selectNote(source.noteId);
+    await openSearchHitCommand({ id: source.noteId, anchor: source.moment?.anchor });
   }
 
   async function saveAnswer(answer: string, forQuestion: string) {
@@ -220,6 +226,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
               content={turn.content}
               mode={mode}
               sources={turn.sources}
+              webSources={turn.webSources}
               droppedCount={turn.droppedCount}
               onOpenSource={openSource}
               onSave={
@@ -271,26 +278,32 @@ export function AskPanel({ noteId }: { noteId: string }) {
           // governs the next answer as the scope does, and its name and
           // meaning are in the tooltip.
           options={
-            <button
-              type="button"
-              role="switch"
-              aria-checked={knowledge}
-              aria-label={`${t('ai.askMode')}: ${t(`ai.askMode${knowledge ? 'Knowledge' : 'Note'}`)}`}
-              title={`${t('ai.askModeSwitch')} — ${t(`ai.askIntro_${mode}`)}`}
-              disabled={running}
-              onClick={() => setAskMode(knowledge ? 'note' : 'knowledge')}
-              className={cn(
-                'grid size-6 shrink-0 place-items-center rounded-full',
-                'transition-colors duration-[var(--nb-t-fast)]',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-                knowledge
-                  ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
-                  : 'text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2',
-              )}
-            >
-              <Globe size={13} aria-hidden />
-            </button>
+            <>
+              {web.control}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={knowledge}
+                aria-label={`${t('ai.askMode')}: ${t(`ai.askMode${knowledge ? 'Knowledge' : 'Note'}`)}`}
+                title={`${t('ai.askModeSwitch')} — ${t(`ai.askIntro_${mode}`)}`}
+                disabled={running}
+                onClick={() => {
+                  web.consume();
+                  setAskMode(knowledge ? 'note' : 'knowledge');
+                }}
+                className={cn(
+                  'grid size-6 shrink-0 place-items-center rounded-full',
+                  'transition-colors duration-[var(--nb-t-fast)]',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
+                  'disabled:cursor-not-allowed disabled:opacity-50',
+                  knowledge
+                    ? 'bg-[var(--nb-accent-soft)] text-[var(--nb-accent)]'
+                    : 'text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text-2',
+                )}
+              >
+                <Globe size={13} aria-hidden />
+              </button>
+            </>
           }
           onChange={setQuestion}
           onSubmit={() => void ask()}
@@ -354,6 +367,7 @@ function Bubble({
   mode,
   streaming = false,
   sources,
+  webSources,
   droppedCount,
   onOpenSource,
   onSave,
@@ -364,8 +378,9 @@ function Bubble({
   mode: AskMode;
   streaming?: boolean;
   sources?: AskTurn['sources'];
+  webSources?: AskTurn['webSources'];
   droppedCount?: number;
-  onOpenSource?(noteId: string): void;
+  onOpenSource?(source: NonNullable<AskTurn['sources']>[number]): void;
   onSave?(): void;
 }) {
   const { t } = useTranslation();
@@ -393,6 +408,7 @@ function Bubble({
     <div className="nb-answer-in nb-ask-answer px-3.5 pb-2 pt-3">
       <AiRichText markdown={content} />
 
+      {webSources && <WebSources sources={webSources} />}
       {/* One quiet footer: where the answer came from, what it may rest on,
           and what you can do with it. It used to open with an "Answer"
           eyebrow and a "Notes + AI knowledge" chip — a label on the obvious
@@ -460,7 +476,7 @@ function Sources({
 }: {
   sources: NonNullable<AskTurn['sources']>;
   droppedCount: number;
-  onOpen?(noteId: string): void;
+  onOpen?(source: NonNullable<AskTurn['sources']>[number]): void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -501,7 +517,7 @@ function Sources({
             <li key={source.noteId}>
               <button
                 type="button"
-                onClick={() => onOpen?.(source.noteId)}
+                onClick={() => onOpen?.(source)}
                 title={source.truncated ? t('ai.askSourceTruncatedHint') : source.title}
                 className={cn(
                   'flex w-full items-center gap-1.5 rounded-[7px] px-1.5 py-1',
@@ -512,6 +528,13 @@ function Sources({
               >
                 <FileText size={11} aria-hidden className="shrink-0 text-nb-text-3" />
                 <span className="truncate">{source.title}</span>
+                {source.moment && (
+                  <span className="shrink-0 tabular-nums text-nb-text-3">
+                    {source.moment.time}
+                    {source.moment.page &&
+                      ' · ' + t('ai.askSlide', { page: source.moment.page })}
+                  </span>
+                )}
                 {source.truncated && (
                   <span className="shrink-0 text-nb-text-3">
                     {t('ai.askSourceTruncated')}

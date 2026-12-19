@@ -4,10 +4,10 @@
 //! APIs are driven from `src/lib/adapters/tts/` over the shared AI transport,
 //! so no speech provider host appears in `connect-src`.
 
-mod kokoro;
+pub(crate) mod kokoro;
 mod number_words;
-mod system;
-mod voxtral;
+pub(crate) mod system;
+pub(crate) mod voxtral;
 
 use std::sync::atomic::AtomicBool;
 

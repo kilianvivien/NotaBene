@@ -15,6 +15,7 @@
  * write would only blur where the guards are.
  */
 import { z } from 'zod';
+import { searchWeb } from '@/lib/ai/webSearch';
 import i18n from '@/lib/i18n';
 import { markdownToDoc } from '@/editor/markdown';
 import { library } from '@/lib/adapters';
@@ -40,7 +41,7 @@ import {
   type SynthesisStyle,
 } from '@/lib/ai';
 import { RewriteProposalSchema, type Note } from '@/lib/schema';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useAiStore } from '@/lib/state/aiStore';
@@ -212,7 +213,10 @@ export async function applyRewriteCommand(
     parsed.data.proposal,
     new Set(parsed.data.accepted),
   );
-  const result = await updateNoteCommand({ noteId: note.id, doc }, AI);
+  const result = await updateNoteCommand(
+    { noteId: note.id, baseUpdatedAt: note.updatedAt, doc },
+    AI,
+  );
   if (result.ok) await useEditorStore.getState().openNote(note.id);
   return result;
 }
@@ -228,20 +232,11 @@ export interface SynthesizeInput {
   title?: string;
 }
 
-/**
- * Summarise one or more notes into a new one.
- *
- * The new note lands beside its sources — in the same course when they agree on
- * one, in the inbox when they do not — tagged `type:summary` and linking back.
- * Filing it somewhere the student was not looking is how a generated note gets
- * lost the moment it is made.
- */
-export async function synthesizeNotesCommand(
+type SummaryDraft = Pick<Note, 'title' | 'doc' | 'courseId' | 'sectionId'>;
+export async function proposeSynthesisCommand(
   input: SynthesizeInput,
   options: AiRunOptions = {},
-  /** The dialog writes as the AI; an agent tool passes its run's context. */
-  context: CommandContext = AI,
-): Promise<CommandResult<Note>> {
+): Promise<CommandResult<SummaryDraft>> {
   await useEditorStore.getState().flush();
 
   const notes: Note[] = [];
@@ -250,7 +245,7 @@ export async function synthesizeNotesCommand(
     if (note) notes.push(note);
   }
   if (!notes.length) return fail('not_found', 'none of those notes exist');
-  const overLimit = sourceLimitFailure<Note>(notes);
+  const overLimit = sourceLimitFailure<SummaryDraft>(notes);
   if (overLimit) return overLimit;
 
   const lookup = await providerFor('synthesis');
@@ -278,27 +273,44 @@ export async function synthesizeNotesCommand(
   const sectionId =
     courseId && sectionIds.size === 1 ? (notes[0]?.sectionId ?? null) : null;
 
+  return ok({ title: input.title ?? result.title, doc: result.doc, courseId, sectionId });
+}
+
+/**
+ * Summarise one or more notes into a new one.
+ *
+ * The new note lands beside its sources — in the same course when they agree on
+ * one, in the inbox when they do not — tagged `type:summary` and linking back.
+ * Filing it somewhere the student was not looking is how a generated note gets
+ * lost the moment it is made.
+ */
+export async function synthesizeNotesCommand(
+  input: SynthesizeInput,
+  options: AiRunOptions = {},
+  /** The dialog writes as the AI; an agent tool passes its run's context. */
+  context: CommandContext = AI,
+): Promise<CommandResult<Note>> {
+  const draft = await proposeSynthesisCommand(input, options);
+  if (!draft.ok) return draft;
   const tag = await ensureTagCommand({ name: 'summary', namespace: 'type' }, context);
 
   const created = await createNoteCommand(
     {
-      title: input.title ?? result.title,
-      doc: result.doc,
-      courseId,
-      sectionId,
+      ...draft.value,
       tagIds: tag.ok ? [tag.value.id] : [],
     },
     context,
   );
   if (!created.ok) return created;
 
-  await useLibraryStore.getState().refreshTags();
+  await syncLibrary('tags');
   return created;
 }
 
 // -- Ask ---------------------------------------------------------------------
 
 export interface AskInput {
+  webSearch?: boolean;
   /** Explicit sources. The first is the anchor when `scope` widens the search. */
   noteIds: string[];
   /**
@@ -314,6 +326,7 @@ export interface AskInput {
 /** What the panel needs to render a citation: never parsed out of the answer,
  * always taken from what we actually sent. */
 export interface AskSourceRef {
+  moment?: import('@/lib/ai/retrieval').LectureMoment;
   noteId: string;
   title: string;
   truncated: boolean;
@@ -322,6 +335,7 @@ export interface AskSourceRef {
 }
 
 export interface AskAnswer {
+  webSources?: AskTurn['webSources'];
   answer: string;
   sources: AskSourceRef[];
   /** Relevant notes that did not fit the budget. */
@@ -343,11 +357,7 @@ export async function askAboutNotesCommand(
   if (!lookup.ok) return fail('not_supported', lookup.reason);
 
   const scope = input.scope ?? 'note';
-  let sources: (Pick<Note, 'title' | 'doc'> & {
-    noteId: string;
-    truncated: boolean;
-    score: number;
-  })[];
+  let sources: (AskSourceRef & Pick<Note, 'doc'>)[];
   let droppedCount = 0;
 
   if (scope === 'note') {
@@ -383,13 +393,22 @@ export async function askAboutNotesCommand(
       doc: source.doc,
       truncated: source.truncated,
       score: source.score,
+      ...(source.moment && { moment: source.moment }),
     }));
     droppedCount = gathered.value.droppedCount;
   }
 
   try {
+    const web =
+      input.webSearch &&
+      input.mode === 'knowledge' &&
+      useSettingsStore.getState().settings.mistralWebSearch
+        ? await searchWeb(lookup.provider, input.question, options)
+        : undefined;
+    if (web === null) return fail('invalid_input', i18n.t('ai.webNoSources'));
     const answer = await requestAnswer(
       {
+        web,
         provider: lookup.provider,
         mode: input.mode,
         scope,
@@ -402,7 +421,9 @@ export async function askAboutNotesCommand(
     );
     return ok({
       answer,
-      sources: sources.map(({ noteId, title, truncated, score }) => ({
+      ...(web && { webSources: web.sources }),
+      sources: sources.map(({ noteId, title, truncated, score, moment }) => ({
+        ...(moment && { moment }),
         noteId,
         title,
         truncated,

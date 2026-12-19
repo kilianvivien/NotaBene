@@ -2820,7 +2820,7 @@ dependencies = [
 
 [[package]]
 name = "notabene"
-version = "1.9.0"
+version = "2.0.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2831,8 +2831,10 @@ dependencies = [
  "dirs 6.0.0",
  "fs2",
  "futures-util",
+ "heck 0.5.0",
  "notabene-core",
  "notabene-docparse-client",
+ "notabene-store",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -2841,12 +2843,12 @@ dependencies = [
  "regex",
  "reqwest",
  "rmcp",
- "rusqlite",
  "rustls",
  "schemars 1.2.2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "syn 2.0.119",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -2863,6 +2865,7 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "toml_edit 0.25.17+spec-1.1.0",
+ "ts-rs",
  "zip",
 ]
 
@@ -2871,6 +2874,7 @@ name = "notabene-core"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
+ "chrono",
  "crc32fast",
  "miniz_oxide 0.8.9",
  "serde",
@@ -2897,6 +2901,22 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "notabene-store"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "notabene-core",
+ "notabene-docparse-client",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "ts-rs",
 ]
 
 [[package]]
@@ -5518,6 +5538,7 @@ version = "12.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
 dependencies = [
+ "serde_json",
  "thiserror 2.0.21",
  "ts-rs-macros",
 ]

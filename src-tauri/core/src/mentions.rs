@@ -233,6 +233,64 @@ pub fn mention_snippet(text: &str, start: usize) -> String {
     }
 }
 
+/// Replace just one whole mention within one eligible run, retaining the
+/// surrounding formatting and the spelling the student actually wrote.
+pub fn link_first_mention(doc: &mut serde_json::Value, id: &str, title: &str) -> bool {
+    let Some(matcher) = TitleIndex::build([((), title.to_owned())]) else {
+        return false;
+    };
+    rewrite(doc, id, js_trim(title), &matcher)
+}
+
+fn rewrite(doc: &mut serde_json::Value, id: &str, title: &str, matcher: &TitleIndex<()>) -> bool {
+    use serde_json::{json, Value};
+    let Some(nodes) = doc.get_mut("content").and_then(Value::as_array_mut) else {
+        return false;
+    };
+    for (index, node) in nodes.iter_mut().enumerate() {
+        match node["type"].as_str() {
+            Some("codeBlock") => continue,
+            Some("text") => {}
+            _ => {
+                if rewrite(node, id, title, matcher) {
+                    return true;
+                }
+                continue;
+            }
+        }
+        if node["marks"].as_array().is_some_and(|marks| {
+            marks
+                .iter()
+                .any(|m| matches!(m["type"].as_str(), Some("code" | "link")))
+        }) {
+            continue;
+        }
+        let Some(text) = node["text"].as_str() else {
+            continue;
+        };
+        let Some((_, range)) = matcher.mentions_in(&FoldedText::new(text)).pop() else {
+            continue;
+        };
+        let written = &text[range.start..range.end];
+        let mut parts = Vec::with_capacity(3);
+        let fragment = |s: &str| {
+            let mut part = node.clone();
+            part["text"] = json!(s);
+            part
+        };
+        if range.start > 0 {
+            parts.push(fragment(&text[..range.start]));
+        }
+        parts.push(json!({"type":"wikiLink","attrs":{"noteId":id,"title":title,"label":(written != title).then_some(written)}}));
+        if range.end < text.len() {
+            parts.push(fragment(&text[range.end..]));
+        }
+        nodes.splice(index..=index, parts);
+        return true;
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

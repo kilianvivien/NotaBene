@@ -17,27 +17,41 @@
  * which notes it read. Sources arrive already chosen and packed
  * (`src/lib/commands/retrievalCommands.ts`); this file only asks the question.
  */
+import type { WebEvidence } from '@/lib/schema/webSearch';
+import { webContext } from './webSearch';
 import { docToMarkdown } from '@/editor/markdown';
 import type { Note } from '@/lib/schema';
 import { quickReasoningEffort } from './budgets';
 import { runAi, type AiRunOptions } from './client';
 import { askPrompt, type AskMode } from './prompts';
-import { ASK_RESPONSE_BUDGET_TOKENS, type AskScope } from './retrieval';
+import {
+  ASK_RESPONSE_BUDGET_TOKENS,
+  type AskScope,
+  type LectureMoment,
+} from './retrieval';
 import type { AiMessage, ResolvedProvider } from './protocols';
 
 /** One exchange. Kept in the store, never persisted: a question you asked
  * about a note is not part of the note, and a backup should not carry it. */
 export interface AskTurn {
+  webSources?: WebEvidence['sources'];
   role: 'user' | 'assistant';
   content: string;
   /** The notes this answer was given, on assistant turns at a wider scope.
    * Taken from what was sent, never parsed out of the answer. */
-  sources?: { noteId: string; title: string; truncated: boolean; score: number }[];
+  sources?: {
+    moment?: LectureMoment;
+    noteId: string;
+    title: string;
+    truncated: boolean;
+    score: number;
+  }[];
   /** Relevant notes that did not fit the budget. */
   droppedCount?: number;
 }
 
 export interface AskRequest {
+  web?: WebEvidence;
   provider: ResolvedProvider;
   mode: AskMode;
   /** How wide the search that produced `sources` was allowed to go. */
@@ -60,6 +74,7 @@ export async function requestAnswer(
     {
       provider: request.provider,
       messages: askPrompt({
+        externalEvidence: webContext(request.web),
         mode: request.mode,
         scope: request.scope,
         sources: request.sources.map((note) => ({

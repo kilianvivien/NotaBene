@@ -266,6 +266,28 @@ describe('restoring', () => {
     return parsed.value;
   }
 
+  it('runs the complete native restore as one job without a second import', async () => {
+    const backup = await archiveOf('original');
+    backup.nativeSource = { path: '/archive.notabene-backup', fingerprint: 'verified' };
+    const restore = vi.fn().mockResolvedValue('/safety');
+    const imported = vi.spyOn(library, 'importLibrary');
+    storage.restoreBackup = restore;
+    try {
+      const result = await restoreBackupCommand(backup, 'merge');
+      expect(result).toEqual({ ok: true, value: { safetyPath: '/safety' } });
+      expect(restore).toHaveBeenCalledWith(
+        '/archive.notabene-backup',
+        'verified',
+        backup.library,
+        'merge',
+        undefined,
+      );
+      expect(imported).not.toHaveBeenCalled();
+    } finally {
+      delete storage.restoreBackup;
+    }
+  });
+
   it('saves the current library before replacing it', async () => {
     const backup = await archiveOf('the original');
     memoryLibraryAdapter.reset();

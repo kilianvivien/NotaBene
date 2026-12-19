@@ -50,6 +50,7 @@ impl Flavour {
     }
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SourceTag {
     pub namespace: Option<String>,

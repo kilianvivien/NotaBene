@@ -1,7 +1,7 @@
 {
   "name": "notabene",
   "private": true,
-  "version": "1.9.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "A simple, privacy-first note-taking app for students",
   "license": "Apache-2.0",
@@ -25,7 +25,10 @@
     "test": "vitest run",
     "eval:review": "vitest run src/lib/ai/lectureReviewEvaluation.live.test.ts",
     "eval:agent": "vitest run src/lib/ai/agentEvaluation.live.test.ts",
+    "bench:mcp": "node scripts/year-mcp.mjs",
     "eval:asr": "node scripts/eval-asr.mjs",
+    "test:agent:offline": "vitest run src/lib/ai/agent.test.ts src/lib/ai/agentEvaluationOffline.test.ts src/lib/commands/agent",
+    "test:agent:parity": "VITE_AGENT_LOOP=rust pnpm test:agent:offline && VITE_AGENT_LOOP=typescript pnpm test:agent:offline",
     "test:retrieval": "vitest run src/lib/ai/retrievalEvaluation.test.ts src/lib/ai/retrieval.test.ts src/lib/commands/retrievalCommands.test.ts",
     "test:watch": "vitest",
     "e2e": "playwright test"

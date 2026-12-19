@@ -20,7 +20,7 @@ use rmcp::transport::streamable_http_server::tower::{
     StreamableHttpServerConfig, StreamableHttpService,
 };
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 
 use super::bridge::McpBridge;
@@ -146,8 +146,15 @@ pub async fn start_server(
         ]);
     let mut session_manager = LocalSessionManager::default();
     session_manager.session_config.keep_alive = Some(SESSION_KEEP_ALIVE);
+    let reader = app.state::<super::native::Reader>().inner().clone();
     let service = StreamableHttpService::new(
-        move || Ok(NotaBeneMcpServer::new(bridge.clone(), can_write)),
+        move || {
+            Ok(NotaBeneMcpServer::new(
+                bridge.clone(),
+                reader.clone(),
+                can_write,
+            ))
+        },
         Arc::new(session_manager),
         config,
     );

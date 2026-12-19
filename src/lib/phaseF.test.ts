@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import pkg from '../../package.json';
-import { exporter, library, storage } from '@/lib/adapters';
+import readNoteFixture from '@/lib/mcp/fixtures/read-note.json';
+import { startAgentBridge } from '@/lib/mcp/agentBridge';
+import { exporter, library, mcp, storage } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { createCourseCommand, createSectionCommand } from '@/lib/commands';
 import { TOOL_HANDLERS } from '@/lib/mcp/toolHandlers';
+import { useEditorStore } from '@/lib/state/editorStore';
 import { useMcpStore } from '@/lib/state/mcpStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import type { CommandContext, CommandResult } from '@/lib/commands';
-import type { Note } from '@/lib/schema';
+import { FlashcardDeckSchema, type Note } from '@/lib/schema';
 
 const AGENT: CommandContext = { source: 'agent', agentName: 'contract-test' };
 type Handler = (
@@ -60,7 +63,23 @@ describe('Phase F MCP tool contracts', () => {
     expect(result.ok).toBe(true);
     // Read the version rather than pinning it, so a release bump does not
     // fail a test about the tool contract.
-    if (result.ok) expect(result.value).toMatchObject({ appVersion: pkg.version });
+    if (result.ok)
+      expect(result.value).toMatchObject({ appVersion: pkg.version, windowOpen: true });
+    // The same fields, in order, as the server's own answer with the window
+    // closed (`APP_STATE_FIELDS` in `src-tauri/src/mcp/native.rs`).
+    if (result.ok)
+      expect(Object.keys(result.value as object)).toEqual([
+        'appVersion',
+        'windowOpen',
+        'openNoteId',
+        'openNoteTitle',
+        'saveState',
+        'view',
+        'selection',
+        'openTaskId',
+        'openTaskTitle',
+        'notice',
+      ]);
   });
 
   it('lists courses with their sections', async () => {
@@ -104,6 +123,33 @@ describe('Phase F MCP tool contracts', () => {
     }
   });
 
+  it('only adds local meaning matches when requested and keeps course scope', async () => {
+    const { course } = await createFixture();
+    const [row] = await library.queryNotes({});
+    if (!row) throw new Error('Missing fixture');
+    const semantic = vi.fn().mockResolvedValue([{ ...row, semanticBlock: 3 }]);
+    library.semanticNotes = semantic;
+    try {
+      const query = 'course:Calculus velocity';
+      expect(await call('search_notes', { query })).toMatchObject({
+        ok: true,
+        value: [],
+      });
+      expect(semantic).not.toHaveBeenCalled();
+      expect(
+        await call('search_notes', { query, semantic: true, limit: 1 }),
+      ).toMatchObject({
+        ok: true,
+        value: [{ id: row.id, semanticBlock: 3 }],
+      });
+      expect(semantic).toHaveBeenCalledWith(
+        expect.objectContaining({ courseId: course.id, text: 'velocity', limit: 1 }),
+      );
+    } finally {
+      delete library.semanticNotes;
+    }
+  });
+
   it('reads Markdown, structured JSON, course, tags, and a revision token', async () => {
     const { note } = await createFixture();
     if (!note) throw new Error('fixture note missing');
@@ -119,6 +165,16 @@ describe('Phase F MCP tool contracts', () => {
         tags: [expect.objectContaining({ name: 'calculus' })],
       });
     }
+  });
+
+  it('matches the native read_note fixture for images, footnotes and empty blocks', async () => {
+    const { note } = await createFixture();
+    const { doc, images, markdown, blocks } = readNoteFixture;
+    vi.spyOn(library, 'getNote').mockResolvedValue({ ...note, doc: doc as Note['doc'] });
+    const both = await call('read_note', { noteId: note.id });
+    expect(both).toMatchObject({ ok: true, value: { doc, images, markdown } });
+    const indexed = await call('read_note', { noteId: note.id, format: 'blocks' });
+    expect(indexed).toMatchObject({ ok: true, value: { images, blocks } });
   });
 
   it('reads indexed blocks and applies only targeted note patches', async () => {
@@ -586,6 +642,162 @@ describe('Phase F MCP tool contracts', () => {
 });
 
 describe('Phase F activity accounting', () => {
+  it('logs native calls without executing or answering them again', async () => {
+    const execute = vi.spyOn(TOOL_HANDLERS, 'list_tags');
+    const read = vi.spyOn(TOOL_HANDLERS, 'read_note');
+    const respond = vi.spyOn(mcp, 'respond');
+    // Include batch writes so a completion can never replay a mutation.
+    const natives = [
+      'define',
+      'generate_flashcards',
+      'synthesize_notes',
+      'visualize_note',
+      'review_lecture',
+
+      'export_notes',
+      'link_mentions',
+      'merge_notes',
+      'list_tasks',
+      'list_versions',
+      'read_version',
+      'list_annotations',
+      'read_attachment',
+      'find_mentions',
+      'find_related',
+    ] as const;
+    const others = natives.map((method) => vi.spyOn(TOOL_HANDLERS, method));
+    vi.spyOn(mcp, 'onRequest').mockImplementation(async (receive) => {
+      const request = { method: 'list_tags', args: null, client: { name: 'agent' } };
+      receive({
+        ...request,
+        id: 'one',
+        method: 'read_note',
+        args: { noteId: 'n', title: 'Lecture one' },
+        nativeOutcome: { ok: true },
+      });
+      for (const method of natives) {
+        receive({
+          ...request,
+          id: method,
+          method,
+          args: null,
+          nativeOutcome: { ok: true },
+        });
+      }
+      receive({ ...request, id: 'two', nativeOutcome: { ok: false, error: 'failed' } });
+      return () => {};
+    });
+    const stop = await startAgentBridge();
+    stop();
+    expect(execute).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    for (const other of others) expect(other).not.toHaveBeenCalled();
+    expect(respond).not.toHaveBeenCalled();
+    const activities = useMcpStore.getState().activities;
+    expect(activities).toHaveLength(natives.length + 2);
+    expect(activities[0]).toMatchObject({
+      agentName: 'agent',
+      status: 'failed',
+      error: 'failed',
+    });
+    expect(activities.at(-1)).toMatchObject({
+      agentName: 'agent',
+      status: 'succeeded',
+      noteId: 'n',
+      noteTitle: 'Lecture one',
+    });
+    for (const method of natives) {
+      expect(activities.find((entry) => entry.method === method)).toMatchObject({
+        status: 'succeeded',
+      });
+    }
+    expect(useMcpStore.getState().activeRequests).toBe(0);
+    expect(useUiStore.getState().agentBusy).toBe(false);
+  });
+
+  it('proposes a deck once, then applies the held edit without a second activity', async () => {
+    const { note } = await createFixture();
+    const study = await import('@/lib/commands/studyCommands');
+    const propose = vi.spyOn(study, 'proposeFlashcardsCommand').mockResolvedValue({
+      ok: true,
+      value: FlashcardDeckSchema.parse({
+        title: 'Limits',
+        cards: [{ id: 'one', front: 'What?', back: 'A limit.' }],
+      }),
+    });
+    let receive!: (request: Parameters<Parameters<typeof mcp.onRequest>[0]>[0]) => void;
+    vi.spyOn(mcp, 'onRequest').mockImplementation(async (handler) => {
+      receive = handler;
+      return () => {};
+    });
+    const respond = vi.spyOn(mcp, 'respond').mockResolvedValue();
+    const stop = await startAgentBridge();
+    const target = { noteId: note.id, baseUpdatedAt: note.updatedAt };
+    receive({
+      id: 'proposal',
+      method: 'study_propose',
+      args: { tool: 'generate_flashcards', args: { noteIds: [note.id], target } },
+    });
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith('proposal', {
+        ok: true,
+        result: expect.objectContaining({ cards: 1, deckTitle: 'Limits' }),
+      }),
+    );
+    expect((await library.getNote(note.id))?.doc).toEqual(note.doc);
+    const proposal = respond.mock.calls[0]![1] as { result: { blocks: unknown[] } };
+    receive({
+      id: 'apply',
+      method: 'study_apply',
+      args: {
+        ...target,
+        doc: { type: 'doc', content: [...note.doc.content, ...proposal.result.blocks] },
+      },
+    });
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith(
+        'apply',
+        expect.objectContaining({ ok: true }),
+      ),
+    );
+    expect((await library.getNote(note.id))?.plainText).toContain('What?');
+    expect(propose).toHaveBeenCalledOnce();
+    expect(useMcpStore.getState().activities).toHaveLength(0);
+    receive({
+      id: 'complete',
+      method: 'generate_flashcards',
+      args: target,
+      nativeOutcome: { ok: true },
+    });
+    expect(useMcpStore.getState().activities).toHaveLength(1);
+    stop();
+  });
+
+  it('saves the held note for the server without logging a call', async () => {
+    const { note } = await createFixture();
+    await useEditorStore.getState().openNote(note.id);
+    useEditorStore.getState().applyDoc({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'typed' }] }],
+    });
+    const respond = vi.spyOn(mcp, 'respond').mockResolvedValue();
+    let receive!: (request: Parameters<Parameters<typeof mcp.onRequest>[0]>[0]) => void;
+    vi.spyOn(mcp, 'onRequest').mockImplementation(async (handler) => {
+      receive = handler;
+      return () => {};
+    });
+    const stop = await startAgentBridge();
+    receive({ id: 'f', method: 'flush_editor', args: { noteId: note.id } });
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith('f', { ok: true, result: null }),
+    );
+    stop();
+    expect(useEditorStore.getState().saveState).toBe('saved');
+    expect((await library.getNote(note.id))?.plainText).toBe('typed');
+    expect(useMcpStore.getState().activities).toHaveLength(0);
+    await useEditorStore.getState().closeNote();
+  });
+
   it('keeps the busy indicator on until concurrent requests have all finished', () => {
     const store = useMcpStore.getState();
     store.beginActivity({ id: 'one', method: 'read_note', args: {} });

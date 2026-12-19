@@ -1,0 +1,55 @@
+{
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "heading",
+        "attrs": { "level": 2 },
+        "content": [{ "type": "text", "text": "Résumé" }]
+      },
+      { "type": "paragraph" },
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "text", "text": "Claim" },
+          { "type": "footnote", "attrs": { "note": "First" } }
+        ]
+      },
+      {
+        "type": "blockquote",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "image",
+                "attrs": { "assetId": "a", "caption": "Graph", "alt": "Axis" }
+              },
+              { "type": "image", "attrs": { "assetId": "b" } }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "image", "attrs": { "assetId": "a", "alt": "Again" } },
+          { "type": "footnote", "attrs": { "note": "Second" } }
+        ]
+      }
+    ]
+  },
+  "images": [
+    { "assetId": "a", "occurrence": 0, "caption": "Graph", "alt": "Axis" },
+    { "assetId": "b", "occurrence": 0, "caption": "", "alt": "" },
+    { "assetId": "a", "occurrence": 1, "caption": "", "alt": "Again" }
+  ],
+  "markdown": "## Résumé\n\nClaim[^fn-1]\n\n> ![Graph](asset:a)![](asset:b)\n\n![Again](asset:a)[^fn-2]\n\n[^fn-1]: First\n[^fn-2]: Second",
+  "blocks": [
+    { "index": 0, "markdown": "## Résumé" },
+    { "index": 1, "markdown": "" },
+    { "index": 2, "markdown": "Claim[^fn-1]\n\n[^fn-1]: First" },
+    { "index": 3, "markdown": "> ![Graph](asset:a)![](asset:b)" },
+    { "index": 4, "markdown": "![Again](asset:a)[^fn-1]\n\n[^fn-1]: Second" }
+  ]
+}

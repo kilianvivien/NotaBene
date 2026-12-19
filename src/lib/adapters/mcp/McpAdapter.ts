@@ -1,11 +1,8 @@
 /**
  * Control surface for the embedded MCP server.
  *
- * The server itself is Rust (`src-tauri/src/mcp/`); this is only how the UI
- * starts it, reads its status, and writes the client config. Tool *execution*
- * does not come through here — it arrives as bridge events and is answered by
- * `src/lib/mcp/agentBridge.ts`, so agent writes take the same command path as
- * a keystroke (PRD §4, principle 6).
+ * Rust sends completed native reads for activity logging and forwards
+ * tools that still need the webview to agentBridge.ts for execution.
  */
 export interface McpStatus {
   running: boolean;
@@ -69,22 +66,26 @@ export const MCP_CLIENTS: McpClientDefinition[] = [
   },
 ];
 
-/** One tool call forwarded from the Rust server. */
-export interface McpBridgeRequest {
-  id: string;
-  method: string;
-  args: unknown;
-  client?: { name: string; version?: string };
-}
+/** A native outcome is for the activity log only. */
+export type McpBridgeRequest = import('../ipc.generated').BridgeRequestPayload;
 
 export interface McpAdapter {
+  writeForAgent?(method: string, args: unknown, runId: string): Promise<unknown>;
+  readForAgent?(method: string, args: unknown): Promise<unknown>;
   start(token: string, preferredPort: number, scope: 'read' | 'write'): Promise<number>;
   stop(): Promise<void>;
   status(): Promise<McpStatus>;
   /** Subscribe to server lifecycle changes (bind, stop, unexpected failure). */
   onStatus(handler: (status: McpStatus) => void): Promise<() => void>;
-  /** Subscribe to forwarded tool calls. Resolves to an unsubscribe function. */
+  /** Subscribe to calls and native completions. Resolves to an unsubscribe function. */
   onRequest(handler: (request: McpBridgeRequest) => void): Promise<() => void>;
+  /**
+   * Tell the server which note the editor holds, or none. Agents' edits to
+   * that note's text then come to the window instead of the store
+   * (`docs/m3-coediting.md`). Resolves once the server has it, after any
+   * native write already committing to the note.
+   */
+  setEditorLease(noteId: string | null): Promise<void>;
   /** Answer one forwarded tool call. Called by the agent bridge only. */
   respond(
     id: string,

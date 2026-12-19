@@ -33,6 +33,7 @@ pub struct FolderFile {
     pub modified_at: Option<String>,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderAttachment {
@@ -42,6 +43,7 @@ pub struct FolderAttachment {
     pub path: String,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderNote {
@@ -60,6 +62,7 @@ pub struct FolderNote {
     pub warnings: Vec<Warning>,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FolderScan {
     pub notes: Vec<FolderNote>,

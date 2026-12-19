@@ -31,6 +31,7 @@ pub const TRAY_SHOW_ID: &str = "tray:show";
 
 const TRAY_ID: &str = "main";
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum MenuNode {
@@ -38,8 +39,10 @@ pub enum MenuNode {
     Item {
         id: String,
         label: String,
+        #[cfg_attr(test, ts(optional))]
         accelerator: Option<String>,
         #[serde(default = "enabled_by_default")]
+        #[cfg_attr(test, ts(optional, as = "Option<_>"))]
         enabled: bool,
     },
     /// A system role — undo, copy, minimize, quit. These must be predefined
@@ -48,6 +51,7 @@ pub enum MenuNode {
     /// The tray adds one role of its own, `showWindow`.
     Predefined {
         role: String,
+        #[cfg_attr(test, ts(optional))]
         label: Option<String>,
     },
     Separator,

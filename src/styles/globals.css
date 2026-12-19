@@ -1073,22 +1073,6 @@ html[data-theme='dark'] .nb-task-rows:focus-within .nb-task-row[data-selected='t
   padding: 3px;
 }
 
-.nb-check/* Layered, so a control that draws its own focus (a ring, a fill) can turn
- * this off with a utility: unlayered, it beat every `focus-visible:outline-none`. */
-@layer base {
-  :focus-visible {
-    outline: 2px solid var(--nb-accent-ring);
-    outline-offset: 2px;
-  }
-
-  /* A container that only holds focus so the keyboard has somewhere to start
-     (a sheet with nothing focusable, a scroll region) is not a control, and a
-     ring round a whole sheet reads as a selection. */
-  [tabindex='-1']:focus-visible {
-    outline: none;
-  }
-}
-
 /* Grouped inset rows, as the inspector's Info pane and System Settings draw
  * them: one rounded surface, a hairline between rows. The task page's
  * subtasks and details use it. */

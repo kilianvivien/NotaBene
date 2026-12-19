@@ -5,7 +5,7 @@
  * brings back whatever it removed.
  */
 import type { Editor } from '@tiptap/core';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory } from '@/editor/historyBoundary';
 import { AlertCircle, Check, RotateCw, Sparkles, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AiDisclosureButton } from '@/app/ai/AiDisclosure';

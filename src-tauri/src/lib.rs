@@ -8,8 +8,8 @@
 mod accessibility;
 mod ai;
 mod apple_fm;
-mod asset_protocol;
 mod asr;
+mod asset_protocol;
 mod backup;
 mod commands;
 mod compact;
@@ -18,12 +18,15 @@ mod dictation;
 mod document_import;
 mod folder_import;
 mod grants;
+#[cfg(test)]
+mod ipc_types;
 mod mcp;
 mod menu;
 mod note_export;
 mod notion_import;
 mod ocr;
 mod recording;
+mod semantic;
 mod settings;
 mod storage;
 mod tls;
@@ -123,7 +126,19 @@ pub fn run() {
             // loudly rather than start up looking empty.
             let mut library_access = db::location::LibraryAccess::initialize(handle)?;
             let path = library_access.database_path();
+            let events = handle.clone();
             let store = db::Store::open(&path, library_access.read_only_flag())?;
+            let index = semantic::start(store.clone());
+            let store = store.with_changes(move |change| {
+                use notabene_store::db::LibraryChange;
+                if matches!(
+                    change,
+                    LibraryChange::Notes | LibraryChange::PdfIndex | LibraryChange::Library
+                ) {
+                    let _ = index.try_send(());
+                }
+                let _ = events.emit_to("main", "library-change", change);
+            });
 
             // A quick check is cheap enough to run on every launch and catches
             // the damage that matters. It is recorded, not raised: a database
@@ -187,33 +202,37 @@ pub fn run() {
             backup::backups_cancel,
             backup::backups_write,
             backup::backups_inspect,
-            backup::backups_restore_assets,
+            backup::backups_restore,
             commands::library_init,
+            commands::library_save_annotations,
+            commands::library_edit_task_link,
+            commands::library_organization_command,
             commands::library_list_courses,
-            commands::library_upsert_course,
             commands::library_delete_course,
             commands::library_list_sections,
-            commands::library_upsert_section,
             commands::library_delete_section,
             commands::library_query_notes,
+            commands::library_semantic_notes,
             commands::library_count_notes,
             commands::library_search_notes,
             commands::library_get_note,
-            commands::library_upsert_note,
-            commands::library_upsert_notes,
+            commands::library_create_notes,
             commands::library_resolve_wiki_title,
             commands::library_find_lecture_note,
             commands::library_list_imported_notes,
             commands::library_list_note_titles,
-            commands::library_upsert_note_if_unchanged,
-            commands::library_trash_note,
-            commands::library_restore_note,
+            commands::library_move_history,
+            commands::library_save_steps,
+            commands::journal_write_steps,
+            commands::library_edit_note,
+            commands::library_review_command,
+            commands::library_apply_note_batch,
+            commands::library_apply_note_selection,
             commands::library_purge_note,
             commands::library_list_backlinks,
             commands::library_graph,
             commands::library_list_unlinked_mentions,
             commands::library_list_tags,
-            commands::library_upsert_tag,
             commands::library_delete_tag,
             commands::library_merge_tags,
             commands::library_list_snapshots,
@@ -221,11 +240,10 @@ pub fn run() {
             commands::library_create_snapshot,
             commands::library_prune_snapshots,
             commands::library_purge_trash,
-            commands::journal_write,
             commands::journal_pending,
+            commands::journal_recover,
             commands::journal_discard,
             commands::library_list_attachments,
-            commands::library_upsert_attachment,
             commands::library_replace_recording_asset,
             commands::library_delete_attachment,
             commands::library_list_assets,
@@ -237,28 +255,26 @@ pub fn run() {
             compact::assets_compact_audio,
             compact::library_list_recordings,
             commands::library_list_saved_searches,
-            commands::library_upsert_saved_search,
             commands::library_delete_saved_search,
             commands::library_list_note_texts,
             commands::library_list_course_terms,
-            commands::library_upsert_course_term,
             commands::library_delete_course_term,
             web::web_fetch_page,
             web::web_fetch_calendar,
             web::wikipedia_search,
+            commands::library_record_command,
+            commands::library_task_batch,
+            commands::library_task_command,
+            commands::library_claim_reminders,
             commands::library_list_tasks,
             commands::library_get_task,
             commands::library_search_tasks,
-            commands::library_upsert_task,
-            commands::library_upsert_task_if_unchanged,
             commands::library_trash_tasks,
             commands::library_restore_tasks,
             commands::library_purge_trashed_tasks,
             commands::library_list_due_reminders,
             commands::library_list_task_note_links,
-            commands::library_set_task_note_links,
             commands::library_list_templates,
-            commands::library_upsert_template,
             commands::library_delete_template,
             commands::library_export,
             commands::library_import,
@@ -348,12 +364,18 @@ pub fn run() {
             mcp::mcp_stop_server,
             mcp::mcp_server_status,
             mcp::mcp_bridge_respond,
+            mcp::agent_write,
+            mcp::agent_read,
+            mcp::agent_step,
+            mcp::mcp_editor_lease,
+            mcp::mcp_set_untitled,
             mcp::mcp_write_client_config,
         ])
         .build(tauri::generate_context!())
         .expect("error while building NotaBene")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
+                ai::shutdown(app);
                 apple_fm::shutdown(app);
                 document_import::shutdown(app);
                 asr::live::shutdown(app);

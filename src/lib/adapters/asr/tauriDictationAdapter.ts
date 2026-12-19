@@ -1,4 +1,5 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
+import { invoke } from '../ipc';
 import { DictationEventSchema } from '@/lib/schema/dictation';
 import {
   createMediaDictationAdapter,

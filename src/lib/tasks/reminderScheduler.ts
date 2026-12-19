@@ -17,10 +17,9 @@
  * background service is precisely what NotaBene has decided not to be. The
  * settings copy says so in as many words.
  */
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import i18n from '@/lib/i18n';
 import { library, notifications } from '@/lib/adapters';
-import { applyTaskUpdate } from '@/lib/commands/taskCommands';
-import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { sweepLectures, watchCourses } from '@/lib/timetable/lectureClock';
 
@@ -38,37 +37,12 @@ const MAX_NAMED_TASKS = 3;
 export async function sweepReminders(): Promise<number> {
   if (!useSettingsStore.getState().settings.taskRemindersEnabled) return 0;
 
-  let due;
-  try {
-    due = await library.listDueReminders();
-  } catch {
-    // A locked or read-only library is not an error worth surfacing on a
-    // background pass; the next one will find the same tasks.
-    return 0;
-  }
-  if (!due.length) return 0;
-
-  // Stamp first, notify second. The other order risks a crash between the two
-  // leaving a reminder that has been seen but not recorded, which would fire
-  // again at next launch — and a duplicate reminder is worse than a late one.
-  const delivered: typeof due = [];
-  const stampedAt = new Date().toISOString();
-  for (const task of due) {
-    const result = await applyTaskUpdate({
-      taskId: task.id,
-      remindedAt: stampedAt,
-      baseUpdatedAt: task.updatedAt,
-    });
-    // A conflict means the task moved under us — the student is editing it, or
-    // an agent is. Leave it for the next pass rather than stamping over them.
-    if (result.ok) delivered.push(task);
-  }
+  // The store stamps the batch atomically before we show a notification.
+  // A read-only library leaves it eligible for the next writable sweep.
+  const delivered = await library.claimReminders().catch(() => []);
   if (!delivered.length) return 0;
 
-  await useLibraryStore
-    .getState()
-    .refreshTasks()
-    .catch(() => {});
+  await syncLibrary('tasks').catch(() => {});
   // A notification that cannot be shown is a missed reminder, not a failed
   // sweep. The interval below calls this without awaiting it, so letting a
   // rejection escape would be an unhandled one — and the pass has already done

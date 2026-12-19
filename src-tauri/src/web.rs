@@ -26,6 +26,7 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// Enough for the usual http→https→www shuffle, few enough to stop a loop.
 const MAX_REDIRECTS: usize = 5;
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchedPage {
@@ -286,6 +287,7 @@ pub async fn web_fetch_page(url: String) -> Result<FetchedPage, String> {
 /// `fetch_page` like any other link, so a saved Wikipedia article travels the
 /// same extraction, storage and re-fetch path as everything else. This command
 /// exists only to turn "hatvp" into a list of titles worth choosing between.
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WikipediaHit {

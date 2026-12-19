@@ -8,8 +8,16 @@
  * the fake was lenient. It is deliberately *not* persistent; the desktop build
  * uses `tauriLibraryAdapter`.
  */
+import { taskSearchWeights } from '@/lib/core';
 import {
   createNote,
+  TaskSchema,
+  AttachmentSchema,
+  NoteTemplateSchema,
+  CourseTermSchema,
+  CourseSchema,
+  SectionSchema,
+  TagSchema,
   emptyLibrary,
   newId,
   type Attachment,
@@ -34,6 +42,42 @@ import {
   type TaskNoteLink,
   type UnlinkedMention,
 } from '@/lib/schema';
+import {
+  recordPlanJson,
+  taskBatchPlanJson,
+  taskRemindersJson,
+  editTaskLinksJson,
+  buildNotesJson,
+  noteSelectionPlanJson,
+  lectureReviewPlanJson,
+  NoteUndo,
+  editorStepsJson,
+  journalDecisionJson,
+  noteEditPlanJson,
+  noteBatchPlanJson,
+  taskPlanJson,
+  organizationPlanJson,
+} from '@/lib/core';
+import type {
+  UndoRequest,
+  EditorChange,
+  EditorReceipt,
+  ReviewCommand,
+  NoteEdit,
+  NoteBatch,
+  NoteBatchError,
+  NewNote,
+  NoteSelection,
+  SelectionPlan,
+  RecordCommand,
+  RecordResult,
+  TaskBatch,
+  TaskBatchPlan,
+  TaskCommand,
+  OrganizationCommand,
+  OrganizationPlan,
+} from './wire.generated';
+import type { NoteBatchOutcome, ReviewOutcome, TaskOutcome } from './LibraryAdapter';
 import { flattenDoc, docHasFeature } from '@/lib/notes/docText';
 import { retainedSnapshotIds } from '@/lib/history/retention';
 import { fold } from '@/lib/search/fold';
@@ -45,6 +89,7 @@ import {
 } from '@/lib/graph/mentions';
 import { bm25Rank, compileNoteText, type RankedFields } from './memoryRanking';
 import type {
+  HistoryResult,
   ImportedNoteRef,
   LibraryAdapter,
   NoteMatch,
@@ -130,14 +175,21 @@ function taskRefIds(note: Note): string[] {
   return found;
 }
 
-/**
- * Mirrors `BM25_WEIGHTS` in `src-tauri/src/db/tasks.rs`, padded to the shared
- * five-column shape `bm25Rank` takes. `tasks_fts` has three columns; the two
- * trailing zeroes are what let tasks reuse the note ranker rather than fork it.
- */
-const TASK_BM25_WEIGHTS: readonly [number, number, number, number, number] = [
-  10, 1, 3, 0, 0,
-];
+// Pad the three task fields to the five slots in the memory ranker.
+const TASK_BM25_WEIGHTS = [...taskSearchWeights, 0, 0] as const;
+
+// SQLite NOCASE folds only ASCII letters. Compare Unicode scalars in UTF-8 order.
+function compareTitles(left: string, right: string) {
+  const foldAscii = (s: string) =>
+    Array.from(s.replace(/[A-Z]/g, (c) => c.toLowerCase()));
+  const a = foldAscii(left);
+  const b = foldAscii(right);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const diff = a[i]!.codePointAt(0)! - b[i]!.codePointAt(0)!;
+    if (diff) return diff;
+  }
+  return a.length - b.length;
+}
 
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2, none: 3 } as const;
 
@@ -148,23 +200,46 @@ function byDueDate(a: Task, b: Task): number {
     if (!b.dueAt) return -1;
     return a.dueAt.localeCompare(b.dueAt);
   }
-  return a.order - b.order || a.createdAt.localeCompare(b.createdAt);
+  return 0;
 }
+
+type EditPlan = { note: Note; cause: SnapshotCause | null; runId: string | null };
 
 class MemoryLibraryAdapter implements LibraryAdapter {
   private library: Library = emptyLibrary();
   private attachments: Attachment[] = [];
+  private history = new NoteUndo();
   private journal = new Map<string, JournalEntry>();
 
   async init(): Promise<void> {}
 
   // -- courses & sections --------------------------------------------------
 
+  async organizationCommand(command: OrganizationCommand): Promise<OrganizationPlan> {
+    const { courses, sections, tags } = this.library;
+    const plan: OrganizationPlan = JSON.parse(
+      organizationPlanJson(
+        JSON.stringify([command, courses, sections, tags]),
+        new Date().toISOString(),
+      ),
+    );
+    const coursesToSave = plan.courses.map((course) => CourseSchema.parse(course));
+    for (const course of coursesToSave) this.putCourse(course);
+    for (const section of plan.sections)
+      await this.upsertSection(SectionSchema.parse(section));
+    for (const tag of plan.tags) await this.upsertTag(TagSchema.parse(tag));
+    return plan;
+  }
+
   async listCourses(): Promise<Course[]> {
     return clone(this.library.courses).sort((a, b) => a.order - b.order);
   }
 
   async upsertCourse(course: Course): Promise<void> {
+    this.putCourse(course);
+  }
+
+  private putCourse(course: Course) {
     const index = this.library.courses.findIndex((entry) => entry.id === course.id);
     if (index >= 0) this.library.courses[index] = clone(course);
     else this.library.courses.push(clone(course));
@@ -187,6 +262,9 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     for (const task of this.library.tasks) {
       if (task.courseId === courseId) task.courseId = null;
     }
+    this.library.templates = this.library.templates.filter(
+      (template) => template.courseId !== courseId,
+    );
     // A word list does not: it means nothing without its course.
     this.library.courseTerms = this.library.courseTerms.filter(
       (entry) => entry.courseId !== courseId,
@@ -296,23 +374,22 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     );
     rows.sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      const idOrder = a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
       switch (sort) {
         case 'created':
-          return b.createdAt.localeCompare(a.createdAt);
+          return b.createdAt.localeCompare(a.createdAt) || idOrder;
         case 'title':
-          return a.title.localeCompare(b.title);
+          return compareTitles(a.title, b.title) || idOrder;
         case 'manual':
-          return a.order - b.order;
+          return a.order - b.order || b.updatedAt.localeCompare(a.updatedAt) || idOrder;
         case 'relevance':
-          if (scores) return (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0);
-          return b.updatedAt.localeCompare(a.updatedAt);
-        default:
-          return b.updatedAt.localeCompare(a.updatedAt);
+          if (scores) return (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) || idOrder;
       }
+      return b.updatedAt.localeCompare(a.updatedAt) || idOrder;
     });
 
     const offset = query.offset ?? 0;
-    const limit = query.limit ?? rows.length;
+    const limit = query.limit ?? 200;
     return rows.slice(offset, offset + limit).map((note) => {
       const text = matches
         ?.get(note.id)
@@ -346,7 +423,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     );
 
     const offset = query.offset ?? 0;
-    const limit = query.limit ?? rows.length;
+    const limit = query.limit ?? 200;
     return rows.slice(offset, offset + limit).map((note) => ({
       note: toSummary(note),
       score: scores?.get(note.id) ?? 0,
@@ -359,9 +436,11 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async upsertNote(note: Note): Promise<void> {
+    this.storeNote({ ...note, plainText: flattenDoc(note.doc) });
+  }
+
+  private storeNote(note: Note): void {
     const stored = clone(note);
-    // Keep the derived field honest even if a caller forgot to recompute it.
-    stored.plainText = flattenDoc(stored.doc);
     const index = this.library.notes.findIndex((entry) => entry.id === note.id);
     if (index >= 0) this.library.notes[index] = stored;
     else this.library.notes.push(stored);
@@ -424,24 +503,270 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return this.library.notes.map((note) => ({ id: note.id, title: note.title }));
   }
 
-  async upsertNoteIfUnchanged(note: Note, baseUpdatedAt: string): Promise<boolean> {
-    const existing = this.library.notes.find((entry) => entry.id === note.id);
-    if (!existing || existing.updatedAt !== baseUpdatedAt) return false;
-    await this.upsertNote(note);
+  /** `agent` marks an agent's edit: the student's ⌘Z stops there. */
+  private recordEdit(
+    before: Note,
+    after: Note,
+    runId: string | null = null,
+    agent = false,
+  ) {
+    this.history.record(JSON.stringify(before), JSON.stringify(after), runId, agent);
+  }
+
+  async moveHistory(requests: UndoRequest[]): Promise<HistoryResult[]> {
+    const current = requests.map(
+      (r) => this.library.notes.find((n) => n.id === r.noteId) ?? null,
+    );
+    const results: HistoryResult[] = JSON.parse(
+      this.history.travel(
+        JSON.stringify(requests),
+        JSON.stringify(current),
+        new Date().toISOString(),
+      ),
+    );
+    for (const [index, result] of results.entries()) {
+      if (result.kind === 'applied')
+        this.commitEdit(
+          current[index]!,
+          { note: result.note, cause: 'restore', runId: null },
+          false,
+        );
+    }
+    return results;
+  }
+
+  async saveSteps(
+    change: EditorChange,
+    cause: 'session' | 'auto' | null,
+  ): Promise<EditorReceipt | null> {
+    const current = this.library.notes.find((n) => n.id === change.noteId);
+    if (!current) return null;
+    const result: [EditPlan, EditorReceipt] | null = JSON.parse(
+      editorStepsJson(
+        this.history,
+        JSON.stringify(change),
+        JSON.stringify(current),
+        false,
+        cause,
+        new Date().toISOString(),
+      ),
+    );
+    if (!result) return null;
+    this.commitEdit(current, result[0], false);
+    return result[1];
+  }
+
+  async journalSteps(change: EditorChange): Promise<boolean> {
+    const current = this.library.notes.find((n) => n.id === change.noteId);
+    if (!current) return false;
+    const entry: JournalEntry | null = JSON.parse(
+      editorStepsJson(
+        this.history,
+        JSON.stringify(change),
+        JSON.stringify(current),
+        true,
+        null,
+        new Date().toISOString(),
+      ),
+    );
+    if (!entry) return false;
+    this.journal.set(entry.noteId, entry);
     return true;
   }
 
-  async trashNote(noteId: string): Promise<void> {
-    const note = this.library.notes.find((entry) => entry.id === noteId);
-    if (note) note.trashedAt = new Date().toISOString();
+  async editNote(edit: NoteEdit): Promise<Note | null> {
+    const current = this.library.notes.find((entry) => entry.id === edit.noteId);
+    if (!current) return null;
+    const plan: EditPlan | null = JSON.parse(
+      noteEditPlanJson(
+        JSON.stringify(edit),
+        JSON.stringify(current),
+        new Date().toISOString(),
+      ),
+    );
+    return this.commitEdit(current, plan, true, edit.history.source === 'agent');
   }
 
-  async restoreNote(noteId: string): Promise<void> {
-    const note = this.library.notes.find((entry) => entry.id === noteId);
-    if (note) note.trashedAt = null;
+  private commitEdit(current: Note, plan: EditPlan | null, record = true, agent = false) {
+    if (!plan) return null;
+    const snapshot = plan.cause && {
+      id: newId(),
+      noteId: current.id,
+      doc: clone(current.doc),
+      title: current.title,
+      cause: plan.cause,
+      runId: plan.runId,
+      createdAt: plan.note.updatedAt,
+    };
+    if (record) this.recordEdit(current, plan.note, plan.runId, agent);
+    this.storeNote(plan.note);
+    if (snapshot) this.library.snapshots.push(snapshot);
+    return plan.note;
+  }
+
+  async createNotes(inputs: NewNote[]): Promise<Note[]> {
+    const notes: Note[] = JSON.parse(
+      buildNotesJson(JSON.stringify(inputs), new Date().toISOString()),
+    );
+    const ids = new Set(this.library.notes.map((note) => note.id));
+    for (const note of notes) {
+      if (ids.has(note.id)) throw new Error('duplicate note id');
+      ids.add(note.id);
+    }
+    for (const note of notes) this.storeNote(note);
+    return notes;
+  }
+
+  async reviewCommand(command: ReviewCommand): Promise<ReviewOutcome> {
+    const ids = new Set(
+      command.kind === 'apply'
+        ? [command.noteId, command.transcriptId]
+        : command.notes.map((n) => n.noteId),
+    );
+    const notes = this.library.notes.filter((note) => ids.has(note.id));
+    const taskIds = new Set(
+      command.kind === 'apply'
+        ? command.items.flatMap((item) => (item.kind === 'task' ? [item.taskId] : []))
+        : command.tasks.map((t) => t.id),
+    );
+    if (command.kind === 'undo') {
+      for (const task of this.library.tasks) {
+        if (task.parentId && !task.trashedAt) taskIds.delete(task.parentId);
+      }
+    }
+    const now = new Date().toISOString();
+    const result: ReviewOutcome = JSON.parse(
+      lectureReviewPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(notes),
+        JSON.stringify(this.library.tasks.filter((t) => taskIds.has(t.id))),
+        now,
+      ),
+    );
+    if ('Err' in result) return result;
+    const plan = result.Ok;
+    const created = plan.create.map((task) => TaskSchema.parse(task));
+    const snapshots: Snapshot[] = plan.notes.map((note) => {
+      const prior = notes.find((n) => n.id === note.id)!;
+      return {
+        id: newId(),
+        noteId: prior.id,
+        title: prior.title,
+        doc: clone(prior.doc),
+        cause: command.kind === 'undo' ? 'restore' : 'ai',
+        runId: null,
+        createdAt: note.updatedAt,
+      };
+    });
+    // No await between validation and publishing the complete change.
+    for (const note of plan.notes) {
+      this.recordEdit(
+        notes.find((n) => n.id === note.id)!,
+        note,
+      );
+      this.storeNote(note);
+    }
+    this.library.snapshots.push(...snapshots);
+    for (const task of created) {
+      this.library.tasks.push(task);
+      if (plan.linkTo) this.setManualLinks(task.id, [plan.linkTo]);
+    }
+    this.trashTaskRows(plan.trash, now);
+    return result;
+  }
+
+  async applyNoteBatch(
+    command: NoteBatch,
+    runId: string | null,
+    editorId: string | null,
+  ): Promise<NoteBatchOutcome> {
+    const ids =
+      command.kind === 'merge' ? command.ids : command.updates.map((u) => u.noteId);
+    const current = new Map(this.library.notes.map((note) => [note.id, note]));
+    const result:
+      | { Err: NoteBatchError }
+      | {
+          Ok: {
+            created: Note | null;
+            sources: Pick<Note, 'id' | 'archived' | 'trashedAt' | 'updatedAt'>[];
+            updates: Note[];
+            cause: SnapshotCause | null;
+          };
+        } = JSON.parse(
+      noteBatchPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(ids.map((id) => current.get(id))),
+        new Date().toISOString(),
+      ),
+    );
+    if ('Err' in result) return result;
+    const { created, sources, updates, cause } = result.Ok;
+    if (created && current.has(created.id)) throw new Error('duplicate note id');
+    const snapshots = cause
+      ? [...sources, ...updates].map(({ id, updatedAt }) => {
+          const previous = current.get(id)!;
+          return {
+            id: newId(),
+            noteId: id,
+            title: previous.title,
+            doc: clone(previous.doc),
+            cause,
+            runId,
+            createdAt: updatedAt,
+          };
+        })
+      : [];
+    if (created) this.storeNote(created);
+    for (const change of sources) {
+      const before = current.get(change.id)!;
+      this.recordEdit(
+        before,
+        { ...before, ...change },
+        runId,
+        command.kind === 'merge' && command.agent,
+      );
+      Object.assign(before, change);
+    }
+    for (const note of updates) {
+      this.recordEdit(current.get(note.id)!, note, runId);
+      this.storeNote(note);
+    }
+    this.library.snapshots.push(...snapshots);
+    return { Ok: created ?? updates.find((note) => note.id === editorId) ?? null };
+  }
+
+  async applyNoteSelection(command: NoteSelection): Promise<SelectionPlan> {
+    const ids = new Set(command.ids);
+    const notes = new Map(
+      this.library.notes
+        .filter((note) => ids.has(note.id))
+        .map((note) => [note.id, note]),
+    );
+    const rows = Array.from(notes.values(), ({ id, updatedAt, trashedAt, order }) => ({
+      id,
+      updatedAt,
+      trashedAt,
+      order,
+    }));
+    const plan: SelectionPlan = JSON.parse(
+      noteSelectionPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(rows),
+        new Date().toISOString(),
+      ),
+    );
+    if (plan.kind === 'apply') {
+      for (const row of plan.changes) {
+        const note = notes.get(row.id)!;
+        note.trashedAt = row.trashedAt;
+        note.order = row.order;
+      }
+    }
+    return plan;
   }
 
   async purgeNote(noteId: string): Promise<void> {
+    this.history.forget(noteId);
     this.journal.delete(noteId);
     this.library.notes = this.library.notes.filter((entry) => entry.id !== noteId);
     this.library.snapshots = this.library.snapshots.filter(
@@ -598,8 +923,32 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return pending.sort((a, b) => b.writtenAt.localeCompare(a.writtenAt));
   }
 
-  async discardJournal(noteId: string): Promise<void> {
-    this.journal.delete(noteId);
+  async recoverJournal(offer: PendingRecovery): Promise<Note | null> {
+    const note = this.library.notes.find((n) => n.id === offer.noteId);
+    const draft = this.journal.get(offer.noteId);
+    if (!note || !draft) return null;
+    return this.commitEdit(
+      note,
+      JSON.parse(
+        journalDecisionJson(
+          JSON.stringify([offer, note, draft]),
+          false,
+          new Date().toISOString(),
+        ),
+      ),
+    );
+  }
+
+  async discardJournal(offer: PendingRecovery): Promise<boolean> {
+    const note = this.library.notes.find((n) => n.id === offer.noteId);
+    const draft = this.journal.get(offer.noteId);
+    if (
+      !note ||
+      !draft ||
+      !JSON.parse(journalDecisionJson(JSON.stringify([offer, note, draft]), true, ''))
+    )
+      return false;
+    return this.journal.delete(offer.noteId);
   }
 
   // -- tags ----------------------------------------------------------------
@@ -616,13 +965,13 @@ class MemoryLibraryAdapter implements LibraryAdapter {
 
   async deleteTag(tagId: string): Promise<void> {
     this.library.tags = this.library.tags.filter((entry) => entry.id !== tagId);
-    for (const note of this.library.notes) {
+    for (const note of [...this.library.notes, ...this.library.tasks]) {
       note.tagIds = note.tagIds.filter((id) => id !== tagId);
     }
   }
 
   async mergeTags(fromTagId: string, intoTagId: string): Promise<void> {
-    for (const note of this.library.notes) {
+    for (const note of [...this.library.notes, ...this.library.tasks]) {
       if (!note.tagIds.includes(fromTagId)) continue;
       note.tagIds = [
         ...new Set(note.tagIds.map((id) => (id === fromTagId ? intoTagId : id))),
@@ -687,6 +1036,28 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     return clone(this.attachments.filter((entry) => entry.noteId === noteId));
   }
 
+  async saveAnnotations(expected: Attachment, updated: Attachment) {
+    const current = this.attachments.find((item) => item.id === expected.id);
+    if (
+      !current ||
+      expected.id !== updated.id ||
+      expected.noteId !== updated.noteId ||
+      JSON.stringify(current) !== JSON.stringify(expected)
+    )
+      return false;
+    await this.upsertAttachment(updated);
+    return true;
+  }
+  async editTaskLink(taskId: string, noteId: string, linked: boolean): Promise<string[]> {
+    const manual = this.library.taskNoteLinks
+      .filter((link) => link.taskId === taskId && link.origin === 'manual')
+      .map((link) => link.noteId);
+    const next: string[] = JSON.parse(
+      editTaskLinksJson(JSON.stringify(manual), noteId, linked),
+    );
+    await this.setTaskNoteLinks(taskId, next);
+    return next;
+  }
   async upsertAttachment(attachment: Attachment): Promise<void> {
     const index = this.attachments.findIndex((entry) => entry.id === attachment.id);
     if (index >= 0) this.attachments[index] = clone(attachment);
@@ -722,6 +1093,8 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   // -- tasks ---------------------------------------------------------------
 
   async listTasks(query: TaskQuery): Promise<Task[]> {
+    const expression = noteTextExpression({ text: query.text });
+    const matchText = expression && compileNoteText(expression);
     const matches = this.library.tasks.filter((task) => {
       const scope = query.scope ?? 'live';
       if (scope === 'live' && task.trashedAt) return false;
@@ -738,11 +1111,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       if (query.dueBefore !== undefined) {
         if (!task.dueAt || task.dueAt > query.dueBefore) return false;
       }
-      if (query.text?.trim()) {
-        const haystack = fold(this.taskFields(task).join('\n'));
-        const terms = fold(query.text.trim()).split(/\s+/).filter(Boolean);
-        if (!terms.every((term) => haystack.includes(term))) return false;
-      }
+      if (matchText && !matchText(this.taskFields(task))) return false;
       return true;
     });
 
@@ -764,7 +1133,12 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         sorted.sort((a, b) => a.order - b.order || byDueDate(a, b));
         break;
       default:
-        sorted.sort(byDueDate);
+        sorted.sort(
+          (a, b) =>
+            byDueDate(a, b) ||
+            a.order - b.order ||
+            a.createdAt.localeCompare(b.createdAt),
+        );
     }
 
     const offset = query.offset ?? 0;
@@ -793,6 +1167,94 @@ class MemoryLibraryAdapter implements LibraryAdapter {
     );
   }
 
+  async recordCommand(command: RecordCommand): Promise<RecordResult> {
+    const terms =
+      command.kind === 'setTerm'
+        ? this.library.courseTerms.filter((row) => row.courseId === command.courseId)
+        : [];
+    const current =
+      command.kind === 'refreshLink'
+        ? this.attachments.find((file) => file.id === command.id)
+        : null;
+    const result: RecordResult = JSON.parse(
+      recordPlanJson(JSON.stringify([command, terms, current]), new Date().toISOString()),
+    );
+    switch (result.kind) {
+      case 'search':
+        await this.upsertSavedSearch(result.value);
+        break;
+      case 'template':
+        await this.upsertTemplate(NoteTemplateSchema.parse(result.value));
+        break;
+      case 'attachment':
+        await this.upsertAttachment(AttachmentSchema.parse(result.value));
+        break;
+      case 'term':
+        await this.upsertCourseTerm(CourseTermSchema.parse(result.value));
+        break;
+      case 'unchanged':
+        break;
+    }
+    return result;
+  }
+
+  async taskBatch(command: TaskBatch) {
+    const now = new Date().toISOString();
+    const plan: TaskBatchPlan = JSON.parse(
+      taskBatchPlanJson(JSON.stringify(command), JSON.stringify(this.library.tasks), now),
+    );
+    const tasks = plan.tasks.map((row) => TaskSchema.parse(row));
+    const ids = new Set([...this.library.tasks, ...tasks].map((t) => t.id));
+    const notes = new Set(this.library.notes.map((n) => n.id));
+    for (const link of plan.links) {
+      if (!ids.has(link.taskId) || link.noteIds.some((id) => !notes.has(id)))
+        throw new Error('unknown task link');
+    }
+    // Validate before applying any rows, then publish without an await.
+    const changed = new Map(tasks.map((t) => [t.id, t]));
+    this.library.tasks = this.library.tasks.map((task) => {
+      const row = changed.get(task.id);
+      changed.delete(task.id);
+      return row ?? task;
+    });
+    this.library.tasks.push(...changed.values());
+    for (const link of plan.links) this.setManualLinks(link.taskId, link.noteIds);
+    this.trashTaskRows(plan.trash, now);
+    return plan.summary;
+  }
+
+  async taskCommand(command: TaskCommand): Promise<TaskOutcome> {
+    const result: TaskOutcome = JSON.parse(
+      taskPlanJson(
+        JSON.stringify(command),
+        JSON.stringify(this.library.tasks),
+        new Date().toISOString(),
+      ),
+    );
+    if ('Err' in result) return result;
+    if (
+      command.kind === 'create' &&
+      command.noteIds.some((id) => !this.library.notes.some((note) => note.id === id))
+    )
+      throw new Error('unknown note');
+    const changed = [result.Ok.task, ...result.Ok.children].map((task) =>
+      TaskSchema.parse(task),
+    );
+    for (const task of changed) await this.upsertTask(task);
+    if (command.kind === 'create' && command.noteIds.length)
+      await this.setTaskNoteLinks(command.task.id, [...new Set(command.noteIds)]);
+    return result;
+  }
+
+  async claimReminders(): Promise<Task[]> {
+    const due = this.dueReminders(true);
+    if (due.length) {
+      const byId = new Map(due.map((task) => [task.id, task]));
+      this.library.tasks = this.library.tasks.map((task) => byId.get(task.id) ?? task);
+    }
+    return clone(due);
+  }
+
   async upsertTask(task: Task): Promise<void> {
     const index = this.library.tasks.findIndex((entry) => entry.id === task.id);
     if (index >= 0) this.library.tasks[index] = clone(task);
@@ -807,8 +1269,11 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async trashTasks(taskIds: string[]): Promise<void> {
-    // Cascade to subtasks, mirroring what `tasks::trash` does in one statement.
-    const stamp = new Date().toISOString();
+    this.trashTaskRows(taskIds, new Date().toISOString());
+  }
+
+  private trashTaskRows(taskIds: string[], stamp: string): void {
+    if (!taskIds.length) return;
     for (const task of this.library.tasks) {
       const targeted =
         taskIds.includes(task.id) || (task.parentId && taskIds.includes(task.parentId));
@@ -853,18 +1318,16 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async listDueReminders(): Promise<Task[]> {
-    const now = new Date().toISOString();
-    return clone(
-      this.library.tasks
-        .filter(
-          (task) =>
-            task.remindAt !== null &&
-            task.remindAt <= now &&
-            task.remindedAt === null &&
-            task.status !== 'done' &&
-            !task.trashedAt,
-        )
-        .sort((a, b) => (a.remindAt ?? '').localeCompare(b.remindAt ?? '')),
+    return this.dueReminders(false);
+  }
+
+  private dueReminders(claim: boolean): Task[] {
+    return JSON.parse(
+      taskRemindersJson(
+        JSON.stringify(this.library.tasks),
+        new Date().toISOString(),
+        claim,
+      ),
     );
   }
 
@@ -873,6 +1336,10 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async setTaskNoteLinks(taskId: string, noteIds: string[]): Promise<void> {
+    this.setManualLinks(taskId, noteIds);
+  }
+
+  private setManualLinks(taskId: string, noteIds: string[]): void {
     this.library.taskNoteLinks = this.library.taskNoteLinks.filter(
       (link) => !(link.taskId === taskId && link.origin === 'manual'),
     );
@@ -972,8 +1439,10 @@ class MemoryLibraryAdapter implements LibraryAdapter {
   }
 
   async importLibrary(library: Library, mode: 'replace' | 'merge'): Promise<void> {
+    this.history.clear();
     if (mode === 'replace') {
       this.library = clone(library);
+      this.journal.clear();
       this.attachments = clone(library.attachments);
       return;
     }
@@ -1007,6 +1476,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
 
   /** Test seam: wipe everything between test cases. */
   reset(): void {
+    this.history.clear();
     this.library = emptyLibrary();
     this.attachments = [];
     this.journal.clear();

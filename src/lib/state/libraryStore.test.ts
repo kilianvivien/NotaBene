@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { watchSearchPaint } from '@/lib/perf';
+import { useUiStore } from './uiStore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
-import { createNote } from '@/lib/schema';
+import { library } from '@/lib/adapters';
+import { createNote, type NoteSummary } from '@/lib/schema';
 import { useLibraryStore } from './libraryStore';
 
 beforeEach(() => {
@@ -14,6 +17,67 @@ beforeEach(() => {
 });
 
 describe('note list paging', () => {
+  it('adds semantic hits once after the last page and ignores stale responses', async () => {
+    await memoryLibraryAdapter.upsertNotes(
+      ['a', 'b'].map((id) => createNote({ id, title: 'Motion' })),
+    );
+    const list = useLibraryStore.getState();
+    const [row] = await library.queryNotes({});
+    if (!row) throw new Error('Missing text result');
+    const hit = { ...row, id: 'extra', semanticBlock: 3 };
+    let finish!: (rows: NoteSummary[]) => void;
+    const pending = new Promise<NoteSummary[]>((resolve) => {
+      finish = resolve;
+    });
+    const semantic = vi
+      .fn()
+      .mockResolvedValueOnce([hit, hit])
+      .mockReturnValueOnce(pending);
+    library.semanticNotes = semantic;
+    try {
+      await list.refreshNotes({ text: 'motion', limit: 1 }, false, {});
+      expect(semantic).not.toHaveBeenCalled();
+      await list.appendNotes();
+      await vi.waitFor(() => expect(useLibraryStore.getState().totalNotes).toBe(3));
+      expect(useLibraryStore.getState().notes.at(-1)).toEqual(hit);
+      await list.refreshCurrentView();
+      expect(semantic).toHaveBeenCalledTimes(2);
+      await list.refreshNotes({ text: 'nothing' });
+      finish([hit]);
+      await pending;
+      await Promise.resolve();
+      expect(useLibraryStore.getState().notes).toEqual([]);
+      expect(useLibraryStore.getState().totalNotes).toBe(0);
+    } finally {
+      delete library.semanticNotes;
+    }
+  });
+
+  it('only times the matching results once, even when a query repeats', async () => {
+    const list = useLibraryStore.getState();
+    const search = useUiStore.getState().setSearchQuery;
+    const query = { text: 'private search' };
+    search(query.text);
+    const first = useUiStore.getState().view;
+    await list.refreshNotes(query, false, first);
+    const old = useLibraryStore.getState().lastQuery;
+    search(query.text);
+    const second = useUiStore.getState().view;
+    expect(watchSearchPaint(second, old)).toBeUndefined();
+    await list.refreshNotes(query, false, second);
+    const current = useLibraryStore.getState().lastQuery;
+    performance.clearMeasures('notabene-search-paint');
+    const cancel = watchSearchPaint(second, current);
+    cancel?.();
+    watchSearchPaint(second, current);
+    await vi.waitFor(() => {
+      expect(performance.getEntriesByName('notabene-search-paint')).toHaveLength(1);
+    });
+    expect(watchSearchPaint(second, current)).toBeUndefined();
+    expect(JSON.stringify(current)).toBe(JSON.stringify({ ...query, offset: 0 }));
+    search('');
+  });
+
   it('does not revert a pending search when an autosave refreshes the list', async () => {
     const list = useLibraryStore.getState();
     await Promise.all([

@@ -327,7 +327,7 @@ describe('text whose audio was kept but which never reached its note', () => {
       fetchedAt: null,
       importedAnnotationKeys: [],
     };
-    if (attached) await library.upsertAttachment(attachment);
+    if (attached) await memoryLibraryAdapter.upsertAttachment(attachment);
     vi.spyOn(liveTranscriber, 'unwritten').mockResolvedValue(['rec-9']);
     vi.spyOn(liveTranscriber, 'transcript').mockResolvedValue({
       noteId: note.id,

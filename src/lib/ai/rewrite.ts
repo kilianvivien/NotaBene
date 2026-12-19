@@ -10,6 +10,7 @@
  * first and improvise in the second, and the app already owns a loss-aware
  * converter for exactly this document vocabulary.
  */
+import { applyRewriteJson } from '@/lib/core';
 import { DEFAULT_OUTPUT_TOKENS, quickReasoningEffort } from './budgets';
 import { docToMarkdown, markdownToDoc } from '@/editor/markdown';
 import {
@@ -151,31 +152,7 @@ export function applyProposal(
   proposal: RewriteProposal,
   accepted: ReadonlySet<number>,
 ): NoteDoc {
-  const byIndex = new Map<number, RewriteProposal['blocks']>();
-  for (const [position, block] of proposal.blocks.entries()) {
-    if (!accepted.has(position)) continue;
-    const bucket = byIndex.get(block.index) ?? [];
-    bucket.push(block);
-    byIndex.set(block.index, bucket);
-  }
-
-  const content: DocNode[] = [];
-  for (const [index, node] of doc.content.entries()) {
-    const edits = byIndex.get(index) ?? [];
-    for (const edit of edits.filter((entry) => entry.action === 'insert')) {
-      content.push(...proposalNodes(edit.node));
-    }
-
-    const replacement = edits.find((entry) => entry.action === 'replace');
-    const removed = edits.some((entry) => entry.action === 'remove');
-    if (replacement) content.push(...proposalNodes(replacement.node));
-    else if (!removed) content.push(node);
-  }
-
-  // A note whose every block was removed still needs somewhere to put the
-  // cursor; an empty `content` array is a document the editor cannot mount.
-  return {
-    type: 'doc',
-    content: content.length ? content : [{ type: 'paragraph' }],
-  };
+  return JSON.parse(
+    applyRewriteJson(JSON.stringify([doc, proposal.blocks, [...accepted]])),
+  );
 }

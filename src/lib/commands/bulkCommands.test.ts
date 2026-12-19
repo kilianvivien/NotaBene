@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { library } from '@/lib/adapters';
+import { mergeNoteDocs } from '@/lib/notes/oracle/mergeDocs';
 import { useUiStore } from '@/lib/state/uiStore';
 import {
   archiveNotesCommand,
   fileNotesCommand,
   mergeNotesCommand,
   mergeOrder,
+  restoreNotesCommand,
   tagNotesCommand,
   trashNotesCommand,
 } from './bulkCommands';
@@ -114,6 +116,30 @@ describe('trashNotesCommand', () => {
     expect(useUiStore.getState().multiSelection).toEqual([]);
   });
 
+  it('keeps the original Trash date and refuses incomplete restore tokens atomically', async () => {
+    const a = await makeNote('A');
+    const b = await makeNote('B');
+    const ids = [a.id, b.id];
+    await trashNotesCommand(ids);
+    const before = await library.getNote(a.id);
+    expect(await trashNotesCommand(ids)).toMatchObject({
+      ok: true,
+      value: { changed: 0 },
+    });
+    expect(
+      await restoreNotesCommand(ids, { source: 'agent' }, { [a.id]: a.updatedAt }),
+    ).toMatchObject({ ok: false, code: 'invalid_input' });
+    expect(await library.getNote(a.id)).toEqual(before);
+    expect(
+      await restoreNotesCommand(
+        ids,
+        { source: 'agent' },
+        { [a.id]: a.updatedAt, [b.id]: b.updatedAt },
+      ),
+    ).toMatchObject({ ok: true, value: { changed: 2 } });
+    expect(await library.getNote(a.id)).toEqual(a);
+  });
+
   it('checks every revision before moving the first note', async () => {
     const a = await makeNote('A');
     const b = await makeNote('B');
@@ -143,6 +169,69 @@ describe('mergeOrder', () => {
 });
 
 describe('mergeNotesCommand', () => {
+  it('matches the pre-M2 document for nested headings and snapshots agent archives', async () => {
+    const source = await createNoteCommand({
+      title: '  Source  ',
+      doc: {
+        type: 'doc',
+        content: [
+          {
+            type: 'callout',
+            attrs: { kind: 'note' },
+            content: [
+              {
+                type: 'heading',
+                attrs: { level: 2, id: 'keep' },
+                content: [{ type: 'text', text: 'Nested' }],
+              },
+              { type: 'heading', attrs: { level: 6 } },
+              { type: 'heading' },
+            ],
+          },
+        ],
+      },
+    });
+    if (!source.ok) throw new Error(source.message);
+    const second = await makeNote('Other');
+    const notes = [source.value, second];
+    const merged = await mergeNotesCommand(
+      {
+        noteIds: notes.map((n) => n.id),
+        sourceFate: 'archive',
+        baseUpdatedAtByNoteId: Object.fromEntries(notes.map((n) => [n.id, n.updatedAt])),
+      },
+      { source: 'agent', agentRunId: 'merge-run' },
+    );
+    if (!merged.ok) throw new Error(merged.message);
+    expect(merged.value.doc).toEqual(mergeNoteDocs(notes, { untitledLabel: 'Untitled' }));
+    for (const note of notes) {
+      expect(await library.listSnapshots(note.id)).toMatchObject([
+        { cause: 'agent', runId: 'merge-run' },
+      ]);
+      expect((await library.getNote(note.id))?.doc).toEqual(note.doc);
+    }
+  });
+
+  it('rejects repeated, missing or incompletely versioned sources without changing any source', async () => {
+    const a = await makeNote('Alpha');
+    const b = await makeNote('Beta');
+    for (const ids of [
+      [a.id, a.id],
+      [a.id, b.id, 'missing'],
+      [a.id, b.id],
+    ]) {
+      const result = await mergeNotesCommand({
+        noteIds: ids,
+        sourceFate: 'trash',
+        baseUpdatedAtByNoteId: { [a.id]: a.updatedAt },
+      });
+      expect(result.ok).toBe(false);
+    }
+    expect(await library.getNote(a.id)).toEqual(a);
+    expect(await library.getNote(b.id)).toEqual(b);
+    expect(await library.countNotes({ scope: 'all' })).toBe(2);
+  });
+
   it('honours the order it is given rather than re-sorting it', async () => {
     const a = await makeNote('Alpha');
     const b = await makeNote('Beta');

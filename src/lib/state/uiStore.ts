@@ -2,6 +2,7 @@
  * looking at. Nothing here is persisted to the library — it is window state,
  * and it is deliberately kept out of `libraryStore` so a re-query never
  * disturbs the user's layout. */
+import { startSearch } from '@/lib/perf';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import type { RewriteMode } from '@/lib/ai';
@@ -103,6 +104,7 @@ export function slidesShowing(
 interface UiState {
   view: ViewKind;
   selectedNoteId: string | null;
+  passage: { noteId: string; index: number } | null;
   /**
    * The notes a bulk action applies to.
    *
@@ -369,6 +371,7 @@ export const useUiStore = create<UiState>()(
   immer((set, get) => ({
     view: { kind: 'all' },
     selectedNoteId: null,
+    passage: null,
     multiSelection: [],
     selectedTaskId: null,
     trashTab: 'notes',
@@ -442,6 +445,7 @@ export const useUiStore = create<UiState>()(
     selectNote(noteId) {
       set((state) => {
         if (state.pdfReading?.attachment.noteId !== noteId) state.pdfReading = null;
+        state.passage = null;
         state.selectedNoteId = noteId;
         state.multiSelection = [];
       });
@@ -904,7 +908,9 @@ export const useUiStore = create<UiState>()(
         }
         state.searchQuery = query;
         if (query.trim()) {
-          state.view = { kind: 'search', query };
+          const view = { kind: 'search' as const, query };
+          startSearch(view);
+          state.view = view;
         } else if (state.view.kind === 'search') {
           state.view = state.searchCourseId
             ? { kind: 'course', courseId: state.searchCourseId }

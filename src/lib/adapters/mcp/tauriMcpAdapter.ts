@@ -1,21 +1,37 @@
-import { invoke } from '@tauri-apps/api/core';
+import i18n from '@/lib/i18n';
+import type { BridgeRequestPayload, McpServerStatus } from '../ipc.generated';
+import { invoke } from '../ipc';
 import { listen } from '@tauri-apps/api/event';
-import type { McpAdapter, McpBridgeRequest, McpClientId, McpStatus } from './McpAdapter';
+import type { McpAdapter, McpClientId, McpStatus } from './McpAdapter';
 
 export const tauriMcpAdapter: McpAdapter = {
+  writeForAgent: (method, args, runId) => invoke('agent_write', { method, args, runId }),
+  readForAgent: (method, args) => invoke('agent_read', { method, args }),
   start: (token: string, preferredPort: number, scope: 'read' | 'write') =>
-    invoke<number>('mcp_start_server', { token, preferredPort, scope }),
+    invoke('mcp_start_server', { token, preferredPort, scope }),
   stop: () => invoke('mcp_stop_server'),
-  status: () => invoke<McpStatus>('mcp_server_status'),
+  status: () => invoke('mcp_server_status'),
   onStatus: (handler) =>
-    listen<McpStatus>('notabene-mcp-status', (event) => handler(event.payload)),
+    listen<McpServerStatus>('notabene-mcp-status', (event) => handler(event.payload)),
 
-  onRequest: (handler) =>
-    listen<McpBridgeRequest>('notabene-mcp-request', (event) => handler(event.payload)),
+  onRequest: async (handler) => {
+    const syncTitle = () =>
+      invoke('mcp_set_untitled', { untitled: i18n.t('noteList.untitled') });
+    await syncTitle();
+    const stop = await listen<BridgeRequestPayload>('notabene-mcp-request', (event) =>
+      handler(event.payload),
+    );
+    i18n.on('languageChanged', syncTitle);
+    return () => {
+      i18n.off('languageChanged', syncTitle);
+      stop();
+    };
+  },
 
   respond: (id, response) => invoke('mcp_bridge_respond', { id, response }),
+  setEditorLease: (noteId) => invoke('mcp_editor_lease', { noteId }),
   writeClientConfig: (client: McpClientId, port: number, token: string) =>
-    invoke<string>('mcp_write_client_config', { client, port, token }),
+    invoke('mcp_write_client_config', { client, port, token }),
 };
 
 /** The browser build has no loopback server to control. */
@@ -34,6 +50,7 @@ export const unavailableMcpAdapter: McpAdapter = {
     return () => {};
   },
   async respond() {},
+  async setEditorLease() {},
   async writeClientConfig() {
     throw new Error('the MCP server requires the desktop app');
   },

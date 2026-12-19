@@ -22,6 +22,18 @@ await loadCore();
 
 export const coreVersion = wasm.coreVersion;
 
+export const [noteSearchWeights, taskSearchWeights] = JSON.parse(
+  wasm.searchWeights(),
+) as [
+  readonly [number, number, number, number, number],
+  readonly [number, number, number],
+];
+export const relatedKeyTermsJson = wasm.relatedKeyTerms;
+export const relatedExcerptJson = wasm.relatedExcerpt;
+export const rankRelatedJson = wasm.rankRelated;
+export const pruneRelatedJson = wasm.pruneRelated;
+export const maxRelated = wasm.maxRelated();
+
 // Document model -------------------------------------------------------------
 
 export type CoreParse =
@@ -54,6 +66,7 @@ export function docStatsJson(json: string): {
 
 // Folding --------------------------------------------------------------------
 
+export const parseSearchQueryJson = wasm.parseSearchQuery;
 export const searchFold = wasm.searchFold;
 export const foldKey = wasm.foldKey;
 export const normalizeTerm = wasm.normalizeTerm;
@@ -295,4 +308,58 @@ export function coreTasksToIcs(tasks: unknown[], options: unknown): unknown {
 
 export function coreTimetableToIcs(courses: unknown[], options: unknown): unknown {
   return JSON.parse(wasm.icsTimetable(JSON.stringify(courses), JSON.stringify(options)));
+}
+
+export const buildNotesJson = wasm.buildNotes;
+export const noteSelectionPlanJson = wasm.noteSelectionPlan;
+export const lectureReviewPlanJson = wasm.lectureReviewPlan;
+export const noteBatchPlanJson = wasm.noteBatchPlan;
+export const journalDecisionJson = wasm.journalDecision;
+export const migrateLibraryJson = wasm.migrateLibrary;
+export const NoteUndo = wasm.NoteUndo;
+export const editorStepsJson = wasm.editorSteps;
+export const noteEditPlanJson = wasm.noteEditPlan;
+export const taskPlanJson = wasm.taskPlan;
+export const nextOccurrenceJson = wasm.nextOccurrence;
+export const anchorRecurrenceJson = wasm.anchorRecurrence;
+export const shiftReminderIso = wasm.shiftReminder;
+export const organizationPlanJson = wasm.organizationPlan;
+export const editMeetingJson = wasm.editMeeting;
+export const meetsOnJson = wasm.meetsOn;
+export const mergeAnnotationsJson = wasm.mergeAnnotations;
+export const editTaskLinksJson = wasm.editTaskLinks;
+export const meetingsOnJson = wasm.meetingsOn;
+export const currentMeetingIndex = wasm.currentMeeting;
+export const filingPatchJson = wasm.filingPatch;
+export const applyRewriteJson = wasm.applyRewrite;
+export const recordPlanJson = wasm.recordPlan;
+export const taskBatchPlanJson = wasm.taskBatchPlan;
+export const PdfBackfill = wasm.PdfBackfill;
+export const taskRemindersJson = wasm.taskReminders;
+
+export const agentStep = wasm.agentStep;
+export const agentReads = JSON.parse(wasm.agentReads()) as string[];
+export function agentSkill(id: string, context: unknown): string {
+  return wasm.agentSkill(id, JSON.stringify(context));
+}
+export function agentPrompt(kind: string, fields: Record<string, string>): string {
+  return wasm.agentPrompt(kind, JSON.stringify(fields));
+}
+
+export function agentCandidates(response: unknown, names: readonly string[]): unknown[] {
+  return JSON.parse(
+    wasm.agentCandidates(JSON.stringify(response), JSON.stringify(names)),
+  );
+}
+export function agentPlanFlags(plan: {
+  steps: { expectedTools: string[] }[];
+  complexity?: string;
+}): number {
+  return wasm.agentPlanFlags(
+    JSON.stringify(plan.steps.map((step) => step.expectedTools)),
+    plan.complexity === 'complex',
+  );
+}
+export function agentSkillSteps(id: string): [string, string[]][] {
+  return JSON.parse(wasm.agentSkillSteps(id));
 }

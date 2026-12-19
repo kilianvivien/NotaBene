@@ -43,6 +43,16 @@ describe('task tools', () => {
     expect((listed.value as Task[])[0]?.priority).toBe('high');
   });
 
+  it('compares dueBefore as an instant, whatever its offset', async () => {
+    await createTask({ title: 'Early', dueAt: '2026-12-10T08:00:00.000Z' });
+    await createTask({ title: 'Late', dueAt: '2026-12-10T09:30:00.000Z' });
+    // 10:00 at +01:00 is 09:00 UTC; compared as text it would take both.
+    const listed = await call('list_tasks', { dueBefore: '2026-12-10T10:00:00+01:00' });
+    expect(((listed as { value: Task[] }).value ?? []).map((task) => task.title)).toEqual(
+      ['Early'],
+    );
+  });
+
   it('refuses arguments it cannot read rather than guessing', async () => {
     const result = await call('create_task', { title: '' });
     expect(result).toMatchObject({ ok: false, code: 'invalid_input' });
@@ -53,7 +63,10 @@ describe('task tools', () => {
     expect(allDay.dueAt).toBe(new Date(2026, 9, 5).toISOString());
     const timed = await createTask({ title: 'Lab', dueAt: '2026-11-02T14:30' });
     expect(timed.dueAt).toBe(new Date(2026, 10, 2, 14, 30).toISOString());
-    const instant = await createTask({ title: 'Exam', dueAt: '2026-11-02T09:00:00+01:00' });
+    const instant = await createTask({
+      title: 'Exam',
+      dueAt: '2026-11-02T09:00:00+01:00',
+    });
     expect(new Date(instant.dueAt!).toISOString()).toBe('2026-11-02T08:00:00.000Z');
     const impossible = await call('create_task', { title: 'Never', dueAt: '2026-02-30' });
     expect(impossible).toMatchObject({ ok: false, code: 'invalid_input' });

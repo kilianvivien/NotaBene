@@ -9,7 +9,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryLibraryAdapter } from './memoryLibraryAdapter';
 import { bm25Rank } from './memoryRanking';
 import { createNote } from '@/lib/schema';
-import type { LibraryAdapter } from './LibraryAdapter';
 
 /** The adapter derives `plainText` from `doc` on every write, so the body has
  * to be a real document — a bare `plainText` would be flattened away. */
@@ -53,7 +52,7 @@ describe('bm25Rank', () => {
 });
 
 describe('memory adapter searchNotes', () => {
-  let library: LibraryAdapter;
+  let library: MemoryLibraryAdapter;
 
   beforeEach(async () => {
     library = new MemoryLibraryAdapter();

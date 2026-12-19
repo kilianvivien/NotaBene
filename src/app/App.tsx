@@ -10,6 +10,7 @@ import { CommandPalette } from './shell/CommandPalette';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { RecoveryPrompt } from './recovery/RecoveryPrompt';
 import { useAppCommands } from './useAppCommands';
+import { watchLibraryChanges } from '@/lib/state/libraryChanges';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { rememberOpenNote, restoreLastOpenNote } from '@/lib/state/lastOpenNote';
 import { useSettingsStore, watchSystemTheme } from '@/lib/state/settingsStore';
@@ -138,6 +139,7 @@ export function App() {
     let stopAgentBridge = () => {};
     let stopStatusWatch = () => {};
     let stopReminders = () => {};
+    let stopLibrary = () => {};
     const stopThemeWatch = watchSystemTheme();
     const stopRememberingNote = rememberOpenNote();
     const stopUpdateChecks = startUpdateChecks();
@@ -165,6 +167,12 @@ export function App() {
       await Promise.all([loadSettings(), refreshLibraryAccess()]);
       setLocale(useSettingsStore.getState().settings.locale);
       await useAppleFmStore.getState().initialize();
+      if (!active) return;
+      stopLibrary = await watchLibraryChanges().catch(() => () => {});
+      if (!active) {
+        stopLibrary();
+        return;
+      }
       await bootstrap();
       const readOnly = useLibraryAccessStore.getState().status?.readOnly === true;
       let firstRun = false;
@@ -206,6 +214,7 @@ export function App() {
     })();
     return () => {
       stopIndex();
+      stopLibrary();
       delete document.documentElement.dataset.ready;
       active = false;
       window.clearInterval(backupHeartbeat);

@@ -13,6 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
+use notabene_store::db::{counts, StorageCounts};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
@@ -32,17 +33,7 @@ const SAFETY_KEEP: usize = 3;
 /// user having to go looking. Empty is the healthy case.
 pub struct StartupIntegrity(pub Vec<String>);
 
-#[derive(Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StorageCounts {
-    pub courses: i64,
-    pub notes: i64,
-    pub trashed_notes: i64,
-    pub attachments: i64,
-    pub snapshots: i64,
-    pub tags: i64,
-}
-
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageSizes {
@@ -65,6 +56,7 @@ pub struct StorageSizes {
     pub total_bytes: u64,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageSummary {
@@ -77,6 +69,7 @@ pub struct StorageSummary {
     pub startup_problems: Vec<String>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupFile {
@@ -88,27 +81,12 @@ pub struct BackupFile {
     pub safety: bool,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IntegrityReport {
     pub ok: bool,
     pub problems: Vec<String>,
-}
-
-fn counts(store: &Store) -> DbResult<StorageCounts> {
-    store.with(|connection| {
-        let one = |sql: &str| -> DbResult<i64> {
-            Ok(connection.query_row(sql, [], |row| row.get::<_, i64>(0))?)
-        };
-        Ok(StorageCounts {
-            courses: one("SELECT count(*) FROM courses")?,
-            notes: one("SELECT count(*) FROM notes WHERE trashed_at IS NULL")?,
-            trashed_notes: one("SELECT count(*) FROM notes WHERE trashed_at IS NOT NULL")?,
-            attachments: one("SELECT count(*) FROM attachments")?,
-            snapshots: one("SELECT count(*) FROM snapshots")?,
-            tags: one("SELECT count(*) FROM tags")?,
-        })
-    })
 }
 
 fn directory_bytes(path: &Path, excluded: Option<&Path>) -> u64 {

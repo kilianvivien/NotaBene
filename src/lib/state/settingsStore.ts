@@ -161,6 +161,7 @@ export function migrateSettings(stored: Partial<AppSettings>): AppSettings {
     ...rest,
     backupSchedule,
     backupDefaultsApplied: true,
+    mistralWebSearch: rest.mistralWebSearch === true,
     // A hand-edited file must not hand the planner a novel.
     agentInstructions:
       typeof rest.agentInstructions === 'string'

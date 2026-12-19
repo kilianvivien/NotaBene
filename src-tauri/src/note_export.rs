@@ -206,6 +206,7 @@ impl Selection {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteRequest {
@@ -213,15 +214,17 @@ pub struct NoteRequest {
     options: ExportOptions,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct NoteVersion {
+pub(crate) struct NoteVersion {
     id: String,
     updated_at: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Default, Serialize)]
-struct MathExpressions {
+pub(crate) struct MathExpressions {
     inline: BTreeSet<String>,
     display: BTreeSet<String>,
 }
@@ -250,6 +253,7 @@ impl MathExpressions {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportPreview {
@@ -289,12 +293,14 @@ pub async fn export_preview(
     .map_err(failure)?
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Deserialize)]
-struct ExpectedExport {
+pub(crate) struct ExpectedExport {
     name: String,
     versions: Vec<NoteVersion>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteRequest {
@@ -384,6 +390,42 @@ fn render_and_write(
         return Err(failure(CONFLICT));
     }
     write_files(target, &files, &selection.assets, cancelled)
+}
+
+pub(crate) enum AgentExport {
+    Written,
+    Empty,
+    Math,
+}
+
+pub(crate) fn export_for_agent(
+    store: &Store,
+    root: &Path,
+    ids: &[String],
+    options: ExportOptions,
+    target: &Path,
+) -> DbResult<AgentExport> {
+    let selection = Selection::load(store, root, ids, options.format)?;
+    if selection.notes.is_empty() {
+        return Ok(AgentExport::Empty);
+    }
+    if options.format == Format::Html {
+        let math = MathExpressions::collect(&selection.notes);
+        if !math.inline.is_empty() || !math.display.is_empty() {
+            return Ok(AgentExport::Math);
+        }
+    }
+    let expected = ExpectedExport {
+        name: export::planned_name(
+            &options,
+            &selection.notes,
+            &selection.courses,
+            &selection.assets,
+        ),
+        versions: selection.versions(),
+    };
+    render_and_write(target, selection, options, expected, None)?;
+    Ok(AgentExport::Written)
 }
 
 #[tauri::command]
@@ -482,6 +524,43 @@ mod tests {
                 &selection.assets,
             ),
             versions: selection.versions(),
+        }
+    }
+
+    #[test]
+    fn agent_exports_without_a_window_and_defers_math_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("notes.sqlite"), Arc::default()).unwrap();
+        let path = dir.path().join("out");
+        let run = |format: &str| {
+            export_for_agent(
+                &store,
+                dir.path(),
+                &["lecture".into()],
+                serde_json::from_value(json!({"format":format,"layout":"combined"})).unwrap(),
+                &path,
+            )
+            .unwrap()
+        };
+        assert!(matches!(run("html"), AgentExport::Empty));
+        let note = fixture_note(
+            json!([{"type":"paragraph","content":[{"type":"math","attrs":{"latex":"x"}}]}]),
+        );
+        notes::upsert(&store, &note).unwrap();
+        assert!(matches!(run("html"), AgentExport::Math));
+        assert!(!path.exists());
+        let note = fixture_note(
+            json!([{"type":"paragraph","content":[{"type":"text","text":"Lecture text"}]}]),
+        );
+        notes::upsert(&store, &note).unwrap();
+        for format in ["markdown", "html", "docx"] {
+            assert!(matches!(run(format), AgentExport::Written));
+            let bytes = fs::read(&path).unwrap();
+            if format == "docx" {
+                assert!(bytes.starts_with(b"PK"));
+            } else {
+                assert!(String::from_utf8(bytes).unwrap().contains("Lecture text"));
+            }
         }
     }
 

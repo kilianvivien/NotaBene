@@ -6,6 +6,7 @@ import { preflight } from './client';
 import { providerById } from './providers';
 import { resolveFeature } from './resolve';
 import { DEFAULT_SETTINGS } from '@/lib/adapters/settings/SettingsAdapter';
+import { reasoningEffortFor } from './budgets';
 
 vi.mock('@excalidraw/excalidraw', () => ({
   convertToExcalidrawElements: (elements: unknown[]) => elements,
@@ -101,6 +102,19 @@ describe('vision model selection', () => {
         available: false,
         reason: 'vision_required',
       });
+    },
+  );
+  it.each(['mistral-5-0-flash', 'mistral-5-0-nano'])(
+    'accepts %s, which reads images, at its lightest reasoning level',
+    (model) => {
+      const settings = {
+        ...DEFAULT_SETTINGS,
+        aiFeatureModels: { default: { providerId: 'mistral', model } },
+      };
+      const choice = resolveFeature('imageDrawing', settings, ['mistral']);
+      expect(choice).toMatchObject({ available: true, model });
+      if (!choice.available) return;
+      expect(reasoningEffortFor({ ...choice, apiKey: 'k' }, 'auto')).toBe('low');
     },
   );
   it('lets the student select a vision model through the existing provider configuration', () => {

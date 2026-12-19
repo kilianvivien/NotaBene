@@ -138,6 +138,16 @@ describe('attachLinkOnlyCommand', () => {
 });
 
 describe('refetchWebLinkCommand', () => {
+  it('refuses to resurrect a link deleted before the refresh finished', async () => {
+    stubFetch();
+    const note = memoryLibraryAdapter.seedNote({ title: 'Reading' });
+    const first = await attachWebLinkCommand({ noteId: note.id, url: 'example.com/x' });
+    if (!first.ok) throw new Error(first.message);
+    await library.deleteAttachment(first.value.id);
+    expect((await refetchWebLinkCommand(first.value)).ok).toBe(false);
+    expect(await library.listAttachments(note.id)).toEqual([]);
+  });
+
   it('replaces the snapshot in place rather than adding a second one', async () => {
     stubFetch();
     const note = memoryLibraryAdapter.seedNote({ title: 'Thermo' });

@@ -76,6 +76,7 @@ impl Drop for OpenArchive {
     }
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct NotionPage {
@@ -83,6 +84,7 @@ pub struct NotionPage {
     text: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotionManifest {

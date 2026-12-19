@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::unicode::{collapse_whitespace, js_trim};
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CardKind {
@@ -11,6 +12,7 @@ pub enum CardKind {
     Cloze,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Clone, Deserialize)]
 pub struct Card {
     pub kind: CardKind,
@@ -23,12 +25,14 @@ pub struct Card {
     pub tags: Vec<String>,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, Deserialize)]
 pub struct Deck {
     pub title: String,
     pub cards: Vec<Card>,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnkiOptions {

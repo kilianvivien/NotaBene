@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as ai from '@/lib/ai';
 import * as aiCommands from './aiCommands';
@@ -146,6 +147,34 @@ describe('readGraphCommand', () => {
 
 describe('linkFirstMention', () => {
   const target = { id: 'n_damping', title: 'Damping' };
+
+  it('shares the native mention rewrite contract', () => {
+    const path = 'src/lib/mcp/fixtures/mention-links.json';
+    const docs: NoteDoc[] = [
+      paragraph(text('📝 damping, then Damping.', 'italic')),
+      paragraph(text('Damping')),
+      paragraph(text('damp', 'bold'), text('ing')),
+      {
+        type: 'doc',
+        content: [
+          { type: 'codeBlock', content: [text('Damping')] },
+          ...paragraph(text('Damping', 'code'), text('Damping', 'link')).content,
+        ],
+      },
+      {
+        type: 'doc',
+        content: [{ type: 'blockquote', content: paragraph(text('DAMPING')).content }],
+      },
+    ];
+    const cases = docs.map((doc) => ({
+      doc,
+      target,
+      result: linkFirstMention(doc, target),
+    }));
+    if (process.env.NB_GENERATE_MCP_FIXTURES)
+      writeFileSync(path, JSON.stringify(cases, null, 1) + '\n');
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(cases);
+  });
 
   it('splits the text node around a link and keeps its marks', () => {
     const doc = linkFirstMention(

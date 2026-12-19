@@ -21,6 +21,10 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(600);
 /// Beside the app's own executable — where Tauri puts an external binary,
 /// both in the bundle and under `target/` in development.
 pub fn helper_path() -> Result<PathBuf, String> {
+    #[cfg(test)]
+    if let Some(path) = option_env!("NOTABENE_SPEECH_BUILT") {
+        return Ok(PathBuf::from(path));
+    }
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
     let path = exe
         .parent()
@@ -48,6 +52,7 @@ pub(crate) fn run_with_input(
     running: Option<&RunningHelper>,
     input: Option<Vec<u8>>,
 ) -> Result<Value, String> {
+    let poll_ms = if input.is_some() { 5 } else { 50 };
     let timeout = if input.is_some() {
         Duration::from_secs(5)
     } else {
@@ -111,7 +116,7 @@ pub(crate) fn run_with_input(
                 return Err("ASR_TIMEOUT: speech recognition stopped responding".into());
             }
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(poll_ms));
     };
 
     let stdout = out.join().unwrap_or_default();
@@ -161,7 +166,10 @@ pub fn run_with_progress(
         text
     });
     if let Some(stdout) = child.stdout.take() {
-        for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+        for line in std::io::BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+        {
             if let Some(fraction) = serde_json::from_str::<Value>(&line)
                 .ok()
                 .and_then(|value| value.get("progress")?.as_f64())
@@ -184,9 +192,9 @@ pub fn check_locale(locale: &str) -> Result<(), String> {
     // A leading letter: an argument that starts with `--` is a flag.
     let valid = (2..=16).contains(&locale.len())
         && locale.starts_with(|character: char| character.is_ascii_alphabetic())
-        && locale
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_');
+        && locale.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        });
     if valid {
         Ok(())
     } else {
@@ -242,8 +250,15 @@ mod tests {
         assert_eq!(
             arguments,
             [
-                "transcribe", "--file", "/tmp/w0.wav", "--locale", "fr-FR", "--context",
-                "cycle de Calvin", "--context", "--file"
+                "transcribe",
+                "--file",
+                "/tmp/w0.wav",
+                "--locale",
+                "fr-FR",
+                "--context",
+                "cycle de Calvin",
+                "--context",
+                "--file"
             ]
         );
     }

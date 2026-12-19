@@ -50,6 +50,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 const STREAM_READ_TIMEOUT: Duration = Duration::from_secs(300);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiHttpRequest {
@@ -66,6 +67,7 @@ pub struct AiHttpRequest {
     audio: Option<AiAudioBody>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiAudioBody {
@@ -76,17 +78,20 @@ pub struct AiAudioBody {
     job_id: String,
     index: usize,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     format: AudioFormat,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum AudioFormat {
+pub(crate) enum AudioFormat {
     #[default]
     Aac,
     Wav,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiHttpResponse {
@@ -97,9 +102,10 @@ pub struct AiHttpResponse {
 
 /// One frame of a streamed response. `kind` is a discriminant rather than three
 /// separate events so the webview can route by stream id with one listener.
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AiStreamFrame {
+pub(crate) struct AiStreamFrame {
     stream_id: String,
     kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -160,6 +166,42 @@ pub struct AiShared {
     /// same minute of GPU on either. A cancel that arrives after the call
     /// ended is a no-op, which is the behaviour a cancel button wants.
     calls: Mutex<HashMap<String, CancellationToken>>,
+}
+
+impl AiShared {
+    fn cancel_all(&self) {
+        let mut calls = self
+            .calls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (_, token) in calls.drain() {
+            token.cancel();
+        }
+    }
+}
+
+/// Hiding the main window keeps runs alive. Only process exit stops all providers.
+pub fn shutdown(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AiShared>() {
+        state.cancel_all();
+    }
+}
+
+#[test]
+fn shutdown_cancels_all_provider_calls() {
+    let state = AiShared::default();
+    let tokens = [CancellationToken::new(), CancellationToken::new()];
+    for (i, token) in tokens.iter().enumerate() {
+        state
+            .calls
+            .lock()
+            .unwrap()
+            .insert(i.to_string(), token.clone());
+    }
+    state.cancel_all();
+    state.cancel_all();
+    assert!(tokens.iter().all(CancellationToken::is_cancelled));
+    assert!(state.calls.lock().unwrap().is_empty());
 }
 
 /// What a cancelled call returns. The TypeScript side has already rejected by
@@ -337,9 +379,9 @@ fn parse_url(request: &AiHttpRequest) -> Result<reqwest::Url, String> {
 /// in, or start a header of its own.
 fn check_field_name(name: &str) -> Result<(), String> {
     let valid = (1..=64).contains(&name.len())
-        && name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '[' | ']'));
+        && name.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '_' | '[' | ']')
+        });
     if valid {
         Ok(())
     } else {
@@ -511,7 +553,12 @@ pub async fn ai_stream(
     request: AiHttpRequest,
 ) -> Result<(), String> {
     if request.audio.is_some() {
-        emit(&app, &stream_id, "error", Some("audio is not streamed".into()));
+        emit(
+            &app,
+            &stream_id,
+            "error",
+            Some("audio is not streamed".into()),
+        );
         return Ok(());
     }
     if let Err(message) = permit(&app, &state, &parse_url(&request)?).await {
@@ -700,7 +747,10 @@ mod tests {
     #[test]
     fn a_field_name_cannot_break_out_of_its_header() {
         for bad in ["x\"; filename=\"y", "a\r\nb", "", "a b"] {
-            assert!(multipart_body(&audio(&[(bad, "v")]), b"").is_err(), "{bad:?}");
+            assert!(
+                multipart_body(&audio(&[(bad, "v")]), b"").is_err(),
+                "{bad:?}"
+            );
         }
         let mut body = audio(&[]);
         body.file_field = "file\"".into();

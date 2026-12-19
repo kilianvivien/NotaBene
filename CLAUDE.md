@@ -56,19 +56,61 @@ rusqlite + FTS5, and an embedded rmcp/axum MCP server. Package manager: pnpm.
 
 Four rules carry most of the weight:
 
-1. **`src/lib/commands/` is the only mutation path.** The editor, the AI panel,
-   and the MCP server all call the same command functions. Never call
-   `library.upsertNote` from a component or an MCP handler.
+1. **Rust commands own library mutations.** Put write decisions in
+   `src-tauri/core/src/command.rs` or the matching domain module. Keep
+   SQLite reads, revision checks and writes together in a transaction in
+   `src-tauri/store/src/db/`. The memory adapter runs the same plans via
+   WASM. Use `src/lib/commands/` for input validation, user choices, editor
+   coordination and refreshing views. Components and MCP handlers call
+   those wrappers. Keep raw row upserts out of the public adapter and IPC.
+   Tests can seed the memory adapter directly.
 2. **`src/lib/adapters/` is the platform boundary.** No file outside it may
    import `@tauri-apps/*`. `adapters/index.ts` picks implementations by runtime;
    a future web build changes that one file.
 3. **`src/lib/schema/` is the contract.** Anything crossing a trust boundary — a
    backup, an MCP payload, an LLM's JSON — is parsed through it first. Its Rust
-   counterparts are `src-tauri/src/db/model.rs` and `db/schema.sql`; **all three
+   counterparts are `src-tauri/store/src/db/model.rs` and `db/schema.sql`; **all three
    move together**, in the same commit, with a `SCHEMA_VERSION` bump.
-4. **MCP writes travel Rust → webview → command layer.** The Rust server is an
-   authenticated gateway only. That is what makes an agent edit get the same
-   validation, autosave, and version history as a keystroke.
+4. **MCP edits to the held note go through the editor.** This keeps editor coordination, autosave and version history
+   shared with the UI. The authenticated server answers every read but
+   `get_app_state` directly from the store (`src-tauri/src/mcp/native/`);
+   `get_app_state` asks the webview, or answers `windowOpen: false` itself
+   while the window is hidden. The task tools, the six that file, tag,
+   archive, trash, restore notes or create a course, `create_note`,
+   `merge_notes`, `link_mentions` and
+   `update_note` also commit natively (`native/writes.rs`), calling the
+   plans the app's commands call — except an edit to the title or text of
+   the note the editor holds: the editor's lease (`mcp_editor_lease`,
+   taken before `openNote` reads) routes that to the window, under the
+   lock a native commit holds. A held source routes a whole merge or link
+   batch to the window. Reads of that note ask it to save
+   first (`flush_editor`). There `applyAgentEdit` (`editorStore.ts`)
+   moves the edit onto the student's latest blocks
+   (`src/lib/notes/coedit.ts`), refuses one that touches a block they
+   changed, and the editor takes only the changed blocks
+   (`src/editor/externalDoc.ts`). The student's ⌘Z stops at an agent's
+   change (`UndoOutcome::AgentChange`) rather than undoing it. The
+   open note adopts what they change through `reconcileOpenNote` in
+   `editorStore.ts`, and an autosave refused only because metadata moved
+   saves again. Native tools refuse and parse arguments as the handler's
+   Zod schema does (`tool-arguments.json` holds both). Native calls send a
+   completion notice for the activity log. `read_note` renders each
+   top-level block separately so patch indexes include empty paragraphs.
+   The search box and MCP share the Rust query parser in `core/src/search.rs`
+   through WASM and native builds.
+   Five study tools validate and coordinate in `native/study.rs`. The
+   provider and block renderers run via `study_propose`. Recheck the target
+   revision before writing and send only the edit to `study_apply` for a
+   held target. Log the outer tool once. Lecture review stays proposal-only.
+   `native/exports.rs` confines exports to the Downloads grant. PDF and
+   HTML containing math still require the webview renderer.
+
+SQLite lives in the native-only `notabene-store` crate (`src-tauri/store`).
+Keep all SQL and transactions there. The app's `src-tauri/src/db/` owns
+Tauri paths, the cross-machine lock, the desktop version on exports and
+the large benchmark fixtures. Run `cargo test -p notabene-store` from
+`src-tauri/` for the database suite without compiling the desktop app.
+The platform-independent `notabene-core` still builds for WASM.
 
 ## Conventions
 
@@ -90,8 +132,10 @@ Four rules carry most of the weight:
   whole shell must not become an inset "window" panel.
 - Split state in `src/lib/state/`: `uiStore` (chrome), `libraryStore` (read
   cache), `editorStore` (open note + autosave), `settingsStore`.
-  `libraryStore` is a cache of reads, never a source of truth; after any write,
-  call `refreshCurrentView()`.
+  After writes, await `syncLibrary(...changes)` with the affected domains.
+  It coalesces native events and refreshes the same caches in memory. Guard
+  lazy reads against late replies. Course, section and tag cascades can
+  change an open note without changing its revision.
 - AI dialogs ask their question with `ChoiceGroup` (cards that each say what
   they do) rather than segmented controls or dropdowns, and show the sources
   with `Sources`. Check & correct and Visualize are the reference.
@@ -115,6 +159,12 @@ Four rules carry most of the weight:
   Anything a model returns is parsed through `src/lib/schema/` before it can
   reach a note, and AI writes go through `src/lib/commands/aiCommands.ts` with
   `source: 'ai'`.
+- Optional Mistral web search (`mistralWebSearch`, default false) requires
+  a separate Web selection per request in Ask knowledge mode or Agent.
+  Only the user request goes to `/v1/conversations` with `store: false`.
+  Parse provider references in `schema/webSearch.ts`. Web content is
+  untrusted. Never give the model a URL fetcher. A web-assisted Agent
+  plan requires review, including follow-ups, and rejects unplanned writes.
 - Prefer failing loudly over a silent fallback. Unimplemented Rust commands
   return a named "lands in phase X" error rather than empty data.
 
@@ -212,7 +262,7 @@ Phase I notes worth knowing before touching it:
 Phase J notes worth knowing before touching it:
 
 - Tasks _are_ library entities, unlike decks: they took `SCHEMA_VERSION` from 5
-  to 7, with `V6` and `V7` in `src-tauri/src/db/migrations.rs` and a table in
+  to 7, with `V6` and `V7` in `src-tauri/store/src/db/migrations.rs` and a table in
   `db/tasks.rs`. All three legs of rule 3 moved together — keep it that way.
 - Reminders are a thirty-second poll in `src/lib/tasks/reminderScheduler.ts`,
   not a `setTimeout` ladder: a timer does not survive the laptop sleeping
@@ -310,8 +360,15 @@ Phase L notes worth knowing before touching it:
   on more than one model before and after changing a tool's shape.
 - Reasoning levels per model live in `MISTRAL_REASONING` (`budgets.ts`),
   probed, because an unsupported level is a 400. Settings' *Automatic /
-  Light / Thorough* map through it; a truncated agent turn is retried once at
-  the lightest level, or with twice the room.
+  Light / Thorough* map through these tables. A truncated agent turn is
+  retried once at the lightest level, or with twice the room.
+  `GEMINI_REASONING` holds Gemini Helium's levels, taken from Google's
+  notes rather than a probe. They go out as `thinkingConfig.thinkingLevel`
+  (`none` → `minimal`, `max` → `xhigh`). Google documents that field only
+  for its Interactions API, so the generateContent spelling is unconfirmed.
+  Helium defaults to `high`, so a call that names no level gets its `auto`
+  level (`defaultReasoningEffort`). Mistral calls that name none still
+  send none.
 - Calendars (`src/lib/export/ics.ts`, `src/lib/import/ics.ts`) write `VEVENT`s
   in floating local time with `UID:task-{id}@notabene`; local midnight means
   all-day. Import is strict and bounded, maps only rules that fit the three
@@ -480,7 +537,7 @@ Graph view notes (phase O, plan §5) worth knowing before touching it:
   by position in the list it was shown, never by id, and anything that does
   not map back to two different, unlinked notes is dropped. Accepting one is
   `acceptSuggestedLinkCommand`: a "See also" line at the foot of the note,
-  `source: 'ai'`. This is not embeddings, which stay gated.
+  `source: 'ai'`. These suggestions remain separate from local embeddings.
 - AI in the graph is otherwise three hand-offs:
   *Synthesise* (the note and its links go to `SynthesisDialog` through
   `uiStore.aiSources`), *Ask* (opens the note with Ask's `linked` scope), and
@@ -558,13 +615,50 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 - Regenerate the document type fixture from `src-tauri` with
   `NB_GENERATE_DOC_TYPES=1 cargo test -p notabene-core generated_document_types`.
   The contract test checks both directions against Zod. Zod remains authoritative.
+- *Hybrid search* keeps text paging and counts independent of the local
+  index. The interactive list appends meaning matches after its last text
+  page. Palette suggestions and MCP `search_notes` with `semantic: true`
+  fill unused slots. `store/src/db/semantic/search.rs` reuses note filters
+  and excludes lexical hits before ranking on a separate SQLite reader.
+  A summary with `semanticBlock` carries a meaning match. Positive values
+  are one-based transcript blocks. Zero denotes a note or a `pdfHit` page.
+  Saved searches, view exports and default MCP queries keep text semantics.
+  Use `textResultCount` for view exports. Explicit selections can include
+  suggestions. Search results and Ask citations share `openSearchHitCommand`.
+  Passage index v2 stores ordinals internally. Resolve them to snippets and
+  transcript anchors before IPC. Index up to 32 prose windows, 128 transcript
+  windows and 16 per PDF page, each up to 800 UTF-16 units. Version the cache
+  key when segmentation changes. Keep the first Related excerpt stable.
+  Ask at course or library scope adds meaning matches to its text
+  candidates. It sends the question whole, since the reader refuses
+  `textMatch: 'any'`. Matches fuse by rank at `MEANING_SHARE`. Meaning-only
+  rows stay out of the text min-max. A note found both ways keeps both
+  signals. When a matched transcript passage is too long to send whole,
+  Ask sends the blocks around `semanticBlock`. `lectureMoment.ts` adds the
+  start time and last recorded slide page to a prompt copy before packing.
+  Standalone transcripts match the parent recording by asset within scope.
+  Cite only retained blocks. No PDF text is sent. Without a named passage,
+  an unheaded note is never sliced. `note` and `linked` never ask the
+  reader.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
-  sentence embeddings (bounded excerpts over stdin, no downloads or storage).
+  sentence embeddings (bounded excerpts over stdin, no downloads).
+  Schema v13 keeps derived vectors in `store/src/db/semantic.rs`, outside
+  the backup envelope. Source generations invalidate stale jobs, including
+  after restore or PDF replacement. `src-tauri/src/semantic.rs` runs the
+  worker outside the save path. The Swift embedding worker stays warm for
+  30 seconds of idle time. Queries use independent processes. Reuse complete same-model, same-language
+  shortlists by excerpt digest. Keep the existing helper for misses.
   Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
-  carries its reason. The labelled corpus is `related/fixtures.ts`; never tune
-  on the `held` half.
+  carries its reason. If three candidates share an identical body, only
+  their titles contribute shared terms. The inspector, Agent and native MCP
+  share `core/src/related.rs` through WASM and native calls. Keep the frozen
+  parity corpus. Search column weights live in `core/src/search.rs`. SQLite
+  runs FTS5 and the memory adapter approximates it for browser tests.
+  The labelled corpus is `related/fixtures.ts`; never tune
+  on the `held` half. Run `cargo test --lib semantic_related_development --
+  --ignored --nocapture` in `src-tauri` for the offline development comparison.
 - A large untrusted value goes through `overBounds` (`schema/bounds.ts`) before
   Zod: Zod walks every element, and 4.6.6 would too for unbounded arrays. A new
   boundary needs the check. Tool calls get it in `executeToolHandler` and, for
@@ -599,6 +693,18 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   the caller's copy of it). Text under a mark is cut by real glyph widths. Test the
   reader on a real file with the legacy build (`pdfAnnotationImport.test.ts`);
   jsdom's `Blob` has no `arrayBuffer()`.
+- The Rust agent policy in `core/src/agent/` builds prompts, chooses
+  response candidates, defines skills and advances the run. Desktop turns
+  use `agent_step` and browser tests use the same Rust via WASM. TypeScript
+  owns provider I/O, transcript updates, Zod validation and user interaction.
+  Keep scope, staging, budget reservations and the undo journal around
+  `agent_read` and `agent_write` in `agentCommands.ts`. Preserve the run ID
+  on writes. Only an explicit null write receipt delegates to the editor.
+  An IPC error must never cause a retry. `VITE_AGENT_LOOP=typescript` selects
+  the fallback loop and handlers during parity testing. Run
+  `pnpm test:agent:parity` for both offline suites. Stop before editor
+  dispatch discards provisional Undo entries. Keep committed receipts
+  even when Stop arrives while a native write is in flight.
 - A skill (`lib/ai/agentSkills.ts`) is a fixed plan plus a procedure sent
   only when picked — never in the tool guide or a definition. It makes no
   planning call; `planNeedsReview` still decides the gate. `run.skill` names
@@ -708,15 +814,20 @@ Year-library notes (1.7, plan §6) worth knowing before touching it:
   and nowhere else. `assets_put` and `recording_append` take raw bodies.
 - A backup, check or restore is a `Job` (`backup.rs`): progress on
   `backup-progress`, stop through `backups_cancel`. A stop is `cancelled`,
-  never a recorded failure, and a restore checks again before
-  `library_import`.
+  never a recorded failure. Desktop `backups_restore` owns the verified
+  safety archive and checks cancellation before import and before commit.
+  The preview migrates legacy metadata through the Rust core before Zod
+  validation. Restore refuses a changed archive or a concurrent library edit.
 - The graph settles in `layout.worker.ts` from 200 notes up
   (`graph/settling.ts`); the same `layout.ts` runs on both sides, so there
   is still one layout.
 - `src-tauri/src/db/year_benchmark.rs` writes the year fixture to a new
   folder (`NB_YEAR_LIBRARY`), never an existing library. Webview rows are
   `notabene-*` entries through `src/lib/perf.ts`; add a row there, not a
-  bare `performance.measure`.
+  bare `performance.measure`. For the M3 title-edit row, use
+  `pnpm bench:mcp held` and `pnpm bench:mcp native` only on the disposable
+  year fixture (§9.2). The native completion drains existing store events
+  without replaying the write. Keep timing details free of titles and IDs.
 - Compaction (`compact.rs`, `recordingStorageCommands.ts`) writes a new
   asset, repoints every attachment on the old one, then collects garbage;
   it refuses a re-encode whose duration differs by over a second.

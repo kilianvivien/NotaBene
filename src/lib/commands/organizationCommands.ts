@@ -17,7 +17,7 @@ import {
   type Tag,
   type Note,
 } from '@/lib/schema';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { syncLibrary } from '@/lib/state/libraryChanges';
 import { invalidateVocabulary } from '@/lib/vocabulary/cache';
 import {
   cancelledIfRequested,
@@ -54,20 +54,13 @@ export async function createCourseCommand(
     return fail('invalid_input', 'invalid course input', parsed.error.issues);
   }
 
-  const existing = await library.listCourses();
-  const stopped = cancelledIfRequested<Course>(context);
-  if (stopped) return stopped;
-  const course = createCourse({
-    ...parsed.data,
-    // Cycle the palette so a new course never lands on the same colour as the
-    // one above it in the sidebar.
-    color: parsed.data.color ?? COURSE_COLORS[existing.length % COURSE_COLORS.length],
-    order: existing.length,
+  const result = await library.organizationCommand({
+    kind: 'createCourse',
+    course: createCourse(parsed.data),
+    palette: parsed.data.color ? [] : [...COURSE_COLORS],
   });
-
-  await library.upsertCourse(course);
-  await useLibraryStore.getState().refreshCourses();
-  return ok(course);
+  await syncLibrary('courses');
+  return ok(CourseSchema.parse(result.courses[0]));
 }
 
 export async function updateCourseCommand(
@@ -78,10 +71,12 @@ export async function updateCourseCommand(
   if (!parsed.success) {
     return fail('invalid_input', 'invalid course input', parsed.error.issues);
   }
-  const updated = { ...parsed.data, updatedAt: new Date().toISOString() };
-  await library.upsertCourse(updated);
-  await useLibraryStore.getState().refreshCourses();
-  return ok(updated);
+  const result = await library.organizationCommand({
+    kind: 'updateCourse',
+    course: parsed.data,
+  });
+  await syncLibrary('courses');
+  return ok(CourseSchema.parse(result.courses[0]));
 }
 
 export async function deleteCourseCommand(
@@ -92,9 +87,7 @@ export async function deleteCourseCommand(
   // Its curated terms went with it, and its notes now complete from the
   // library-wide vocabulary instead.
   invalidateVocabulary(courseId);
-  const store = useLibraryStore.getState();
-  await store.refreshCourses();
-  await store.refreshCurrentView();
+  await syncLibrary('courseDeleted');
   return ok(undefined);
 }
 
@@ -102,18 +95,8 @@ export async function reorderCoursesCommand(
   orderedIds: string[],
   _context: CommandContext = USER,
 ): Promise<CommandResult<void>> {
-  const courses = await library.listCourses();
-  const byId = new Map(courses.map((course) => [course.id, course]));
-  for (const [order, courseId] of orderedIds.entries()) {
-    const course = byId.get(courseId);
-    if (!course) continue;
-    await library.upsertCourse({
-      ...course,
-      order,
-      updatedAt: new Date().toISOString(),
-    });
-  }
-  await useLibraryStore.getState().refreshCourses();
+  await library.organizationCommand({ kind: 'reorderCourses', ids: orderedIds });
+  await syncLibrary('courses');
   return ok(undefined);
 }
 
@@ -125,13 +108,12 @@ export async function createSectionCommand(
   if (cancelled) return cancelled;
   if (!input.name.trim()) return fail('invalid_input', 'section name is required');
 
-  const siblings = await library.listSections(input.courseId);
-  const stopped = cancelledIfRequested<Section>(context);
-  if (stopped) return stopped;
-  const section = createSection({ ...input, order: siblings.length });
-  await library.upsertSection(section);
-  await useLibraryStore.getState().refreshSections(input.courseId);
-  return ok(section);
+  const result = await library.organizationCommand({
+    kind: 'createSection',
+    section: createSection(input),
+  });
+  await syncLibrary({ sections: input.courseId });
+  return ok(SectionSchema.parse(result.sections[0]));
 }
 
 export async function updateSectionCommand(
@@ -142,8 +124,8 @@ export async function updateSectionCommand(
   if (!parsed.success) {
     return fail('invalid_input', 'invalid section input', parsed.error.issues);
   }
-  await library.upsertSection(parsed.data);
-  await useLibraryStore.getState().refreshSections(parsed.data.courseId);
+  await library.organizationCommand({ kind: 'updateSection', section: parsed.data });
+  await syncLibrary({ sections: parsed.data.courseId });
   return ok(parsed.data);
 }
 
@@ -152,8 +134,7 @@ export async function deleteSectionCommand(
   _context: CommandContext = USER,
 ): Promise<CommandResult<void>> {
   await library.deleteSection(section.id);
-  await useLibraryStore.getState().refreshSections(section.courseId);
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary({ sections: section.courseId }, 'sectionDeleted');
   return ok(undefined);
 }
 
@@ -162,13 +143,12 @@ export async function reorderSectionsCommand(
   orderedIds: string[],
   _context: CommandContext = USER,
 ): Promise<CommandResult<void>> {
-  const sections = await library.listSections(courseId);
-  const byId = new Map(sections.map((section) => [section.id, section]));
-  for (const [order, sectionId] of orderedIds.entries()) {
-    const section = byId.get(sectionId);
-    if (section) await library.upsertSection({ ...section, order });
-  }
-  await useLibraryStore.getState().refreshSections(courseId);
+  await library.organizationCommand({
+    kind: 'reorderSections',
+    courseId,
+    ids: orderedIds,
+  });
+  await syncLibrary({ sections: courseId });
   return ok(undefined);
 }
 
@@ -197,27 +177,21 @@ export async function ensureTagCommand(
     return fail('invalid_input', 'invalid tag input', parsed.error.issues);
   }
 
-  const namespace = parsed.data.namespace ?? null;
-  const existing = await library.listTags();
-  const stopped = cancelledIfRequested<Tag>(context);
-  if (stopped) return stopped;
-  const match = existing.find(
-    (tag) =>
-      tag.namespace === namespace &&
-      tag.name.localeCompare(parsed.data.name, undefined, { sensitivity: 'accent' }) ===
-        0,
-  );
-  if (match) return ok(match);
+  const plan = await library.organizationCommand({
+    kind: 'ensureTags',
+    tags: [candidateTag(parsed.data)],
+  });
+  if (plan.tags.length) await syncLibrary('tags');
+  return ok(TagSchema.parse(plan.resolved[0]));
+}
 
-  const tag: Tag = {
+function candidateTag(input: z.infer<typeof TagInput>): Tag {
+  return {
     id: newId(),
-    namespace,
-    name: parsed.data.name,
-    color: parsed.data.color ?? DEFAULT_TAG_COLOR,
+    namespace: input.namespace ?? null,
+    name: input.name,
+    color: input.color ?? DEFAULT_TAG_COLOR,
   };
-  await library.upsertTag(tag);
-  await useLibraryStore.getState().refreshTags();
-  return ok(tag);
 }
 
 /**
@@ -234,42 +208,23 @@ export async function ensureTagsCommand(
 ): Promise<CommandResult<Map<string, string>>> {
   const cancelled = cancelledIfRequested<Map<string, string>>(context);
   if (cancelled) return cancelled;
-  const known = await library.listTags();
-  const ids = new Map<string, string>();
-  let created = false;
+  const tags = new Map<string, Tag>();
   for (const input of inputs) {
     const parsed = TagInput.safeParse(input);
     if (!parsed.success) continue;
-    const namespace = parsed.data.namespace ?? null;
-    const key = tagKey(namespace, parsed.data.name);
-    if (ids.has(key)) continue;
-    const match = known.find(
-      (tag) =>
-        tag.namespace === namespace &&
-        tag.name.localeCompare(parsed.data.name, undefined, { sensitivity: 'accent' }) ===
-          0,
-    );
-    if (match) {
-      ids.set(key, match.id);
-      continue;
-    }
-    const tag: Tag = {
-      id: newId(),
-      namespace,
-      name: parsed.data.name,
-      color: parsed.data.color ?? DEFAULT_TAG_COLOR,
-    };
-    try {
-      await library.upsertTag(tag);
-    } catch (error) {
-      return fail('storage_failed', String(error));
-    }
-    known.push(tag);
-    ids.set(key, tag.id);
-    created = true;
+    const key = tagKey(parsed.data.namespace ?? null, parsed.data.name);
+    if (!tags.has(key)) tags.set(key, candidateTag(parsed.data));
   }
-  if (created) await useLibraryStore.getState().refreshTags();
-  return ok(ids);
+  try {
+    const plan = await library.organizationCommand({
+      kind: 'ensureTags',
+      tags: [...tags.values()],
+    });
+    if (plan.tags.length) await syncLibrary('tags');
+    return ok(new Map([...tags.keys()].map((key, i) => [key, plan.resolved[i]!.id])));
+  } catch (error) {
+    return fail('storage_failed', String(error));
+  }
 }
 
 /** How `ensureTagsCommand` keys its result: case-insensitive within a
@@ -286,7 +241,7 @@ export async function mergeTagsCommand(
   if (fromTagId === intoTagId)
     return fail('invalid_input', 'cannot merge a tag into itself');
   await library.mergeTags(fromTagId, intoTagId);
-  await useLibraryStore.getState().refreshTags();
+  await syncLibrary('tagLinks');
   return ok(undefined);
 }
 
@@ -299,12 +254,11 @@ export async function updateTagCommand(
     return fail('invalid_input', 'invalid tag input', parsed.error.issues);
   }
   try {
-    await library.upsertTag(parsed.data);
+    await library.organizationCommand({ kind: 'updateTag', tag: parsed.data });
   } catch (error) {
     return fail('storage_failed', String(error));
   }
-  await useLibraryStore.getState().refreshTags();
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('tags');
   return ok(parsed.data);
 }
 
@@ -313,8 +267,7 @@ export async function deleteTagCommand(
   _context: CommandContext = USER,
 ): Promise<CommandResult<void>> {
   await library.deleteTag(tagId);
-  await useLibraryStore.getState().refreshTags();
-  await useLibraryStore.getState().refreshCurrentView();
+  await syncLibrary('tagLinks');
   return ok(undefined);
 }
 

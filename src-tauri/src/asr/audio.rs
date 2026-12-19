@@ -185,15 +185,15 @@ pub fn write_window(
     let samples = last.saturating_sub(first);
     let mut input = File::open(source).map_err(|error| error.to_string())?;
     input
-        .seek(SeekFrom::Start(layout.data_offset + first * BYTES_PER_SAMPLE))
+        .seek(SeekFrom::Start(
+            layout.data_offset + first * BYTES_PER_SAMPLE,
+        ))
         .map_err(|error| error.to_string())?;
-    let mut output = std::io::BufWriter::new(File::create(target).map_err(|error| error.to_string())?);
+    let mut output =
+        std::io::BufWriter::new(File::create(target).map_err(|error| error.to_string())?);
     write_wav_header(&mut output, samples).map_err(|error| error.to_string())?;
-    std::io::copy(
-        &mut input.take(samples * BYTES_PER_SAMPLE),
-        &mut output,
-    )
-    .map_err(|error| error.to_string())?;
+    std::io::copy(&mut input.take(samples * BYTES_PER_SAMPLE), &mut output)
+        .map_err(|error| error.to_string())?;
     output.flush().map_err(|error| error.to_string())
 }
 
@@ -520,6 +520,9 @@ mod tests {
             .count();
         let seconds = middle.len() as f64 / 16_000.0;
         let per_second = crossings as f64 / seconds;
-        assert!((per_second - 2_000.0).abs() < 20.0, "{per_second} crossings/s");
+        assert!(
+            (per_second - 2_000.0).abs() < 20.0,
+            "{per_second} crossings/s"
+        );
     }
 }

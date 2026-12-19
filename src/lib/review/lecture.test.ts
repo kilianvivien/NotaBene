@@ -4,13 +4,12 @@ import {
   appendedTranscript,
   findQuote,
   findUnit,
-  highlightStressed,
-  insertMissedPoints,
   locatorFor,
   noteUnits,
   transcriptSections,
   type MissedPoint,
 } from './lecture';
+import { highlightStressed, insertMissedPoints } from './oracle';
 import { reviewWindows } from './windows';
 
 const p = (text: string, offsetMs?: number, recordingId = 'rec'): DocNode => ({

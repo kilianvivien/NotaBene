@@ -71,6 +71,7 @@ struct RecordingMeta {
     started_at: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InterruptedRecording {
@@ -323,7 +324,9 @@ pub async fn recording_append(
         return Err(DbError::Other("that recording is not running".into()));
     }
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(DbError::Other("recording data must be a binary body".into()));
+        return Err(DbError::Other(
+            "recording data must be a binary body".into(),
+        ));
     };
     let bytes = bytes.clone();
     if bytes.len() > MAX_SLICE_BYTES {
@@ -386,6 +389,7 @@ pub fn recording_discard(
 }
 
 /// Whether an interrupted recording still plays (plan §6 item 8).
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum PartHealth {

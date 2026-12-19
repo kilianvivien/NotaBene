@@ -47,6 +47,12 @@ describe('library import', () => {
     }
   });
 
+  it('upgrades a v12 backup without adding derived vectors to the envelope', () => {
+    const library = emptyLibrary();
+    const result = safeImportLibrary({ ...library, schemaVersion: 12 });
+    expect(result).toEqual({ ok: true, library, migratedFrom: 12 });
+  });
+
   it('round-trips an empty library', () => {
     const result = safeImportLibrary(emptyLibrary());
     expect(result.ok).toBe(true);

@@ -23,6 +23,20 @@ const ics = (summary: string, day: string) =>
 beforeEach(() => memoryLibraryAdapter.reset());
 
 describe('applyCalendarImportCommand', () => {
+  it('rejects a stale preview without publishing the preceding new task', async () => {
+    const first = planCalendarImport(parseIcs(ics('Essay due', '20990310')), [], now);
+    const task = first.tasks[0]!;
+    const result = await applyCalendarImportCommand(
+      [
+        task,
+        { ...task, existingId: 'gone', status: 'changed', importKey: 'ics:missing' },
+      ],
+      { courseId: null },
+    );
+    expect(result.ok).toBe(false);
+    expect(await memoryLibraryAdapter.listTasks({ scope: 'all' })).toEqual([]);
+  });
+
   it('creates tasks with provenance, then updates them from a newer copy', async () => {
     const first = planCalendarImport(parseIcs(ics('Essay due', '20990310')), [], now);
     const created = await applyCalendarImportCommand(first.tasks, { courseId: null });

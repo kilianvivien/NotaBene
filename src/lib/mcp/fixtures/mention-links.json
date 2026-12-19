@@ -1,0 +1,223 @@
+[
+ {
+  "doc": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "📝 damping, then Damping.",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "target": {
+   "id": "n_damping",
+   "title": "Damping"
+  },
+  "result": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "📝 ",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ]
+      },
+      {
+       "type": "wikiLink",
+       "attrs": {
+        "noteId": "n_damping",
+        "title": "Damping",
+        "label": "damping"
+       }
+      },
+      {
+       "type": "text",
+       "text": ", then Damping.",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "doc": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Damping"
+      }
+     ]
+    }
+   ]
+  },
+  "target": {
+   "id": "n_damping",
+   "title": "Damping"
+  },
+  "result": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "wikiLink",
+       "attrs": {
+        "noteId": "n_damping",
+        "title": "Damping",
+        "label": null
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "doc": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "damp",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "ing"
+      }
+     ]
+    }
+   ]
+  },
+  "target": {
+   "id": "n_damping",
+   "title": "Damping"
+  },
+  "result": null
+ },
+ {
+  "doc": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "codeBlock",
+     "content": [
+      {
+       "type": "text",
+       "text": "Damping"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Damping",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "Damping",
+       "marks": [
+        {
+         "type": "link"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "target": {
+   "id": "n_damping",
+   "title": "Damping"
+  },
+  "result": null
+ },
+ {
+  "doc": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "blockquote",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "DAMPING"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "target": {
+   "id": "n_damping",
+   "title": "Damping"
+  },
+  "result": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "blockquote",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "wikiLink",
+         "attrs": {
+          "noteId": "n_damping",
+          "title": "Damping",
+          "label": "DAMPING"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+]

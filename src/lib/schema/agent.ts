@@ -1,3 +1,4 @@
+import { WebEvidenceSchema } from './webSearch';
 import { z } from 'zod';
 import { CourseSchema, SectionSchema, TagSchema, TaskSchema } from './schema';
 
@@ -177,6 +178,8 @@ export const AgentToolCallRecordSchema = z.object({
 export type AgentToolCallRecord = z.infer<typeof AgentToolCallRecordSchema>;
 
 export const AgentTouchedNoteSchema = z.object({
+  /** Last revision written by this run, for snapshot fallback after restart. */
+  updatedAt: z.string().optional(),
   noteId: z.string().min(1),
   title: z.string(),
   snapshotId: z.string().nullable(),
@@ -243,6 +246,7 @@ export const AgentChangesetSchema = z.object({
 export type AgentChangeset = z.infer<typeof AgentChangesetSchema>;
 
 export const AgentRunRecordSchema = z.object({
+  web: WebEvidenceSchema.optional(),
   id: z.string().min(1),
   /** Follow-ups are separate undo units, but remain linked to the run whose
    * result the student is refining. Optional keeps existing v1 journals valid. */

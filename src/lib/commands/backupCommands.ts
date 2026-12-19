@@ -251,39 +251,39 @@ export async function restoreBackupCommand(
   const started = performance.now();
   let safetyPath: string | undefined;
   try {
-    const folder = await storage.backupsDir().catch(() => null);
-    if (folder) {
-      const safety = await writeSafetyArchive(folder, job);
-      if (!safety.ok && safety.code === 'cancelled')
-        return fail('cancelled', 'Restore stopped');
-      if (!safety.ok) {
-        return fail(
-          'storage_failed',
-          `Restore stopped: the safety copy could not be written (${safety.message})`,
-        );
-      }
-      safetyPath = safety.value;
-    }
-
     if (backup.nativeSource) {
-      if (!storage.restoreBackupAssets)
-        throw new Error('Native backup restore is unavailable');
-      // Stopping here is safe: only content-addressed assets have been
-      // written, and the library they would belong to has not.
-      await storage.restoreBackupAssets(
+      if (!storage.restoreBackup) throw new Error('Native backup restore is unavailable');
+      safetyPath = await storage.restoreBackup(
         backup.nativeSource.path,
         backup.nativeSource.fingerprint,
+        backup.library,
+        mode,
         job,
       );
     } else {
+      if (storage.restoreBackup)
+        throw new Error('A native restore requires a verified archive');
+      const folder = await storage.backupsDir().catch(() => null);
+      if (folder) {
+        const safety = await writeSafetyArchive(folder, job);
+        if (!safety.ok && safety.code === 'cancelled')
+          return fail('cancelled', 'Restore stopped');
+        if (!safety.ok) {
+          return fail(
+            'storage_failed',
+            `Restore stopped: the safety copy could not be written (${safety.message})`,
+          );
+        }
+        safetyPath = safety.value;
+      }
       for (const [id, blob] of backup.assetBlobs) {
         job?.signal?.throwIfAborted();
         const restored = await assets.put(blob, { mime: blob.type });
         if (restored.id !== id) throw new Error(`Asset ${id} changed while restoring`);
       }
+      job?.signal?.throwIfAborted();
+      await library.importLibrary(backup.library, mode);
     }
-    job?.signal?.throwIfAborted();
-    await library.importLibrary(backup.library, mode);
     if (mode === 'replace')
       await clearCalendarFeedsCommand().catch(() =>
         console.warn('Calendar subscription cleanup failed'),

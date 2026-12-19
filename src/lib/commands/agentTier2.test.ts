@@ -240,6 +240,32 @@ describe('attachments and highlights (item 5)', () => {
     expect(extract).toHaveBeenCalledTimes(1);
   });
 
+  it('never splits a character between two pages', async () => {
+    const { owner, attachment } = await paper('a surrogate pair at the page edge');
+    // 999 units, then a character of two: the 1,000th unit is half of it.
+    vi.spyOn(documentImporter, 'extractBytes').mockResolvedValue(
+      importedDocument(`${'a'.repeat(999)}🧪 end`),
+    );
+    const record = run({ kind: 'library' });
+    const read = (offset: number) =>
+      executeAgentTool(
+        record,
+        'read_attachment',
+        { noteId: owner.id, attachmentId: attachment.id, offset, maxChars: 1_000 },
+        signal(),
+      );
+    expect(await read(0)).toMatchObject({
+      ok: true,
+      value: { text: 'a'.repeat(999), nextOffset: 999 },
+    });
+    expect(await read(999)).toMatchObject({
+      ok: true,
+      value: { text: '🧪 end', nextOffset: null },
+    });
+    // An offset inside the pair starts on the whole character.
+    expect(await read(1_000)).toMatchObject({ ok: true, value: { text: '🧪 end' } });
+  });
+
   it('says a scanned document needs the student before it can be read', async () => {
     const { owner, attachment } = await paper('scanned bytes');
     vi.spyOn(documentImporter, 'extractBytes').mockRejectedValue(

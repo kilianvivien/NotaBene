@@ -53,14 +53,32 @@ export interface Candidate {
   score: number;
   /** Wiki-linked to the anchor, in either direction. */
   linked: boolean;
+  /**
+   * A local meaning match that the text search missed: 1 for the reader's
+   * best, falling with its rank. The reader returns a rank, not a cosine — the
+   * EN and FR models' cosines are not comparable — so the rank is what fuses.
+   */
+  meaning?: number;
+  /** The matched passage's first top-level block, one-based; 0 for the whole
+   * note. Centres a window on a transcript moment rather than on keywords the
+   * passage may not share. */
+  semanticBlock?: number;
+  proseBlock?: number;
+}
+
+export interface LectureMoment {
+  anchor?: { recordingId: string; offsetMs: number };
+  time: string;
+  page?: number;
 }
 
 export interface RetrievedSource {
+  moment?: LectureMoment;
   noteId: string;
   title: string;
   courseId: string | null;
   doc: NoteDoc;
-  reason: 'anchor' | 'search' | 'link' | 'recent';
+  reason: 'anchor' | 'search' | 'meaning' | 'link' | 'recent';
   /** Set when the note did not fit whole and a block window was taken. */
   truncated: boolean;
   /**
@@ -78,6 +96,8 @@ export interface RetrievalSourceTrace {
   matchedKeywords: string[];
   rawTextScore: number;
   normalizedTextScore: number;
+  /** The meaning-match contribution before its weight; 0 for text hits. */
+  meaningScore: number;
   linked: boolean;
   recencyScore: number;
   fusedScore: number;
@@ -134,6 +154,13 @@ const MIN_SOURCE_TOKENS = 600;
 const PROMPT_OVERHEAD_TOKENS = 1_500;
 
 const W_TEXT = 0.75;
+/**
+ * A meaning match stands in for the text signal at this share of it, so the
+ * best one ranks with a middling text hit rather than above the best. Chosen,
+ * not tuned: provisional until the M4 corpus evaluation, like the reader's
+ * cosine floors, and never on the `held` half.
+ */
+const MEANING_SHARE = 0.6;
 const W_LINK = 0.15;
 const W_RECENCY = 0.1;
 
@@ -179,22 +206,38 @@ export function fuseCandidates(
   const ranked = candidates.filter((candidate) => candidate.noteId !== anchorNoteId);
   if (!ranked.length) return [];
 
-  const scores = ranked.map((candidate) => candidate.score);
-  const lowest = Math.min(...scores);
-  const highest = Math.max(...scores);
+  // A note found only by meaning has no text score at all, not a score of
+  // zero: letting its 0 into the min-max would rescale every text hit against
+  // the link and recency signals the moment a meaning match arrived.
+  const meaningOnly = (candidate: Candidate) =>
+    candidate.score <= 0 && (candidate.meaning ?? 0) > 0;
+  const scores = ranked
+    .filter((candidate) => !meaningOnly(candidate))
+    .map((candidate) => candidate.score);
+  const lowest = scores.length ? Math.min(...scores) : 0;
+  const highest = scores.length ? Math.max(...scores) : 0;
   const spread = highest - lowest;
 
   return [...ranked]
     .map((candidate) => {
-      const normalizedTextScore =
-        spread > 0 ? (candidate.score - lowest) / spread : candidate.score > 0 ? 1 : 0;
+      const normalizedTextScore = meaningOnly(candidate)
+        ? 0
+        : spread > 0
+          ? (candidate.score - lowest) / spread
+          : candidate.score > 0
+            ? 1
+            : 0;
       const recencyScore = recencyWeight(candidate.updatedAt, now);
+      const textSignal = Math.max(
+        normalizedTextScore,
+        MEANING_SHARE * (candidate.meaning ?? 0),
+      );
       return {
         candidate,
         normalizedTextScore,
         recencyScore,
         fused:
-          W_TEXT * normalizedTextScore +
+          W_TEXT * textSignal +
           W_LINK * (candidate.linked ? 1 : 0) +
           W_RECENCY * recencyScore,
       };
@@ -230,6 +273,7 @@ export function packSources(
     candidate: Candidate &
       Partial<Pick<FusedCandidate, 'fused' | 'normalizedTextScore' | 'recencyScore'>>;
     doc: NoteDoc;
+    moment?: LectureMoment;
     reason?: RetrievedSource['reason'];
   }[],
   keywords: string[],
@@ -250,6 +294,7 @@ export function packSources(
         matchedKeywords: matchingKeywords(anchor.title, anchor.doc, keywords),
         rawTextScore: 0,
         normalizedTextScore: 0,
+        meaningScore: 0,
         linked: false,
         recencyScore: 0,
         fusedScore: 1,
@@ -259,8 +304,7 @@ export function packSources(
   ];
 
   // The anchor is not optional, so it is spent before the budget is consulted.
-  let remaining =
-    budgetTokens - estimateTokens(docToMarkdown(anchor.doc), charsPerToken);
+  let remaining = budgetTokens - estimateTokens(docToMarkdown(anchor.doc), charsPerToken);
   let dropped = 0;
 
   for (const entry of ranked) {
@@ -276,7 +320,8 @@ export function packSources(
         title: entry.candidate.title,
         courseId: entry.candidate.courseId,
         doc: entry.doc,
-        reason: entry.reason ?? (entry.candidate.linked ? 'link' : 'search'),
+        ...(entry.moment && { moment: entry.moment }),
+        reason: entry.reason ?? defaultReason(entry.candidate),
         truncated: false,
         score: entry.candidate.fused ?? entry.candidate.score,
         trace: sourceTrace(entry.candidate, entry.doc, keywords, null),
@@ -285,7 +330,13 @@ export function packSources(
       continue;
     }
 
-    const window = headingSectionWindow(entry.doc, keywords, remaining, charsPerToken);
+    const window = headingSectionWindow(
+      entry.doc,
+      keywords,
+      remaining,
+      charsPerToken,
+      focusBlock(entry.candidate),
+    );
     if (!window) {
       dropped += 1;
       continue;
@@ -295,7 +346,11 @@ export function packSources(
       title: entry.candidate.title,
       courseId: entry.candidate.courseId,
       doc: window.doc,
-      reason: entry.reason ?? (entry.candidate.linked ? 'link' : 'search'),
+      ...(entry.moment &&
+        entry.candidate.semanticBlock &&
+        entry.candidate.semanticBlock - 1 >= window.startBlock &&
+        entry.candidate.semanticBlock - 1 <= window.endBlock && { moment: entry.moment }),
+      reason: entry.reason ?? defaultReason(entry.candidate),
       truncated: true,
       score: entry.candidate.fused ?? entry.candidate.score,
       trace: sourceTrace(entry.candidate, entry.doc, keywords, {
@@ -308,6 +363,19 @@ export function packSources(
   }
 
   return { sources, droppedCount: dropped };
+}
+
+/** A link is the student's own judgement and outranks either search. */
+function defaultReason(candidate: Candidate): RetrievedSource['reason'] {
+  if (candidate.linked) return 'link';
+  return candidate.score <= 0 && (candidate.meaning ?? 0) > 0 ? 'meaning' : 'search';
+}
+
+/** The zero-based block a meaning match points at, only for a text-less match
+ * on a passage: a text hit's keywords locate its section better. */
+function focusBlock(candidate: Candidate): number | undefined {
+  if (candidate.score > 0) return undefined;
+  return candidate.semanticBlock ? candidate.semanticBlock - 1 : candidate.proseBlock;
 }
 
 export interface HeadingSectionWindow {
@@ -339,15 +407,28 @@ export function headingSectionWindow(
   keywords: string[],
   budgetTokens: number,
   charsPerToken?: number,
+  /** Zero-based top-level block to centre on instead of the keywords. */
+  focus?: number,
 ): HeadingSectionWindow | null {
   const sections = headingSections(doc, charsPerToken);
   if (!sections.length) return null;
 
-  const best = bestSectionIndex(sections, keywords);
+  const focused =
+    focus === undefined
+      ? -1
+      : sections.findIndex(
+          (section) => section.startBlock <= focus && focus <= section.endBlock,
+        );
+  const best = focused >= 0 ? focused : bestSectionIndex(sections, keywords);
   let low = best;
   let high = best;
   let used = sections[best]?.tokens ?? Infinity;
-  if (used > budgetTokens) return null;
+  if (used > budgetTokens) {
+    const section = sections[best];
+    return focus !== undefined && focused >= 0 && section
+      ? blockWindow(doc, section, focus, budgetTokens, charsPerToken)
+      : null;
+  }
 
   // Grow by the cheaper neighbour so the window stays centred on the match
   // while spending the budget on complete semantic units.
@@ -372,6 +453,50 @@ export function headingSectionWindow(
     heading: matched.heading,
     startBlock: first.startBlock,
     endBlock: last.endBlock,
+  };
+}
+
+/**
+ * The blocks around one passage inside a section too long to send whole — a
+ * transcript, which has no headings at all, or the one heading an appended
+ * transcript sits under. Only for a meaning match that named its passage:
+ * each transcript paragraph is a stretch of the lecture anchored to its time,
+ * so the neighbours of the matched one are the moment the student asked
+ * about. Without a named passage the rule above stands, and an unheaded note
+ * is never sliced.
+ */
+function blockWindow(
+  doc: NoteDoc,
+  section: HeadingSection,
+  focus: number,
+  budgetTokens: number,
+  charsPerToken?: number,
+): HeadingSectionWindow | null {
+  const cost = (index: number) => {
+    const block = doc.content[index];
+    return block
+      ? estimateTokens(docToMarkdown({ type: 'doc', content: [block] }), charsPerToken)
+      : Infinity;
+  };
+  let used = cost(focus);
+  if (used > budgetTokens) return null;
+  let low = focus;
+  let high = focus;
+  while (low > section.startBlock || high < section.endBlock) {
+    const before = low > section.startBlock ? cost(low - 1) : Infinity;
+    const after = high < section.endBlock ? cost(high + 1) : Infinity;
+    const takeBefore = before <= after;
+    const next = takeBefore ? before : after;
+    if (!Number.isFinite(next) || used + next > budgetTokens) break;
+    used += next;
+    if (takeBefore) low -= 1;
+    else high += 1;
+  }
+  return {
+    doc: { type: 'doc', content: doc.content.slice(low, high + 1) },
+    heading: section.heading,
+    startBlock: low,
+    endBlock: high,
   };
 }
 
@@ -438,6 +563,7 @@ function sourceTrace(
     matchedKeywords: matchingKeywords(candidate.title, doc, keywords),
     rawTextScore: candidate.score,
     normalizedTextScore: candidate.normalizedTextScore ?? 0,
+    meaningScore: candidate.meaning ?? 0,
     linked: candidate.linked,
     recencyScore: candidate.recencyScore ?? 0,
     fusedScore: candidate.fused ?? candidate.score,

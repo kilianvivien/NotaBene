@@ -9,6 +9,7 @@
  * for. The only permanent chrome is the header, which reads like the mind map
  * and image viewers.
  */
+import { measureSince } from '@/lib/perf';
 import {
   ChevronLeft,
   ChevronRight,
@@ -356,9 +357,7 @@ export function PdfReader({ request }: { request: PdfReadingRequest }) {
         if (disposed || !textLayerRef.current) return;
         setRendered(true);
         if (firstPageStarted.current !== null) {
-          performance.measure('notabene-pdf-first-page', {
-            start: firstPageStarted.current,
-          });
+          measureSince('notabene-pdf-first-page', firstPageStarted.current);
           firstPageStarted.current = null;
         }
         // The text layer is what makes a selection possible, and nothing more:

@@ -232,7 +232,7 @@ export function AiComposer({
   // comes back with the provider. Two controls that each need their words whole
   // ("Cette note", "Connecter un fournisseur") never share 240px.
   const connected = useAiAvailability(feature).available;
-  const showScope = scope !== undefined && (connected || busy);
+  const showScope = (scope !== undefined || !!options) && (connected || busy);
 
   return (
     <div

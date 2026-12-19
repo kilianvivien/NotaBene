@@ -1,6 +1,6 @@
 [package]
 name = "notabene"
-version = "1.9.0"
+version = "2.0.0"
 description = "A simple, privacy-first note-taking app for students"
 authors = ["NotaBene contributors"]
 edition = "2021"
@@ -11,7 +11,7 @@ license = "Apache-2.0"
 # itself links only the client: the protocol and the supervisor, no parser.
 # `cargo test --workspace` runs the helper's tests, including its crash tests.
 [workspace]
-members = ["core", "docparse/client", "docparse/helper"]
+members = ["core", "store", "docparse/client", "docparse/helper"]
 exclude = ["core-wasm"]
 
 [lib]
@@ -43,9 +43,7 @@ rand = "0.9"
 toml_edit = "0.25"
 chrono = { version = "0.4", features = ["serde"] }
 
-# The note store. `bundled` compiles SQLite in, so the app never depends on the
-# system library version — FTS5 availability in particular is not negotiable.
-rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+notabene-store = { path = "store" }
 
 # Embedded MCP server for local agents (loopback Streamable HTTP), same
 # lineage as Calqo's.
@@ -130,3 +128,11 @@ objc2-vision = { version = "0.3", default-features = false, features = [
 # macOS 27 rejects proc-macro dylibs whose LINKEDIT string pool is misaligned
 # after Rust strips debug info. Build-time crates are not shipped in the app.
 strip = "none"
+
+[dev-dependencies]
+ts-rs = { version = "12", features = ["no-serde-warnings","serde-json-impl"] }
+syn = { version = "2", features = ["full"] }
+heck = "0.5"
+notabene-core = { path = "core", features = ["bindings"] }
+notabene-store = { path = "store", features = ["bindings"] }
+notabene-docparse-client = { path = "docparse/client", features = ["bindings"] }

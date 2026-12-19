@@ -53,6 +53,8 @@ export interface PlannedNote {
   noteId: string;
   /** The note an earlier import wrote, if there is one. */
   existingId: string | null;
+  /** Durable revision shown in this preview. */
+  baseUpdatedAt: string | null;
   title: string;
   /** The title was changed to keep it unique. */
   renamed: boolean;

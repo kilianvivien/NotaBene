@@ -12,9 +12,9 @@
  * and at no other time.
  */
 import { z } from 'zod';
-import { assets, library, web } from '@/lib/adapters';
-import { AttachmentSchema, newId, type Attachment } from '@/lib/schema';
-import { attachmentsChanged } from '@/lib/state/attachmentStore';
+import { assets, web } from '@/lib/adapters';
+import { newId, type Attachment } from '@/lib/schema';
+import { saveAttachment } from './assetCommands';
 import { fail, ok, USER, type CommandContext, type CommandResult } from './types';
 
 const LinkInput = z.object({
@@ -90,26 +90,20 @@ export async function attachWebLinkCommand(
   const taken = await snapshot(parsed.data.url);
   if (!taken.ok) return taken;
 
-  const fetchedAt = new Date().toISOString();
   const blob = new Blob([taken.value.markdown], { type: 'text/markdown' });
 
   try {
     const asset = await assets.put(blob, { mime: 'text/markdown' });
-    const attachment = AttachmentSchema.parse({
+    return await saveAttachment({
+      kind: 'attach',
       id: newId(),
       noteId: parsed.data.noteId,
       assetId: asset.id,
+      source: null,
       name: taken.value.name,
-      createdAt: fetchedAt,
-      annotations: [],
-      // The address that answered, not the one that was typed: that is what a
-      // later re-fetch should ask for, and what the citation should credit.
       url: taken.value.finalUrl,
-      fetchedAt,
+      fetched: true,
     });
-    await library.upsertAttachment(attachment);
-    attachmentsChanged();
-    return ok(attachment);
   } catch (error) {
     return fail('storage_failed', String(error));
   }
@@ -160,19 +154,16 @@ export async function attachLinkOnlyCommand(
     const asset = await assets.put(new Blob([markdown], { type: 'text/markdown' }), {
       mime: 'text/markdown',
     });
-    const attachment = AttachmentSchema.parse({
+    return await saveAttachment({
+      kind: 'attach',
       id: newId(),
       noteId: parsed.data.noteId,
       assetId: asset.id,
+      source: null,
       name: snapshotFilename(label),
-      createdAt: new Date().toISOString(),
-      annotations: [],
-      url,
-      fetchedAt: null,
+      url: url,
+      fetched: false,
     });
-    await library.upsertAttachment(attachment);
-    attachmentsChanged();
-    return ok(attachment);
   } catch (error) {
     return fail('storage_failed', String(error));
   }
@@ -197,25 +188,18 @@ export async function refetchWebLinkCommand(
   const taken = await snapshot(attachment.url);
   if (!taken.ok) return taken;
 
-  const fetchedAt = new Date().toISOString();
   const blob = new Blob([taken.value.markdown], { type: 'text/markdown' });
 
   try {
     const asset = await assets.put(blob, { mime: 'text/markdown' });
-    const updated = AttachmentSchema.parse({
-      ...attachment,
+    return await saveAttachment({
+      kind: 'refreshLink',
+      id: attachment.id,
+      previousAsset: attachment.assetId,
       assetId: asset.id,
       name: taken.value.name,
       url: taken.value.finalUrl,
-      fetchedAt,
-      // Highlights were anchored to the old text and would point at the wrong
-      // words in a page that has since been edited. Dropping them is honest;
-      // keeping them would be a quiet lie about what was highlighted.
-      annotations: [],
     });
-    await library.upsertAttachment(updated);
-    attachmentsChanged();
-    return ok(updated);
   } catch (error) {
     return fail('storage_failed', String(error));
   }

@@ -46,9 +46,9 @@ beforeEach(async () => {
   transcript = b.value.id;
   // The transcript note anchors to a copy of the lecture's recording that
   // shares its asset: compacting one must move both.
-  await library.upsertAttachment(attachment('rec', lecture, OLD));
-  await library.upsertAttachment(attachment('copy', transcript, OLD));
-  await library.upsertAttachment(attachment('other', lecture, OTHER));
+  await memoryLibraryAdapter.upsertAttachment(attachment('rec', lecture, OLD));
+  await memoryLibraryAdapter.upsertAttachment(attachment('copy', transcript, OLD));
+  await memoryLibraryAdapter.upsertAttachment(attachment('other', lecture, OTHER));
   rows = [
     {
       attachmentId: 'rec',

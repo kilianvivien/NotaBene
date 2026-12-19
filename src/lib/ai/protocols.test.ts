@@ -353,11 +353,16 @@ describe('Responses API', () => {
   it('asks for structured output through text.format', () => {
     const schema = { name: 'plan', schema: { type: 'object' } };
     const body = JSON.parse(
-      buildRequest(call({ json: true, jsonSchema: schema, reasoningEffort: 'low' })).body ??
-        '',
+      buildRequest(call({ json: true, jsonSchema: schema, reasoningEffort: 'low' }))
+        .body ?? '',
     ) as Record<string, unknown>;
     expect(body.text).toEqual({
-      format: { type: 'json_schema', name: 'plan', strict: false, schema: { type: 'object' } },
+      format: {
+        type: 'json_schema',
+        name: 'plan',
+        strict: false,
+        schema: { type: 'object' },
+      },
     });
     expect(body.reasoning).toEqual({ effort: 'low' });
     const plain = JSON.parse(buildRequest(call({ json: true })).body ?? '') as Record<
@@ -373,7 +378,11 @@ describe('Responses API', () => {
     status: 'completed',
     error: null,
     output: [
-      { type: 'reasoning', id: 'rs_1', summary: [{ type: 'summary_text', text: 'private' }] },
+      {
+        type: 'reasoning',
+        id: 'rs_1',
+        summary: [{ type: 'summary_text', text: 'private' }],
+      },
       {
         type: 'message',
         id: 'msg_1',
@@ -423,8 +432,14 @@ describe('Responses API', () => {
   });
 
   it('surfaces a failed response and a refusal in the provider’s words', () => {
-    const failed = { ...answer, status: 'failed', error: { message: 'model overloaded' } };
-    expect(() => parseResponse(mistral, JSON.stringify(failed))).toThrow('model overloaded');
+    const failed = {
+      ...answer,
+      status: 'failed',
+      error: { message: 'model overloaded' },
+    };
+    expect(() => parseResponse(mistral, JSON.stringify(failed))).toThrow(
+      'model overloaded',
+    );
     const refused = {
       ...answer,
       output: [
@@ -465,7 +480,9 @@ describe('Responses API', () => {
       ),
     ).toBe('overloaded');
     expect(
-      parseStreamError(JSON.stringify({ type: 'response.output_text.delta', delta: 'x' })),
+      parseStreamError(
+        JSON.stringify({ type: 'response.output_text.delta', delta: 'x' }),
+      ),
     ).toBeNull();
   });
 });
@@ -482,7 +499,11 @@ describe('readUsage', () => {
     });
     expect(
       readUsage({
-        usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1, thoughtsTokenCount: 4 },
+        usageMetadata: {
+          promptTokenCount: 5,
+          candidatesTokenCount: 1,
+          thoughtsTokenCount: 4,
+        },
       }),
     ).toEqual({ inputTokens: 5, outputTokens: 5 });
   });
@@ -531,6 +552,35 @@ describe('vision transport', () => {
       type: 'image',
       source: { type: 'base64', media_type: 'image/png', data: image.data },
     });
+  });
+  it('sends Gemini thinking levels in Gemini spelling, and none unasked', () => {
+    const helium = (reasoningEffort?: AiCall['reasoningEffort']) =>
+      JSON.parse(
+        buildRequest({
+          provider: resolved('gemini', 'gemini-helium'),
+          messages: [{ role: 'user', content: 'hello' }],
+          maxTokens: 256,
+          temperature: 0.2,
+          json: true,
+          stream: false,
+          reasoningEffort,
+        }).body ?? '',
+      ).generationConfig;
+    expect(helium('none').thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
+    expect(helium('low').thinkingConfig).toEqual({ thinkingLevel: 'low' });
+    expect(helium('max').thinkingConfig).toEqual({ thinkingLevel: 'xhigh' });
+    expect(helium().thinkingConfig).toBeUndefined();
+    // Helium answers an out-of-range temperature with a 400.
+    expect(helium('low').temperature).toBeUndefined();
+  });
+  it('names a Gemini malformed function call instead of returning nothing', () => {
+    const body = JSON.stringify({
+      candidates: [{ finishReason: 'MALFORMED_FUNCTION_CALL', content: { parts: [] } }],
+    });
+    const provider = resolved('gemini', 'gemini-helium');
+    expect(() => parseResponse(provider, body)).toThrow(/MALFORMED_FUNCTION_CALL/);
+    expect(() => parseToolResponse(provider, body)).toThrow(/MALFORMED_FUNCTION_CALL/); // A stream ends the same way, in its last frame.
+    expect(parseStreamError(body)).toMatch(/MALFORMED_FUNCTION_CALL/);
   });
   it('sends Gemini inlineData', () => {
     expect(visionBody('gemini').contents[0].parts).toContainEqual({ inlineData: image });

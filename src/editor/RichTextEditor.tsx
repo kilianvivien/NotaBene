@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -23,10 +30,16 @@ import { WikipediaDialog } from './wikipedia/WikipediaDialog';
 import { DefineDialog } from './define/DefineDialog';
 import { definitionInsertPosition, selectedTerm } from './define/selectedTerm';
 import { definitionCallout } from '@/lib/notes/definitionCallout';
-import { noteOpenStartedAt, useEditorStore } from '@/lib/state/editorStore';
+import {
+  noteOpenStartedAt,
+  registerCoEditor,
+  useEditorStore,
+  watchNotePaint,
+} from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { editorExtensions } from './extensions';
+import { EXTERNAL_WRITE, patchTopLevelBlocks } from './externalDoc';
 import {
   concentrationPluginKey,
   type ConcentrationState,
@@ -60,7 +73,7 @@ import { useImageDrawingStore } from '@/lib/state/imageDrawingStore';
 import { useSlidesStore, visibleSlide } from '@/lib/state/slidesStore';
 import { useLecturePlaybackStore } from '@/lib/state/lecturePlaybackStore';
 import { inlineText } from '@/lib/review/lecture';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory } from '@/editor/historyBoundary';
 import {
   OPEN_REFRESH_MS,
   completionIndexFor,
@@ -106,6 +119,7 @@ import { countAssetImages, watchNoteImages } from './imageTiming';
 import './editor.css';
 
 interface RichTextEditorProps {
+  sharedHistory?: boolean;
   doc: NoteDoc;
   editable?: boolean;
   onChange(doc: NoteDoc): void;
@@ -115,12 +129,20 @@ function looksLikeMarkdown(text: string): boolean {
   return /(^|\n)(#{1,6}\s|[-*+]\s|>\s|```|\$\$\s*$|\d+[.)]\s|\|.+\|)/m.test(text);
 }
 
-export function RichTextEditor({ doc, editable = true, onChange }: RichTextEditorProps) {
+export function RichTextEditor({
+  doc,
+  editable = true,
+  onChange,
+  sharedHistory = false,
+}: RichTextEditorProps) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const docRef = useRef(doc);
   docRef.current = doc;
+  // ProseMirror nodes are immutable. Reuse unchanged blocks, including
+  // their original JSON when the editor adds default attributes on load.
+  const blocks = useRef(new WeakMap<ProseMirrorNode, DocNode>());
   const lastEmitted = useRef<{ json: NoteDoc; node: ProseMirrorNode } | null>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [wikiLink, setWikiLink] = useState<WikiLinkState | null>(null);
@@ -215,8 +237,16 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
         resolveConcentration,
         completion,
         lectureAnchors,
+        sharedHistory,
       ),
-    [resolveAbbreviations, resolveConcentration, completion, lectureAnchors, t],
+    [
+      resolveAbbreviations,
+      resolveConcentration,
+      completion,
+      lectureAnchors,
+      sharedHistory,
+      t,
+    ],
   );
   const noteId = useEditorStore((state) => state.note?.id);
   const noteCourseId = useEditorStore((state) => state.note?.courseId);
@@ -387,6 +417,8 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
       },
     },
     onUpdate({ editor: current, transaction }) {
+      // Someone else's write, already in the store: not the student's edit.
+      if (transaction.getMeta(EXTERNAL_WRITE)) return;
       // From the keystroke, on the transaction's clock, to the frame after.
       const typedAt = performance.now() - (Date.now() - transaction.time);
       afterPaint(() =>
@@ -394,29 +426,54 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
           size: current.state.doc.content.size,
         }),
       );
-      const next = current.getJSON() as NoteDoc;
-      const externalAttrs = docRef.current.attrs;
-      const json = externalAttrs
-        ? { ...next, attrs: { ...(next.attrs ?? {}), ...externalAttrs } }
-        : next;
+      const root = current.state.doc;
+      const content: DocNode[] = [];
+      root.forEach((child) => {
+        let block = blocks.current.get(child);
+        if (!block) {
+          block = child.toJSON() as DocNode;
+          blocks.current.set(child, block);
+        }
+        content.push(block);
+      });
+      const attrs = { ...root.attrs, ...docRef.current.attrs };
+      const json: NoteDoc = { type: 'doc', content };
+      if (Object.keys(attrs).length) json.attrs = attrs;
       lastEmitted.current = { json, node: current.state.doc };
       onChange(json);
     },
-    onTransaction() {
+    onTransaction({ transaction }) {
+      if (sharedHistory && transaction.getMeta('nbHistoryBoundary'))
+        useEditorStore.getState().breakHistory();
       refresh((value) => value + 1);
     },
   });
 
-  // Mounted once per note (`key={note.id}`), so this is one note switch.
+  // Keyed by note id. Capture the start once so image tracking can stay
+  // off the first paint's critical path even if the paint completes first.
+  const [openedAt] = useState(noteOpenStartedAt);
+  useLayoutEffect(() => {
+    if (editor && noteId && editable) return watchNotePaint(noteId);
+  }, [editor, noteId, editable]);
+
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || !noteId || openedAt === null) return;
     return watchNoteImages(
       editor.view.dom,
       countAssetImages(docRef.current),
-      noteOpenStartedAt(),
-      useEditorStore.getState().note?.id ?? '',
+      openedAt,
+      noteId,
     );
-  }, [editor]);
+  }, [editor, noteId, openedAt]);
+
+  // The open note's editor tells the store when an IME is composing, so an
+  // agent's write waits instead of cutting the composition short.
+  useEffect(() => {
+    if (!editor || !sharedHistory) return;
+    return registerCoEditor({
+      composing: () => !editor.isDestroyed && editor.view.composing,
+    });
+  }, [editor, sharedHistory]);
 
   useEffect(() => {
     // TipTap emits an `update` from `setEditable` by default even though the
@@ -439,8 +496,26 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
     }
     const current = JSON.stringify(editor.getJSON());
     const incoming = JSON.stringify(doc);
-    if (current !== incoming) editor.commands.setContent(doc, { emitUpdate: false });
-  }, [doc, editor]);
+    if (current !== incoming) {
+      // The open note's editor takes an outside change block by block, so
+      // the student's caret stays put while an agent writes beside it.
+      const outcome = sharedHistory
+        ? patchTopLevelBlocks(editor, doc, blocks.current)
+        : 'unsupported';
+      if (outcome === 'applied') {
+        lastEmitted.current = { json: doc, node: editor.state.doc };
+        return;
+      }
+      editor.commands.setContent(doc, { emitUpdate: false });
+    }
+    const root = editor.state.doc;
+    if (root.childCount === doc.content.length) {
+      root.forEach((child, _offset, index) => {
+        const original = doc.content[index]!;
+        if (child.type.name === original.type) blocks.current.set(child, original);
+      });
+    }
+  }, [doc, editor, sharedHistory]);
 
   /**
    * Concentration decorations are derived from the selection, so they only get
@@ -469,6 +544,22 @@ export function RichTextEditor({ doc, editable = true, onChange }: RichTextEdito
       stopUi();
     };
   }, [editor]);
+
+  // Wait for this note's document to reach TipTap before scrolling. Opening
+  // a result should preserve the caret and never start playback.
+  const passage = useUiStore((state) => state.passage);
+  useEffect(() => {
+    if (!editor || !passage || passage.noteId !== noteId || !editable) return;
+    const frame = requestAnimationFrame(() => {
+      const ui = useUiStore.getState();
+      if (editor.isDestroyed || ui.passage !== passage || ui.selectedNoteId !== noteId)
+        return;
+      useUiStore.setState({ passage: null });
+      const element = editor.view.dom.children.item(passage.index);
+      element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, editable, noteId, passage, doc]);
 
   // How the Review tab shows a proposal's place in the note.
   useEffect(() => {

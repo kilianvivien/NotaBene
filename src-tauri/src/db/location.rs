@@ -24,9 +24,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{DbError, DbResult, Store};
 
-pub const DATABASE_FILE: &str = "notabene.sqlite3";
-pub const ASSETS_DIR: &str = "assets";
-pub const LOCK_FILE: &str = ".notabene-library.lock";
+pub use notabene_store::db::{ASSETS_DIR, DATABASE_FILE, LOCK_FILE};
 const MACHINE_ID_FILE: &str = "machine-id";
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(15);
 const STALE_AFTER_SECONDS: i64 = 5 * 60;
@@ -41,6 +39,7 @@ pub struct LockOwner {
     pub updated_at: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryAccessStatus {
@@ -51,6 +50,7 @@ pub struct LibraryAccessStatus {
     pub newer_library: bool,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockOwnerStatus {

@@ -122,6 +122,7 @@ pub struct PlannedNote {
     pub import_key: String,
     pub note_id: String,
     pub existing_id: Option<String>,
+    pub base_updated_at: Option<String>,
     pub title: String,
     pub renamed: bool,
     pub status: Status,
@@ -407,6 +408,9 @@ pub fn plan_source_import(
             import_key: draft.import_key.clone(),
             note_id: draft.note_id.clone(),
             existing_id: draft.existing_id.clone(),
+            base_updated_at: draft
+                .matched
+                .map(|i| context.imported[i].updated_at.clone()),
             title: draft.title.clone(),
             renamed: draft.renamed,
             status,

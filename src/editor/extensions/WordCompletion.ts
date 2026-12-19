@@ -35,7 +35,7 @@
  * Option-Tab steps through them.
  */
 import { Extension } from '@tiptap/core';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory } from '@/editor/historyBoundary';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
@@ -148,6 +148,8 @@ export function currentCompletion(state: EditorState): CompletionSuggestion | nu
  */
 function isTypingEdit(tr: Transaction, state: EditorState): boolean {
   if (tr.steps.length !== 1 || tr.getMeta('uiEvent') || tr.getMeta('paste')) return false;
+  // Someone else's write (an agent's block landing) is never the student's.
+  if (tr.getMeta('addToHistory') === false) return false;
   const step = tr.steps[0];
   if (!(step instanceof ReplaceStep)) return false;
   const { selection } = state;
@@ -529,6 +531,7 @@ function accept(view: EditorView, suggestion: CompletionSuggestion): void {
       to: end,
     } satisfies CompletionMeta);
   view.dispatch(tr);
+  view.dispatch(closeHistory(view.state.tr));
   window.setTimeout(() => {
     if (view.isDestroyed) return;
     view.dispatch(

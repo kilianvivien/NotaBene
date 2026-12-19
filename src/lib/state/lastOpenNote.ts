@@ -57,6 +57,6 @@ export async function restoreLastOpenNote(): Promise<boolean> {
   if (useEditorStore.getState().note || useUiStore.getState().selectedNoteId)
     return false;
   useUiStore.getState().selectNote(noteId);
-  await useEditorStore.getState().openNote(noteId);
+  await useEditorStore.getState().openNote(noteId, { restoring: true });
   return true;
 }
