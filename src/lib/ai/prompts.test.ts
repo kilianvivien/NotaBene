@@ -155,7 +155,8 @@ describe('Ask prompt scope rules', () => {
     it(`warns that the search can miss at ${scope} scope`, () => {
       const prompt = askPrompt({ ...base, scope });
       const content = prompt[0]?.content ?? '';
-      expect(content).toContain('the ones a keyword search found');
+      expect(content).toContain('matches by meaning');
+      expect(content).toContain('give its start time and slide number if present');
       expect(content).toContain('not the whole library');
       // The failure this exists to prevent: reporting a retrieval miss as an
       // absence in the student's own library.

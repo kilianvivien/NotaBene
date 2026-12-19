@@ -324,6 +324,7 @@ export interface AskInput {
 /** What the panel needs to render a citation: never parsed out of the answer,
  * always taken from what we actually sent. */
 export interface AskSourceRef {
+  moment?: import('@/lib/ai/retrieval').LectureMoment;
   noteId: string;
   title: string;
   truncated: boolean;
@@ -353,11 +354,7 @@ export async function askAboutNotesCommand(
   if (!lookup.ok) return fail('not_supported', lookup.reason);
 
   const scope = input.scope ?? 'note';
-  let sources: (Pick<Note, 'title' | 'doc'> & {
-    noteId: string;
-    truncated: boolean;
-    score: number;
-  })[];
+  let sources: (AskSourceRef & Pick<Note, 'doc'>)[];
   let droppedCount = 0;
 
   if (scope === 'note') {
@@ -393,6 +390,7 @@ export async function askAboutNotesCommand(
       doc: source.doc,
       truncated: source.truncated,
       score: source.score,
+      ...(source.moment && { moment: source.moment }),
     }));
     droppedCount = gathered.value.droppedCount;
   }
@@ -412,7 +410,8 @@ export async function askAboutNotesCommand(
     );
     return ok({
       answer,
-      sources: sources.map(({ noteId, title, truncated, score }) => ({
+      sources: sources.map(({ noteId, title, truncated, score, moment }) => ({
+        ...(moment && { moment }),
         noteId,
         title,
         truncated,

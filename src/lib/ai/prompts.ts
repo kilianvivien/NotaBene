@@ -714,7 +714,8 @@ function askScopeRules(scope: AskScope, truncated: boolean): string {
     return `\n${lines.join('\n')}`;
   }
   const lines = [
-    '- The notes below are the ones a keyword search found for this question. They are not the whole library, and the search can miss a note.',
+    '- The notes below include the open note and may include links, keyword matches and matches by meaning. They are not the whole library, and the search can miss a note.',
+    '- When citing a passage marked [Transcript …], give its start time and slide number if present. The slide number is a reference only. Do not infer the contents of the slide.',
     '- Cite notes by their title, never by index number.',
     '- If none of them answers the question, say so plainly and add that the right note may not have been found. Do not conclude that the user has no notes on the topic.',
   ];

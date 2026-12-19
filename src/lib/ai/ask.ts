@@ -22,7 +22,11 @@ import type { Note } from '@/lib/schema';
 import { quickReasoningEffort } from './budgets';
 import { runAi, type AiRunOptions } from './client';
 import { askPrompt, type AskMode } from './prompts';
-import { ASK_RESPONSE_BUDGET_TOKENS, type AskScope } from './retrieval';
+import {
+  ASK_RESPONSE_BUDGET_TOKENS,
+  type AskScope,
+  type LectureMoment,
+} from './retrieval';
 import type { AiMessage, ResolvedProvider } from './protocols';
 
 /** One exchange. Kept in the store, never persisted: a question you asked
@@ -32,7 +36,13 @@ export interface AskTurn {
   content: string;
   /** The notes this answer was given, on assistant turns at a wider scope.
    * Taken from what was sent, never parsed out of the answer. */
-  sources?: { noteId: string; title: string; truncated: boolean; score: number }[];
+  sources?: {
+    moment?: LectureMoment;
+    noteId: string;
+    title: string;
+    truncated: boolean;
+    score: number;
+  }[];
   /** Relevant notes that did not fit the budget. */
   droppedCount?: number;
 }

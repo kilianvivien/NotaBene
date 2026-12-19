@@ -694,6 +694,7 @@
     "askScopeLibrary": "Toutes les notes",
     "askScopeNote": "Cette note",
     "askSearching": "Recherche dans vos notes…",
+    "askSlide": "diapo {{page}}",
     "askSourceTruncated": "partiel",
     "askSourceTruncatedHint": "Seule la partie correspondante de cette note a été utilisée.",
     "askSourcesCount_one": "{{count}} source",

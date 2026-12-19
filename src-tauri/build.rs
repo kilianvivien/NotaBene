@@ -138,6 +138,10 @@ fn build_speech_helper() {
         .status()
         .expect("run swiftc for notabene-speech");
     assert!(status.success(), "swiftc failed to build notabene-speech");
+    println!(
+        "cargo::rustc-env=NOTABENE_SPEECH_BUILT={}",
+        output.display()
+    );
 }
 
 /// `crispasr-sys` emits its rpaths as `rustc-link-arg`, which only ever applies

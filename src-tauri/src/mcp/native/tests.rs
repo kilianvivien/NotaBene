@@ -1407,3 +1407,76 @@ async fn study_proposals_recheck_revisions_and_defer_only_the_held_edit() {
     assert_eq!(recap.doc, paragraph("summary"));
     assert_eq!(recap.tag_ids.len(), 1);
 }
+
+/// Run alone with installed sentence models. Compare the
+/// native tool with adding the search reader's supplements, without tuning
+/// on held queries. The full library remains available as distractors.
+#[tokio::test]
+#[ignore = "requires installed macOS sentence models"]
+async fn semantic_related_development() {
+    use notabene_store::db::semantic;
+    use std::{collections::HashSet, time::Instant};
+    let (_dir, store, corpus) = corpus_store(false);
+    let start = Instant::now();
+    crate::semantic::index_fixture(&store);
+    eprintln!("{} notes indexed in {:?}", corpus.len(), start.elapsed());
+    let mut totals = [(0, 0); 2];
+    let mut wanted = 0;
+    let mut times = Vec::new();
+    let mut queries = 0;
+    for entry in corpus.iter().filter(|entry| entry["held"] == false) {
+        let find = Read::Related(serde_json::from_value(json!({"noteId":entry["id"]})).unwrap());
+        let result = find
+            .run(Reader {
+                similarity: true,
+                ..reader(&store)
+            })
+            .await
+            .unwrap();
+        let labels = entry["related"].as_array().unwrap();
+        wanted += labels.len();
+        let mut ids: HashSet<_> = result["related"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["noteId"].as_str().unwrap().to_owned())
+            .collect();
+        let query = serde_json::from_value(json!({"scope":"live","text":
+            notabene_core::related::excerpt(entry["title"].as_str().unwrap(), &entry["doc"])
+        }))
+        .unwrap();
+        queries += 1;
+        let start = Instant::now();
+        if let Some((model, vector)) = crate::semantic::query_vector(&query) {
+            let hits = semantic::search(&store, &query, model, &vector).unwrap();
+            times.push(start.elapsed());
+            ids.extend(
+                hits.into_iter()
+                    .filter(|hit| hit.id != entry["id"])
+                    .map(|hit| hit.id),
+            );
+        }
+        let base = result["related"].as_array().unwrap();
+        totals[0].0 += base.len();
+        totals[0].1 += base
+            .iter()
+            .filter(|row| labels.contains(&row["noteId"]))
+            .count();
+        totals[1].0 += ids.len();
+        totals[1].1 += labels
+            .iter()
+            .filter(|id| ids.contains(id.as_str().unwrap()))
+            .count();
+    }
+    assert!(!times.is_empty() && wanted > 0);
+    times.sort();
+    eprintln!(
+        "{} / {queries} embedded, query + SQLite median {:?}, p95 {:?}",
+        times.len(),
+        times[times.len() / 2],
+        times[(times.len() * 95).div_ceil(100) - 1]
+    );
+    for (name, (shown, right)) in ["native", "supplemented"].into_iter().zip(totals) {
+        eprintln!("{name}: {right} correct, {shown} shown, {wanted} wanted");
+    }
+}

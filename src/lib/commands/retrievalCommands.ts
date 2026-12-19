@@ -10,6 +10,7 @@
  * optimisation: it is the guarantee that opening the Ask panel on a note
  * behaves exactly as it did before retrieval existed.
  */
+import { lectureMoment } from './lectureMoment';
 import { library } from '@/lib/adapters';
 import {
   fuseCandidates,
@@ -126,6 +127,7 @@ export async function gatherAskSourcesCommand(
   const withDocs: {
     candidate: FusedCandidate;
     doc: NoteDoc;
+    moment?: RetrievedSource['moment'];
     reason?: RetrievedSource['reason'];
   }[] = [];
   for (const candidate of fused) {
@@ -133,7 +135,9 @@ export async function gatherAskSourcesCommand(
     if (note) {
       withDocs.push({
         candidate,
-        doc: note.doc,
+        ...(candidate.semanticBlock && candidate.updatedAt === note.updatedAt
+          ? await lectureMoment(note, candidate.semanticBlock, courseId)
+          : { doc: note.doc }),
         ...(keywords.length || input.scope === 'linked'
           ? {}
           : { reason: 'recent' as const }),

@@ -65,7 +65,13 @@ export interface Candidate {
   semanticBlock?: number;
 }
 
+export interface LectureMoment {
+  time: string;
+  page?: number;
+}
+
 export interface RetrievedSource {
+  moment?: LectureMoment;
   noteId: string;
   title: string;
   courseId: string | null;
@@ -265,6 +271,7 @@ export function packSources(
     candidate: Candidate &
       Partial<Pick<FusedCandidate, 'fused' | 'normalizedTextScore' | 'recencyScore'>>;
     doc: NoteDoc;
+    moment?: LectureMoment;
     reason?: RetrievedSource['reason'];
   }[],
   keywords: string[],
@@ -311,6 +318,7 @@ export function packSources(
         title: entry.candidate.title,
         courseId: entry.candidate.courseId,
         doc: entry.doc,
+        ...(entry.moment && { moment: entry.moment }),
         reason: entry.reason ?? defaultReason(entry.candidate),
         truncated: false,
         score: entry.candidate.fused ?? entry.candidate.score,
@@ -336,6 +344,10 @@ export function packSources(
       title: entry.candidate.title,
       courseId: entry.candidate.courseId,
       doc: window.doc,
+      ...(entry.moment &&
+        entry.candidate.semanticBlock &&
+        entry.candidate.semanticBlock - 1 >= window.startBlock &&
+        entry.candidate.semanticBlock - 1 <= window.endBlock && { moment: entry.moment }),
       reason: entry.reason ?? defaultReason(entry.candidate),
       truncated: true,
       score: entry.candidate.fused ?? entry.candidate.score,

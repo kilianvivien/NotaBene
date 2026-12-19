@@ -620,7 +620,10 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   `textMatch: 'any'`. Matches fuse by rank at `MEANING_SHARE`. Meaning-only
   rows stay out of the text min-max. A note found both ways keeps both
   signals. When a matched transcript passage is too long to send whole,
-  Ask sends the blocks around `semanticBlock`. Without a named passage,
+  Ask sends the blocks around `semanticBlock`. `lectureMoment.ts` adds the
+  start time and last recorded slide page to a prompt copy before packing.
+  Standalone transcripts match the parent recording by asset within scope.
+  Cite only retained blocks. No PDF text is sent. Without a named passage,
   an unheaded note is never sliced. `note` and `linked` never ask the
   reader.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
@@ -634,7 +637,8 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
   carries its reason. The labelled corpus is `related/fixtures.ts`; never tune
-  on the `held` half.
+  on the `held` half. Run `cargo test --lib semantic_related_development --
+  --ignored --nocapture` in `src-tauri` for the offline development comparison.
 - A large untrusted value goes through `overBounds` (`schema/bounds.ts`) before
   Zod: Zod walks every element, and 4.6.6 would too for unbounded arrays. A new
   boundary needs the check. Tool calls get it in `executeToolHandler` and, for

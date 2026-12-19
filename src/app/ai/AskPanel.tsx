@@ -512,6 +512,13 @@ function Sources({
               >
                 <FileText size={11} aria-hidden className="shrink-0 text-nb-text-3" />
                 <span className="truncate">{source.title}</span>
+                {source.moment && (
+                  <span className="shrink-0 tabular-nums text-nb-text-3">
+                    {source.moment.time}
+                    {source.moment.page &&
+                      ' · ' + t('ai.askSlide', { page: source.moment.page })}
+                  </span>
+                )}
                 {source.truncated && (
                   <span className="shrink-0 text-nb-text-3">
                     {t('ai.askSourceTruncated')}

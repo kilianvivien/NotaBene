@@ -160,3 +160,13 @@ fn indexing_resumes_after_failure_and_reuses_persisted_scores() {
         Some(vec![1.])
     );
 }
+
+#[cfg(test)]
+pub(crate) fn index_fixture(store: &Store) {
+    let model = embed(&[]).unwrap().model;
+    assert!(!model.is_empty(), "local sentence model required");
+    semantic::prepare(store, &model).unwrap();
+    let (_sender, events) = mpsc::sync_channel(1);
+    drain(store, &model, &events, embed).unwrap();
+    MODEL.set(model).unwrap();
+}

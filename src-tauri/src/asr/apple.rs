@@ -21,6 +21,10 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(600);
 /// Beside the app's own executable — where Tauri puts an external binary,
 /// both in the bundle and under `target/` in development.
 pub fn helper_path() -> Result<PathBuf, String> {
+    #[cfg(test)]
+    if let Some(path) = option_env!("NOTABENE_SPEECH_BUILT") {
+        return Ok(PathBuf::from(path));
+    }
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
     let path = exe
         .parent()
