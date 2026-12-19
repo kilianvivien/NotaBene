@@ -1,5 +1,66 @@
 # Release notes
 
+## NotaBene 2.0.0 — 19 December 2026
+
+A new look built for macOS, notes found by meaning, and an agent that can
+work in the note you are typing in.
+
+- **A Mac app that looks like one.** The sidebar floats over the window's
+  own material. Toolbars are glass capsules, dialogs open as sheets, and
+  menus and popovers share one surface. Dark mode uses a neutral graphite
+  palette. When Reduce transparency is on in macOS, every glass surface
+  becomes opaque. The note itself stays on plain paper.
+- **Your toolbar, your way.** Settings → Appearance lets you choose which
+  tools sit in the editor toolbar and which go in its overflow menu. You
+  can restore the default at any time. Right-click a word for formatting,
+  links, vocabulary, and AI correction or rewriting of the selection.
+- **Record in one click.** Click the microphone to start recording
+  immediately. Live dictation is in the menu beside it, so you no longer
+  need a five-second hold. The lecture player fits on one row. Recording and dictation are also in the menu-bar icon,
+  beside a quick note.
+- **Search by meaning.** When on-device sentence embeddings are available,
+  search, ⌘K and Ask also find notes that say the same thing in other
+  words. These matches come after the word matches. Ask can cite the
+  moment in a lecture transcript where something was said, and knows
+  which slide was showing then.
+- **A graph with more to say.** The graph has been redesigned with tinted
+  course areas, names that no longer overlap, and distinct colours even
+  when courses share one. Turn on *Close in meaning* (Filters) to draw
+  lines between notes that discuss the same ideas without linking each
+  other. The detail card lists those notes and lets you link them.
+  A new course starts on the colour used least so far.
+- **Agents that work alongside you.** An edit from the Agent or an MCP
+  client merges into the open note around your typing. It never
+  overwrites a paragraph you are changing, and your ⌘Z stops at the
+  agent's change. Most MCP reads and writes now run in the app's native
+  core, so they are faster and work while the window is hidden.
+- **Choose a model from a list.** Settings shows each provider's models to
+  pick from, so you no longer type a model name. Mistral adds Mistral 5
+  Flash and Nano, and Gemini Helium offers reasoning levels.
+- **Optional web search with Mistral.** In Ask's knowledge mode or the
+  Agent, you can add a web search to a single request. Only your request
+  is sent, and an Agent plan that uses the web always waits for your
+  review. Web search is off by default.
+- **Mistral Vibe** is now listed in Settings → Agent access, beside the
+  other MCP clients.
+
+**NotaBene 2.0 needs macOS 15 Sequoia or newer.** It is designed for
+macOS 26 Tahoe.
+
+**Before updating, make a backup (⌘⇧B).** Opening the library upgrades it
+to schema 13. Earlier versions open it read-only and cannot restore a v13
+backup. The new search index is rebuilt on this Mac and is never part of a
+backup.
+
+Close in meaning and meaning search need on-device sentence embeddings. On
+a Mac without them, the graph and search say so and keep working by words.
+Live text remains an opt-in preview. The app is ad-hoc signed and not
+notarized.
+
+**Download** [NotaBene 2.0.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.0/NotaBene_2.0.0_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v1.9.0...v2.0.0)
+
 ## NotaBene 1.9.0 — 13 December 2026
 
 - **Search inside handouts and slides.** Use search or ⌘K to find text on

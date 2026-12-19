@@ -15,9 +15,9 @@
 </p>
 
 <p align="center">
-  <img alt="Platform: macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Platform: macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Built with Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0"><img alt="Latest release: 1.9.0" src="https://img.shields.io/badge/release-1.9.0-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0"><img alt="Latest release: 2.0.0" src="https://img.shields.io/badge/release-2.0.0-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -50,8 +50,9 @@ cloud sync and no collaboration. Your library is a folder on your Mac.
 
 ## Download
 
-**[NotaBene 1.9.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v1.9.0/NotaBene_1.9.0_aarch64.dmg)**
-— macOS 13 Ventura or newer. On-device transcription needs macOS 26 or newer;
+**[NotaBene 2.0.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.0/NotaBene_2.0.0_aarch64.dmg)**
+— macOS 15 Sequoia or newer, designed for macOS 26 Tahoe. On macOS 13 or 14,
+use [NotaBene 1.9.0](https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0). On-device transcription needs macOS 26 or newer;
 on older versions, transcription is available through Mistral or Albert API
 with your own API key. Apple Intelligence as a provider needs macOS 27.
 
@@ -80,6 +81,8 @@ rest.
 document map, and word-count targets. Abbreviations expand as you type
 (`tvi` → "théorème des valeurs intermédiaires"), and word completion learns
 each course's vocabulary — Tab to accept, never inserted on its own.
+Settings → Appearance chooses which tools sit in the editor toolbar and which
+move to its overflow menu.
 Right-click a word or selection for clipboard, formatting, links and vocabulary
 commands, or use Correct selection and Rewrite selection to review an AI
 proposal for just that passage. Shift-right-click opens the native macOS menu.
@@ -89,8 +92,8 @@ Markdown imports and agent-written notes recognize callouts such as
 **Lecture recording.** ⌥⌘R records into the open note. Every paragraph or
 heading started during the recording gets a marker that plays from two
 seconds before it. Audio stays on your Mac as an attachment; Settings →
-Recording picks the microphone and level. A five-second microphone warm-up
-precedes recording, so the countdown is not saved in the audio.
+Recording picks the microphone and level. A click on the microphone starts
+at once.
 
 **Timetable and lecture notes.** Give a course its sessions, by hand or from a
 calendar file. When a lecture is about to start, a line in the sidebar (⇧⌥⌘L)
@@ -103,10 +106,10 @@ opens today's note for it. Recording and a notification are each course's choice
 said (⇧⌥⌘A): points missed, moments stressed and work announced, each one yours
 to play, accept or skip. It only adds to your notes, and uses your AI provider.
 
-**Live dictation.** Hold the microphone button for five seconds to write
-speech directly into the open note with Voxtral 3. A visible countdown explains
-the gesture; click the microphone again to stop. A normal click still records
-audio. Dictation inserts text at the caret without saving an audio attachment.
+**Live dictation.** Choose live dictation from the menu beside the microphone
+to write speech directly into the open note with Voxtral 3; click the
+microphone again to stop. Dictation inserts text at the caret without saving
+an audio attachment.
 Connect your Mistral API key in Settings → AI Providers first: microphone audio
 is streamed to Mistral while dictation is active. View → Start/stop live
 dictation (⇧⌥⌘S) offers the same action from the keyboard.
@@ -129,7 +132,9 @@ duplicating.
 **Search.** Titles, bodies, tags and courses, accent-insensitive, with
 filters such as `course:Analysis has:drawing after:2026-01-01`, and
 `"exact phrases"`, `-exclusions` and `OR`. ⌘K finds
-commands beside notes.
+commands beside notes. With on-device sentence embeddings, search, ⌘K and Ask
+also find notes that say the same thing in other words, listed after the word
+matches.
 
 **Connect your notes.** View → Graph (⌥⇧⌘G) maps your library by course,
 with links between notes, named course areas, and larger dots for longer notes.
@@ -145,6 +150,10 @@ have made links. Settings → Graph remembers whether to show mentions or only
 connected notes, and lets you adjust how many notes the AI considers, excerpt
 length, suggestion count and output allowance. Open it directly from the graph's
 Settings button; cancel a request or ask for fresh suggestions at any time.
+Turn on **Close in meaning** in the graph's filters to draw lines between notes
+that discuss the same ideas without linking each other. This runs on your Mac
+with on-device sentence embeddings, not an AI provider. The detail card lists
+those notes and lets you link them.
 
 **Visualize.** Turn a note into a focused mind map or a diagram that explains
 steps, decisions, dependencies or feedback loops. The preview shows the
@@ -171,7 +180,10 @@ Trash wait for plan review. Settings → Agent access can require review for
 every new task. Follow-ups continue directly with the previous task's context.
 Large bulk changes still wait for approval, and each run can be undone as one
 step. A budget meter shows progress through the allowance; **Keep going**
-continues a task stopped at its limit.
+continues a task stopped at its limit. An agent's edit to the note you are
+typing in merges around your typing. It never overwrites a paragraph you are
+changing, and ⌘Z stops at the agent's change. Settings → Agent access sets up
+Claude, Codex, Mistral Vibe and other MCP clients.
 
 Settings → Agent access also offers **Automatic**, **Light** and **Thorough**
 reasoning for supported models. On Mistral, the Agent uses the Responses API
@@ -192,16 +204,17 @@ NotaBene contact that calendar on launch and when you refresh it.
 
 ## Status
 
-**NotaBene 1.9.0** is for revision season: search finds text on the pages
-of attached PDFs and slides, a school calendar can be subscribed to by its
-HTTPS link, slides follow along when a lecture recording plays, and related
-notes are filtered with on-device sentence embeddings. It upgrades the library
-to schema 12, which earlier versions open read-only, so make a backup before
-updating. NotaBene updates itself from 1.4.9 on — it checks GitHub after launch
+**NotaBene 2.0.0** brings a new look built for macOS. The sidebar floats over the
+window's own material, toolbars are glass capsules, and dialogs open as sheets.
+It also adds search by meaning, a redesigned graph that shows notes close in
+meaning, and agent edits that merge into the note you are typing in. You can
+customise the editor toolbar and record in one click. It needs macOS 15 Sequoia
+or newer. It upgrades the library to schema 13, which earlier versions open
+read-only, so make a backup before updating. NotaBene updates itself from 1.4.9 on — it checks GitHub after launch
 and every few hours, installs while you keep working, and restarts when you
 choose, after checking each download against NotaBene's update signature.
 Copies of 1.4.8 or earlier need one manual install. Details are in the
-[1.9.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v1.9.0).
+[2.0.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0).
 The app is not signed with a Developer ID or notarized.
 
 See also the [security policy](./SECURITY.md) and
@@ -209,7 +222,7 @@ See also the [security policy](./SECURITY.md) and
 
 ## Build from source
 
-Requires macOS 13+, Node.js 22.22+ (or 24.15+), pnpm, a stable Rust toolchain, Xcode Command
+Requires macOS 15+, Node.js 22.22+ (or 24.15+), pnpm, a stable Rust toolchain, Xcode Command
 Line Tools, and CMake and Ninja (for the on-device speech runtime).
 
 ```bash
