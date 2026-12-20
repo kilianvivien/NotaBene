@@ -16,7 +16,7 @@ import type { TtsEngineState } from '../tts/TtsEngine';
  * of ours to pin. `mistral-api` is opt-in and sends each window to Mistral
  * with the student's key. `albert-api` uses Albert's hosted Whisper with the
  * main Albert API key. The CrispASR engines of
- * `docs/transcription-1.3.5.md` are not in this release.
+ * `docs/archive/transcription-1.3.5.md` are not in this release.
  */
 export type AsrEngineId = 'apple-speech' | 'mistral-api' | 'albert-api';
 
