@@ -1,4 +1,4 @@
-//! Ephemeral Voxtral 3 dictation. No audio file is written. The fixed provider
+//! Ephemeral Voxtral 3.1 dictation. No audio file is written. The fixed provider
 //! endpoint keeps credentials and WebSockets outside the webview's CSP.
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -97,7 +97,7 @@ async fn run(
     audio: mpsc::Receiver<Option<String>>,
     output: Channel<Value>,
 ) -> Result<(), String> {
-    let mut request = "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-3-0"
+    let mut request = "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-3-1"
         .into_client_request().map_err(|_| "DICTATION_CONNECTION")?;
     request.headers_mut().insert(
         "Authorization",

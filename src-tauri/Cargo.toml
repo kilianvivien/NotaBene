@@ -1,6 +1,6 @@
 [package]
 name = "notabene"
-version = "2.0.0"
+version = "2.0.1"
 description = "A simple, privacy-first note-taking app for students"
 authors = ["NotaBene contributors"]
 edition = "2021"

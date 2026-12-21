@@ -86,7 +86,7 @@ describe('Mistral hosted Voxtral engine', () => {
       fakeTransport((request) => {
         expect(request.url).toBe('https://api.mistral.ai/v1/audio/speech');
         expect(JSON.parse(request.body ?? '')).toEqual({
-          model: 'voxtral-mini-tts-3-0',
+          model: 'voxtral-mini-tts-3-1',
           input: 'Bonjour.',
           voice_id: 'voice-1',
           response_format: 'wav',
@@ -158,7 +158,7 @@ describe('Mistral hosted Voxtral engine', () => {
     await expect(engine.listVoices()).rejects.toThrow(/TTS_API_INVALID_RESPONSE/);
   });
 
-  it('reports a Voxtral 3 API failure without trying an older model', async () => {
+  it('reports a Voxtral 3.1 API failure without trying an older model', async () => {
     let calls = 0;
     const engine = createMistralTtsEngine(
       fakeTransport(() => {

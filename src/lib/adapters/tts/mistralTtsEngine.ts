@@ -12,7 +12,7 @@ import type {
 } from './TtsEngine';
 
 const BASE_URL = 'https://api.mistral.ai/v1';
-const MODEL = 'voxtral-mini-tts-3-0';
+const MODEL = 'voxtral-mini-tts-3-1';
 const MISTRAL_SECRET = secretKeyFor('mistral');
 
 const CAPABILITIES: TtsEngineCapabilities = {

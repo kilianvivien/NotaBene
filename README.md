@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Platform: macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Built with Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0"><img alt="Latest release: 2.0.0" src="https://img.shields.io/badge/release-2.0.0-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.1"><img alt="Latest release: 2.0.1" src="https://img.shields.io/badge/release-2.0.1-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -58,7 +58,7 @@ NotaBene follows a class from the lecture to the exam.
 
 ## Download
 
-### **[⬇ NotaBene 2.0.0 for Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.0/NotaBene_2.0.0_aarch64.dmg)**
+### **[⬇ NotaBene 2.0.1 for Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.1/NotaBene_2.0.1_aarch64.dmg)**
 
 Needs **macOS 15 Sequoia or newer**; designed for macOS 26 Tahoe.
 
@@ -126,10 +126,10 @@ Everything else is in the [2.0.0 release notes](https://github.com/kilianvivien/
 | **Slides beside you**   | ⌥⌘Y docks an attached PDF next to the editor; ⌥⌘[ and ⌥⌘] turn the pages while you type. Each paragraph remembers its slide, and the slides follow the recording on replay. |
 | **Transcription** ⇧⌥⌘R  | Turn a recording into text, in the note or as a linked note. Each paragraph plays its audio, and uncertain words are highlighted for review.                                |
 | **Lecture review** ⇧⌥⌘A | Compare your notes with what was said: points you missed, moments the lecturer stressed, and work announced. You accept or skip each one; it only ever adds to your notes.  |
-| **Live dictation** ⇧⌥⌘S | Speak and the words appear at the caret, through Mistral's Voxtral 3 with your own key. Start it from the menu beside the microphone. No audio is kept.                     |
+| **Live dictation** ⇧⌥⌘S | Speak and the words appear at the caret, through Mistral's Voxtral 3.1 with your own key. Start it from the menu beside the microphone. No audio is kept.                     |
 
 Transcription runs on your Mac with Apple's speech recognition (macOS 26 or
-newer). Mistral Voxtral 3 and Albert API are optional hosted engines, used
+newer). Mistral Voxtral 3.1 and Albert API are optional hosted engines, used
 with your key and only when you start a transcription.
 
 ### Organize and find

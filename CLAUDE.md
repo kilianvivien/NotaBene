@@ -451,11 +451,11 @@ Transcription notes (phase N, plan §10.3) worth knowing before touching it:
   through `notabene-speech`, a Swift helper in `src-tauri/speech/main.swift`
   that `build.rs` compiles with `xcrun swiftc` into `binaries/` and Tauri
   bundles as an `externalBin`. `mistral-api` is opt-in, pinned to
-  `voxtral-mini-transcribe-3-0`. `albert-api` is opt-in, using Albert's
+  `voxtral-mini-transcribe-3-1`. `albert-api` is opt-in, using Albert's
   `whisper-large-v3` and the main Albert key. It sends 300-second WAV windows
   (under Albert's 20 MB limit) with `diarized_json` for segment timestamps;
   it omits `language` because Albert can translate instead of merely hinting.
-  Hosted TTS pins `voxtral-mini-tts-3-0`
+  Hosted TTS pins `voxtral-mini-tts-3-1`
   and lists voices through the cursor-paginated `/v2/audio/voices` API.
   The CrispASR engines of `docs/archive/transcription-1.3.5.md`
   are not built; they stay gated on §13.1 and the model spike.
@@ -491,7 +491,7 @@ Transcription notes (phase N, plan §10.3) worth knowing before touching it:
   The job lives in `transcriptionStore` and outlives the popover.
 - Direct dictation (`recording.dictation`) is a separate, explicit hosted mode:
   a normal mic click still records; holding for five seconds shows a countdown
-  and starts `voxtral-mini-transcribe-realtime-3-0`. Reclick stops and drains
+  and starts `voxtral-mini-transcribe-realtime-3-1`. Reclick stops and drains
   the final words. PCM goes from a self-hosted AudioWorklet through the native
   `dictation.rs` WebSocket bridge; no audio file or attachment is created.
   `dictationCommands.ts` validates text and inserts through a mapped editor

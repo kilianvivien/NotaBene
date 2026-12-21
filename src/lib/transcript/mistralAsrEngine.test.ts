@@ -29,7 +29,7 @@ function setup(body: unknown, status = 200) {
   return { engine: createMistralAsrEngine(transport, secrets), request };
 }
 
-describe('Mistral Voxtral 3 transcription', () => {
+describe('Mistral Voxtral 3.1 transcription', () => {
   it('names the audio window and requests segment timestamps, language and phrase hints', async () => {
     const { engine, request } = setup({
       language: 'fr',
@@ -48,7 +48,7 @@ describe('Mistral Voxtral 3 transcription', () => {
         index: window.index,
         fileField: 'file',
         fields: [
-          ['model', 'voxtral-mini-transcribe-3-0'],
+          ['model', 'voxtral-mini-transcribe-3-1'],
           ['timestamp_granularities', 'segment'],
           ['return_language', 'true'],
           ['context_bias', 'Alder Creek Design'],
@@ -92,7 +92,7 @@ describe('Mistral Voxtral 3 transcription', () => {
     );
   });
 
-  it('reports a Voxtral 3 API failure without trying an older model', async () => {
+  it('reports a Voxtral 3.1 API failure without trying an older model', async () => {
     const { engine, request } = setup({ message: 'Invalid model' }, 400);
     await expect(engine.transcribeWindow(job, window, options)).rejects.toThrow(
       'ASR_API_ERROR: 400 Invalid model',

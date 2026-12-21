@@ -1,5 +1,26 @@
 # Release notes
 
+## NotaBene 2.0.1 — 21 December 2026
+
+Mistral's hosted speech features now use its new Voxtral 3.1 models.
+
+- **Transcription** uses Voxtral Mini Transcribe 3.1.
+- **Live dictation** uses Voxtral Mini Transcribe Realtime 3.1.
+- **Podcast voices** use Voxtral Mini TTS 3.1.
+
+If you use Mistral for speech, there is nothing to set up: your key, voices
+and settings stay as they are. Mistral offers the 3.1 models as a public
+preview. If a request fails, NotaBene shows the error and does not switch to
+another model. On-device transcription and local voices are unchanged.
+
+No library schema change. If you are updating from 1.9 or earlier, make a
+backup first (⌘⇧B) and read the 2.0.0 notes. NotaBene needs macOS 15 Sequoia
+or newer. The app is ad-hoc signed and not notarized.
+
+**Download** [NotaBene 2.0.1 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.1/NotaBene_2.0.1_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v2.0.0...v2.0.1)
+
 ## NotaBene 2.0.0 — 19 December 2026
 
 A new look built for macOS, notes found by meaning, and an agent that can

@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Plateforme : macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Construit avec Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0"><img alt="Dernière version : 2.0.0" src="https://img.shields.io/badge/version-2.0.0-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.1"><img alt="Dernière version : 2.0.1" src="https://img.shields.io/badge/version-2.0.1-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="Licence : Apache 2.0" src="https://img.shields.io/badge/licence-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -58,7 +58,7 @@ NotaBene accompagne un cours, de l’amphi jusqu’à l’examen.
 
 ## Télécharger
 
-### **[⬇ NotaBene 2.0.0 pour Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.0/NotaBene_2.0.0_aarch64.dmg)**
+### **[⬇ NotaBene 2.0.1 pour Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.1/NotaBene_2.0.1_aarch64.dmg)**
 
 Nécessite **macOS 15 Sequoia ou plus récent** ; conçu pour macOS 26 Tahoe.
 
@@ -135,10 +135,10 @@ Tout le détail dans les [notes de version 2.0.0](https://github.com/kilianvivie
 | **Diapositives à côté**     | ⌥⌘Y affiche un PDF joint à côté de l’éditeur ; ⌥⌘[ et ⌥⌘] tournent les pages pendant que vous tapez. Chaque paragraphe garde sa diapositive, qui suit l’enregistrement à la réécoute.  |
 | **Transcription** ⇧⌥⌘R      | Transformez un enregistrement en texte, dans la note ou dans une note liée. Chaque paragraphe rejoue son audio, et les mots incertains sont surlignés pour relecture.                  |
 | **Relecture de cours** ⇧⌥⌘A | Comparez vos notes avec ce qui a été dit : points manqués, moments soulignés par l’enseignant, travail annoncé. Vous acceptez ou ignorez chacun ; elle ne fait qu’ajouter à vos notes. |
-| **Dictée en direct** ⇧⌥⌘S   | Parlez, et le texte s’écrit au curseur grâce à Voxtral 3 de Mistral, avec votre propre clé. Lancez-la depuis le menu à côté du micro. Aucun audio n’est conservé.                      |
+| **Dictée en direct** ⇧⌥⌘S   | Parlez, et le texte s’écrit au curseur grâce à Voxtral 3.1 de Mistral, avec votre propre clé. Lancez-la depuis le menu à côté du micro. Aucun audio n’est conservé.                      |
 
 La transcription tourne sur votre Mac avec la reconnaissance vocale d’Apple
-(macOS 26 ou plus récent). Mistral Voxtral 3 et Albert API sont des moteurs
+(macOS 26 ou plus récent). Mistral Voxtral 3.1 et Albert API sont des moteurs
 en ligne facultatifs, utilisés avec votre clé et seulement quand vous lancez
 une transcription.
 

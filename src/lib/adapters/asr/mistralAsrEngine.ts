@@ -1,5 +1,5 @@
 /**
- * Mistral's hosted transcription, `voxtral-mini-transcribe-3-0` (plan §10.3). Opt-in:
+ * Mistral's hosted transcription, `voxtral-mini-transcribe-3-1` (plan §10.3). Opt-in:
  * used only when the student picked it in Settings, with the same Keychain
  * key as the AI provider and speech, and never as a fallback for the
  * on-device engine.
@@ -21,7 +21,7 @@ import type { AsrEngine, AsrEngineCapabilities } from './AsrEngine';
 const URL = 'https://api.mistral.ai/v1/audio/transcriptions';
 /** Pinned, not `-latest`, for the reason the speech engine pins its model:
  * a silent model change under a released app is an untested one. */
-const MODEL = 'voxtral-mini-transcribe-3-0';
+const MODEL = 'voxtral-mini-transcribe-3-1';
 const MISTRAL_SECRET = secretKeyFor('mistral');
 
 const CAPABILITIES: AsrEngineCapabilities = {

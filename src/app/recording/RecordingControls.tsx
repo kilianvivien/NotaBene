@@ -213,7 +213,7 @@ export function RecordingStatus() {
   if (dictationStatus !== 'idle')
     return (
       <span className="text-[var(--nb-accent)]" role="status">
-        {t(`dictation.${dictationStatus}`)} · Voxtral 3
+        {t(`dictation.${dictationStatus}`)} · Voxtral 3.1
       </span>
     );
   if (status !== 'recording' && status !== 'stopping') return null;
