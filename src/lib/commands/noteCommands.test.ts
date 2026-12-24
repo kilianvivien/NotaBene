@@ -46,6 +46,7 @@ describe('searchNotesCommand', () => {
       expect(text).toHaveBeenCalledBefore(semantic);
       expect(semantic).toHaveBeenCalledWith(
         expect.objectContaining({ text: 'energy', limit: 1, pdfPages: true }),
+        'palette',
       );
       expect(result.ok && result.value.map((n) => n.id)).toEqual([row.id, 'related']);
       const fallback = await searchNotesCommand('energy', 2);

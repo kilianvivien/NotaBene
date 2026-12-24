@@ -1,4 +1,4 @@
-//! One sequential pipe for background batches. Keep query inference separate
+//! One sequential pipe for background batches. Queries have a helper of their own (`query.rs`)
 //! so a search never queues behind a transcript. Killing the child unblocks
 //! the I/O thread even if it is stuck writing a request.
 use super::Batch;

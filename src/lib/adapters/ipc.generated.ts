@@ -270,6 +270,7 @@ description: string | null,
  */
 excerpt: string | null, };
 export type WriteRequest = { selection: NoteRequest, expected: ExpectedExport, destination: string, jobId?: string, };
+export type SearchBox = "list" | "palette";
 export interface Ipc {
   agent_read: {args: { method: string, args: unknown }, result: unknown};
   agent_step: {args: { input: string }, result: string};
@@ -397,7 +398,8 @@ export interface Ipc {
   library_save_steps: {args: { change: EditorChange, cause?: string | null }, result: EditorReceipt | null};
   library_search_notes: {args: { query: NoteQuery }, result: Array<NoteMatch>};
   library_search_tasks: {args: { text: string, limit: number }, result: Array<Task>};
-  library_semantic_notes: {args: { query: NoteQuery }, result: Array<NoteSummary>};
+  library_semantic_notes: {args: { query: NoteQuery, from?: SearchBox | null }, result: Array<NoteSummary>};
+  library_suggest_words: {args: { words: Array<string> }, result: Array<string | null>};
   library_task_batch: {args: { command: TaskBatch }, result: CalendarSummary};
   library_task_command: {args: { command: TaskCommand }, result: {Ok: TaskPlan} | {Err: TaskError}};
   library_trash_tasks: {args: { taskIds: Array<string> }, result: void};

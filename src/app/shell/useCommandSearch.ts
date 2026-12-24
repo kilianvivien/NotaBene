@@ -1,4 +1,5 @@
 import { matchReason } from './matchReason';
+import { useSearchSuggestion } from './useSearchSuggestion';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -26,6 +27,7 @@ export type CommandSearchRow =
       snippet: string;
     }
   | { kind: 'task'; id: string; title: string; snippet: string; done: boolean }
+  | { kind: 'suggestion'; id: 'suggestion'; query: string }
   | { kind: 'action'; id: AppCommandId; label: string; keys: string | null };
 
 /** Tasks are the shorter, sparser index; a handful is enough to be useful
@@ -60,12 +62,17 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
   const [hasText, setHasText] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
 
+  // Rows found by meaning do not count: the words themselves matched nothing.
+  const textless = hasText && !notes.some((note) => note.semanticBlock === undefined);
+  const suggestion = useSearchSuggestion(query, enabled && textless);
+
   /** Debounced, and guarded against an earlier search resolving last. */
   useEffect(() => {
     if (!enabled) return;
     const term = query.trim();
     if (!term) {
       setNotes([]);
+      setHasText(false);
       setTasks([]);
       return;
     }
@@ -107,24 +114,28 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
       .slice(0, term ? 6 : 8);
   }, [query, t]);
 
-  return useMemo(
-    () => [
-      ...notes.map((note) => ({
-        kind: 'note' as const,
-        id: note.id,
-        title: note.title || t('noteList.untitled'),
-        pdfHit: note.pdfHit,
-        semanticBlock: note.semanticBlock,
-        updatedAt: note.updatedAt,
-        passageText: note.snippet,
-        snippet: [
-          hasText && t(matchReason(note)),
-          note.pdfHit && t('pdf.pageShort', { page: note.pdfHit.page }),
-          note.snippet,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      })),
+  return useMemo(() => {
+    const noteRow = (note: NoteSummary) => ({
+      kind: 'note' as const,
+      id: note.id,
+      title: note.title || t('noteList.untitled'),
+      pdfHit: note.pdfHit,
+      semanticBlock: note.semanticBlock,
+      updatedAt: note.updatedAt,
+      passageText: note.snippet,
+      snippet: [
+        hasText && t(matchReason(note)),
+        note.pdfHit && t('pdf.pageShort', { page: note.pdfHit.page }),
+        note.snippet,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    });
+    return [
+      ...(suggestion
+        ? [{ kind: 'suggestion' as const, id: 'suggestion' as const, query: suggestion }]
+        : []),
+      ...notes.filter((note) => note.semanticBlock === undefined).map(noteRow),
       ...tasks.map((task) => ({
         kind: 'task' as const,
         id: task.id,
@@ -132,10 +143,12 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
         snippet: task.details.slice(0, 200),
         done: task.status === 'done',
       })),
+      // After every match on the words: these arrive last, and must not push a
+      // row the student is reaching for.
+      ...notes.filter((note) => note.semanticBlock !== undefined).map(noteRow),
       ...actions.map((entry) => ({ kind: 'action' as const, ...entry })),
-    ],
-    [notes, tasks, actions, t, hasText],
-  );
+    ];
+  }, [notes, tasks, actions, t, hasText, suggestion]);
 }
 
 export async function chooseCommandSearchRow(row: CommandSearchRow): Promise<void> {
@@ -144,7 +157,7 @@ export async function chooseCommandSearchRow(row: CommandSearchRow): Promise<voi
     await openSearchHitCommand(row);
   } else if (row.kind === 'task') {
     useUiStore.getState().openTasksView({ taskId: row.id });
-  } else {
+  } else if (row.kind === 'action') {
     await runAppCommand(row.id);
   }
 }

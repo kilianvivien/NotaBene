@@ -23,6 +23,7 @@ import {
   useCommandSearch,
   type CommandSearchRow,
 } from './useCommandSearch';
+import { useActiveRow } from './useActiveRow';
 
 type TitleSearchRow = CommandSearchRow | { kind: 'recent'; id: string; query: string };
 
@@ -43,7 +44,6 @@ export function TitleBar() {
   const updateSettings = useSettingsStore((state) => state.update);
   const [saveSearchOpen, setSaveSearchOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [active, setActive] = useState(0);
   const resultsList = useRef<HTMLUListElement>(null);
   const commandRows = useCommandSearch(searchQuery, historyOpen);
   const historyMatches = recentSearches
@@ -68,9 +68,7 @@ export function TitleBar() {
     [commandRows, historyMatches, searchQuery],
   );
 
-  useEffect(() => {
-    if (active >= rows.length) setActive(Math.max(rows.length - 1, 0));
-  }, [active, rows.length]);
+  const [active, setActive] = useActiveRow(rows.map((row) => `${row.kind}-${row.id}`));
 
   useEffect(() => {
     resultsList.current?.children[active]?.scrollIntoView({ block: 'nearest' });
@@ -90,6 +88,11 @@ export function TitleBar() {
     if (!row) {
       rememberSearch();
       setHistoryOpen(false);
+      return;
+    }
+    if (row.kind === 'suggestion') {
+      setSearchQuery(row.query);
+      setActive(0);
       return;
     }
     if (row.kind === 'recent') {

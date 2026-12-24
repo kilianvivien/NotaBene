@@ -223,6 +223,7 @@ fn generated_ipc() {
         notabene_core::sources::Warning::decl(&config),
         crate::web::WikipediaHit::decl(&config),
         crate::note_export::WriteRequest::decl(&config),
+        crate::semantic::SearchBox::decl(&config),
     ] {
         body.push_str(&format!("export {declaration}\n"));
     }

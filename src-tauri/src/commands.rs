@@ -165,10 +165,12 @@ pub fn library_query_notes(
 pub async fn library_semantic_notes(
     store: State<'_, Store>,
     query: NoteQuery,
+    from: Option<crate::semantic::SearchBox>,
 ) -> DbResult<Vec<NoteSummary>> {
     let store = store.inner().clone();
+    let ticket = crate::semantic::ticket(from);
     tauri::async_runtime::spawn_blocking(move || {
-        let Some((model, vector)) = crate::semantic::query_vector(&query) else {
+        let Some((model, vector)) = crate::semantic::typed_vector(&query, &ticket) else {
             return Ok(vec![]);
         };
         notabene_store::db::semantic::search(&store, &query, model, &vector)
@@ -210,6 +212,20 @@ pub fn library_resolve_wiki_title(
     title: String,
 ) -> DbResult<Option<String>> {
     notes::resolve_wiki_title(&store, &title)
+}
+
+/// For each searched word the library does not hold, the closest one it does.
+#[tauri::command]
+pub async fn library_suggest_words(
+    store: State<'_, Store>,
+    words: Vec<String>,
+) -> DbResult<Vec<Option<String>>> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        notabene_store::db::spelling::suggest(&store, &words)
+    })
+    .await
+    .map_err(|error| DbError::Other(error.to_string()))?
 }
 
 /// Today's lecture note for one meeting, by its `lecture_key`.

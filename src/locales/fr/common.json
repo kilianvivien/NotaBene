@@ -538,6 +538,7 @@
     "moveErrorNewer": "Une version plus récente de NotaBene a enregistré la bibliothèque de ce dossier. Mettez NotaBene à jour avant de l’utiliser."
   },
   "search": {
+    "didYouMean": "Vouliez-vous dire « {{query}} » ?",
     "placeholder": "Rechercher des notes ou des commandes",
     "scopeAll": "Partout",
     "scopeCourse": "Ce cours",

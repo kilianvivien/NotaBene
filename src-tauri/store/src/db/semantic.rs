@@ -15,7 +15,7 @@ pub struct Source {
     pub passages: Vec<(usize, String)>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 pub struct Embedding {
     pub language: String,
     pub vector: Vec<f32>,

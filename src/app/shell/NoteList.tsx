@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
-import { useLibraryStore } from '@/lib/state/libraryStore';
+import { textResultCount, useLibraryStore } from '@/lib/state/libraryStore';
 import { selectionFor, useUiStore } from '@/lib/state/uiStore';
 import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { useSettingsStore } from '@/lib/state/settingsStore';
@@ -15,6 +15,7 @@ import { HighlightedSnippet } from './HighlightedSnippet';
 import { NoteContextMenu } from './NoteContextMenu';
 import { SelectionBar } from './SelectionBar';
 import { TrashTabs } from './TrashTabs';
+import { useSearchSuggestion } from './useSearchSuggestion';
 import { endDrag, readDrag, startDrag } from './dnd';
 import type { NoteSummary } from '@/lib/schema';
 
@@ -73,6 +74,13 @@ export function NoteList() {
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
   const hasNotes = notes.length > 0;
+  const setSearchQuery = useUiStore((state) => state.setSearchQuery);
+  const textless = useLibraryStore((state) => textResultCount(state) === 0);
+  const suggestion = useSearchSuggestion(
+    view.kind === 'search' ? view.query : '',
+    view.kind === 'search' && textless,
+    searchScope === 'course' ? (searchCourseId ?? undefined) : undefined,
+  );
 
   // Keyed on `hasNotes` because the scroll area only exists while there are
   // rows: measured once at mount, an empty first query left the height at 0
@@ -238,12 +246,22 @@ export function NoteList() {
 
       <SelectionBar />
 
+      {suggestion && (
+        <button
+          type="button"
+          onClick={() => setSearchQuery(suggestion)}
+          className="shrink-0 border-b border-[var(--nb-divider)] px-3 py-2 text-left text-[12px] font-medium text-[var(--nb-link)] hover:bg-[var(--nb-hover)] focus-visible:bg-[var(--nb-hover)]"
+        >
+          {t('search.didYouMean', { query: suggestion })}
+        </button>
+      )}
+
       {!hasNotes ? (
         <StateMessage
           state="empty"
           fill
-          message={t('noteList.empty')}
-          hint={t('noteList.emptyHint')}
+          message={t(view.kind === 'search' ? 'search.noResults' : 'noteList.empty')}
+          hint={view.kind === 'search' ? undefined : t('noteList.emptyHint')}
         />
       ) : (
         <div

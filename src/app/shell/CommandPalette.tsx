@@ -23,6 +23,7 @@ import {
   useCommandSearch,
   type CommandSearchRow,
 } from './useCommandSearch';
+import { useActiveRow } from './useActiveRow';
 
 export function CommandPalette() {
   const { t } = useTranslation();
@@ -30,10 +31,10 @@ export function CommandPalette() {
   const setOpen = useUiStore((state) => state.setCommandPaletteOpen);
 
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const rows = useCommandSearch(query, open);
+  const [active, setActive] = useActiveRow(rows.map((row) => `${row.kind}-${row.id}`));
 
   // A palette that remembers last time's query is a palette you have to clear
   // before you can use it.
@@ -42,11 +43,7 @@ export function CommandPalette() {
     setQuery('');
     setActive(0);
     requestAnimationFrame(() => input.current?.focus());
-  }, [open]);
-
-  useEffect(() => {
-    if (active >= rows.length) setActive(Math.max(rows.length - 1, 0));
-  }, [active, rows.length]);
+  }, [open, setActive]);
 
   // Keyboard navigation moves the selection past the viewport quickly on a
   // short list; scrolling it back into view is what keeps arrow keys usable.
@@ -58,6 +55,11 @@ export function CommandPalette() {
 
   async function choose(row: CommandSearchRow | undefined) {
     if (!row) return;
+    if (row.kind === 'suggestion') {
+      setQuery(row.query);
+      setActive(0);
+      return;
+    }
     setOpen(false);
     await chooseCommandSearchRow(row);
   }

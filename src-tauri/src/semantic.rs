@@ -1,8 +1,11 @@
 //! One local worker. Source generations, rather than a stream of document
 //! bodies, survive a quit, a helper failure or a burst of saves.
+mod query;
 mod worker;
-use crate::{asr::apple::run_with_input, db::Store};
+use crate::db::Store;
 use notabene_store::db::semantic::{self, Embedding};
+use query::Queries;
+pub use query::SearchBox;
 use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
 use worker::Indexer;
@@ -15,25 +18,34 @@ struct Batch {
     vectors: Vec<Option<Embedding>>,
 }
 
-fn embed(texts: &[&str]) -> Result<Batch, String> {
-    let bytes = serde_json::to_vec(texts).map_err(|e| e.to_string())?;
-    let result = run_with_input(&["embeddings".into()], None, Some(bytes))?;
-    let batch: Batch = serde_json::from_value(result).map_err(|e| e.to_string())?;
-    if batch.vectors.len() != texts.len() || batch.model.len() > 128 {
-        return Err("invalid embedding batch".into());
-    }
-    Ok(batch)
+/// The vector for one search or question. `ticket` is what lets a query that
+/// was typed over be dropped before it reaches the model.
+pub(crate) fn typed_vector(
+    query: &crate::db::model::NoteQuery,
+    ticket: &query::Ticket,
+) -> Option<(&'static str, Embedding)> {
+    let model = MODEL.get()?;
+    let vector =
+        Queries::shared().vector(semantic::query_text(query)?, ticket, |helper, text| {
+            // The warm helper can have been killed since the last search. One
+            // fresh start, then the text results stand alone.
+            let mut batch = helper.embed(&[text]).or_else(|_| helper.embed(&[text]))?;
+            if batch.model != *model {
+                return Err("sentence model changed".into());
+            }
+            Ok(batch.vectors.pop().flatten())
+        })?;
+    Some((model.as_str(), vector))
 }
 
 pub(crate) fn query_vector(
     query: &crate::db::model::NoteQuery,
 ) -> Option<(&'static str, Embedding)> {
-    let model = MODEL.get()?;
-    let mut batch = embed(&[semantic::query_text(query)?]).ok()?;
-    if batch.model != *model {
-        return None;
-    }
-    Some((model.as_str(), batch.vectors.pop()??))
+    typed_vector(query, &ticket(None))
+}
+
+pub fn ticket(from: Option<SearchBox>) -> query::Ticket {
+    Queries::shared().ticket(from)
 }
 
 /// Notes close in meaning, or `None` when there is no sentence model on this

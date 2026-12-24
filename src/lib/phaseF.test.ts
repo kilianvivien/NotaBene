@@ -144,6 +144,7 @@ describe('Phase F MCP tool contracts', () => {
       });
       expect(semantic).toHaveBeenCalledWith(
         expect.objectContaining({ courseId: course.id, text: 'velocity', limit: 1 }),
+        undefined,
       );
     } finally {
       delete library.semanticNotes;

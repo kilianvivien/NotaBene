@@ -21,6 +21,7 @@ pub mod organization;
 pub mod pdf_index;
 pub mod related;
 pub mod semantic;
+pub mod spelling;
 pub mod tasks;
 pub mod transfer;
 pub mod vocabulary;

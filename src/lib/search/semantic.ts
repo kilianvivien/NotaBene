@@ -7,11 +7,12 @@ export async function semanticSupplements(
   query: NoteQuery,
   lexical: NoteSummary[],
   room = 8,
+  from?: 'list' | 'palette',
 ): Promise<NoteSummary[]> {
   if (!library.semanticNotes || !query.text || room <= 0) return [];
   try {
     const limit = Math.min(room, 8);
-    const matches = await library.semanticNotes({ ...query, offset: 0, limit });
+    const matches = await library.semanticNotes({ ...query, offset: 0, limit }, from);
     const seen = new Set(lexical.map((note) => note.id));
     return matches
       .filter((note) => {

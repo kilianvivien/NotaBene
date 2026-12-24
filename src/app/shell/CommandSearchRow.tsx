@@ -6,11 +6,24 @@
  * the two entry points quietly become different products — the thing
  * `useCommandSearch` exists to prevent.
  */
-import { CheckCircle2, Circle, CornerDownLeft, FileText } from 'lucide-react';
+import { CheckCircle2, Circle, CornerDownLeft, FileText, SpellCheck } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { HighlightedSnippet } from './HighlightedSnippet';
 import type { CommandSearchRow as Row } from './useCommandSearch';
 
 export function CommandSearchRowBody({ row }: { row: Row }) {
+  const { t } = useTranslation();
+  if (row.kind === 'suggestion') {
+    return (
+      <>
+        <SpellCheck size={13} aria-hidden />
+        <span className="nb-palette-label">
+          {t('search.didYouMean', { query: row.query })}
+        </span>
+      </>
+    );
+  }
+
   if (row.kind === 'note') {
     return (
       <>

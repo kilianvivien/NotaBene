@@ -771,7 +771,8 @@ fn semantic_timings(store: &Store, notes_count: usize) {
         let mut embedded = false;
         notes::query_hybrid(
             store,
-            "how do eigenvectors change under a linear transformation",
+            // A new wording each time: a repeated one never reaches the model.
+            &format!("how do eigenvectors change under linear transformation {i}"),
             10,
             |query| {
                 let result = crate::semantic::query_vector(query);

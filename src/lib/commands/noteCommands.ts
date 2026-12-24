@@ -27,6 +27,7 @@ import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { SNAPSHOT_RETENTION_POLICIES } from '@/lib/history/retention';
 import { resolveSearch } from '@/lib/search/query';
+import { withSuggestions, wordsToCheck } from '@/lib/search/suggestion';
 import { purgeTrashedTasksCommand } from './taskCommands';
 import {
   cancelledIfRequested,
@@ -114,10 +115,52 @@ export async function searchNotesCommand(
     } as const;
     const lexical = await library.queryNotes(resolved);
     onTextResults?.(lexical, !!query.text);
-    const extra = await semanticSupplements(resolved, lexical, limit - lexical.length);
+    const extra = await semanticSupplements(
+      resolved,
+      lexical,
+      limit - lexical.length,
+      'palette',
+    );
     return ok([...lexical, ...extra]);
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));
+  }
+}
+
+/**
+ * A search that found nothing, respelled with words the library holds, or
+ * `null`. Offered, never applied: only one that finds something is worth
+ * offering, so it is counted first. `courseId` keeps the count in the scope the
+ * student is searching.
+ */
+export async function suggestSearchCommand(
+  raw: string,
+  courseId?: string,
+): Promise<string | null> {
+  const words = wordsToCheck(raw);
+  if (!library.suggestWords || !words.length) return null;
+  try {
+    const found = await library.suggestWords(words);
+    const corrections = new Map<string, string>();
+    words.forEach((word, index) => {
+      const correction = found[index];
+      if (correction) corrections.set(word, correction);
+    });
+    const suggestion = withSuggestions(raw, corrections);
+    if (!suggestion) return null;
+    const { courses, tags } = useLibraryStore.getState();
+    const { unresolvable, ...query } = resolveSearch(suggestion, courses, tags);
+    if (unresolvable) return null;
+    const count = await library.countNotes({
+      scope: 'live',
+      pdfPages: true,
+      ...query,
+      ...(courseId && { courseId }),
+    });
+    return count > 0 ? suggestion : null;
+  } catch {
+    // A search with no suggestion is still a search.
+    return null;
   }
 }
 

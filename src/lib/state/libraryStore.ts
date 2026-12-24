@@ -98,7 +98,7 @@ let interactiveSearch = false;
 async function appendSemantic(generation: number) {
   const { lastQuery, notes, totalNotes } = useLibraryStore.getState();
   if (!interactiveSearch || notes.length < totalNotes) return;
-  const extra = await semanticSupplements(lastQuery, notes);
+  const extra = await semanticSupplements(lastQuery, notes, 8, 'list');
   if (!extra.length || generation !== noteQueryGeneration) return;
   const combined = [...useLibraryStore.getState().notes, ...extra];
   useLibraryStore.setState({ notes: combined, totalNotes: combined.length });
