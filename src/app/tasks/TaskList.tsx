@@ -26,7 +26,7 @@ import type { Task, TaskStatus } from '@/lib/schema';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
-import { TaskCalendarButton } from './TaskCalendarDialog';
+import { TaskCalendarButton } from './TaskCalendarButton';
 import { TaskRow } from './TaskRow';
 import { groupFor, groupTasks, subtaskProgress, TASK_GROUP_LABELS } from './taskGrouping';
 

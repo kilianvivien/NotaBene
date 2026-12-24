@@ -788,7 +788,8 @@ pub fn save_steps(
     snapshot_id: &str,
     now: &str,
 ) -> DbResult<Option<notabene_core::note::steps::EditorReceipt>> {
-    store.tracked(crate::db::LibraryChange::Notes, |tx, history| {
+    let domain = crate::db::LibraryChange::NoteEdited(change.note_id.clone());
+    store.tracked(domain, |tx, history| {
         let Some(current) = get_in(tx, &change.note_id)? else {
             return Ok(None);
         };

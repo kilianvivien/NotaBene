@@ -28,6 +28,8 @@ export const browserWindowAdapter: WindowAdapter = {
     return () => document.removeEventListener('fullscreenchange', onChange);
   },
 
+  processStartedAt: async () => null,
+
   // The browser draws its own chrome; there is no window appearance to set.
   async setTheme() {},
 

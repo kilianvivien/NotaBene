@@ -77,6 +77,10 @@ interface LibraryState {
     searchView?: object,
   ): Promise<void>;
   previewNote(note: Note): void;
+  /** Show an autosave in the loaded page without asking SQLite again. False
+   * when the edit could change which notes are listed, or in what order this
+   * page cannot tell, and the query has to run. */
+  showSavedNote(note: Note): boolean;
   appendNotes(): Promise<void>;
   /** Re-run the last query. Used after any write, so the list never shows a
    * stale title or snippet. */
@@ -329,6 +333,46 @@ export const useLibraryStore = create<LibraryState>()(
             sectionId: note.sectionId,
           });
       });
+    },
+
+    showSavedNote(note) {
+      // A query on its way out may have read the note before this save.
+      if (pendingView) return false;
+      const { notes, totalNotes, lastQuery: query } = get();
+      // Text and feature filters are decided by what the note now says.
+      if (query.text || query.textExpression || query.has?.length) return false;
+      const sort = query.sort ?? 'updated';
+      const index = notes.findIndex((row) => row.id === note.id);
+      const old = notes[index];
+      if (!old) {
+        // An edit files nothing, so a note outside this view stays outside it.
+        // One further down than the loaded pages may have just moved up.
+        const elsewhere =
+          query.courseId !== undefined && query.courseId !== note.courseId;
+        return elsewhere || notes.length >= totalNotes || sort === 'created';
+      }
+      if (old.pinned !== note.pinned) return false;
+      const row: NoteSummary = {
+        ...old,
+        title: note.title,
+        updatedAt: note.updatedAt,
+        // SQLite's `substr(plain_text, 1, 200)` counts code points.
+        snippet: Array.from(note.plainText.slice(0, 400)).slice(0, 200).join(''),
+      };
+      let to = index;
+      if (sort === 'updated') {
+        // The newest note leads its half of the list: pinned, or the rest.
+        to = note.pinned ? 0 : notes.findIndex((entry) => !entry.pinned);
+        const leader = notes[to]!;
+        if (leader !== old && leader.updatedAt >= note.updatedAt) return false;
+      } else if (sort === 'title' ? old.title !== note.title : sort !== 'created') {
+        return false;
+      }
+      set((state) => {
+        state.notes.splice(index, 1);
+        state.notes.splice(to, 0, row);
+      });
+      return true;
     },
 
     async refreshNotes(query, preservePages = false, searchView) {

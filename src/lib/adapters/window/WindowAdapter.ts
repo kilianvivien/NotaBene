@@ -37,4 +37,7 @@ export interface WindowAdapter {
    * so in the app the answer comes from macOS itself. Returns the unsubscribe.
    */
   onReduceTransparency(listener: (reduce: boolean) => void): Promise<() => void>;
+  /** When the app's process started, in epoch milliseconds, or `null` where
+   * there is no process of ours to time. Only the launch measurement asks. */
+  processStartedAt(): Promise<number | null>;
 }

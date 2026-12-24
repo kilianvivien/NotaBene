@@ -10,7 +10,7 @@
  * showing sits in the footer instead.
  */
 import { useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, GlassButton } from '@/components/glass';
 import type { Task } from '@/lib/schema';
@@ -189,22 +189,5 @@ export function TaskCalendarDialog() {
         })}
       </div>
     </Dialog>
-  );
-}
-
-/** The button that opens it, for the Tasks list header. */
-export function TaskCalendarButton() {
-  const { t } = useTranslation();
-  const setOpen = useUiStore((state) => state.setTaskCalendarOpen);
-  return (
-    <button
-      type="button"
-      aria-label={t('tasks.calendarTitle')}
-      title={t('tasks.calendarTitle')}
-      onClick={() => setOpen(true)}
-      className="flex size-7 shrink-0 items-center justify-center rounded-full text-nb-text-2 hover:bg-[var(--nb-hover)] hover:text-nb-text"
-    >
-      <CalendarDays size={14} aria-hidden />
-    </button>
   );
 }

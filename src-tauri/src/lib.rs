@@ -47,8 +47,19 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+
+/// Epoch milliseconds at the top of `run`, for the launch measurement
+/// (`src/lib/perf.ts`). What dyld did before that is not counted.
+#[tauri::command]
+fn process_started_at() -> Option<f64> {
+    let since = STARTED.get()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(since.as_secs_f64() * 1000.)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let _ = STARTED.set(std::time::SystemTime::now());
     // Before anything can build an HTTPS client — see `tls`.
     tls::ensure_provider();
 
@@ -133,25 +144,25 @@ pub fn run() {
                 use notabene_store::db::LibraryChange;
                 if matches!(
                     change,
-                    LibraryChange::Notes | LibraryChange::PdfIndex | LibraryChange::Library
+                    LibraryChange::Notes
+                        | LibraryChange::NoteEdited(_)
+                        | LibraryChange::PdfIndex
+                        | LibraryChange::Library
                 ) {
                     let _ = index.try_send(());
                 }
                 let _ = events.emit_to("main", "library-change", change);
             });
 
-            // A quick check is cheap enough to run on every launch and catches
-            // the damage that matters. It is recorded, not raised: a database
-            // that still opens is one the user can still export out of, and
-            // refusing to start would take that away at exactly the wrong
-            // moment. Settings → Data & Storage surfaces whatever lands here.
-            let startup_integrity = store
-                .integrity_problems(true)
-                .unwrap_or_else(|error| vec![error.to_string()]);
-            if !startup_integrity.is_empty() {
-                eprintln!("database integrity warnings: {startup_integrity:?}");
-            }
-            app.manage(storage::StartupIntegrity(startup_integrity));
+            // The check reads every page of the database, so it runs beside
+            // the launch rather than in front of it. It is recorded, not
+            // raised: a database that still opens is one the user can still
+            // export out of, and refusing to start would take that away at
+            // exactly the wrong moment. Settings → Data & Storage surfaces
+            // whatever lands here.
+            let startup_integrity = storage::StartupIntegrity::default();
+            startup_integrity.check_later(store.clone());
+            app.manage(startup_integrity);
             if store.is_newer()? {
                 library_access.yield_to_newer();
             }
@@ -189,6 +200,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            process_started_at,
             accessibility::reduce_transparency,
             storage::storage_summary,
             storage::library_access_status,

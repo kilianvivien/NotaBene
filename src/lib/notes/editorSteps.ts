@@ -32,6 +32,19 @@ export function sameDoc(a: Note['doc'], b: Note['doc']): boolean {
   return equal(a, b);
 }
 
+/** Whether a save added, removed or touched a block that mentions a task.
+ * ProseMirror shares unchanged blocks, so only the edited ones are walked. */
+export function taskMentionsMoved(a: Note['doc'], b: Note['doc']): boolean {
+  const mentions = (node: DocNode): boolean =>
+    node.type === 'taskRef' || (node.content?.some(mentions) ?? false);
+  const before = new Set(a.content);
+  const after = new Set(b.content);
+  return (
+    b.content.some((block) => !before.has(block) && mentions(block)) ||
+    a.content.some((block) => !after.has(block) && mentions(block))
+  );
+}
+
 function textStep(path: number[], before: string, after: string): DocumentStep {
   let from = 0;
   while (from < before.length && before[from] === after[from]) from++;

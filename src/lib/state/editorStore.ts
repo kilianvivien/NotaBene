@@ -17,7 +17,7 @@
  * A fourth cadence takes version snapshots. Save state is exposed so the status
  * bar can show it — a student who sees "Saved" never goes looking for Cmd-S.
  */
-import { onNotesChanged, syncLibrary } from '@/lib/state/libraryChanges';
+import { noteSaved, onNotesChanged, syncLibrary } from '@/lib/state/libraryChanges';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { create } from 'zustand';
@@ -25,7 +25,12 @@ import { immer } from 'zustand/middleware/immer';
 import { afterPaint, measureSince } from '@/lib/perf';
 import { library, mcp } from '@/lib/adapters';
 import { agentChange, type AgentChange } from '@/lib/notes/agentChange';
-import { editorChange, sameContent, sameDoc } from '@/lib/notes/editorSteps';
+import {
+  editorChange,
+  sameContent,
+  sameDoc,
+  taskMentionsMoved,
+} from '@/lib/notes/editorSteps';
 import {
   alignBlocks,
   applyOps,
@@ -352,9 +357,7 @@ export const useEditorStore = create<EditorState>()(
             state.error = null;
           });
 
-          // The list renders titles and snippets from summaries, so it goes
-          // stale the moment a save lands unless it is told to re-read.
-          await syncLibrary('notes');
+          await noteSaved(updated, taskMentionsMoved(base.doc, updated.doc));
           measureSince('notabene-editor-autosave', started);
         } catch (error) {
           set((state) => {

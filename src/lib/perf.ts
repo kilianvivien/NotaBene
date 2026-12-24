@@ -12,6 +12,7 @@
 const MAX_ENTRIES_PER_NAME = 500;
 
 export type PerfName =
+  | 'notabene-native-launch'
   | 'notabene-restore-paint'
   | 'notabene-search-paint'
   | 'notabene-pdf-first-page'
@@ -51,6 +52,23 @@ export function measureSince(
   } catch {
     // A timeline that refuses an entry is no reason to fail the work measured.
   }
+}
+
+/** The part of a launch the webview cannot see: from the process starting to
+ * this page's navigation. Added to `notabene-restore-paint`, which counts from
+ * that navigation, it is the whole wait. `null` in a browser. */
+export function measureNativeLaunch(processStartedAt: number | null): void {
+  if (processStartedAt === null || typeof performance?.measure !== 'function') return;
+  const duration = performance.timeOrigin - processStartedAt;
+  // A reloaded page was not launched, and a clock set back says nothing.
+  const [navigation] = performance.getEntriesByType(
+    'navigation',
+  ) as PerformanceNavigationTiming[];
+  if (duration <= 0 || navigation?.type === 'reload') return;
+  performance.measure('notabene-native-launch' satisfies PerfName, {
+    start: 0,
+    duration,
+  });
 }
 
 /** Measure an async operation from now until it settles, success or not. */

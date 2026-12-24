@@ -62,6 +62,9 @@ pub type DbResult<T> = Result<T, DbError>;
 #[serde(rename_all = "camelCase")]
 pub enum LibraryChange {
     Notes,
+    /// The editor saved the text or title of the note it holds. It knows what
+    /// it wrote, so nothing has to read the note or its list back.
+    NoteEdited(String),
     Review,
     Tasks,
     TaskUpdated(String),
@@ -191,8 +194,11 @@ impl Store {
     /// Deliberately *not* fatal anywhere it is called. A damaged database the
     /// user can still open is a database they can still export their notes out
     /// of, and refusing to start would take that away at the worst moment.
+    ///
+    /// Reads every page, so it has a connection of its own: the editor's must
+    /// stay free to open and save notes meanwhile.
     pub fn integrity_problems(&self, quick: bool) -> DbResult<Vec<String>> {
-        self.with(|connection| {
+        semantic::with_reader(self, |connection| {
             let pragma = if quick {
                 "PRAGMA quick_check"
             } else {

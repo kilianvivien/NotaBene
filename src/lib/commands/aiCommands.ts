@@ -46,6 +46,7 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useAiStore } from '@/lib/state/aiStore';
 import { createNoteCommand, updateNoteCommand } from './noteCommands';
+import { useAppleFmStore } from '@/lib/state/appleFmStore';
 import { ensureTagCommand } from './organizationCommands';
 import { gatherAskSourcesCommand } from './retrievalCommands';
 import { fail, ok, type CommandContext, type CommandResult } from './types';
@@ -65,13 +66,30 @@ export type ProviderLookup =
  * Exported because the study features in `studyCommands.ts` resolve providers
  * the same way; "which provider answers what" gets one implementation. */
 export async function providerFor(feature: AiFeature): Promise<ProviderLookup> {
-  const settings = useSettingsStore.getState().settings;
-  const keyed = useAiStore.getState().configuredProviderIds;
   // Detection is refreshed by the UI, not here: a run must not wait on a probe
   // to a runtime that may not be listening. Whatever the last look found is
   // what the pill promised, and the two have to agree.
-  const detected = useAiStore.getState().localModels;
-  const availability = resolveFeature(feature, settings, keyed, detected);
+  const resolve = () =>
+    resolveFeature(
+      feature,
+      useSettingsStore.getState().settings,
+      useAiStore.getState().configuredProviderIds,
+      useAiStore.getState().localModels,
+    );
+  let availability = resolve();
+  // Apple's server is ours to start, and starts on first use rather than at
+  // launch. A caller with no pill on screen (an MCP study tool) gets here
+  // first. Resolve again: the port it answers on is only known now.
+  if (
+    availability.available &&
+    availability.definition.id === 'apple' &&
+    !useAppleFmStore.getState().status.running
+  ) {
+    await useAiStore
+      .getState()
+      .refreshLocalModels(useSettingsStore.getState().settings, true);
+    availability = resolve();
+  }
   if (!availability.available) return { ok: false, reason: availability.reason };
   try {
     return { ok: true, provider: await loadProvider(availability) };

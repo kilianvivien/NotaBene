@@ -9,6 +9,8 @@ export const tauriWindowAdapter: WindowAdapter = {
   isFullscreen: () => getCurrentWindow().isFullscreen(),
   setTheme: (theme) => getCurrentWindow().setTheme(theme),
 
+  processStartedAt: () => invoke('process_started_at'),
+
   // Tauri has no fullscreen event, but a fullscreen transition is a resize, and
   // the window is the one that knows the answer afterwards.
   async onFullscreenChange(listener) {

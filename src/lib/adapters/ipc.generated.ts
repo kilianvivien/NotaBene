@@ -417,6 +417,7 @@ export interface Ipc {
   ocr_recognize_page: {args: { data: string, languages: Array<string> }, result: OcrPage};
   pdf_index_attachment: {args: { attachmentId: string, assetId: string }, result: void};
   pdf_index_pending: {args: void, result: Array<[string, string]>};
+  process_started_at: {args: void, result: number | null};
   recording_append: {args: ArrayBuffer, result: number};
   recording_begin: {args: { id: string, noteId: string, mime: string }, result: void};
   recording_discard: {args: { id: string }, result: void};

@@ -32,7 +32,7 @@ runId: string | null,
  */
 fallback?: NotePatch, };
 export type UndoOutcome = { "kind": "empty" } | { "kind": "conflict" } | { "kind": "alreadyUndone" } | { "kind": "needsSnapshots", noteIds: Array<string>, } | { "kind": "applied", note: Note, runId: string | null, } | { "kind": "agentChange" };
-export type LibraryChange = "notes" | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
+export type LibraryChange = "notes" | { "noteEdited": string } | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
 export type MeetingChange = { courseId: string | null, meetingId: string | null, status: string, meeting: CourseMeeting, };
 export type MeetingGroup = { target: string | null, create: Course | null, sessions: Array<MeetingChange>, };
 export type TimetableSummary = { added: number, updated: number, removed: number, coursesCreated: number, };

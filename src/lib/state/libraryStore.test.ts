@@ -3,7 +3,8 @@ import { useUiStore } from './uiStore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
 import { library } from '@/lib/adapters';
-import { createNote, type NoteSummary } from '@/lib/schema';
+import type { NoteQuery } from '@/lib/adapters';
+import { createNote, type Note, type NoteSummary } from '@/lib/schema';
 import { useLibraryStore } from './libraryStore';
 
 beforeEach(() => {
@@ -128,5 +129,70 @@ describe('note list paging', () => {
     expect(new Set(useLibraryStore.getState().notes.map((note) => note.id)).size).toBe(
       205,
     );
+  });
+});
+
+describe('showSavedNote', () => {
+  const row = (id: string, updatedAt: string, over: Partial<NoteSummary> = {}) => {
+    const { doc: _doc, plainText: _text, ...rest } = createNote({ id, title: id });
+    return { ...rest, snippet: 'old', updatedAt, ...over };
+  };
+  const edited = (id: string, over: Partial<Note> = {}) =>
+    createNote({
+      id,
+      title: id,
+      plainText: 'new words',
+      updatedAt: '2026-01-09T00:00:00.000Z',
+      ...over,
+    });
+  const page = (notes: NoteSummary[], lastQuery: NoteQuery, totalNotes = notes.length) =>
+    useLibraryStore.setState({ notes, lastQuery, totalNotes });
+  const ids = () => useLibraryStore.getState().notes.map((note) => note.id);
+  const show = (note: Note) => useLibraryStore.getState().showSavedNote(note);
+
+  it('moves the note to the head of its half of the list', () => {
+    page(
+      [
+        row('pin', '2026-01-01T00:00:00.000Z', { pinned: true }),
+        row('a', '2026-01-03T00:00:00.000Z'),
+        row('b', '2026-01-02T00:00:00.000Z'),
+      ],
+      { sort: 'updated' },
+    );
+    expect(show(edited('b'))).toBe(true);
+    expect(ids()).toEqual(['pin', 'b', 'a']);
+    expect(useLibraryStore.getState().notes[1]).toMatchObject({
+      snippet: 'new words',
+      updatedAt: '2026-01-09T00:00:00.000Z',
+    });
+  });
+
+  it('leaves the order to SQLite when a later date or a new title decides it', () => {
+    page([row('a', '2027-01-01T00:00:00.000Z'), row('b', '2026-01-02T00:00:00.000Z')], {
+      sort: 'updated',
+    });
+    expect(show(edited('b'))).toBe(false);
+    page([row('a', '2026-01-01T00:00:00.000Z')], { sort: 'title' });
+    expect(show(edited('a'))).toBe(true);
+    expect(show(edited('a', { title: 'z' }))).toBe(false);
+  });
+
+  it('re-reads whenever the text decides what is listed', () => {
+    const notes = [row('a', '2026-01-01T00:00:00.000Z')];
+    page(notes, { text: 'old' });
+    expect(show(edited('a'))).toBe(false);
+    page(notes, { has: ['table'] });
+    expect(show(edited('a'))).toBe(false);
+  });
+
+  it('knows an absent note from one below the loaded pages', () => {
+    const notes = [row('a', '2026-01-01T00:00:00.000Z')];
+    page(notes, { sort: 'updated' });
+    expect(show(edited('gone'))).toBe(true);
+    page(notes, { sort: 'updated' }, 300);
+    expect(show(edited('gone'))).toBe(false);
+    page(notes, { sort: 'updated', courseId: 'maths' }, 300);
+    expect(show(edited('gone', { courseId: 'history' }))).toBe(true);
+    expect(ids()).toEqual(['a']);
   });
 });

@@ -1,14 +1,13 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { TitleBar } from './shell/TitleBar';
 import { Sidebar } from './shell/Sidebar';
 import { NoteList } from './shell/NoteList';
 import { EditorPane } from './shell/EditorPane';
 import { Inspector } from './shell/Inspector';
-import { SlidePane } from './slides/SlidePane';
 import { StatusBar } from './shell/StatusBar';
 import { CommandPalette } from './shell/CommandPalette';
-import { SettingsWindow } from './settings/SettingsWindow';
 import { RecoveryPrompt } from './recovery/RecoveryPrompt';
+import { onDemand } from './onDemand';
 import { useAppCommands } from './useAppCommands';
 import { watchLibraryChanges } from '@/lib/state/libraryChanges';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -17,6 +16,8 @@ import { useSettingsStore, watchSystemTheme } from '@/lib/state/settingsStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { checkCalendarFeedsCommand } from '@/lib/commands/calendarFeedCommands';
+import { appWindow } from '@/lib/adapters';
+import { measureNativeLaunch } from '@/lib/perf';
 import i18n, { setLocale } from '@/lib/i18n';
 import { CollapsiblePane } from './shell/CollapsiblePane';
 import { useChromeRevealed } from './shell/useChromeReveal';
@@ -24,15 +25,6 @@ import { useWindowWidth } from './shell/useWindowWidth';
 import { useFullscreenAttribute } from './shell/useFullscreen';
 import { useReduceTransparencyAttribute } from './shell/useReduceTransparency';
 import { ReadingControls } from './shell/ReadingControls';
-import { TemplatePicker } from './organization/TemplatePicker';
-import { ExportDialog } from './export/ExportDialog';
-import { MergeNotesDialog } from './shell/MergeNotesDialog';
-import { CheckDialog } from './ai/CheckDialog';
-import { CourseVocabularyDialog } from './vocabulary/CourseVocabularyDialog';
-import { SynthesisDialog } from './ai/SynthesisDialog';
-import { VisualizeDialog } from './ai/VisualizeDialog';
-import { FlashcardsDialog } from './ai/FlashcardsDialog';
-import { PodcastDialog } from './ai/PodcastDialog';
 import {
   collectAssetGarbageCommand,
   firstRunPendingCommand,
@@ -44,24 +36,99 @@ import { startReminderScheduler } from '@/lib/tasks/reminderScheduler';
 import { startUpdateChecks } from '@/lib/updates/updateScheduler';
 import { useMcpStore, watchMcpStatus } from '@/lib/state/mcpStore';
 import { EditorConflictDialog } from './editor/EditorConflictDialog';
-import { ImportDocumentDialog } from './import/ImportDocumentDialog';
-import { ImportSourceDialog } from './import/ImportSourceDialog';
-import { WelcomeScreen } from './onboarding/WelcomeScreen';
-import { HelpDialog } from './help/HelpDialog';
 import { followLectureSlides } from '@/lib/slides/follow';
 import { indexPdfsCommand } from '@/lib/commands/pdfIndexCommands';
 import { useAttachmentStore } from '@/lib/state/attachmentStore';
-import { CalendarExportDialog, CalendarImportDialog } from './tasks/CalendarDialogs';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
-import { PdfReader } from '@/editor/attachments/PdfReader';
-import { GraphView } from './graph/GraphView';
 import { TaskList } from './tasks/TaskList';
 import { TrashedTaskList } from './tasks/TrashedTaskList';
 import { TaskDetail } from './tasks/TaskDetail';
 import { TaskDialog } from './tasks/TaskDialog';
-import { TaskCalendarDialog } from './tasks/TaskCalendarDialog';
-import { TaskBreakdownDialog } from './tasks/TaskBreakdownDialog';
-import { useAppleFmStore } from '@/lib/state/appleFmStore';
+
+// Opened on request, so loaded on request: none of these is on screen when the
+// last note is.
+const SettingsWindow = onDemand(
+  (state) => state.settingsOpen,
+  async () => (await import('./settings/SettingsWindow')).SettingsWindow,
+);
+const TemplatePicker = onDemand(
+  (state) => state.templatePickerOpen,
+  async () => (await import('./organization/TemplatePicker')).TemplatePicker,
+);
+const ExportDialog = onDemand(
+  (state) => state.exportOpen,
+  async () => (await import('./export/ExportDialog')).ExportDialog,
+);
+const MergeNotesDialog = onDemand(
+  (state) => state.mergeOpen,
+  async () => (await import('./shell/MergeNotesDialog')).MergeNotesDialog,
+);
+const CheckDialog = onDemand(
+  (state) => state.aiRewriteOpen,
+  async () => (await import('./ai/CheckDialog')).CheckDialog,
+);
+const CourseVocabularyDialog = onDemand(
+  (state) => state.vocabularyRequest !== null,
+  async () =>
+    (await import('./vocabulary/CourseVocabularyDialog')).CourseVocabularyDialog,
+);
+const SynthesisDialog = onDemand(
+  (state) => state.aiSynthesisOpen,
+  async () => (await import('./ai/SynthesisDialog')).SynthesisDialog,
+);
+const VisualizeDialog = onDemand(
+  (state) => state.aiVisualizeOpen,
+  async () => (await import('./ai/VisualizeDialog')).VisualizeDialog,
+);
+const FlashcardsDialog = onDemand(
+  (state) => state.aiFlashcardsOpen,
+  async () => (await import('./ai/FlashcardsDialog')).FlashcardsDialog,
+);
+const PodcastDialog = onDemand(
+  (state) => state.aiPodcastOpen,
+  async () => (await import('./ai/PodcastDialog')).PodcastDialog,
+);
+const ImportDocumentDialog = onDemand(
+  (state) => state.documentImportSource !== null,
+  async () => (await import('./import/ImportDocumentDialog')).ImportDocumentDialog,
+);
+const ImportSourceDialog = onDemand(
+  (state) => state.sourceImportOpen,
+  async () => (await import('./import/ImportSourceDialog')).ImportSourceDialog,
+);
+const WelcomeScreen = onDemand(
+  (state) => state.welcome !== null,
+  async () => (await import('./onboarding/WelcomeScreen')).WelcomeScreen,
+);
+const HelpDialog = onDemand(
+  (state) => state.helpOpen,
+  async () => (await import('./help/HelpDialog')).HelpDialog,
+);
+const CalendarExportDialog = onDemand(
+  (state) => state.calendarExportOpen,
+  async () => (await import('./tasks/CalendarDialogs')).CalendarExportDialog,
+);
+const CalendarImportDialog = onDemand(
+  (state) => state.calendarImportOpen,
+  async () => (await import('./tasks/CalendarDialogs')).CalendarImportDialog,
+);
+const TaskCalendarDialog = onDemand(
+  (state) => state.taskCalendarOpen,
+  async () => (await import('./tasks/TaskCalendarDialog')).TaskCalendarDialog,
+);
+const TaskBreakdownDialog = onDemand(
+  (state) => state.taskBreakdownFor !== null,
+  async () => (await import('./tasks/TaskBreakdownDialog')).TaskBreakdownDialog,
+);
+const GraphView = lazy(async () => ({
+  default: (await import('./graph/GraphView')).GraphView,
+}));
+const PdfReader = lazy(async () => ({
+  default: (await import('@/editor/attachments/PdfReader')).PdfReader,
+}));
+const SlidePane = lazy(async () => ({
+  default: (await import('./slides/SlidePane')).SlidePane,
+}));
 
 /** Pane widths live here rather than in each pane's class list, because the
  * collapse animation has to know them. Each pane still owns everything else
@@ -166,29 +233,25 @@ export function App() {
     void (async () => {
       await Promise.all([loadSettings(), refreshLibraryAccess()]);
       setLocale(useSettingsStore.getState().settings.locale);
-      await useAppleFmStore.getState().initialize();
       if (!active) return;
       stopLibrary = await watchLibraryChanges().catch(() => () => {});
       if (!active) {
         stopLibrary();
         return;
       }
-      await bootstrap();
+      // The note the student left comes first: its read is asked for before
+      // the sidebar's, and neither waits for the other (plan §2.1 step 2).
+      await Promise.all([restoreLastOpenNote(), bootstrap()]);
       const readOnly = useLibraryAccessStore.getState().status?.readOnly === true;
-      let firstRun = false;
       if (!readOnly) {
         const pending = await firstRunPendingCommand();
-        firstRun = pending.ok && pending.value;
-        if (firstRun) useUiStore.getState().setWelcome('firstRun');
+        if (pending.ok && pending.value) useUiStore.getState().setWelcome('firstRun');
       }
-      if (!active) return;
-      // Before "ready": the first picture is the note the student left, not
-      // an empty editor they then have to fill.
-      if (!firstRun) await restoreLastOpenNote();
       if (!active) return;
       performance.mark('notabene-ready');
       performance.measure('notabene-startup', 'notabene-start', 'notabene-ready');
       document.documentElement.dataset.ready = 'true';
+      void appWindow.processStartedAt().then(measureNativeLaunch, () => {});
       stopAgentBridge = await startAgentBridge();
       stopStatusWatch = await watchMcpStatus();
       if (!active) {
@@ -311,7 +374,13 @@ export function App() {
                 what it holds is read closely. */}
             <div className="nb-inspector-dock h-full">
               <div className="nb-inspector-panel h-full">
-                {slides ? <SlidePane slides={slides} /> : <Inspector />}
+                {slides ? (
+                  <Suspense fallback={null}>
+                    <SlidePane slides={slides} />
+                  </Suspense>
+                ) : (
+                  <Inspector />
+                )}
               </div>
             </div>
           </CollapsiblePane>
@@ -341,8 +410,10 @@ export function App() {
       <TaskBreakdownDialog />
       <CourseVocabularyDialog />
       <EditorConflictDialog />
-      {pdfReading && <PdfReader request={pdfReading} />}
-      {graphOpen && <GraphView />}
+      <Suspense fallback={null}>
+        {pdfReading && <PdfReader request={pdfReading} />}
+      </Suspense>
+      <Suspense fallback={null}>{graphOpen && <GraphView />}</Suspense>
     </div>
   );
 }

@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createTask } from '@/lib/schema';
+import { createNote, createTask } from '@/lib/schema';
 import { library } from '@/lib/adapters';
 import type { LibraryChange } from '@/lib/adapters/library/wire.generated';
 import { useAttachmentStore } from './attachmentStore';
 import { useLibraryStore } from './libraryStore';
-import { syncLibrary, watchLibraryChanges } from './libraryChanges';
+import { noteSaved, syncLibrary, watchLibraryChanges } from './libraryChanges';
 
 let stop: (() => void) | undefined;
 afterEach(() => {
@@ -143,4 +143,27 @@ it('invalidates templates and in-flight sections when a course disappears', asyn
   await old;
   expect(useLibraryStore.getState().sections.gone).toEqual([]);
   expect(templates).toHaveBeenCalledOnce();
+});
+
+it('leaves the caches alone when the editor announces its own save', async () => {
+  const send = await subscribe();
+  const state = useLibraryStore.getState();
+  const view = vi.spyOn(state, 'refreshCurrentView').mockResolvedValue();
+  const links = vi.spyOn(state, 'refreshTaskLinks').mockResolvedValue();
+  const read = vi.spyOn(library, 'getNote');
+  send({ noteEdited: 'n' });
+  await vi.runAllTimersAsync();
+  expect(view).not.toHaveBeenCalled();
+  expect(links).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+
+  const note = createNote({ id: 'n' });
+  useLibraryStore.setState({ notes: [], totalNotes: 0, lastQuery: { sort: 'updated' } });
+  await noteSaved(note, true);
+  expect(view).not.toHaveBeenCalled();
+  expect(links).toHaveBeenCalledOnce();
+  useLibraryStore.setState({ lastQuery: { text: 'word' } });
+  await noteSaved(note, false);
+  expect(view).toHaveBeenCalledOnce();
+  expect(links).toHaveBeenCalledOnce();
 });

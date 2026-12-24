@@ -11,6 +11,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use base64::Engine;
 use notabene_store::db::{counts, StorageCounts};
@@ -30,8 +32,42 @@ pub const SAFETY_PREFIX: &str = "NotaBene-before-restore-";
 const SAFETY_KEEP: usize = 3;
 
 /// `PRAGMA quick_check` from launch, recorded so Settings can warn without the
-/// user having to go looking. Empty is the healthy case.
-pub struct StartupIntegrity(pub Vec<String>);
+/// user having to go looking. Unset until the check has run. Empty is the
+/// healthy case.
+#[derive(Clone, Default)]
+pub struct StartupIntegrity(Arc<OnceLock<Vec<String>>>);
+
+/// Long enough for the last note to be on screen before the disk is busy.
+const INTEGRITY_DELAY: Duration = Duration::from_secs(5);
+
+impl StartupIntegrity {
+    pub fn check_later(&self, store: Store) {
+        let slot = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("startup-integrity".into())
+            .spawn(move || {
+                std::thread::sleep(INTEGRITY_DELAY);
+                slot.check(&store);
+            });
+        if let Err(error) = spawned {
+            eprintln!("startup integrity check not run: {error}");
+        }
+    }
+
+    fn check(&self, store: &Store) {
+        let problems = store
+            .integrity_problems(true)
+            .unwrap_or_else(|error| vec![error.to_string()]);
+        if !problems.is_empty() {
+            eprintln!("database integrity warnings: {problems:?}");
+        }
+        let _ = self.0.set(problems);
+    }
+
+    fn problems(&self) -> Vec<String> {
+        self.0.get().cloned().unwrap_or_default()
+    }
+}
 
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, Default, Serialize)]
@@ -341,7 +377,7 @@ pub async fn storage_summary(
     integrity: State<'_, StartupIntegrity>,
     access: State<'_, LibraryAccess>,
 ) -> DbResult<StorageSummary> {
-    let startup_problems = integrity.0.clone();
+    let startup_problems = integrity.problems();
     let app_data_dir = db::data_dir(&app)?;
     let library_dir = access.directory().to_path_buf();
     let backups_dir = db::backups_path(&app)?;
@@ -390,6 +426,17 @@ pub async fn storage_summary(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_integrity_is_empty_until_checked_and_records_what_it_finds() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let store = Store::open(&path, Default::default()).unwrap();
+        let integrity = StartupIntegrity::default();
+        assert!(integrity.problems().is_empty());
+        integrity.check(&store);
+        assert_eq!(integrity.0.get(), Some(&vec![]));
+    }
 
     /// Same shape as the temp store in `db::notes` — the repo rolls its own
     /// rather than carrying a dev-dependency for four lines.

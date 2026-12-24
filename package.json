@@ -25,6 +25,7 @@
     "test": "vitest run",
     "eval:review": "vitest run src/lib/ai/lectureReviewEvaluation.live.test.ts",
     "eval:agent": "vitest run src/lib/ai/agentEvaluation.live.test.ts",
+    "bench:launch": "node scripts/bench-launch.mjs",
     "bench:mcp": "node scripts/year-mcp.mjs",
     "eval:asr": "node scripts/eval-asr.mjs",
     "test:agent:offline": "vitest run src/lib/ai/agent.test.ts src/lib/ai/agentEvaluationOffline.test.ts src/lib/commands/agent",

@@ -21,9 +21,11 @@ interface AppleFmState {
   pending: boolean;
   error: string | null;
 
-  initialize(): Promise<void>;
   refresh(): Promise<void>;
   setEnabled(enabled: boolean): Promise<void>;
+  /** Start the managed server, or join the start already under way. Called by
+   * the first thing that needs it, never at launch: it can take seconds and
+   * the library must not wait for it. */
   ensureRunning(): Promise<void>;
 }
 
@@ -52,18 +54,14 @@ function appleConfig(settings: AppSettings, enabled: boolean, port?: number) {
   };
 }
 
+let starting: Promise<void> | null = null;
+
 export const useAppleFmStore = create<AppleFmState>()(
   immer((set, get) => ({
     preflight: null,
     status: STOPPED,
     pending: false,
     error: null,
-
-    async initialize() {
-      if (useSettingsStore.getState().settings.aiProviders.apple?.enabled === true) {
-        await get().ensureRunning();
-      }
-    },
 
     async refresh() {
       try {
@@ -105,55 +103,62 @@ export const useAppleFmStore = create<AppleFmState>()(
       await get().ensureRunning();
     },
 
-    async ensureRunning() {
-      if (get().pending) return;
-      set((state) => {
-        state.pending = true;
-        state.error = null;
+    ensureRunning() {
+      starting ??= start().finally(() => {
+        starting = null;
       });
-      try {
-        const currentStatus = await appleFm.status();
-        if (currentStatus.running && currentStatus.port !== null) {
-          set((state) => {
-            state.status = currentStatus;
-            state.error = null;
-          });
-          return;
-        }
-        const preflight = await appleFm.preflight();
-        set((state) => {
-          state.preflight = preflight;
-        });
-        if (!preflight.installed || !preflight.osOk)
-          throw new Error('apple_fm_not_installed');
-        if (!preflight.licensed) throw new Error('apple_fm_not_licensed');
-        if (preflight.model !== 'available') {
-          throw new Error(`apple_fm_${preflight.model}`);
-        }
-
-        const settings = useSettingsStore.getState().settings;
-        const port = await appleFm.start(configuredPort(settings));
-        await useSettingsStore.getState().update({
-          aiProviders: appleConfig(settings, true, port),
-        });
-        const status = await appleFm.status();
-        set((state) => {
-          state.status = status;
-          state.error = status.error;
-        });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        set((state) => {
-          state.status = { ...STOPPED, error: message };
-          state.error = message;
-        });
-      } finally {
-        set((state) => {
-          state.pending = false;
-        });
-      }
+      return starting;
     },
   })),
 );
+
+async function start(): Promise<void> {
+  const { setState: set } = useAppleFmStore;
+  set((state) => {
+    state.pending = true;
+    state.error = null;
+  });
+  try {
+    const currentStatus = await appleFm.status();
+    if (currentStatus.running && currentStatus.port !== null) {
+      set((state) => {
+        state.status = currentStatus;
+        state.error = null;
+      });
+      return;
+    }
+    const preflight = await appleFm.preflight();
+    set((state) => {
+      state.preflight = preflight;
+    });
+    if (!preflight.installed || !preflight.osOk)
+      throw new Error('apple_fm_not_installed');
+    if (!preflight.licensed) throw new Error('apple_fm_not_licensed');
+    if (preflight.model !== 'available') {
+      throw new Error(`apple_fm_${preflight.model}`);
+    }
+
+    const settings = useSettingsStore.getState().settings;
+    const port = await appleFm.start(configuredPort(settings));
+    await useSettingsStore.getState().update({
+      aiProviders: appleConfig(settings, true, port),
+    });
+    const status = await appleFm.status();
+    set((state) => {
+      state.status = status;
+      state.error = status.error;
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    set((state) => {
+      state.status = { ...STOPPED, error: message };
+      state.error = message;
+    });
+  } finally {
+    set((state) => {
+      state.pending = false;
+    });
+  }
+}
 
 export { configuredPort };

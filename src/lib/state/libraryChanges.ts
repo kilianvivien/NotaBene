@@ -1,5 +1,6 @@
 import { library } from '@/lib/adapters';
 import type { LibraryChange } from '@/lib/adapters/library/wire.generated';
+import type { Note } from '@/lib/schema';
 import { invalidateVocabulary } from '@/lib/vocabulary/cache';
 import { attachmentsChanged } from './attachmentStore';
 import { currentNoteQuery, loadedSectionCourses, useLibraryStore } from './libraryStore';
@@ -31,6 +32,9 @@ async function reconcile(changes: Set<LibraryChange>) {
   const edits = new Set<string>();
   for (const change of changes) {
     if (typeof change === 'string') continue;
+    // The editor's own save: whoever made it has already said what moved
+    // (`noteSaved`), and re-reading the note it holds would tell it nothing.
+    if ('noteEdited' in change) continue;
     if ('sections' in change) sections.add(change.sections);
     else edits.add(change.taskUpdated);
   }
@@ -116,6 +120,16 @@ export async function watchLibraryChanges(): Promise<() => void> {
 export function syncLibrary(...changes: LibraryChange[]) {
   for (const change of changes) pending.add(change);
   return flush();
+}
+
+/** An autosave landed. Only a save that could reorder or refilter the visible
+ * page re-reads it; task links only when a mention came or went. */
+export async function noteSaved(note: Note, mentionsMoved: boolean): Promise<void> {
+  const shown = useLibraryStore.getState().showSavedNote(note);
+  await Promise.all([
+    shown ? undefined : useLibraryStore.getState().refreshCurrentView(),
+    mentionsMoved ? useLibraryStore.getState().refreshTaskLinks() : undefined,
+  ]);
 }
 
 export function invalidateAttachments() {

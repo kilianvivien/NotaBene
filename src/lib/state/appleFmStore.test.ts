@@ -39,32 +39,26 @@ describe('configuredPort', () => {
 });
 
 describe('managed Apple model lifecycle', () => {
-  it('does not probe or start the service at launch when Apple is disabled', async () => {
-    const preflight = vi.spyOn(appleFm, 'preflight');
-    const status = vi.spyOn(appleFm, 'status');
-    const start = vi.spyOn(appleFm, 'start');
-
-    await useAppleFmStore.getState().initialize();
-
-    expect(preflight).not.toHaveBeenCalled();
-    expect(status).not.toHaveBeenCalled();
-    expect(start).not.toHaveBeenCalled();
-  });
-
-  it('restores an enabled service at launch', async () => {
+  it('joins a start already under way instead of asking twice', async () => {
     useSettingsStore.setState({ settings: settingsWithApple(true), loaded: true });
-    vi.spyOn(appleFm, 'status').mockResolvedValue({
-      running: true,
-      port: 43121,
-      managed: true,
-      error: null,
-    });
-    const start = vi.spyOn(appleFm, 'start');
+    let answer!: (status: Awaited<ReturnType<typeof appleFm.status>>) => void;
+    const status = vi
+      .spyOn(appleFm, 'status')
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
 
-    await useAppleFmStore.getState().initialize();
+    const first = useAppleFmStore.getState().ensureRunning();
+    let joined = false;
+    const second = useAppleFmStore
+      .getState()
+      .ensureRunning()
+      .then(() => (joined = true));
+    await Promise.resolve();
+    expect(joined).toBe(false);
 
-    expect(start).not.toHaveBeenCalled();
-    expect(useAppleFmStore.getState().status.running).toBe(true);
+    answer({ running: true, port: 43121, managed: true, error: null });
+    await Promise.all([first, second]);
+    expect(status).toHaveBeenCalledOnce();
+    expect(useAppleFmStore.getState().status.port).toBe(43121);
   });
 
   it('starts on opt-in and stores the selected port as the provider URL', async () => {

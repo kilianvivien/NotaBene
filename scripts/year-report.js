@@ -21,6 +21,8 @@
     });
   }
 
+  // One cold launch per session: their sum is process start to editable note.
+  row('native-launch', 'Process start to webview navigation');
   row('restore-paint', 'Webview navigation to restored editor');
   row('note-paint', 'Switch to 4,000 words', (d) => d?.noteId === 'year-1');
   row('note-images', 'Load 20 images', (d) => d?.images === 20);
