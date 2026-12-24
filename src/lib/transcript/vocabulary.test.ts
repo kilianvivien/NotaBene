@@ -49,6 +49,19 @@ describe('lectureVocabulary', () => {
     expect(vocabulary.some((entry) => entry.key === 'photosynthese')).toBe(false);
     expect(hintTerms(vocabulary, 1)).toEqual(['Rubisco']);
   });
+
+  it('gives the slides a place among the first hints, below the curated terms', () => {
+    const vocabulary = lectureVocabulary({
+      curated: [term('Rubisco')],
+      note: { ...NOTE, plainText: 'alpha1 bravos charlie deltas foxtrot '.repeat(20) },
+      slides: ['Cycle de Calvin-Benson', 'phosphorylation'],
+      harvested: [],
+    });
+    const hints = vocabulary.slice(0, 9);
+    expect(hints[0]?.source).toBe('curated');
+    expect(hints.map((entry) => entry.term)).toContain('phosphorylation');
+    expect(hints.some((entry) => entry.source === 'note')).toBe(true);
+  });
 });
 
 describe('correctFromVocabulary', () => {

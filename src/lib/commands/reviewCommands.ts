@@ -6,7 +6,7 @@
  * only ever inserts into the student's note, and marks only the transcript.
  */
 import { syncLibrary } from '@/lib/state/libraryChanges';
-import { assets, documentImporter, library } from '@/lib/adapters';
+import { library } from '@/lib/adapters';
 import {
   AiParseError,
   REVIEW_KINDS,
@@ -25,7 +25,6 @@ import {
   isTranscriptNote,
   noteUnits,
   transcriptNoteParagraphs,
-  type NoteUnit,
   type SaidParagraph,
 } from '@/lib/review/lecture';
 import { newId, type Attachment, type Note } from '@/lib/schema';
@@ -34,12 +33,12 @@ import type { LectureReviewReceipt } from '@/lib/adapters/library/LibraryAdapter
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { SNAPSHOT_RETENTION_POLICIES } from '@/lib/history/retention';
 import { useSettingsStore } from '@/lib/state/settingsStore';
-import { slideKey } from '@/lib/slides/anchors';
 import { syncEditorNote, useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { formatOffset } from '@/lib/recording/anchors';
 import { parseLocalDay } from '@/lib/timetable/meetings';
 import { aiFailure, language, providerFor } from './aiCommands';
+import { slideTexts } from './slideTexts';
 import { findTranscriptCommand, isAudioAttachment } from './transcriptionCommands';
 import { fail, ok, type CommandResult } from './types';
 
@@ -91,43 +90,6 @@ export interface ReviewLectureInput {
 
 export interface ReviewLectureOptions extends AiRunOptions {
   onWindow?(done: number, total: number): void;
-}
-
-/** The text of every slide the student's blocks were typed against. A deck
- * removed since is simply not there; one that will not open is counted, because
- * the review goes on without it and should say so. */
-async function slideTexts(
-  units: NoteUnit[],
-  attachments: Attachment[],
-  signal?: AbortSignal,
-): Promise<{ texts: Map<string, string>; unread: number }> {
-  const pages = new Map<string, Set<number>>();
-  for (const { slide } of units) {
-    if (!slide) continue;
-    pages.set(
-      slide.attachmentId,
-      (pages.get(slide.attachmentId) ?? new Set()).add(slide.page),
-    );
-  }
-  const texts = new Map<string, string>();
-  let unread = 0;
-  for (const attachment of attachments) {
-    const wanted = pages.get(attachment.id);
-    if (!wanted || signal?.aborted) continue;
-    try {
-      const read = await documentImporter.pdfPageTexts(
-        { assetId: attachment.assetId, load: () => assets.get(attachment.assetId) },
-        wanted,
-        { signal },
-      );
-      for (const [page, text] of read) {
-        texts.set(slideKey({ attachmentId: attachment.id, page }), text);
-      }
-    } catch {
-      unread += 1;
-    }
-  }
-  return { texts, unread };
 }
 
 /** Everything a review sends, read but not sent. */

@@ -7,9 +7,12 @@
  * being recorded, harvested from the course's notes, curated as its terms.
  * They are used twice:
  *
+ * The slides shown during the lecture spell them best of all, so their words
+ * stand beside the note's.
+ *
  * 1. **Before**, as the engine's hints (Apple's contextual strings, Mistral's
- *    `context_bias`): curated terms first, then the lecture note's own words,
- *    then the course's.
+ *    `context_bias`): curated terms first, then the lecture note's own words and
+ *    the slides', then the course's.
  * 2. **After**, on the words the engine was unsure of — the highlighted ones.
  *    A doubtful word (or two adjacent ones) close enough to a term is given
  *    the term's spelling. It stays highlighted: the vocabulary is evidence,
@@ -24,6 +27,7 @@ import {
   createHarvester,
   foldKey,
   type HarvestedTerm,
+  type Harvester,
 } from '@/lib/vocabulary';
 import { REVIEW_CONFIDENCE } from './document';
 import type { TranscriptParagraph } from './paragraphs';
@@ -33,7 +37,7 @@ export interface LectureTerm {
   /** `foldKey(term)` with everything but letters and digits removed, so
    * "photo santes" can meet "photosynthèse". */
   key: string;
-  source: 'curated' | 'note' | 'course';
+  source: 'curated' | 'note' | 'slides' | 'course';
 }
 
 /** Shorter than this, a near miss is as likely another word as a typo. */
@@ -50,14 +54,16 @@ function compactKey(value: string): string {
 
 /**
  * The vocabulary for one lecture, best first: the course's accepted terms,
- * the words of the note the lecture was recorded in, then the course's
- * harvest. Rejected terms are never included — a term on that list is one
+ * the words of the note the lecture was recorded in and of the slides shown
+ * beside it, then the course's harvest. Rejected terms are never included — a term on that list is one
  * the student said is wrong.
  */
 export function lectureVocabulary(input: {
   curated: CourseTerm[];
   note: { id: string; title: string; plainText: string };
   harvested: HarvestedTerm[];
+  /** The text of each slide the note was typed against. */
+  slides?: Iterable<string>;
 }): LectureTerm[] {
   const rejected = new Set(
     input.curated
@@ -80,9 +86,26 @@ export function lectureVocabulary(input: {
   }
   // One note, so a word the student typed once is already a word of this
   // lecture: no recurrence required, unlike the course harvest.
-  const noteHarvest = createHarvester({ minNotes: 1, minCount: 1, limit: 500 });
-  noteHarvest.add(input.note);
-  for (const term of noteHarvest.finish()) add(term.term, 'note');
+  const words = (sources: Parameters<Harvester['add']>[0][]) => {
+    const harvest = createHarvester({ minNotes: 1, minCount: 1, limit: 500 });
+    for (const source of sources) harvest.add(source);
+    return harvest.finish();
+  };
+  const note = words([input.note]);
+  const slides = words(
+    [...(input.slides ?? [])].map((plainText, index) => ({
+      id: `slide-${index}`,
+      title: '',
+      plainText,
+    })),
+  );
+  // Turn and turn about: an engine takes the first hundred or so, and a long
+  // note would otherwise leave the slides no room at all.
+  for (let index = 0; index < Math.max(note.length, slides.length); index += 1) {
+    const [typed, shown] = [note[index], slides[index]];
+    if (typed) add(typed.term, 'note');
+    if (shown) add(shown.term, 'slides');
+  }
   for (const term of input.harvested) add(term.term, 'course');
   return terms;
 }

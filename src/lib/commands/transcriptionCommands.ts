@@ -23,6 +23,7 @@ import {
   library,
   type AsrEngine,
   type AsrLanguage,
+  type AsrWindow,
 } from '@/lib/adapters';
 import { APPLE_LOCALES } from '@/lib/adapters';
 import { attachmentPreviewKind } from '@/lib/attachments/previewSupport';
@@ -44,6 +45,8 @@ import {
 } from '@/lib/transcript/vocabulary';
 import { loadCourseVocabulary } from '@/lib/vocabulary';
 import { formatOffset } from '@/lib/recording/anchors';
+import { noteUnits } from '@/lib/review/lecture';
+import { slideTexts } from './slideTexts';
 import { copyAttachmentCommand } from './assetCommands';
 import { createNoteCommand, updateNoteCommand } from './noteCommands';
 import { ensureTagCommand } from './organizationCommands';
@@ -126,7 +129,7 @@ async function usableLanguages(engine: AsrEngine): Promise<AsrLanguage[]> {
 
 /**
  * The lecture's vocabulary: accepted course terms, the lecture note's own
- * words, the course's harvest. Empty when the student turned it off or the
+ * words and those of the slides beside it, the course's harvest. Empty when the student turned it off or the
  * engine takes no hints — the correction pass then has nothing to go on
  * either, which is the point of the switch.
  */
@@ -134,18 +137,24 @@ async function lectureTerms(
   note: Note,
   engine: AsrEngine,
   wanted: boolean,
+  signal?: AbortSignal,
 ): Promise<LectureTerm[]> {
   if (!wanted || !engine.capabilities().vocabulary) return [];
-  const [curated, course] = await Promise.all([
+  const [curated, course, slides] = await Promise.all([
     note.courseId ? library.listCourseTerms(note.courseId).catch(() => []) : [],
     note.courseId
       ? loadCourseVocabulary(note.courseId).catch(() => null)
       : Promise.resolve(null),
+    library
+      .listAttachments(note.id)
+      .then((attachments) => slideTexts(noteUnits(note.doc), attachments, signal))
+      .catch(() => null),
   ]);
   return lectureVocabulary({
     curated,
     note,
     harvested: course?.harvested ?? [],
+    slides: slides?.texts.values(),
   });
 }
 
@@ -155,6 +164,69 @@ function heading(text: string): DocNode {
 
 function t(key: string, options?: Record<string, unknown>): string {
   return i18n.t(key, options);
+}
+
+/** Hosted windows sent at once. The provider bills the minutes either way; the
+ * student waits a third of the time. */
+const HOSTED_WINDOWS = 3;
+
+type TranscribedWindow = WindowTranscript & { language: string | null };
+
+/**
+ * Every window, up to `width` at a time, in the lecture's order.
+ *
+ * One retry each: a hosted call can fail for a reason that is gone a second
+ * later, and ninety minutes should not be lost to one window's hiccup. A
+ * failure also ends the crowd. Those in flight are heard out, then what is
+ * left goes one at a time, since too many requests at once may be what failed.
+ */
+async function transcribeWindows(
+  windows: AsrWindow[],
+  width: number,
+  signal: AbortSignal | undefined,
+  transcribe: (
+    window: AsrWindow,
+    signal: AbortSignal | undefined,
+  ) => Promise<{ language: string | null; segments: WindowTranscript['segments'] }>,
+  onDone: () => void,
+): Promise<CommandResult<TranscribedWindow[]>> {
+  const queue = [...windows];
+  const results: TranscribedWindow[] = [];
+  const failed = new Set<AsrWindow>();
+  let lanes = width;
+  while (queue.length) {
+    let failure: CommandResult<never> | null = null;
+    let settled = false;
+    const lane = async () => {
+      while (!settled) {
+        const window = queue.shift();
+        if (!window) return;
+        if (signal?.aborted) {
+          failure = fail('cancelled', 'cancelled');
+          return;
+        }
+        try {
+          const { language, segments } = await transcribe(window, signal);
+          results.push({ window, segments, language });
+          onDone();
+        } catch (error) {
+          settled = true;
+          lanes = 1;
+          if (signal?.aborted || failed.has(window)) {
+            failure = asrFailure(error, signal, {
+              startMs: window.startMs,
+              endMs: window.endMs,
+            });
+          }
+          failed.add(window);
+          queue.unshift(window);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: lanes }, lane));
+    if (failure) return failure;
+  }
+  return ok(results.sort((a, b) => a.window.index - b.window.index));
 }
 
 export async function transcribeAttachmentCommand(
@@ -211,7 +283,7 @@ export async function transcribeAttachmentCommand(
     }
     if (candidates.length === 1) language = candidates[0]!;
   }
-  const vocabulary = await lectureTerms(note, engine, input.useCourseVocabulary);
+  const vocabulary = await lectureTerms(note, engine, input.useCourseVocabulary, signal);
   const terms = hintTerms(vocabulary, capabilities.maxVocabularyTerms);
 
   const jobId = newId();
@@ -241,36 +313,30 @@ export async function transcribeAttachmentCommand(
       }
     }
 
-    const results: WindowTranscript[] = [];
-    let detected: string | null = language;
     const total = job.windows.length;
     onProgress?.({ stage: 'transcribing', done: 0, total, language });
-    for (const window of job.windows) {
-      if (signal?.aborted) return fail('cancelled', 'cancelled');
-      let result;
-      // One retry: a hosted call can fail for a reason that is gone a second
-      // later, and ninety minutes should not be lost to one window's hiccup.
-      for (let attempt = 0; ; attempt += 1) {
-        try {
-          result = await engine.transcribeWindow(job, window, {
-            language,
-            vocabulary: terms,
-            signal,
-          });
-          break;
-        } catch (error) {
-          if (signal?.aborted || attempt >= 1) {
-            return asrFailure(error, signal, {
-              startMs: window.startMs,
-              endMs: window.endMs,
-            });
-          }
-        }
-      }
-      detected ??= result.language;
-      results.push({ window, segments: result.segments });
-      onProgress?.({ stage: 'transcribing', done: window.index + 1, total, language });
-    }
+    let done = 0;
+    const transcribed = await transcribeWindows(
+      job.windows,
+      capabilities.local ? 1 : HOSTED_WINDOWS,
+      signal,
+      (window, stop) =>
+        engine.transcribeWindow(job, window, {
+          language,
+          vocabulary: terms,
+          signal: stop,
+        }),
+      () => {
+        done += 1;
+        onProgress?.({ stage: 'transcribing', done, total, language });
+      },
+    );
+    if (!transcribed.ok) return transcribed;
+    const results = transcribed.value;
+    // The first window that knew, in the lecture's order rather than the
+    // order the answers came back in.
+    const detected =
+      language ?? results.find((result) => result.language)?.language ?? null;
 
     const heard = groupParagraphs(stitchWindows(results));
     // The words the engine hesitated on, checked against the lecture's own.

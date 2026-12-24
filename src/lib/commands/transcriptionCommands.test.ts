@@ -172,6 +172,72 @@ describe('transcribeAttachmentCommand', () => {
     expect((await library.queryNotes({ scope: 'live' })).length).toBe(1);
   });
 
+  /** Six windows of ten minutes, like an hour's lecture. */
+  const hour: AsrJob = {
+    jobId: 'job',
+    durationMs: 3_600_000,
+    windows: Array.from({ length: 6 }, (_, index) => ({
+      index,
+      startMs: index * 600_000,
+      endMs: (index + 1) * 600_000,
+    })),
+  };
+
+  /** An engine whose windows take different times, watched for overlap. */
+  function crowd(capabilities = HOSTED, fails: (index: number, call: number) => boolean) {
+    const seen = { calls: 0, now: 0, most: 0, order: [] as number[] };
+    const engine = fakeEngine(async (_job, window) => {
+      seen.calls += 1;
+      const call = seen.calls;
+      seen.order.push(window.index);
+      seen.now += 1;
+      seen.most = Math.max(seen.most, seen.now);
+      // Later windows answer first.
+      await new Promise((done) => setTimeout(done, 12 - 2 * window.index));
+      seen.now -= 1;
+      if (fails(window.index, call)) throw new Error('ASR_API_ERROR: 429 slow down');
+      return sentence(`Partie ${window.index}.`, 1);
+    }, capabilities);
+    vi.spyOn(asrRegistry, 'resolveConfiguredEngine').mockResolvedValue(engine);
+    vi.mocked(asr.prepare).mockResolvedValue(hour);
+    return seen;
+  }
+
+  it('sends hosted windows three at a time and stitches them in order', async () => {
+    const { input } = await lecture();
+    const seen = crowd(HOSTED, () => false);
+    const result = await transcribeAttachmentCommand(input);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(seen.most).toBe(3);
+    const text = (await library.getNote(result.value.noteId))!.plainText;
+    expect(text.match(/Partie \d/g)).toEqual(
+      hour.windows.map(({ index }) => `Partie ${index}`),
+    );
+  });
+
+  it('keeps an on-device engine to one window at a time', async () => {
+    const { input } = await lecture();
+    const seen = crowd({ ...HOSTED, local: true, provider: null }, () => false);
+    expect((await transcribeAttachmentCommand(input)).ok).toBe(true);
+    expect(seen.most).toBe(1);
+    expect(seen.order).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('goes on one window at a time once the provider has refused one', async () => {
+    const { input } = await lecture();
+    let after = 0;
+    const seen = crowd(HOSTED, (index, call) => {
+      if (call > 3) after = Math.max(after, seen.now + 1);
+      return call <= 3 && index > 0;
+    });
+    const result = await transcribeAttachmentCommand(input);
+    expect(result.ok).toBe(true);
+    expect(after).toBe(1);
+    // Two refused, both asked again, nothing asked twice that had answered.
+    expect(seen.calls).toBe(8);
+  });
+
   it('stops between windows on cancel and writes nothing', async () => {
     const { input } = await lecture();
     const controller = new AbortController();
