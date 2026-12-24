@@ -147,6 +147,7 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
           section('storageSize', 'storage.sizeSection'),
           section('storageContents', 'storage.contentsSection'),
           section('storageIntegrity', 'storage.integritySection'),
+          section('refusals', 'refusals.section'),
         ],
       },
     ],

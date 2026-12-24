@@ -38,6 +38,7 @@ import { useLibraryStore } from '@/lib/state/libraryStore';
 import { formatOffset } from '@/lib/recording/anchors';
 import { parseLocalDay } from '@/lib/timetable/meetings';
 import { aiFailure, language, providerFor } from './aiCommands';
+import { reviewPointRefused, reviewRefusal, type Refusal } from '@/lib/refusals/refusals';
 import { slideTexts } from './slideTexts';
 import { findTranscriptCommand, isAudioAttachment } from './transcriptionCommands';
 import { fail, ok, type CommandResult } from './types';
@@ -59,6 +60,8 @@ export interface LectureReview {
   unreadable: number;
   /** PDFs whose slides the note was typed against, and which did not open. */
   slidesUnread: number;
+  /** Points left out because the student skipped them in an earlier review. */
+  refused: number;
 }
 
 /** The words said in a recording: the section appended to its note, else the
@@ -144,6 +147,22 @@ async function prepareReview(
   return ok({ request, note, attachment, transcript, slidesUnread: slides.unread });
 }
 
+const pointOf = (proposal: ReviewProposal) => ({
+  kind: proposal.kind,
+  offsetMs: proposal.offsetMs,
+  text:
+    proposal.kind === 'missed'
+      ? proposal.text
+      : proposal.kind === 'stressed'
+        ? proposal.quote
+        : proposal.title,
+});
+
+/** What skipping this row remembers. */
+export function skippedPoint(review: LectureReview, proposal: ReviewProposal): Refusal {
+  return reviewRefusal(review.noteId, review.recordingId, pointOf(proposal));
+}
+
 /** Ask for a review. Writes nothing. */
 export async function reviewLectureCommand(
   input: ReviewLectureInput,
@@ -156,12 +175,17 @@ export async function reviewLectureCommand(
     if (!prepared.ok) return prepared;
     const { request, note, attachment, transcript, slidesUnread } = prepared.value;
     const result = await requestLectureReview(request, options);
+    const proposals = result.proposals.filter(
+      (proposal) => !reviewPointRefused(attachment.id, pointOf(proposal)),
+    );
     return ok({
       noteId: note.id,
       recordingId: attachment.id,
       transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
       slidesUnread,
       ...result,
+      proposals,
+      refused: result.proposals.length - proposals.length,
     });
   } catch (error) {
     if (error instanceof AiParseError && !options.signal?.aborted) {

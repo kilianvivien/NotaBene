@@ -32,6 +32,7 @@ import {
   restoreSnapshotCommand,
   updateNoteCommand,
 } from '@/lib/commands';
+import { refuse } from '@/lib/refusals/refusals';
 import type { RelatedNote } from '@/lib/related/related';
 import { compareDocuments } from '@/lib/history/comparison';
 import { docStats } from '@/lib/notes/docText';
@@ -899,10 +900,10 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
             ? t('inspector.relatedTerms', { terms: row.terms.join(', ') })
             : t('inspector.relatedVia', { title: row.via || t('noteList.untitled') });
           return (
-            <li key={row.noteId}>
+            <li key={row.noteId} className="group flex items-start gap-0.5">
               <button
                 type="button"
-                className="nb-inspector-row"
+                className="nb-inspector-row min-w-0 flex-1"
                 onClick={() => {
                   selectNote(row.noteId);
                   void openNote(row.noteId);
@@ -914,6 +915,27 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
                 <span className="mt-0.5 block text-[11.5px] leading-snug text-nb-text-3">
                   {course ? `${course} · ${reason}` : reason}
                 </span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('inspector.notRelated', {
+                  title: row.title || t('noteList.untitled'),
+                })}
+                title={t('inspector.notRelatedHint')}
+                onClick={(event) => {
+                  // The next row takes its place, and the focus with it.
+                  const list = event.currentTarget.closest('ul');
+                  const index = related.indexOf(row);
+                  refuse({ kind: 'related', a: noteId, b: row.noteId });
+                  setRelated((rows) => rows.filter((other) => other !== row));
+                  requestAnimationFrame(() => {
+                    const rows = list?.querySelectorAll<HTMLElement>('.nb-inspector-row');
+                    rows?.[Math.min(index, rows.length - 1)]?.focus();
+                  });
+                }}
+                className="mt-1.5 grid size-6 shrink-0 place-items-center rounded-full text-nb-text-3 opacity-0 hover:bg-[var(--nb-hover)] hover:text-nb-text focus-visible:opacity-100 group-hover:opacity-100"
+              >
+                <X size={12} aria-hidden />
               </button>
             </li>
           );

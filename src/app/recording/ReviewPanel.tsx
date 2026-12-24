@@ -104,6 +104,9 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
           {t('review.slidesUnread', { count: review.slidesUnread })}
         </p>
       )}
+      {review.refused > 0 && (
+        <p className="text-nb-text-2">{t('review.refused', { count: review.refused })}</p>
+      )}
       {!review.proposals.length && (
         <p className="text-nb-text-3">
           {receipt || job.undone ? t('review.allDone') : t('review.empty')}

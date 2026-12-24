@@ -60,6 +60,7 @@ import {
   runAppCommand,
   suggestLinksCommand,
 } from '@/lib/commands';
+import { refuse } from '@/lib/refusals/refusals';
 import { distinctCourseColours } from '@/lib/graph/courseColours';
 import { spreadFor } from '@/lib/graph/layout';
 import { createSettlingLayout, type SettlingLayout } from '@/lib/graph/settling';
@@ -1459,7 +1460,10 @@ export function GraphView() {
             readOnly={readOnly}
             onAccept={(row) => void acceptSuggestions([row], suggestionKey(row))}
             onAcceptAll={() => void acceptSuggestions(suggestionRows, 'all')}
-            onDismiss={dropSuggestion}
+            onDismiss={(row) => {
+              refuse({ kind: 'link', a: row.sourceId, b: row.targetId });
+              dropSuggestion(row);
+            }}
             onPreview={(row) =>
               setHovered(
                 row && scene ? (scene.index.indexOf.get(row.sourceId) ?? null) : null,

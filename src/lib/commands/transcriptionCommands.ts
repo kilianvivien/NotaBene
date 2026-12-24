@@ -47,6 +47,8 @@ import { loadCourseVocabulary } from '@/lib/vocabulary';
 import { formatOffset } from '@/lib/recording/anchors';
 import { noteUnits } from '@/lib/review/lecture';
 import { slideTexts } from './slideTexts';
+import { respellingRefused } from '@/lib/refusals/refusals';
+import { rememberRespellings, settleRespellings } from '@/lib/refusals/respellings';
 import { copyAttachmentCommand } from './assetCommands';
 import { createNoteCommand, updateNoteCommand } from './noteCommands';
 import { ensureTagCommand } from './organizationCommands';
@@ -340,7 +342,12 @@ export async function transcribeAttachmentCommand(
 
     const heard = groupParagraphs(stitchWindows(results));
     // The words the engine hesitated on, checked against the lecture's own.
-    const { paragraphs, corrected } = correctFromVocabulary(heard, vocabulary);
+    await settleRespellings((id) => library.getNote(id));
+    const { paragraphs, corrected, respelled } = correctFromVocabulary(
+      heard,
+      vocabulary,
+      respellingRefused,
+    );
     if (!paragraphs.length) {
       return fail('not_found', 'ASR_NO_SPEECH', { asrCode: 'ASR_NO_SPEECH' });
     }
@@ -359,6 +366,7 @@ export async function transcribeAttachmentCommand(
       },
     );
     if (!written.ok) return written;
+    rememberRespellings(written.value.noteId, respelled);
     return ok({
       noteId: written.value.noteId,
       passages: written.value.passages,
@@ -506,7 +514,12 @@ export async function writeLiveTranscriptCommand(
   const heard = groupParagraphs(
     input.finals.map(({ start, end, text, words }) => ({ start, end, text, words })),
   );
-  const { paragraphs, corrected } = correctFromVocabulary(heard, vocabulary);
+  await settleRespellings((id) => library.getNote(id));
+  const { paragraphs, corrected, respelled } = correctFromVocabulary(
+    heard,
+    vocabulary,
+    respellingRefused,
+  );
   if (!paragraphs.length) {
     return fail('not_found', 'ASR_NO_SPEECH', { asrCode: 'ASR_NO_SPEECH' });
   }
@@ -516,6 +529,7 @@ export async function writeLiveTranscriptCommand(
     engine,
   });
   if (!written.ok) return written;
+  rememberRespellings(written.value.noteId, respelled);
   return ok({
     noteId: written.value.noteId,
     passages: written.value.passages,

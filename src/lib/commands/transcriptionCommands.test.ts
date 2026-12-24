@@ -11,6 +11,7 @@ import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapte
 import { parseAudioAnchor } from '@/lib/recording/anchors';
 import type { Attachment, DocNode } from '@/lib/schema';
 import { useRecordingStore } from '@/lib/state/recordingStore';
+import { resetRefusalsForTest } from '@/lib/refusals/refusals';
 import {
   asrCode,
   findTranscriptCommand,
@@ -376,6 +377,48 @@ describe('the lecture vocabulary', () => {
     const text = (await library.getNote(input.noteId))!.plainText;
     expect(text).toContain('les thylakoïdes.');
     expect(text).not.toContain('thyloïdes');
+  });
+
+  it('does not respell a word again once the student has put it back', async () => {
+    localStorage.clear();
+    resetRefusalsForTest();
+    const { input } = await lecture();
+    const typed = 'Un thylakoïdes par grana.';
+    const note = (await library.getNote(input.noteId))!;
+    await memoryLibraryAdapter.upsertNote({
+      ...note,
+      doc: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: typed }] }],
+      },
+      plainText: typed,
+    });
+    vi.spyOn(asrRegistry, 'resolveConfiguredEngine').mockResolvedValue(
+      fakeEngine(async (_job, window) => ({
+        language: 'fr',
+        segments:
+          window.index > 0
+            ? []
+            : [
+                {
+                  start: 1,
+                  end: 2,
+                  text: 'thyloïdes.',
+                  words: [{ text: 'thyloïdes.', start: 1, end: 2, confidence: 0.3 }],
+                },
+              ],
+      })),
+    );
+    const first = await transcribeAttachmentCommand(input);
+    expect(first.ok && first.value.corrected).toBe(1);
+    if (!first.ok) return;
+    const transcript = (await library.getNote(first.value.noteId))!;
+    await memoryLibraryAdapter.upsertNote({
+      ...transcript,
+      doc: JSON.parse(JSON.stringify(transcript.doc).replace('thylakoïdes', 'thyloïdes')),
+    });
+    const second = await transcribeAttachmentCommand(input);
+    expect(second.ok && second.value.corrected).toBe(0);
   });
 
   it('is not used when the student turned course vocabulary off', async () => {

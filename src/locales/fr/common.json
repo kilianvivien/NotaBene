@@ -347,6 +347,8 @@
     "importedFromDocument": "{{path}}, {{date}}",
     "importedFromSource": "{{source}}, {{date}}",
     "importedUnknownSource": "une autre app",
+    "notRelated": "Sans rapport : {{title}}",
+    "notRelatedHint": "Sans rapport",
     "relatedHeading": "Notes proches",
     "relatedTerms": "En commun : {{terms}}",
     "relatedVia": "Aussi liée à {{title}}"
@@ -2013,6 +2015,21 @@
     "notAvailable": "Cette action n’est pas encore disponible.",
     "openExternalLink": "Impossible d’ouvrir le lien dans votre navigateur."
   },
+  "refusals": {
+    "section": "Suggestions refusées",
+    "hint": "NotaBene ne les propose plus. La liste reste sur ce Mac : elle n’entre dans aucune sauvegarde et n’est jamais envoyée à un fournisseur d’IA.",
+    "empty": "Rien pour l’instant. Une suggestion ignorée, passée ou marquée sans rapport apparaît ici.",
+    "kind": {
+      "link": "Liens ignorés",
+      "related": "Notes marquées sans rapport",
+      "review": "Points de relecture passés",
+      "word": "Mots de transcription rétablis"
+    },
+    "missingNote": "Note supprimée",
+    "forget": "Oublier : {{item}}",
+    "forgetHint": "Autoriser de nouveau cette suggestion",
+    "forgetAll": "Tout oublier"
+  },
   "palette": {
     "title": "Commandes",
     "placeholder": "Rechercher une note, ou taper une commande…",
@@ -3035,6 +3052,7 @@
     }
   },
   "settingsSearch": {
+    "section_refusals": "ignorées écartées passées sans rapport suggestions mémoire oublier",
     "general": "langue anglais français mises à jour rappels notifications tâches barre des menus icône actions rapides fermer fenêtre",
     "appearance": "thème sombre clair mode système couleur accent",
     "editor": "police caractères taille titre largeur ligne mesure lecture",
@@ -3101,6 +3119,8 @@
     "open": "Ouvrir la note du cours"
   },
   "review": {
+    "refused_one": "{{count}} point déjà passé n’est pas affiché.",
+    "refused_other": "{{count}} points déjà passés ne sont pas affichés.",
     "title": "Relecture",
     "open": "Relire avec l’enregistrement",
     "kindsQuestion": "Que chercher",

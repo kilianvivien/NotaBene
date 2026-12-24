@@ -48,7 +48,7 @@ const MIN_TERM_LENGTH = 5;
 const MAX_DISTANCE_RATIO = 0.25;
 
 /** Letters and digits only: "tous," and "photo santes" compare as words. */
-function compactKey(value: string): string {
+export function compactKey(value: string): string {
   return foldKey(value).replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
@@ -173,17 +173,37 @@ function doubtful(word: TranscriptWord): boolean {
   return word.confidence !== null && word.confidence < REVIEW_CONFIDENCE;
 }
 
+/** One word respelled: where its paragraph starts, and both compact keys. */
+export interface Respelling {
+  startMs: number;
+  heard: string;
+  term: string;
+}
+
 /**
  * Respell the doubtful words that are near misses of the lecture's
  * vocabulary. Returns new paragraphs and how many corrections were made; a
  * corrected word keeps its (low) confidence, so it stays highlighted.
+ * `refused` is what the student has already put back once.
  */
 export function correctFromVocabulary(
   paragraphs: TranscriptParagraph[],
   vocabulary: LectureTerm[],
-): { paragraphs: TranscriptParagraph[]; corrected: number } {
-  if (!vocabulary.length) return { paragraphs, corrected: 0 };
-  let corrected = 0;
+  refused: (heard: string, term: string) => boolean = () => false,
+): {
+  paragraphs: TranscriptParagraph[];
+  corrected: number;
+  respelled: Respelling[];
+} {
+  const respelled: Respelling[] = [];
+  if (!vocabulary.length) return { paragraphs, corrected: 0, respelled };
+  const nearest = (heard: string, startMs: number) => {
+    const key = compactKey(heard);
+    const term = closestTerm(key, vocabulary);
+    if (!term || refused(key, term.key)) return null;
+    respelled.push({ startMs, heard: key, term: term.key });
+    return term;
+  };
   const result = paragraphs.map((paragraph) => {
     const words: TranscriptWord[] = [];
     for (let index = 0; index < paragraph.words.length; index += 1) {
@@ -195,7 +215,7 @@ export function correctFromVocabulary(
       // Two doubtful words that are one term misheard as two.
       const next = paragraph.words[index + 1];
       if (next && doubtful(next)) {
-        const pair = closestTerm(compactKey(`${word.text}${next.text}`), vocabulary);
+        const pair = nearest(`${word.text}${next.text}`, paragraph.startMs);
         if (pair) {
           words.push({
             text: respell(`${word.text}${next.text}`, pair.term),
@@ -203,20 +223,18 @@ export function correctFromVocabulary(
             end: next.end,
             confidence: Math.min(word.confidence!, next.confidence!),
           });
-          corrected += 1;
           index += 1;
           continue;
         }
       }
-      const single = closestTerm(compactKey(word.text), vocabulary);
+      const single = nearest(word.text, paragraph.startMs);
       if (single) {
         words.push({ ...word, text: respell(word.text, single.term) });
-        corrected += 1;
       } else {
         words.push(word);
       }
     }
     return { ...paragraph, words };
   });
-  return { paragraphs: result, corrected };
+  return { paragraphs: result, corrected: respelled.length, respelled };
 }

@@ -73,6 +73,9 @@ export interface LinkSuggestionRequest {
   notes: LinkCandidateNote[];
   /** Pairs that are already linked, as `source>target`, in either order. */
   linked: Set<string>;
+  /** A pair the student already waved away. Checked on the answer and never
+   * put in the prompt. */
+  refused?(a: string, b: string): boolean;
   language: string;
   limits?: Pick<GraphSettings, 'maxOutputTokens' | 'maxSuggestions'>;
 }
@@ -138,6 +141,7 @@ export async function requestLinkSuggestions(
     ) {
       continue;
     }
+    if (request.refused?.(source.id, target.id)) continue;
     seen.add(pair);
     suggestions.push({ sourceId: source.id, targetId: target.id, reason: link.reason });
     if (suggestions.length >= limits.maxSuggestions) break;

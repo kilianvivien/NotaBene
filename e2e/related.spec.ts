@@ -50,3 +50,64 @@ test('lists related notes with their reason, and opens one', async ({ page }) =>
   await expect(page.locator('.nb-prosemirror')).toContainText('Chapter 4');
   await expect(panel.getByRole('heading', { name: 'Related notes' })).toHaveCount(0);
 });
+
+test('a note marked not related stays away until Settings forgets it', async ({
+  page,
+}) => {
+  await openApp(page, 'empty');
+  const open = () =>
+    page.evaluate(async () => {
+      const load = (path: string) => import(/* @vite-ignore */ path);
+      const { useUiStore } = await load('/src/lib/state/uiStore.ts');
+      const { useEditorStore } = await load('/src/lib/state/editorStore.ts');
+      const { library } = await load('/src/lib/adapters/index.ts');
+      const notes = await library.queryNotes({ text: 'photosynthesis' });
+      const other = await library.queryNotes({ text: 'chemiosmosis' });
+      await useEditorStore.getState().openNote(other[0].id);
+      useUiStore.getState().selectNote(notes[0].id);
+      await useEditorStore.getState().openNote(notes[0].id);
+      useUiStore.getState().setInspectorTab('links');
+    });
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { createNoteCommand } = await load('/src/lib/commands/index.ts');
+    const note = (title: string, text: string) =>
+      createNoteCommand({
+        title,
+        doc: {
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+        },
+      });
+    await note('Chemiosmosis', 'A proton gradient across the thylakoid membrane.');
+    await note('Photosynthesis', 'The thylakoid membrane holds a proton gradient.');
+  });
+  await open();
+  const panel = page.getByRole('complementary', { name: 'Details' });
+  const row = panel.getByRole('button', { name: /^Chemiosmosis/ });
+  await expect(row).toBeVisible();
+  const refuse = panel.getByRole('button', { name: 'Not related: Chemiosmosis' });
+  await refuse.focus();
+  await refuse.press('Enter');
+  await expect(row).toHaveCount(0);
+  await open();
+  await expect(page.locator('.nb-prosemirror')).toContainText('holds a proton');
+  await expect(row).toHaveCount(0);
+
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { useUiStore } = await load('/src/lib/state/uiStore.ts');
+    useUiStore.setState({ settingsOpen: true, settingsTab: 'dataStorage' });
+  });
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const forget = settings.getByRole('button', { name: /^Forget: .*Chemiosmosis/ });
+  await forget.scrollIntoViewIfNeeded();
+  if (process.env.NB_SHOTS) {
+    await page.screenshot({ path: `${process.env.NB_SHOTS}/refusals.png` });
+  }
+  await forget.click();
+  await expect(settings.getByText(/^Nothing yet/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await open();
+  await expect(row).toBeVisible();
+});

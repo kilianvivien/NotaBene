@@ -7,9 +7,11 @@
  */
 import { create } from 'zustand';
 import type { ReviewKind } from '@/lib/ai';
+import { forgetRefusal, refuse } from '@/lib/refusals/refusals';
 import {
   applyReviewCommand,
   reviewLectureCommand,
+  skippedPoint,
   undoReviewCommand,
   type CommandResult,
   type LectureReview,
@@ -100,7 +102,14 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
 
   decide(id, decision) {
     if (get().busy) return;
+    const { review } = get();
     const decisions = { ...get().decisions };
+    const proposal = review?.proposals.find((entry) => entry.id === id);
+    if (review && proposal) {
+      const point = skippedPoint(review, proposal);
+      if (decision === 'skipped') refuse(point);
+      else if (decisions[id] === 'skipped') forgetRefusal(point);
+    }
     if (decision) decisions[id] = decision;
     else delete decisions[id];
     set({ decisions });

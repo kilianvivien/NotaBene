@@ -347,6 +347,8 @@
     "importedFromDocument": "{{path}}, {{date}}",
     "importedFromSource": "{{source}}, {{date}}",
     "importedUnknownSource": "another app",
+    "notRelated": "Not related: {{title}}",
+    "notRelatedHint": "Not related",
     "relatedHeading": "Related notes",
     "relatedTerms": "Shares: {{terms}}",
     "relatedVia": "Also linked with {{title}}"
@@ -2013,6 +2015,21 @@
     "notAvailable": "This action is not available yet.",
     "openExternalLink": "Could not open the link in your browser."
   },
+  "refusals": {
+    "section": "Suggestions you refused",
+    "hint": "NotaBene does not offer these again. The list stays on this Mac: it is in no backup and is never sent to an AI provider.",
+    "empty": "Nothing yet. A suggestion you ignore, skip or mark as not related appears here.",
+    "kind": {
+      "link": "Links you ignored",
+      "related": "Notes marked not related",
+      "review": "Review points you skipped",
+      "word": "Transcript words you put back"
+    },
+    "missingNote": "Deleted note",
+    "forget": "Forget: {{item}}",
+    "forgetHint": "Allow this suggestion again",
+    "forgetAll": "Forget everything"
+  },
   "palette": {
     "title": "Commands",
     "placeholder": "Search notes, or type a command…",
@@ -3035,6 +3052,7 @@
     }
   },
   "settingsSearch": {
+    "section_refusals": "ignored dismissed skipped not related suggestions memory forget",
     "general": "language english french updates reminders notifications tasks menu bar tray icon quick actions close window",
     "appearance": "theme dark light mode system accent colour color",
     "editor": "font typeface size title line length measure reading",
@@ -3101,6 +3119,8 @@
     "open": "Open the lecture note"
   },
   "review": {
+    "refused_one": "{{count}} point you skipped before is not shown.",
+    "refused_other": "{{count}} points you skipped before are not shown.",
     "title": "Review",
     "open": "Review against the recording",
     "kindsQuestion": "What to look for",

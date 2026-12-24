@@ -12,6 +12,7 @@ import {
   type RelatedCandidate,
   type RelatedNote,
 } from '@/lib/related/related';
+import { listRefusals } from '@/lib/refusals/refusals';
 import { isTranscriptNote } from '@/lib/review/lecture';
 import type { Note } from '@/lib/schema';
 import { findMentionsCommand } from './graphCommands';
@@ -50,6 +51,16 @@ export async function findRelatedCommand(
       note.id,
       ...linked,
       ...mentions.map((mention) => mention.sourceId),
+      // *Not related*, said from either end.
+      ...listRefusals().flatMap((entry) =>
+        entry.kind !== 'related'
+          ? []
+          : entry.a === note.id
+            ? [entry.b]
+            : entry.b === note.id
+              ? [entry.a]
+              : [],
+      ),
     ]);
 
     const terms = keyTerms(note.title, note.doc);

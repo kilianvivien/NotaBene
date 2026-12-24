@@ -7,6 +7,7 @@
  * through `updateNoteCommand`, so it is versioned, concurrency-checked and
  * undoable from the version list like anything typed.
  */
+import { pairRefused } from '@/lib/refusals/refusals';
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { library } from '@/lib/adapters';
 import i18n from '@/lib/i18n';
@@ -449,6 +450,7 @@ export async function suggestLinksCommand(
         linked: new Set(
           graph.value.edges.map((edge) => `${edge.sourceId}>${edge.targetId}`),
         ),
+        refused: (a, b) => pairRefused('link', a, b),
         language: language(),
         limits: preferences,
       },

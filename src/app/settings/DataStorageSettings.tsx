@@ -38,6 +38,7 @@ import { useSettingsStore } from '@/lib/state/settingsStore';
 import { formatBytes } from '@/lib/utils/formatBytes';
 import { IMAGE_OPTIMIZATIONS, type ImageOptimization } from '@/lib/images/optimize';
 import { relocateLibraryCommand } from '@/lib/commands';
+import { RefusalSettings } from './RefusalSettings';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 
 /**
@@ -175,6 +176,7 @@ export function DataStorageSettings() {
       <div className="space-y-5">
         <FieldNote tone="notice">{t('storage.desktopOnly')}</FieldNote>
         <ImageOptimizationSection />
+        <RefusalSettings />
       </div>
     );
   }
@@ -387,6 +389,8 @@ export function DataStorageSettings() {
         )}
         {error && <FieldNote tone="danger">{error}</FieldNote>}
       </FieldSection>
+
+      <RefusalSettings />
 
       <div className="border-t border-[var(--nb-divider)] pt-3">
         <FieldNote>{t('storage.neverStored')}</FieldNote>

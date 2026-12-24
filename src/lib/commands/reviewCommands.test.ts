@@ -104,6 +104,7 @@ async function reviewOf(destination: 'append' | 'new-note'): Promise<LectureRevi
     windows: 1,
     unreadable: 0,
     slidesUnread: 0,
+    refused: 0,
     proposals: [
       {
         kind: 'missed',

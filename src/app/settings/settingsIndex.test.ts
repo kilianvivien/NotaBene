@@ -69,6 +69,7 @@ describe('the Settings index', () => {
       'DictationSettings',
       'BackupSettings',
       'DataStorageSettings',
+      'RefusalSettings',
       'AiProviderSettings',
       'AgentSettings',
       'AgentInstructionsSettings',
