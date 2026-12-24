@@ -49,11 +49,20 @@ fuzz_target!(|data: &[u8]| {
     if data.len() > 64 * 1024 {
         return;
     }
-    let Ok(text) = std::str::from_utf8(data) else { return };
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
 
     let _ = parse_frontmatter(text);
     for flavour in [Flavour::Markdown, Flavour::Obsidian, Flavour::Notion] {
-        let note = convert_markdown_note(ConvertInput { text, flavour, title: "T" }, &mut Anything);
+        let note = convert_markdown_note(
+            ConvertInput {
+                text,
+                flavour,
+                title: "T",
+            },
+            &mut Anything,
+        );
         assert!(note.warnings.iter().all(|warning| warning.count > 0));
     }
 
@@ -67,7 +76,11 @@ fuzz_target!(|data: &[u8]| {
         .collect();
     let manifest: Vec<FolderFile> = files
         .iter()
-        .map(|(path, _)| FolderFile { path: path.clone(), created_at: None, modified_at: None })
+        .map(|(path, _)| FolderFile {
+            path: path.clone(),
+            created_at: None,
+            modified_at: None,
+        })
         .collect();
     let Ok(scan) = read_folder(Flavour::Obsidian, &manifest, &collate, &mut Files(&files)) else {
         return;
@@ -87,7 +100,10 @@ fuzz_target!(|data: &[u8]| {
                 tags: note
                     .tags
                     .into_iter()
-                    .map(|tag| PlanTag { namespace: tag.namespace, name: tag.name })
+                    .map(|tag| PlanTag {
+                        namespace: tag.namespace,
+                        name: tag.name,
+                    })
                     .collect(),
                 aliases: note.aliases,
                 attachments: note.attachments.into_iter().map(|a| a.path).collect(),

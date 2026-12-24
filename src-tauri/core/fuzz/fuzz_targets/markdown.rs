@@ -13,7 +13,9 @@ fuzz_target!(|data: &[u8]| {
     if data.len() > 64 * 1024 {
         return;
     }
-    let Ok(text) = std::str::from_utf8(data) else { return };
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
     let mut resolve = |target: &str| ResolvedLink {
         title: target.chars().rev().collect(),
         note_id: (target.len() % 2 == 0).then(|| "id".to_owned()),

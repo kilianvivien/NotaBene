@@ -9,9 +9,13 @@ use notabene_core::markdown::doc_to_markdown;
 use notabene_core::mentions::{find_mention, mention_snippet};
 
 fuzz_target!(|data: &[u8]| {
-    let Ok(text) = std::str::from_utf8(data) else { return };
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
     let _ = json_depth(text, 600);
-    let Ok(doc) = NoteDoc::from_json(text) else { return };
+    let Ok(doc) = NoteDoc::from_json(text) else {
+        return;
+    };
     let flat = flatten_doc(&doc);
     let _ = derive_title(&doc, "Untitled");
     let _ = doc_stats(&doc);
