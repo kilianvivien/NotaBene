@@ -681,6 +681,7 @@
     "apiKey": "Clé API {{provider}}",
     "apply": "Appliquer la sélection",
     "ask": "Interroger",
+    "askCitation": "Source {{number}} : {{title}}",
     "askEmptyTitle": "Interrogez vos notes",
     "askIntro_knowledge": "Les réponses partent de vos notes et peuvent ajouter des connaissances de l’IA clairement identifiées.",
     "askIntro_note": "Les réponses utilisent uniquement vos notes. Si elles ne contiennent pas la réponse, le modèle le signalera.",

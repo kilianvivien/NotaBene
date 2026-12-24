@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveKeywords, deriveTurnKeywords } from './keywords';
+import { deriveKeywords, deriveTurnKeywords, deriveTurnQuestion } from './keywords';
 
 describe('deriveKeywords', () => {
   it('keeps the content words and drops the question scaffolding', () => {
@@ -77,5 +77,21 @@ describe('deriveTurnKeywords', () => {
 
   it('still yields nothing when there is no history to lean on', () => {
     expect(deriveTurnKeywords('why?', [])).toEqual([]);
+  });
+});
+
+describe('deriveTurnQuestion', () => {
+  const prior = ['What is elastic demand?', 'why?'];
+
+  it('sends a question that stands alone as it was asked', () => {
+    const asked = 'How does insulin pricing change demand?';
+    expect(deriveTurnQuestion(asked, prior)).toBe(asked);
+  });
+
+  it('gives a thin follow-up the last question that said something', () => {
+    expect(deriveTurnQuestion('and why is that?', prior)).toBe(
+      'What is elastic demand?\nand why is that?',
+    );
+    expect(deriveTurnQuestion('why?', [])).toBe('why?');
   });
 });

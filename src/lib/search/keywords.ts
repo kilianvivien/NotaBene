@@ -324,3 +324,16 @@ export function deriveTurnKeywords(question: string, priorQuestions: string[]): 
   }
   return carried;
 }
+
+/**
+ * What meaning search is given for one turn, under the same rule: a question
+ * that says enough goes alone, and "and why is that?" goes with the last
+ * question that had something to match.
+ */
+export function deriveTurnQuestion(question: string, priorQuestions: string[]): string {
+  if (deriveKeywords(question).length >= MIN_TERMS_BEFORE_CARRY_FORWARD) return question;
+  const prior = [...priorQuestions]
+    .reverse()
+    .find((asked) => deriveKeywords(asked).length > 0);
+  return prior ? `${prior}\n${question}` : question;
+}

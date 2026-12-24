@@ -1,10 +1,34 @@
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import { toggleSummaryLabel } from '@/editor/extensions/Toggle';
 import { markdownToDoc } from '@/editor/markdown';
 import { renderLatex } from '@/lib/katex';
+import { citationParts } from '@/lib/ai/citations';
 import type { DocNode } from '@/lib/schema';
 import { cn } from '@/lib/utils/cn';
+
+/** Draws `[#n]` in an answer. Absent everywhere but Ask, where brackets mean
+ * what they say. */
+type RenderCitation = (number: number) => ReactNode;
+const CitationContext = createContext<RenderCitation | null>(null);
+
+function InlineText({ text }: { text: string }) {
+  const renderCitation = useContext(CitationContext);
+  if (!renderCitation || !text.includes('[#')) return text;
+  return citationParts(text).map((part, index) => (
+    <Fragment key={index}>
+      {typeof part === 'number' ? renderCitation(part) : part}
+    </Fragment>
+  ));
+}
 
 /**
  * A compact, read-only rendering of NotaBene Markdown for AI surfaces.
@@ -16,9 +40,11 @@ import { cn } from '@/lib/utils/cn';
 export function AiRichText({
   markdown,
   className,
+  renderCitation,
 }: {
   markdown: string;
   className?: string;
+  renderCitation?: RenderCitation;
 }) {
   const doc = useMemo(() => markdownToDoc(markdown), [markdown]);
 
@@ -29,7 +55,9 @@ export function AiRichText({
         className,
       )}
     >
-      {doc.content.map((node, index) => renderBlock(node, `block-${index}`))}
+      <CitationContext value={renderCitation ?? null}>
+        {doc.content.map((node, index) => renderBlock(node, `block-${index}`))}
+      </CitationContext>
     </div>
   );
 }
@@ -77,7 +105,12 @@ function renderInline(node: DocNode, key: string): ReactNode {
     );
   }
 
-  let value: ReactNode = node.text ?? '';
+  // Code is quoted, not said: a bracket in it is a bracket.
+  let value: ReactNode = node.marks?.some((mark) => mark.type === 'code') ? (
+    node.text
+  ) : (
+    <InlineText text={node.text ?? ''} />
+  );
   for (const [index, mark] of (node.marks ?? []).entries()) {
     const markKey = `${key}-mark-${index}`;
     switch (mark.type) {

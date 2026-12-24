@@ -4,6 +4,7 @@ import * as commands from '@/lib/commands';
 import { emptyDoc, type Note } from '@/lib/schema';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
+import * as passages from '@/lib/commands/pdfIndexCommands';
 import { AskPanel } from './AskPanel';
 
 vi.mock('./useAiAvailability', () => ({
@@ -59,7 +60,7 @@ describe('AskPanel', () => {
   it('asks a starter question at once, from its card', async () => {
     const ask = vi.spyOn(commands, 'askAboutNotesCommand').mockResolvedValue({
       ok: true,
-      value: { answer: 'Three points.', sources: [], droppedCount: 0 },
+      value: { answer: 'Three points.', citations: [], sources: [], droppedCount: 0 },
     } as Awaited<ReturnType<typeof commands.askAboutNotesCommand>>);
     render(<AskPanel noteId="note-1" />);
 
@@ -77,6 +78,33 @@ describe('AskPanel', () => {
     expect(await screen.findByText('Three points.')).not.toBeNull();
     // Only an answer that may use the model's own knowledge is marked as one.
     expect(screen.queryByRole('img', { name: 'Notes + AI knowledge' })).toBeNull();
+  });
+
+  it('opens the cited passage from its number, and copies prose without it', async () => {
+    const citation = { noteId: 'n2', title: 'Forces', block: 3, text: 'A push.' };
+    vi.spyOn(commands, 'askAboutNotesCommand').mockResolvedValue({
+      ok: true,
+      value: {
+        answer: 'A **force pushes[#1]**. This has no source. `a[#1]`',
+        citations: [citation],
+        sources: [],
+        droppedCount: 0,
+      },
+    });
+    const open = vi.spyOn(passages, 'openCitationCommand').mockResolvedValue();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    render(<AskPanel noteId="note-1" />);
+    fireEvent.click(screen.getByRole('button', { name: /Quiz me/ }));
+
+    const marks = await screen.findAllByRole('button', { name: 'Source 1: Forces' });
+    expect(marks).toHaveLength(1);
+    fireEvent.click(marks[0]!);
+    expect(open).toHaveBeenCalledWith(citation);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText.mock.calls[0]?.[0]).toContain('A **force pushes**. This has');
+    vi.unstubAllGlobals();
   });
 
   it('hands over to the agent from its tab', () => {

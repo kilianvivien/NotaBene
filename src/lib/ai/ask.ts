@@ -19,9 +19,15 @@
  */
 import type { WebEvidence } from '@/lib/schema/webSearch';
 import { webContext } from './webSearch';
-import { docToMarkdown } from '@/editor/markdown';
-import type { Note } from '@/lib/schema';
 import { quickReasoningEffort } from './budgets';
+import {
+  numberPassages,
+  resolveCitations,
+  stripCitations,
+  withoutCitations,
+  type AskCitation,
+  type CitableSource,
+} from './citations';
 import { runAi, type AiRunOptions } from './client';
 import { askPrompt, type AskMode } from './prompts';
 import {
@@ -36,7 +42,9 @@ import type { AiMessage, ResolvedProvider } from './protocols';
 export interface AskTurn {
   webSources?: WebEvidence['sources'];
   role: 'user' | 'assistant';
+  /** On an assistant turn, `[#n]` in the text is `citations[n - 1]`. */
   content: string;
+  citations?: AskCitation[];
   /** The notes this answer was given, on assistant turns at a wider scope.
    * Taken from what was sent, never parsed out of the answer. */
   sources?: {
@@ -56,7 +64,7 @@ export interface AskRequest {
   mode: AskMode;
   /** How wide the search that produced `sources` was allowed to go. */
   scope: AskScope;
-  sources: (Pick<Note, 'title' | 'doc'> & { truncated?: boolean })[];
+  sources: (CitableSource & { truncated?: boolean })[];
   history: AskTurn[];
   question: string;
   language: string;
@@ -65,21 +73,24 @@ export interface AskRequest {
 export async function requestAnswer(
   request: AskRequest,
   options: AiRunOptions = {},
-): Promise<string> {
+): Promise<{ answer: string; citations: AskCitation[] }> {
   const question = request.question.trim();
   if (!question) throw new Error('ask a question first');
   if (!request.sources.length) throw new Error('open a note to ask about it');
 
-  return runAi(
+  const { markdown, passages } = numberPassages(request.sources);
+  const { onToken } = options;
+
+  const answer = await runAi(
     {
       provider: request.provider,
       messages: askPrompt({
         externalEvidence: webContext(request.web),
         mode: request.mode,
         scope: request.scope,
-        sources: request.sources.map((note) => ({
+        sources: request.sources.map((note, index) => ({
           title: note.title,
-          markdown: docToMarkdown(note.doc),
+          markdown: markdown[index] ?? '',
           truncated: note.truncated,
         })),
         // Only the last few turns travel. A side-panel conversation that
@@ -98,8 +109,9 @@ export async function requestAnswer(
       json: false,
       stream: true,
     },
-    options,
+    onToken ? { ...options, onToken: withoutCitations(onToken) } : options,
   );
+  return resolveCitations(answer, passages);
 }
 
 const MAX_HISTORY_TURNS = 8;
@@ -107,6 +119,6 @@ const MAX_HISTORY_TURNS = 8;
 function trimHistory(history: AskTurn[]): AiMessage[] {
   return history.slice(-MAX_HISTORY_TURNS).map((turn) => ({
     role: turn.role,
-    content: turn.content,
+    content: stripCitations(turn.content),
   }));
 }

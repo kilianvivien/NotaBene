@@ -18,6 +18,7 @@
  *    prone to.
  */
 import { DEFAULT_OUTPUT_TOKENS } from './budgets';
+import { MARKER_CHARS } from './citations';
 import { docToMarkdown } from '@/editor/markdown';
 import type { DocNode, NoteDoc } from '@/lib/schema';
 import { fold } from '@/lib/search/fold';
@@ -304,7 +305,7 @@ export function packSources(
   ];
 
   // The anchor is not optional, so it is spent before the budget is consulted.
-  let remaining = budgetTokens - estimateTokens(docToMarkdown(anchor.doc), charsPerToken);
+  let remaining = budgetTokens - sourceTokens(anchor.doc, charsPerToken);
   let dropped = 0;
 
   for (const entry of ranked) {
@@ -313,7 +314,7 @@ export function packSources(
       continue;
     }
 
-    const whole = estimateTokens(docToMarkdown(entry.doc), charsPerToken);
+    const whole = sourceTokens(entry.doc, charsPerToken);
     if (whole <= remaining) {
       sources.push({
         noteId: entry.candidate.noteId,
@@ -359,10 +360,22 @@ export function packSources(
         endBlock: window.endBlock,
       }),
     });
-    remaining -= estimateTokens(docToMarkdown(window.doc), charsPerToken);
+    remaining -= sourceTokens(window.doc, charsPerToken);
   }
 
   return { sources, droppedCount: dropped };
+}
+
+/** What a document costs in the prompt, with the number each passage carries. */
+function sourceTokens(
+  doc: NoteDoc,
+  charsPerToken?: number,
+  markdown = docToMarkdown(doc),
+): number {
+  return estimateTokens(
+    markdown + ' '.repeat(MARKER_CHARS * doc.content.length),
+    charsPerToken,
+  );
 }
 
 /** A link is the student's own judgement and outranks either search. */
@@ -475,7 +488,7 @@ function blockWindow(
   const cost = (index: number) => {
     const block = doc.content[index];
     return block
-      ? estimateTokens(docToMarkdown({ type: 'doc', content: [block] }), charsPerToken)
+      ? sourceTokens({ type: 'doc', content: [block] }, charsPerToken)
       : Infinity;
   };
   let used = cost(focus);
@@ -518,7 +531,7 @@ function headingSections(doc: NoteDoc, charsPerToken?: number): HeadingSection[]
       startBlock,
       endBlock,
       markdown,
-      tokens: estimateTokens(markdown, charsPerToken),
+      tokens: sourceTokens({ type: 'doc', content }, charsPerToken, markdown),
     };
   });
 }

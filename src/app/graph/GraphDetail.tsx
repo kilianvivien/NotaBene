@@ -15,6 +15,7 @@
  * order, each with its reason — the words the two share, where they share
  * any. *Link* there adds a "See also" line, the student's own edit.
  */
+import { stripCitations } from '@/lib/ai/citations';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -203,7 +204,7 @@ export function GraphDetail({
     );
     if (run.signal.aborted) return;
     setSummarizing(false);
-    if (result.ok) setSummary(result.value.answer.trim());
+    if (result.ok) setSummary(stripCitations(result.value.answer).trim());
     else if (result.code !== 'cancelled') setSummaryError(aiErrorMessage(result, t));
   }
 

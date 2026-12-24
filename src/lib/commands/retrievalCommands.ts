@@ -25,7 +25,7 @@ import {
 } from '@/lib/ai/retrieval';
 import type { ProviderDefinition } from '@/lib/ai/providers';
 import type { DocNode, Note, NoteDoc } from '@/lib/schema';
-import { deriveTurnKeywords } from '@/lib/search/keywords';
+import { deriveTurnKeywords, deriveTurnQuestion } from '@/lib/search/keywords';
 import { semanticSupplements, prosePassage } from '@/lib/search/semantic';
 import { queryNotesCommand, rankNotesCommand, readNoteCommand } from './readCommands';
 import { fail, ok, type CommandResult } from './types';
@@ -111,7 +111,10 @@ export async function gatherAskSourcesCommand(
   // a question with no content words has no meaning to match either.
   const meaning =
     input.scope !== 'linked' && keywords.length
-      ? await meaningCandidates(input.question, courseId)
+      ? await meaningCandidates(
+          deriveTurnQuestion(input.question, input.priorQuestions ?? []),
+          courseId,
+        )
       : [];
 
   const linked = await linkedCandidates(anchor);

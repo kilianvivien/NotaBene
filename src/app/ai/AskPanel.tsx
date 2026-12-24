@@ -24,12 +24,16 @@ import {
   StickyNote,
   type LucideIcon,
 } from 'lucide-react';
-import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
+import {
+  openCitationCommand,
+  openSearchHitCommand,
+} from '@/lib/commands/pdfIndexCommands';
 import { WebSources } from './WebSearch';
 import { useWebSearch } from './useWebSearch';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassPopupButton } from '@/components/glass';
+import { stripCitations, type AskCitation } from '@/lib/ai/citations';
 import type { AskMode, AskScope, AskTurn } from '@/lib/ai';
 import { askAboutNotesCommand, saveAnswerAsNoteCommand } from '@/lib/commands';
 import {
@@ -129,6 +133,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
       store.commitTurn(noteId, requestKey, {
         role: 'assistant',
         content: result.value.answer,
+        citations: result.value.citations,
         sources: result.value.sources,
         webSources: result.value.webSources,
         droppedCount: result.value.droppedCount,
@@ -225,6 +230,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
               role={turn.role}
               content={turn.content}
               mode={mode}
+              cited={turn.citations}
               sources={turn.sources}
               webSources={turn.webSources}
               droppedCount={turn.droppedCount}
@@ -366,6 +372,7 @@ function Bubble({
   content,
   mode,
   streaming = false,
+  cited,
   sources,
   webSources,
   droppedCount,
@@ -377,6 +384,7 @@ function Bubble({
   /** The thread's grounding, which every answer in it shares. */
   mode: AskMode;
   streaming?: boolean;
+  cited?: AskCitation[];
   sources?: AskTurn['sources'];
   webSources?: AskTurn['webSources'];
   droppedCount?: number;
@@ -406,7 +414,13 @@ function Bubble({
 
   return (
     <div className="nb-answer-in nb-ask-answer px-3.5 pb-2 pt-3">
-      <AiRichText markdown={content} />
+      <AiRichText
+        markdown={content}
+        renderCitation={(number) => {
+          const citation = cited?.[number - 1];
+          return citation && <CitationMark number={number} citation={citation} />;
+        }}
+      />
 
       {webSources && <WebSources sources={webSources} />}
       {/* One quiet footer: where the answer came from, what it may rest on,
@@ -444,7 +458,9 @@ function Bubble({
               icon={copied ? Check : Copy}
               label={copied ? t('common.copied') : t('common.copy')}
               onClick={() => {
-                void navigator.clipboard?.writeText(content).then(() => setCopied(true));
+                void navigator.clipboard
+                  ?.writeText(stripCitations(content))
+                  .then(() => setCopied(true));
               }}
             />
             <BubbleAction icon={StickyNote} label={t('ai.saveAsNote')} onClick={onSave} />
@@ -452,6 +468,31 @@ function Bubble({
         )}
       </div>
     </div>
+  );
+}
+
+/** Where one sentence came from. Its number is all the room there is in a
+ * 280px pane; the note and the passage's words are in the tooltip. */
+function CitationMark({ number, citation }: { number: number; citation: AskCitation }) {
+  const { t } = useTranslation();
+  const label = t('ai.askCitation', {
+    number,
+    title: citation.title || t('common.untitled'),
+  });
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={citation.text ? `${label}\n${citation.text}` : label}
+      onClick={() => void openCitationCommand(citation)}
+      className={cn(
+        'mx-0.5 inline-grid h-[15px] min-w-[15px] place-items-center rounded-full px-1 align-[2px]',
+        'bg-[var(--nb-accent-soft)] text-[10px] font-semibold leading-none tabular-nums text-[var(--nb-accent)]',
+        'hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
+      )}
+    >
+      {number}
+    </button>
   );
 }
 

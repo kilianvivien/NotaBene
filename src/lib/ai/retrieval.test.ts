@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NoteDoc, TranscriptWord } from '@/lib/schema';
 import { transcriptBlocks } from '@/lib/transcript/document';
 import { docToMarkdown } from '@/editor/markdown';
+import { MARKER_CHARS } from './citations';
 import { estimateTokens, MAX_INPUT_TOKENS } from './client';
 import {
   fuseCandidates,
@@ -265,7 +266,9 @@ describe('headingSectionWindow', () => {
       ['Eigenvectors', 'the eigenvector paragraph'],
       ['Appendix', 'tail'],
     );
-    const budget = estimateTokens('## Eigenvectors\n\nthe eigenvector paragraph');
+    const budget = estimateTokens(
+      '## Eigenvectors\n\nthe eigenvector paragraph' + ' '.repeat(2 * MARKER_CHARS),
+    );
     const window = headingSectionWindow(doc, ['eigenvector'], budget);
     expect(JSON.stringify(window?.doc)).toContain('eigenvector');
     expect(JSON.stringify(window?.doc)).not.toContain('Introduction');
@@ -351,7 +354,7 @@ describe('headingSectionWindow', () => {
     const window = headingSectionWindow(
       doc,
       ['preamble'],
-      estimateTokens('short preamble'),
+      estimateTokens('short preamble' + ' '.repeat(MARKER_CHARS)),
     );
     expect(window?.heading).toBeNull();
     expect(window?.startBlock).toBe(0);

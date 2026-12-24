@@ -15,6 +15,7 @@
  * write would only blur where the guards are.
  */
 import { z } from 'zod';
+import { stripCitations, type AskCitation } from '@/lib/ai/citations';
 import { searchWeb } from '@/lib/ai/webSearch';
 import i18n from '@/lib/i18n';
 import { markdownToDoc } from '@/editor/markdown';
@@ -45,8 +46,8 @@ import { syncLibrary } from '@/lib/state/libraryChanges';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useAiStore } from '@/lib/state/aiStore';
-import { createNoteCommand, updateNoteCommand } from './noteCommands';
 import { useAppleFmStore } from '@/lib/state/appleFmStore';
+import { createNoteCommand, updateNoteCommand } from './noteCommands';
 import { ensureTagCommand } from './organizationCommands';
 import { gatherAskSourcesCommand } from './retrievalCommands';
 import { fail, ok, type CommandContext, type CommandResult } from './types';
@@ -354,7 +355,9 @@ export interface AskSourceRef {
 
 export interface AskAnswer {
   webSources?: AskTurn['webSources'];
+  /** `[#n]` in it is `citations[n - 1]`. */
   answer: string;
+  citations: AskCitation[];
   sources: AskSourceRef[];
   /** Relevant notes that did not fit the budget. */
   droppedCount: number;
@@ -375,7 +378,7 @@ export async function askAboutNotesCommand(
   if (!lookup.ok) return fail('not_supported', lookup.reason);
 
   const scope = input.scope ?? 'note';
-  let sources: (AskSourceRef & Pick<Note, 'doc'>)[];
+  let sources: (AskSourceRef & Pick<Note, 'doc'> & { firstBlock?: number })[];
   let droppedCount = 0;
 
   if (scope === 'note') {
@@ -412,6 +415,7 @@ export async function askAboutNotesCommand(
       truncated: source.truncated,
       score: source.score,
       ...(source.moment && { moment: source.moment }),
+      ...(source.trace.section && { firstBlock: source.trace.section.startBlock }),
     }));
     droppedCount = gathered.value.droppedCount;
   }
@@ -424,7 +428,7 @@ export async function askAboutNotesCommand(
         ? await searchWeb(lookup.provider, input.question, options)
         : undefined;
     if (web === null) return fail('invalid_input', i18n.t('ai.webNoSources'));
-    const answer = await requestAnswer(
+    const { answer, citations } = await requestAnswer(
       {
         web,
         provider: lookup.provider,
@@ -439,6 +443,7 @@ export async function askAboutNotesCommand(
     );
     return ok({
       answer,
+      citations,
       ...(web && { webSources: web.sources }),
       sources: sources.map(({ noteId, title, truncated, score, moment }) => ({
         ...(moment && { moment }),
@@ -461,7 +466,7 @@ export async function saveAnswerAsNoteCommand(
   question: string,
   answer: string,
 ): Promise<CommandResult<Note>> {
-  const doc = markdownToDoc(answer);
+  const doc = markdownToDoc(stripCitations(answer));
   return createNoteCommand(
     {
       title: question.slice(0, 120),

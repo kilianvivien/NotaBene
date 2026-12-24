@@ -681,6 +681,7 @@
     "apiKey": "{{provider}} API key",
     "apply": "Apply accepted",
     "ask": "Ask",
+    "askCitation": "Source {{number}}: {{title}}",
     "askEmptyTitle": "Ask your notes anything",
     "askIntro_knowledge": "Answers start with your notes and may add clearly labelled AI knowledge.",
     "askIntro_note": "Answers use only your notes. If they do not contain the answer, the model will say so.",

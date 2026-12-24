@@ -163,9 +163,17 @@ describe('Ask prompt scope rules', () => {
       expect(content).toContain(
         'Do not conclude that the user has no notes on the topic',
       );
-      expect(content).toContain('Cite notes by their title, never by index number');
+      expect(content).toContain('When you name a note, use its title, never its index');
     });
   }
+
+  it('asks for passage numbers at every scope, and none for what is not in the notes', () => {
+    for (const scope of ['note', 'linked', 'course', 'library'] as const) {
+      const content = askPrompt({ ...base, scope })[0]?.content ?? '';
+      expect(content).toContain('repeat its number exactly like that: [#12]');
+      expect(content).toContain('put none after a sentence that does not come from');
+    }
+  });
 
   it('explains a truncated note only when one was sent', () => {
     const whole = askPrompt({ ...base, scope: 'library' });
