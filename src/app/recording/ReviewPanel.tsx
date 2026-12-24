@@ -59,15 +59,46 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
 
   if (job.status === 'running') {
     return (
-      <div className="flex items-center gap-2 text-[12px] text-nb-text-3" role="status">
-        <Loader2
-          size={13}
-          className="animate-spin motion-reduce:animate-none"
-          aria-hidden
-        />
-        {job.total
-          ? t('review.progress', { percent: Math.round((job.done / job.total) * 100) })
-          : t('review.starting')}
+      <div className="flex flex-col gap-4 text-[12px]">
+        <div className="flex items-center gap-2 text-nb-text-3">
+          <Loader2
+            size={13}
+            className="animate-spin motion-reduce:animate-none"
+            aria-hidden
+          />
+          <span role="status">
+            {job.total
+              ? t('review.progress', {
+                  percent: Math.round((job.done / job.total) * 100),
+                })
+              : t('review.starting')}
+          </span>
+          <GlassButton
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => job.cancel()}
+          >
+            {t('review.cancel')}
+          </GlassButton>
+        </div>
+        {/* To read while the rest is found; answered once it is all there. */}
+        {REVIEW_KINDS.map((kind) => {
+          const rows = review?.proposals.filter((entry) => entry.kind === kind);
+          if (!rows?.length) return null;
+          return (
+            <section key={kind} className="flex flex-col gap-1.5">
+              <h3 className="text-[12px] font-semibold text-nb-text-2">
+                {t(`review.kind_${kind}`)} · {rows.length}
+              </h3>
+              <ul className="flex flex-col gap-1.5">
+                {rows.map((proposal) => (
+                  <ReviewRow key={proposal.id} proposal={proposal} readOnly />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     );
   }

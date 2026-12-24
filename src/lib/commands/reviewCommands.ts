@@ -11,6 +11,7 @@ import {
   AiParseError,
   REVIEW_KINDS,
   estimateLectureReview,
+  type LectureReviewResult,
   requestLectureReview,
   type LectureReviewRequest,
   type AiRunOptions,
@@ -93,6 +94,8 @@ export interface ReviewLectureInput {
 
 export interface ReviewLectureOptions extends AiRunOptions {
   onWindow?(done: number, total: number): void;
+  /** The review as far as it has got: to be read, not yet answered. */
+  onFindings?(review: LectureReview): void;
 }
 
 /** Everything a review sends, read but not sent. */
@@ -174,19 +177,29 @@ export async function reviewLectureCommand(
     const prepared = await prepareReview(input, options.signal);
     if (!prepared.ok) return prepared;
     const { request, note, attachment, transcript, slidesUnread } = prepared.value;
-    const result = await requestLectureReview(request, options);
-    const proposals = result.proposals.filter(
-      (proposal) => !reviewPointRefused(attachment.id, pointOf(proposal)),
-    );
-    return ok({
-      noteId: note.id,
-      recordingId: attachment.id,
-      transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
-      slidesUnread,
-      ...result,
-      proposals,
-      refused: result.proposals.length - proposals.length,
+    const reviewOf = (result: LectureReviewResult): LectureReview => {
+      const proposals = result.proposals.filter(
+        (proposal) => !reviewPointRefused(attachment.id, pointOf(proposal)),
+      );
+      return {
+        noteId: note.id,
+        recordingId: attachment.id,
+        transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
+        slidesUnread,
+        ...result,
+        proposals,
+        refused: result.proposals.length - proposals.length,
+      };
+    };
+    const { onFindings, ...run } = options;
+    const result = await requestLectureReview(request, {
+      ...run,
+      ...(onFindings && {
+        onFindings: (proposals: ReviewProposal[]) =>
+          onFindings(reviewOf({ proposals, windows: 0, unreadable: 0 })),
+      }),
     });
+    return ok(reviewOf(result));
   } catch (error) {
     if (error instanceof AiParseError && !options.signal?.aborted) {
       return fail('invalid_input', error.message, { unreadable: true });

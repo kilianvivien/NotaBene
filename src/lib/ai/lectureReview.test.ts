@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { aiTransport } from '@/lib/adapters';
+import { aiTransport, type AiResponse } from '@/lib/adapters';
 import { AiLectureReviewResponseSchema } from '@/lib/schema';
 import { noteUnits } from '@/lib/review/lecture';
 import { reviewWindows } from '@/lib/review/windows';
@@ -123,11 +123,24 @@ describe('requestLectureReview', () => {
       startMs: index * 30_000,
       text: `Phrase ${index} ${'mot '.repeat(40)}`,
     }));
-    // Unreadable, and unreadable again when asked to repair it.
-    answers('not json', 'still not', {
+    // The first stretch is unreadable, and unreadable again when asked to
+    // repair it; the others are read beside it.
+    const send = answers({
       missed: [{ note: 0, said: 0, text: 'kept' }],
       stressed: [],
       tasks: [],
+    });
+    const good = send.getMockImplementation()!;
+    send.mockImplementation(async (sent) => {
+      const response = await good(sent);
+      return sent.body!.includes('Phrase 0 ')
+        ? {
+            ...response,
+            body: JSON.stringify({
+              choices: [{ finish_reason: 'stop', message: { content: 'not json' } }],
+            }),
+          }
+        : response;
     });
     const progress: number[] = [];
     const result = await requestLectureReview(request({ said: long }), {
@@ -139,6 +152,130 @@ describe('requestLectureReview', () => {
       result.proposals.map((entry) => entry.kind === 'missed' && entry.text),
     ).toContain('kept');
     expect(progress.at(-1)).toBe(result.windows);
+  });
+
+  describe('two stretches at once', () => {
+    const long = Array.from({ length: 400 }, (_, index) => ({
+      startMs: index * 30_000,
+      text: `Phrase ${index} ${'mot '.repeat(40)}`,
+    }));
+    const reply = (text: string) => ({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                missed: [{ note: 0, said: 0, text }],
+                stressed: [],
+                tasks: [],
+              }),
+            },
+          },
+        ],
+      }),
+    });
+    /** Requests that wait until the test answers them, or are stopped. */
+    function held() {
+      const calls: { answer(text: string): void; fail(error: Error): void }[] = [];
+      let open = 0;
+      let most = 0;
+      vi.spyOn(aiTransport, 'request').mockImplementation(
+        ({ signal }) =>
+          new Promise<AiResponse>((resolve, reject) => {
+            most = Math.max(most, (open += 1));
+            const settle = (end: () => void) => {
+              open -= 1;
+              end();
+            };
+            signal?.addEventListener('abort', () =>
+              settle(() => reject(new DOMException('aborted', 'AbortError'))),
+            );
+            calls.push({
+              answer: (text) => settle(() => resolve(reply(text))),
+              fail: (error) => settle(() => reject(error)),
+            });
+          }),
+      );
+      return { calls, open: () => open, most: () => most };
+    }
+
+    it('keeps the lecture’s order, shows findings as they land, and dedupes', async () => {
+      const http = held();
+      const landed: string[][] = [];
+      const running = requestLectureReview(request({ said: long }), {
+        onFindings: (proposals) =>
+          landed.push(proposals.map((entry) => (entry as { text: string }).text)),
+      });
+      await vi.waitFor(() => expect(http.calls).toHaveLength(2));
+      http.calls[1]!.answer('second');
+      await vi.waitFor(() => expect(http.calls).toHaveLength(3));
+      expect(landed).toEqual([['second']]);
+      http.calls[0]!.answer('first');
+      await vi.waitFor(() => expect(landed).toHaveLength(2));
+      expect(landed[1]).toEqual(['first', 'second']);
+      // The rest repeat a point already found.
+      let next = 2;
+      const { windows, proposals } = await (async () => {
+        const drain = setInterval(() => {
+          while (next < http.calls.length) http.calls[next++]!.answer('First.');
+        }, 1);
+        return running.finally(() => clearInterval(drain));
+      })();
+      expect(windows).toBeGreaterThan(2);
+      expect(proposals).toHaveLength(2);
+      expect(http.most()).toBe(2);
+    });
+
+    it('stops both on cancel, and accounts for both', async () => {
+      const http = held();
+      const controller = new AbortController();
+      const spent: number[] = [];
+      const running = requestLectureReview(request({ said: long }), {
+        signal: controller.signal,
+        onUsage: (tokens) => spent.push(tokens),
+      });
+      await vi.waitFor(() => expect(http.calls).toHaveLength(2));
+      controller.abort();
+      await expect(running).rejects.toThrow();
+      expect(http.open()).toBe(0);
+      expect(http.calls).toHaveLength(2);
+      expect(spent).toHaveLength(2);
+    });
+
+    it('stops the other when one is refused outright', async () => {
+      const send = vi
+        .spyOn(aiTransport, 'request')
+        .mockResolvedValueOnce({ status: 401, headers: {}, body: '{}' })
+        .mockImplementation(
+          ({ signal }) =>
+            new Promise<AiResponse>((_resolve, reject) =>
+              signal?.addEventListener('abort', () =>
+                reject(new DOMException('aborted', 'AbortError')),
+              ),
+            ),
+        );
+      await expect(requestLectureReview(request({ said: long }))).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks a local runtime for one at a time', async () => {
+      const http = held();
+      const controller = new AbortController();
+      const running = requestLectureReview(
+        request({ said: long, provider: provider('ollama') }),
+        { signal: controller.signal },
+      );
+      await vi.waitFor(() => expect(http.calls).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(http.calls).toHaveLength(1);
+      controller.abort();
+      await expect(running).rejects.toThrow();
+    });
   });
 
   it('fails when nothing at all could be read', async () => {

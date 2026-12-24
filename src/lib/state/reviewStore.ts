@@ -84,6 +84,9 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
         onWindow: (done, total) => {
           if (!signal.aborted) set({ done, total });
         },
+        onFindings: (review) => {
+          if (!signal.aborted) set({ review });
+        },
       },
     );
     // Cancelled, and possibly started again on another lecture since.
@@ -91,7 +94,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
     controller = null;
     if (result.ok) set({ status: 'ready', review: result.value });
     else if (result.code === 'cancelled') set({ ...IDLE });
-    else set({ status: 'failed', failure: result });
+    else set({ status: 'failed', review: null, failure: result });
   },
 
   cancel() {
@@ -101,7 +104,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 
   decide(id, decision) {
-    if (get().busy) return;
+    if (get().busy || get().status === 'running') return;
     const { review } = get();
     const decisions = { ...get().decisions };
     const proposal = review?.proposals.find((entry) => entry.id === id);
@@ -116,7 +119,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 
   acceptAll(kind) {
-    if (get().busy) return;
+    if (get().busy || get().status === 'running') return;
     const decisions = { ...get().decisions };
     for (const proposal of get().review?.proposals ?? []) {
       // A row already waved away stays away.
@@ -126,8 +129,8 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 
   async apply() {
-    const { review, decisions, busy } = get();
-    if (!review || busy) return;
+    const { review, decisions, busy, status } = get();
+    if (!review || busy || status === 'running') return;
     set({ busy: true, failure: null });
     const result = await applyReviewCommand(
       review,

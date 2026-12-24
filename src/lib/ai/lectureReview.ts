@@ -75,6 +75,8 @@ export interface LectureReviewRequest {
 
 export interface LectureReviewOptions extends AiRunOptions {
   onWindow?(done: number, total: number): void;
+  /** Everything found so far, in lecture order, as each window lands. */
+  onFindings?(proposals: ReviewProposal[]): void;
 }
 
 export interface LectureReviewResult {
@@ -299,58 +301,111 @@ export function estimateLectureReview(request: LectureReviewRequest): number {
   );
 }
 
+/** Hosted providers read two stretches at once. A local runtime has one
+ * model and one queue, so a second request would only wait in it. */
+const HOSTED_LANES = 2;
+
+const textOf = (proposal: ReviewProposal) =>
+  proposal.kind === 'missed'
+    ? proposal.text
+    : proposal.kind === 'stressed'
+      ? proposal.quote
+      : proposal.title;
+
+/** The windows' findings as one list. Read in the lecture's order whatever
+ * order they came back in, so the first mention of a point is the one kept. */
+function mergeFindings(
+  found: (ReviewProposal[] | undefined)[],
+  existingTasks: string[],
+): ReviewProposal[] {
+  const seen = new Set(existingTasks.map((title) => `task:${key(title)}`));
+  return found
+    .flatMap((proposals) => proposals ?? [])
+    .filter((proposal) => {
+      const identity = `${proposal.kind}:${key(textOf(proposal))}`;
+      if (seen.has(identity)) return false;
+      seen.add(identity);
+      return true;
+    })
+    .sort((left, right) => left.offsetMs - right.offsetMs);
+}
+
 export async function requestLectureReview(
   request: LectureReviewRequest,
   options: LectureReviewOptions = {},
 ): Promise<LectureReviewResult> {
   const windows = windowsOf(request);
-  const { onWindow, ...run } = options;
-  const seen = new Set(request.existingTasks.map((title) => `task:${key(title)}`));
-  const proposals: ReviewProposal[] = [];
+  const { onWindow, onFindings, ...run } = options;
+  const found: (ReviewProposal[] | undefined)[] = [];
+  const queue = [...windows.entries()];
+  // One stop for every request in flight: the student's, or a failure that
+  // would only repeat itself in the others.
+  const stop = new AbortController();
+  const cancel = () => stop.abort();
+  if (run.signal?.aborted) cancel();
+  run.signal?.addEventListener('abort', cancel);
+  let done = 0;
   let unreadable = 0;
   let lastError: unknown;
+  let failure: { error: unknown } | null = null;
   onWindow?.(0, windows.length);
 
-  for (const [index, window] of windows.entries()) {
-    if (run.signal?.aborted) throw new DOMException('aborted', 'AbortError');
-    try {
-      const answer = await runStructured(
-        {
-          provider: request.provider,
-          messages: promptFor(request, window),
-          jsonSchema: REVIEW_JSON_SCHEMA,
-          maxTokens: DEFAULT_OUTPUT_TOKENS,
-          reasoningEffort: structuredReasoningEffort(request.provider),
-          temperature: 0.1,
-        },
-        AiLectureReviewResponseSchema,
-        run,
-      );
-      for (const proposal of readReviewAnswer(answer, window, request)) {
-        const text =
-          proposal.kind === 'missed'
-            ? proposal.text
-            : proposal.kind === 'stressed'
-              ? proposal.quote
-              : proposal.title;
-        const identity = `${proposal.kind}:${key(text)}`;
-        if (seen.has(identity)) continue;
-        seen.add(identity);
-        proposals.push(proposal);
+  const lane = async () => {
+    while (!stop.signal.aborted) {
+      const next = queue.shift();
+      if (!next) return;
+      const [index, window] = next;
+      try {
+        const answer = await runStructured(
+          {
+            provider: request.provider,
+            messages: promptFor(request, window),
+            jsonSchema: REVIEW_JSON_SCHEMA,
+            maxTokens: DEFAULT_OUTPUT_TOKENS,
+            reasoningEffort: structuredReasoningEffort(request.provider),
+            temperature: 0.1,
+          },
+          AiLectureReviewResponseSchema,
+          { ...run, signal: stop.signal },
+        );
+        if (stop.signal.aborted) return;
+        found[index] = readReviewAnswer(answer, window, request);
+      } catch (error) {
+        if (stop.signal.aborted) return;
+        // One garbled answer must not cost the student the other nine. A refused
+        // key or a lost connection would fail all ten the same way.
+        const garbled =
+          error instanceof AiParseError ||
+          (error instanceof AiError && error.code === 'output_truncated');
+        if (!garbled) {
+          failure = { error };
+          stop.abort();
+          return;
+        }
+        unreadable += 1;
+        lastError = error;
       }
-    } catch (error) {
-      // One garbled answer must not cost the student the other nine. A refused
-      // key or a lost connection would fail all ten the same way.
-      const garbled =
-        error instanceof AiParseError ||
-        (error instanceof AiError && error.code === 'output_truncated');
-      if (!garbled || run.signal?.aborted) throw error;
-      unreadable += 1;
-      lastError = error;
+      done += 1;
+      onWindow?.(done, windows.length);
+      onFindings?.(mergeFindings(found, request.existingTasks));
     }
-    onWindow?.(index + 1, windows.length);
+  };
+
+  try {
+    // Every lane is waited for, stopped or not: a request in flight still
+    // reports what it cost before this returns or throws.
+    const lanes = request.provider.definition.requiresKey ? HOSTED_LANES : 1;
+    await Promise.all(Array.from({ length: lanes }, lane));
+  } finally {
+    run.signal?.removeEventListener('abort', cancel);
   }
+  const failed = failure as { error: unknown } | null;
+  if (failed) throw failed.error;
+  if (run.signal?.aborted) throw new DOMException('aborted', 'AbortError');
   if (windows.length && unreadable === windows.length) throw lastError;
-  proposals.sort((left, right) => left.offsetMs - right.offsetMs);
-  return { proposals, windows: windows.length, unreadable };
+  return {
+    proposals: mergeFindings(found, request.existingTasks),
+    windows: windows.length,
+    unreadable,
+  };
 }
