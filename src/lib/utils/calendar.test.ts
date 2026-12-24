@@ -50,7 +50,11 @@ describe('weekdayLabels', () => {
 
 describe('monthGrid', () => {
   it('always draws six rows, so the grid does not jump between months', () => {
-    for (const month of [new Date(2026, 1, 1), new Date(2026, 2, 1), new Date(2026, 7, 1)]) {
+    for (const month of [
+      new Date(2026, 1, 1),
+      new Date(2026, 2, 1),
+      new Date(2026, 7, 1),
+    ]) {
       expect(monthGrid(month, 'en-GB')).toHaveLength(6);
     }
   });

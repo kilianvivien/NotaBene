@@ -135,7 +135,7 @@ Tout le détail dans les [notes de version 2.0.0](https://github.com/kilianvivie
 | **Diapositives à côté**     | ⌥⌘Y affiche un PDF joint à côté de l’éditeur ; ⌥⌘[ et ⌥⌘] tournent les pages pendant que vous tapez. Chaque paragraphe garde sa diapositive, qui suit l’enregistrement à la réécoute.  |
 | **Transcription** ⇧⌥⌘R      | Transformez un enregistrement en texte, dans la note ou dans une note liée. Chaque paragraphe rejoue son audio, et les mots incertains sont surlignés pour relecture.                  |
 | **Relecture de cours** ⇧⌥⌘A | Comparez vos notes avec ce qui a été dit : points manqués, moments soulignés par l’enseignant, travail annoncé. Vous acceptez ou ignorez chacun ; elle ne fait qu’ajouter à vos notes. |
-| **Dictée en direct** ⇧⌥⌘S   | Parlez, et le texte s’écrit au curseur grâce à Voxtral 3.1 de Mistral, avec votre propre clé. Lancez-la depuis le menu à côté du micro. Aucun audio n’est conservé.                      |
+| **Dictée en direct** ⇧⌥⌘S   | Parlez, et le texte s’écrit au curseur grâce à Voxtral 3.1 de Mistral, avec votre propre clé. Lancez-la depuis le menu à côté du micro. Aucun audio n’est conservé.                    |
 
 La transcription tourne sur votre Mac avec la reconnaissance vocale d’Apple
 (macOS 26 ou plus récent). Mistral Voxtral 3.1 et Albert API sont des moteurs

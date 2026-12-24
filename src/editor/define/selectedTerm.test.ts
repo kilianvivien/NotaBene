@@ -104,7 +104,10 @@ describe('definitionInsertPosition', () => {
     const content = editor.getJSON().content ?? [];
     // Only the first two: the editor keeps a trailing empty paragraph after a
     // document that would otherwise end in a block, and that is not ours.
-    expect(content.slice(0, 2).map((node) => node.type)).toEqual(['bulletList', 'callout']);
+    expect(content.slice(0, 2).map((node) => node.type)).toEqual([
+      'bulletList',
+      'callout',
+    ]);
     // The list is still one list of two bullets, not two lists around a box.
     expect(content[0]?.content).toHaveLength(2);
     editor.destroy();

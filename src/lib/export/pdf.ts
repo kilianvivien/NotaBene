@@ -75,7 +75,10 @@ interface PdfBuildContext {
 function inline(node: DocNode, context?: PdfBuildContext): ContentText[] {
   if (node.type === 'wikiLink') {
     return [
-      { text: String(node.attrs?.label || node.attrs?.title || ''), color: COLORS.accent },
+      {
+        text: String(node.attrs?.label || node.attrs?.title || ''),
+        color: COLORS.accent,
+      },
     ];
   }
   if (node.type === 'taskRef') {

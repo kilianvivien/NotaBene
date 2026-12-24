@@ -124,7 +124,8 @@ export const useAppleFmStore = create<AppleFmState>()(
         set((state) => {
           state.preflight = preflight;
         });
-        if (!preflight.installed || !preflight.osOk) throw new Error('apple_fm_not_installed');
+        if (!preflight.installed || !preflight.osOk)
+          throw new Error('apple_fm_not_installed');
         if (!preflight.licensed) throw new Error('apple_fm_not_licensed');
         if (preflight.model !== 'available') {
           throw new Error(`apple_fm_${preflight.model}`);

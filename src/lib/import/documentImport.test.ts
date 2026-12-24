@@ -26,7 +26,9 @@ function only(markdown: string): DocNode {
 describe('what render.rs emits is what markdownToDoc accepts', () => {
   it('keeps a footnote a footnote and an endnote an endnote', () => {
     // render.rs: an_endnote_stays_an_endnote
-    const doc = blocks('Claim[^fn-1] and coda[^en-1]\n\n[^fn-1]: Source note\n[^en-1]: Closing note');
+    const doc = blocks(
+      'Claim[^fn-1] and coda[^en-1]\n\n[^fn-1]: Source note\n[^en-1]: Closing note',
+    );
     const notes = doc[0]?.content?.filter((node) => node.type === 'footnote');
     expect(notes?.map((node) => node.attrs)).toEqual([
       { id: 'fn-1', kind: 'footnote', note: 'Source note' },
@@ -85,9 +87,10 @@ describe('what render.rs emits is what markdownToDoc accepts', () => {
     // render.rs: a_nested_list_flattens_and_says_so
     const node = only('- shallow\n- deep');
     expect(node.type).toBe('bulletList');
-    expect(
-      node.content?.map((item) => item.content?.[0]?.content?.[0]?.text),
-    ).toEqual(['shallow', 'deep']);
+    expect(node.content?.map((item) => item.content?.[0]?.content?.[0]?.text)).toEqual([
+      'shallow',
+      'deep',
+    ]);
   });
 
   it('reads a checkbox list as tasks', () => {

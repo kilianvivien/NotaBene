@@ -23,7 +23,12 @@
     {
       "input": "\"champ magnetique",
       "textExpression": {
-        "groups": [[{ "text": "champ", "phrase": false }, { "text": "magnetique", "phrase": false }]],
+        "groups": [
+          [
+            { "text": "champ", "phrase": false },
+            { "text": "magnetique", "phrase": false }
+          ]
+        ],
         "exclude": []
       },
       "ids": ["cross-column", "exact", "excluded", "longer", "separated"]
@@ -49,7 +54,10 @@
       "textExpression": {
         "groups": [
           [{ "text": "champ", "phrase": false }],
-          [{ "text": "induction", "phrase": false }, { "text": "variable", "phrase": false }]
+          [
+            { "text": "induction", "phrase": false },
+            { "text": "variable", "phrase": false }
+          ]
         ],
         "exclude": [{ "text": "recop", "phrase": false }]
       },
@@ -58,7 +66,13 @@
     {
       "input": "champ or plan",
       "textExpression": {
-        "groups": [[{ "text": "champ", "phrase": false }, { "text": "or", "phrase": false }, { "text": "plan", "phrase": false }]],
+        "groups": [
+          [
+            { "text": "champ", "phrase": false },
+            { "text": "or", "phrase": false },
+            { "text": "plan", "phrase": false }
+          ]
+        ],
         "exclude": []
       },
       "ids": ["exact"]
@@ -74,7 +88,12 @@
     {
       "input": "champ -",
       "textExpression": {
-        "groups": [[{ "text": "champ", "phrase": false }, { "text": "-", "phrase": false }]],
+        "groups": [
+          [
+            { "text": "champ", "phrase": false },
+            { "text": "-", "phrase": false }
+          ]
+        ],
         "exclude": []
       },
       "ids": ["cross-column", "exact", "excluded", "longer", "separated"]
@@ -91,7 +110,10 @@
       "input": "-induction -\"champ magnetique\"",
       "textExpression": {
         "groups": [],
-        "exclude": [{ "text": "induction", "phrase": false }, { "text": "champ magnetique", "phrase": true }]
+        "exclude": [
+          { "text": "induction", "phrase": false },
+          { "text": "champ magnetique", "phrase": true }
+        ]
       },
       "ids": ["cross-column", "distinct", "hyphenated", "longer", "separated"]
     }

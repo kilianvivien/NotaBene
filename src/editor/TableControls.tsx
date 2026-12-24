@@ -52,7 +52,9 @@ function activeTable(editor: Editor): HTMLElement | null {
 function same(a: Anchor | null, b: Anchor | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return Math.round(a.top) === Math.round(b.top) && Math.round(a.left) === Math.round(b.left);
+  return (
+    Math.round(a.top) === Math.round(b.top) && Math.round(a.left) === Math.round(b.left)
+  );
 }
 
 export function TableControls({ editor }: { editor: Editor }) {
@@ -72,7 +74,10 @@ export function TableControls({ editor }: { editor: Editor }) {
   const measure = () => {
     const table = inTable ? activeTable(editor) : null;
     const next: Anchor | null = table
-      ? { top: table.getBoundingClientRect().top, left: table.getBoundingClientRect().left }
+      ? {
+          top: table.getBoundingClientRect().top,
+          left: table.getBoundingClientRect().left,
+        }
       : null;
     setAnchor((current) => (same(current, next) ? current : next));
   };

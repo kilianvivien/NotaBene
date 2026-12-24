@@ -46,7 +46,7 @@ work in the note you are typing in.
   which slide was showing then.
 - **A graph with more to say.** The graph has been redesigned with tinted
   course areas, names that no longer overlap, and distinct colours even
-  when courses share one. Turn on *Close in meaning* (Filters) to draw
+  when courses share one. Turn on _Close in meaning_ (Filters) to draw
   lines between notes that discuss the same ideas without linking each
   other. The detail card lists those notes and lets you link them.
   A new course starts on the colour used least so far.
@@ -294,8 +294,8 @@ and choose **Open Anyway**.
   than dozens of pieces. On a photographed timeline slide, Mistral Large 4
   finished in about three minutes instead of four, with every label kept and
   half as many shapes to edit.
-- **Your reasoning choice applies to drawings.** Settings → Agent → *How hard
-  the agent thinks* now also sets how long Image to drawing thinks, on models
+- **Your reasoning choice applies to drawings.** Settings → Agent → _How hard
+  the agent thinks_ now also sets how long Image to drawing thinks, on models
   that let NotaBene choose.
 - **A slow answer is not sent three times.** When a provider takes too long,
   NotaBene now reports it once instead of silently asking again, and a reply
@@ -774,8 +774,8 @@ SHA-256: `5b6cb920b1611bfcf95fb22a87c5caa532c5e2728b0cc2f7cfeb3b7c9e86f6f9`
   it begins and everything it links to; double-click it, or press Return, to
   open it. The find field reaches any note from the keyboard.
 - **Unlinked mentions.** When a note names another by its title without
-  linking to it, the inspector's Links tab now lists it under *Unlinked
-  mentions*, with a **Link** button that turns the mention into a link — an
+  linking to it, the inspector's Links tab now lists it under _Unlinked
+  mentions_, with a **Link** button that turns the mention into a link — an
   ordinary edit, kept in the note's versions. In the graph, **Mentions** draws
   them as dashed lines, and a note's card offers the same **Link**.
 - **A graph that reads before you have linked anything.** Courses are drawn
@@ -788,7 +788,7 @@ SHA-256: `5b6cb920b1611bfcf95fb22a87c5caa532c5e2728b0cc2f7cfeb3b7c9e86f6f9`
   offers **Synthesise** and **Ask** over the note and everything linked to
   it, and the mention count offers **Link them with the agent…**, which
   writes the task for the agent and leaves the plan for you to review. Ask
-  gains a scope of its own for this, *This note and its links*, also
+  gains a scope of its own for this, _This note and its links_, also
   available from the Ask panel. A note's card also offers a **Quick summary**,
   shown there and saved nowhere. Without a provider none of this appears.
 - **Two new agent tools.** The in-app agent and MCP clients can find unlinked

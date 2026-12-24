@@ -80,7 +80,9 @@ export async function rasterisePdfPages(
 }
 
 async function renderPage(
-  document: Awaited<ReturnType<Awaited<ReturnType<typeof loadPdfjs>>['getDocument']>['promise']>,
+  document: Awaited<
+    ReturnType<Awaited<ReturnType<typeof loadPdfjs>>['getDocument']>['promise']
+  >,
   page: number,
 ): Promise<Blob> {
   const pdfPage = await document.getPage(page);

@@ -61,9 +61,9 @@ describe('extractPage', () => {
   });
 
   it('refuses a page with no text at all', () => {
-    expect(() => extractPage('<html><body></body></html>', 'https://example.com/x')).toThrow(
-      /empty_page/,
-    );
+    expect(() =>
+      extractPage('<html><body></body></html>', 'https://example.com/x'),
+    ).toThrow(/empty_page/);
   });
 
   it('names the page from its URL when it has no title', () => {

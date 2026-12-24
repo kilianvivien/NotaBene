@@ -1,8 +1,6 @@
 import { TableCell, TableHeader } from '@tiptap/extension-table';
 
-function alignmentAttributes(
-  parent: (() => Record<string, unknown>) | undefined,
-) {
+function alignmentAttributes(parent: (() => Record<string, unknown>) | undefined) {
   return {
     ...(parent?.() ?? {}),
     textAlign: {

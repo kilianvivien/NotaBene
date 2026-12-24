@@ -86,10 +86,7 @@ export function smartViewDrop(
 
 /** Pinning has no bulk command of its own — it is the one flag nothing else
  * needed in a batch — so the selection is walked here. */
-async function archiveOrPin(
-  noteId: string,
-  patch: { pinned: boolean },
-): Promise<void> {
+async function archiveOrPin(noteId: string, patch: { pinned: boolean }): Promise<void> {
   for (const id of selectionFor(noteId)) {
     await updateNoteCommand({ noteId: id, ...patch });
   }

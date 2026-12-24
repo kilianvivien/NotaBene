@@ -43,7 +43,9 @@ describe('mergeNoteDocs', () => {
     );
 
     expect(merged.content[0]?.type).toBe('heading');
-    expect(merged.content.filter((node) => node.type === 'horizontalRule')).toHaveLength(2);
+    expect(merged.content.filter((node) => node.type === 'horizontalRule')).toHaveLength(
+      2,
+    );
   });
 
   it('falls back to the untitled label rather than an empty heading', () => {

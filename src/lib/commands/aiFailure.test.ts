@@ -6,7 +6,9 @@ describe('aiFailure', () => {
    * their decision, said in their words, not a provider error. */
   it('turns a declined address into a sentence naming it', () => {
     const result = aiFailure(
-      new Error('origin_declined:NotaBene was not allowed to contact https://gw.example.edu'),
+      new Error(
+        'origin_declined:NotaBene was not allowed to contact https://gw.example.edu',
+      ),
     );
     expect(result).toMatchObject({
       ok: false,

@@ -1,5 +1,12 @@
 import type { Editor } from '@tiptap/core';
-import { ChevronDown, Loader2, MoreHorizontal, Play, Square, Volume2 } from 'lucide-react';
+import {
+  ChevronDown,
+  Loader2,
+  MoreHorizontal,
+  Play,
+  Square,
+  Volume2,
+} from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';

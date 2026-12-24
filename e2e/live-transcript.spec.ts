@@ -170,7 +170,9 @@ test('when live text fails the recording carries on and the strip says so', asyn
   await expect(strip(page).getByRole('status')).toHaveText(
     'Live text stopped: the speech recogniser stopped unexpectedly. The recording continues.',
   );
-  await expect(page.getByRole('region', { name: 'Recording', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Recording', exact: true }),
+  ).toBeVisible();
   await page.keyboard.press('Meta+Alt+r');
   await expect(page.getByRole('region', { name: 'Lecture recording' })).toBeVisible();
   const started = await page.evaluate(

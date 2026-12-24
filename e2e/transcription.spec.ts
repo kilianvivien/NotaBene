@@ -172,7 +172,9 @@ async function recordLecture(page: Page) {
   const editor = page.locator('.nb-prosemirror');
   await editor.click();
   await page.keyboard.press('Meta+Alt+r');
-  await expect(page.getByRole('region', { name: 'Recording', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Recording', exact: true }),
+  ).toBeVisible();
   await page.keyboard.type('price up, revenue down');
   await page.keyboard.press('Enter');
   await page.keyboard.type('see slope');

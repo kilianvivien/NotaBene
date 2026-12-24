@@ -29,8 +29,6 @@ export function registerEditorPrompt(next: Handler): () => void {
 }
 
 /** Resolves to the entered text, or null if the dialog was dismissed. */
-export async function editorPrompt(
-  request: EditorPromptRequest,
-): Promise<string | null> {
+export async function editorPrompt(request: EditorPromptRequest): Promise<string | null> {
   return (await handler?.(request)) ?? null;
 }

@@ -85,7 +85,10 @@ test('Escape dismisses the suggestion and nothing is written', async ({ page }) 
 
   const body = page.getByLabel('Start typing, or press / for blocks');
   await typeUntilSuggested(page, 'La photo');
-  await expect(page.locator('.nb-completion-ghost')).toHaveAttribute('data-rest', 'synthèse');
+  await expect(page.locator('.nb-completion-ghost')).toHaveAttribute(
+    'data-rest',
+    'synthèse',
+  );
 
   await page.keyboard.press('Escape');
   await expect(page.locator('.nb-completion-ghost')).toHaveCount(0);

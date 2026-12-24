@@ -4,3 +4,15 @@ src/lib/core/wasm/
 src/lib/core/fixtures/docTypes.generated.ts
 src/lib/adapters/library/wire.generated.ts
 src/lib/adapters/ipc.generated.ts
+# Owned by pnpm.
+pnpm-lock.yaml
+# Fuzz seeds are inputs, not source: reformatting one changes what it covers.
+src-tauri/core/fuzz/seeds/
+# Embedded byte for byte in every HTML export and its golden files.
+src-tauri/core/src/export/export.css
+# Written by the tests that check them (NB_GENERATE_PARITY and friends).
+src/lib/mcp/fixtures/block-patches.json
+src/lib/mcp/fixtures/mention-links.json
+src/lib/mcp/fixtures/tool-arguments.json
+src/lib/related/fixtures/parity.json
+src/lib/related/fixtures/tools.json

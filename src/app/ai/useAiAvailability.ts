@@ -3,7 +3,12 @@
  * mount, or on becoming `enabled`. Separate from `AiStatusPill` so the pill
  * file exports only a component and fast refresh keeps working. */
 import { useEffect } from 'react';
-import { isLoopbackUrl, resolveFeature, type AiAvailability, type AiFeature } from '@/lib/ai';
+import {
+  isLoopbackUrl,
+  resolveFeature,
+  type AiAvailability,
+  type AiFeature,
+} from '@/lib/ai';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 

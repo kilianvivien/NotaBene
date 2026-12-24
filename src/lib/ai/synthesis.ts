@@ -125,10 +125,7 @@ export async function requestSynthesis(
  * exist would leave the student clicking through to a create-new-note dialog
  * for a lecture they never wrote.
  */
-function withSourceLinks(
-  doc: NoteDoc,
-  sources: Pick<Note, 'id' | 'title'>[],
-): NoteDoc {
+function withSourceLinks(doc: NoteDoc, sources: Pick<Note, 'id' | 'title'>[]): NoteDoc {
   const links = sources.map((note) => ({
     type: 'listItem',
     content: [

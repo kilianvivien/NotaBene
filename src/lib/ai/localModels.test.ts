@@ -102,12 +102,12 @@ describe('detectLocalModels', () => {
       '/v1/models': { data: [{ id: 'qwen3:8b' }, { id: 'llama3.2:latest' }] },
     });
 
-    await expect(
-      detectLocalModels(ollama, 'http://localhost:11434/v1'),
-    ).resolves.toEqual({
-      loaded: ['qwen3:8b'],
-      available: ['qwen3:8b', 'llama3.2:latest'],
-    });
+    await expect(detectLocalModels(ollama, 'http://localhost:11434/v1')).resolves.toEqual(
+      {
+        loaded: ['qwen3:8b'],
+        available: ['qwen3:8b', 'llama3.2:latest'],
+      },
+    );
   });
 
   it('falls back to the OpenAI listing when the native route is missing', async () => {
@@ -123,9 +123,10 @@ describe('detectLocalModels', () => {
   it("reads Apple's single system model from its OpenAI listing", async () => {
     const spy = serve({ '/v1/models': { data: [{ id: 'system', owned_by: 'Apple' }] } });
 
-    await expect(
-      detectLocalModels(apple, 'http://127.0.0.1:1976/v1'),
-    ).resolves.toEqual({ loaded: ['system'], available: ['system'] });
+    await expect(detectLocalModels(apple, 'http://127.0.0.1:1976/v1')).resolves.toEqual({
+      loaded: ['system'],
+      available: ['system'],
+    });
     expect(spy).toHaveBeenCalledTimes(1);
   });
 

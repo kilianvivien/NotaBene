@@ -14,9 +14,7 @@ export const browserDialogAdapter: DialogAdapter = {
       input.addEventListener(
         'change',
         () =>
-          resolve(
-            Array.from(input.files ?? []).map((file) => URL.createObjectURL(file)),
-          ),
+          resolve(Array.from(input.files ?? []).map((file) => URL.createObjectURL(file))),
         { once: true },
       );
       input.addEventListener('cancel', () => resolve([]), { once: true });

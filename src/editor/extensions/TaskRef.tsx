@@ -20,7 +20,9 @@ import { cn } from '@/lib/utils/cn';
 function TaskRefView({ node }: NodeViewProps) {
   const taskId = String(node.attrs.taskId ?? '');
   const fallback = String(node.attrs.label ?? '');
-  const task = useLibraryStore((state) => state.tasks.find((entry) => entry.id === taskId));
+  const task = useLibraryStore((state) =>
+    state.tasks.find((entry) => entry.id === taskId),
+  );
   const openTasksView = useUiStore((state) => state.openTasksView);
 
   const done = task?.status === 'done';

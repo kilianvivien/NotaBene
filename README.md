@@ -126,7 +126,7 @@ Everything else is in the [2.0.0 release notes](https://github.com/kilianvivien/
 | **Slides beside you**   | ⌥⌘Y docks an attached PDF next to the editor; ⌥⌘[ and ⌥⌘] turn the pages while you type. Each paragraph remembers its slide, and the slides follow the recording on replay. |
 | **Transcription** ⇧⌥⌘R  | Turn a recording into text, in the note or as a linked note. Each paragraph plays its audio, and uncertain words are highlighted for review.                                |
 | **Lecture review** ⇧⌥⌘A | Compare your notes with what was said: points you missed, moments the lecturer stressed, and work announced. You accept or skip each one; it only ever adds to your notes.  |
-| **Live dictation** ⇧⌥⌘S | Speak and the words appear at the caret, through Mistral's Voxtral 3.1 with your own key. Start it from the menu beside the microphone. No audio is kept.                     |
+| **Live dictation** ⇧⌥⌘S | Speak and the words appear at the caret, through Mistral's Voxtral 3.1 with your own key. Start it from the menu beside the microphone. No audio is kept.                   |
 
 Transcription runs on your Mac with Apple's speech recognition (macOS 26 or
 newer). Mistral Voxtral 3.1 and Albert API are optional hosted engines, used

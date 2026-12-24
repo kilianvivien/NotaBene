@@ -65,8 +65,8 @@ describe('recording settings', () => {
 
   it('keeps live text off unless it was explicitly turned on (1.6)', () => {
     const live = (value: unknown) =>
-      migrateSettings({ recording: { transcription: { live: value } } } as never).recording
-        .transcription.live;
+      migrateSettings({ recording: { transcription: { live: value } } } as never)
+        .recording.transcription.live;
     expect(live(undefined)).toBe(false);
     expect(live('yes')).toBe(false);
     expect(live(1)).toBe(false);

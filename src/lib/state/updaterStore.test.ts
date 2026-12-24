@@ -71,7 +71,9 @@ describe('updater store', () => {
 
   it('reports up to date and a failed check without leaving an offer', async () => {
     mocks.check.mockResolvedValue(null);
-    await expect(useUpdaterStore.getState().check()).resolves.toEqual({ kind: 'current' });
+    await expect(useUpdaterStore.getState().check()).resolves.toEqual({
+      kind: 'current',
+    });
 
     mocks.check.mockRejectedValue(new UpdaterUnavailableError('network', 'offline'));
     await expect(useUpdaterStore.getState().check()).resolves.toEqual({
@@ -107,7 +109,10 @@ describe('updater store', () => {
     );
     await useUpdaterStore.getState().check();
     await useUpdaterStore.getState().install();
-    expect(useUpdaterStore.getState()).toMatchObject({ phase: 'error', error: 'signature' });
+    expect(useUpdaterStore.getState()).toMatchObject({
+      phase: 'error',
+      error: 'signature',
+    });
   });
 
   it('remembers a skipped version in settings', async () => {

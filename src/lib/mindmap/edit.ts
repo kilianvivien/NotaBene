@@ -16,7 +16,9 @@ export function mindMapOutline(map: MindMap): string {
     seen.add(id);
     const node = byId.get(id);
     if (!node) return;
-    lines.push(`${'  '.repeat(depth)}- ${node.label}${node.note ? ` — ${node.note}` : ''}`);
+    lines.push(
+      `${'  '.repeat(depth)}- ${node.label}${node.note ? ` — ${node.note}` : ''}`,
+    );
     for (const child of children.get(id) ?? []) visit(child, depth + 1);
   };
   visit(root.id, 0);

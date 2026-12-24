@@ -133,7 +133,10 @@ export interface ChangesetSummary {
  * notes, so a note tagged twice by two calls is one note.
  */
 export function summarizeChangeset(calls: readonly StagedCall[]): ChangesetSummary {
-  const moves = new Map<string, { courseId: string | null; sectionId: string | null; notes: Set<string> }>();
+  const moves = new Map<
+    string,
+    { courseId: string | null; sectionId: string | null; notes: Set<string> }
+  >();
   const added = new Map<string, Set<string>>();
   const removed = new Map<string, Set<string>>();
   const archived = new Set<string>();
@@ -177,7 +180,11 @@ export function summarizeChangeset(calls: readonly StagedCall[]): ChangesetSumma
   return {
     notes: changesetNoteIds(calls).length,
     moves: [...moves.values()]
-      .map(({ courseId, sectionId, notes }) => ({ courseId, sectionId, count: notes.size }))
+      .map(({ courseId, sectionId, notes }) => ({
+        courseId,
+        sectionId,
+        count: notes.size,
+      }))
       .sort((a, b) => b.count - a.count),
     tagsAdded: [...added].map(([name, notes]) => ({ name, count: notes.size })),
     tagsRemoved: [...removed].map(([tagId, notes]) => ({ tagId, count: notes.size })),

@@ -74,7 +74,10 @@ export function applySelectionText(
  * edges, so a quoted or dash-led word comes back without its punctuation.
  * Code is left alone: a click there means a caret, not a token.
  */
-export function wordRangeAt(doc: PmNode, pos: number): { from: number; to: number } | null {
+export function wordRangeAt(
+  doc: PmNode,
+  pos: number,
+): { from: number; to: number } | null {
   const $pos = doc.resolve(pos);
   const parent = $pos.parent;
   if (!parent.isTextblock || parent.type.spec.code) return null;

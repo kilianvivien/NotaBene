@@ -15,7 +15,8 @@ export const WikiLink = Node.create({
       },
       title: {
         default: '',
-        parseHTML: (element) => element.getAttribute('data-title') ?? element.textContent ?? '',
+        parseHTML: (element) =>
+          element.getAttribute('data-title') ?? element.textContent ?? '',
       },
       /**
        * What the link reads as, when that is not the title — an Obsidian

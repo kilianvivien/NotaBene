@@ -103,7 +103,8 @@ describe('ask threads', () => {
       droppedCount: 3,
     });
 
-    const thread = useAiStore.getState().threads['note-1']?.[threadKey('note', 'library')];
+    const thread =
+      useAiStore.getState().threads['note-1']?.[threadKey('note', 'library')];
     expect(thread?.turns[0]?.sources).toEqual([
       { noteId: 'other', title: 'Other', truncated: true, score: 0.42 },
     ]);

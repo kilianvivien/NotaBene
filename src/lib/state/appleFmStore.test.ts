@@ -3,10 +3,7 @@ import { appleFm, DEFAULT_SETTINGS, type AppSettings } from '@/lib/adapters';
 import { configuredPort, useAppleFmStore } from './appleFmStore';
 import { useSettingsStore } from './settingsStore';
 
-function settingsWithApple(
-  enabled: boolean,
-  baseUrl: string | null = null,
-): AppSettings {
+function settingsWithApple(enabled: boolean, baseUrl: string | null = null): AppSettings {
   return {
     ...structuredClone(DEFAULT_SETTINGS),
     aiProviders: {

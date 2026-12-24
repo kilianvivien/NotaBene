@@ -37,7 +37,9 @@ describe('groupFor', () => {
   });
 
   it('files a completed task under Done however overdue it was', () => {
-    expect(groupFor(task({ title: 'a', dueAt: at(1), status: 'done' }), now)).toBe('done');
+    expect(groupFor(task({ title: 'a', dueAt: at(1), status: 'done' }), now)).toBe(
+      'done',
+    );
   });
 });
 

@@ -165,7 +165,8 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
     const { version } = get();
     void get().update?.dispose();
     set({ phase: 'idle', ...CLEARED });
-    if (version) await useSettingsStore.getState().update({ skippedUpdateVersion: version });
+    if (version)
+      await useSettingsStore.getState().update({ skippedUpdateVersion: version });
   },
 
   later() {

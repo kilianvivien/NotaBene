@@ -1,9 +1,5 @@
 export type AppleFmModelState =
-  | 'available'
-  | 'not_eligible'
-  | 'intelligence_off'
-  | 'not_ready'
-  | 'unknown';
+  'available' | 'not_eligible' | 'intelligence_off' | 'not_ready' | 'unknown';
 
 export interface AppleFmPreflight {
   installed: boolean;

@@ -52,7 +52,13 @@ export function pcmFromWav(bytes) {
         bits: view.getUint16(offset + 22, true),
       };
     } else if (id === 'data') {
-      if (!format || format.encoding !== 1 || format.channels !== 1 || format.rate !== 16_000 || format.bits !== 16) {
+      if (
+        !format ||
+        format.encoding !== 1 ||
+        format.channels !== 1 ||
+        format.rate !== 16_000 ||
+        format.bits !== 16
+      ) {
         throw new Error(
           'needs 16 kHz mono 16-bit PCM: afconvert -f WAVE -d LEI16@16000 -c 1 in.m4a out.wav',
         );

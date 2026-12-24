@@ -31,7 +31,12 @@ describe('deriveKeywords', () => {
   it('splits on punctuation the way the index does', () => {
     // `unicode61` would index these as separate tokens, so a term kept whole
     // here could never match anything.
-    expect(deriveKeywords('half-life of carbon-14')).toEqual(['half', 'life', 'carbon', '14']);
+    expect(deriveKeywords('half-life of carbon-14')).toEqual([
+      'half',
+      'life',
+      'carbon',
+      '14',
+    ]);
   });
 
   it('deduplicates and caps', () => {
@@ -48,9 +53,7 @@ describe('deriveKeywords', () => {
 describe('deriveTurnKeywords', () => {
   it('carries the previous question forward when this one says nothing', () => {
     expect(
-      deriveTurnKeywords('why does that follow?', [
-        'explain the spectral theorem',
-      ]),
+      deriveTurnKeywords('why does that follow?', ['explain the spectral theorem']),
       // "follow" is a content word and survives; it is simply not enough on
       // its own to retrieve on.
     ).toEqual(['follow', 'spectral', 'theorem']);

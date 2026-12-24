@@ -40,12 +40,8 @@ export function normalizeVoxtralSpeechText(text: string, locale = 'en'): string 
     .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
     .replace(/[\u2028\u2029]/g, '\n')
     .replace(/[‐‑‒–—―−]/g, '-')
-    .replace(
-      /(-?\d+(?:[.,]\d+)?)\s*°\s*C\b/gi,
-      (_, value: string) =>
-        language === 'fr'
-          ? `${value} degrés Celsius`
-          : `${value} degrees Celsius`,
+    .replace(/(-?\d+(?:[.,]\d+)?)\s*°\s*C\b/gi, (_, value: string) =>
+      language === 'fr' ? `${value} degrés Celsius` : `${value} degrees Celsius`,
     );
   const normalized = normalizeSpeechText(visible, locale)
     .replace(/\.{3,}/g, '…')

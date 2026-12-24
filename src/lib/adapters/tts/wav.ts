@@ -23,7 +23,9 @@ export function decodeNativeWav(
   expected?: { sampleRateHz: number; channels: 1 | 2; bitsPerSample: number },
 ): TtsSegmentResult {
   if (segment.mime !== 'audio/wav') {
-    throw new Error('TTS_AUDIO_INVALID: The speech engine returned an unexpected format.');
+    throw new Error(
+      'TTS_AUDIO_INVALID: The speech engine returned an unexpected format.',
+    );
   }
   const bytes = decodeBase64(segment.data);
   if (

@@ -31,9 +31,9 @@ describe('reading a model response as JSON', () => {
   });
 
   it('finds the answer under a fence, whatever the fence claims to be', () => {
-    expect(parseModelJson(Simple, '```json\n{"title":"T","markdown":"b"}\n```').title).toBe(
-      'T',
-    );
+    expect(
+      parseModelJson(Simple, '```json\n{"title":"T","markdown":"b"}\n```').title,
+    ).toBe('T');
     expect(parseModelJson(Simple, '```\n{"title":"T","markdown":"b"}\n```').title).toBe(
       'T',
     );
@@ -79,9 +79,9 @@ describe('reading a model response as JSON', () => {
     ).toThrow(/did not return JSON/);
     // Valid JSON of the wrong shape is still the wrong shape: repairing
     // punctuation must never turn into repairing content.
-    expect(() =>
-      parseModelJson(AiSynthesisResponseSchema, '{"title": "T"}'),
-    ).toThrow(/did not match the expected shape/);
+    expect(() => parseModelJson(AiSynthesisResponseSchema, '{"title": "T"}')).toThrow(
+      /did not match the expected shape/,
+    );
   });
 
   it('carries the raw text on failure, so the user can be shown it', () => {

@@ -60,24 +60,23 @@ export function fail<T>(
   details?: unknown,
 ): CommandResult<T> {
   if (!i18n.language.startsWith('fr')) return { ok: false, code, message, details };
-  const translated =
-    /cancelled|canceled/i.test(message)
-      ? i18n.t('error.cancelled')
-      : /^no note |open a note/i.test(message)
-        ? i18n.t('error.noteRequired')
-        : /^no course /i.test(message)
-          ? i18n.t('error.courseMissing')
-          : /^no section /i.test(message)
-            ? i18n.t('error.sectionMissing')
-            : /^no snapshot /i.test(message)
-              ? i18n.t('error.snapshotMissing')
-              : /^no task /i.test(message)
-                ? i18n.t('error.taskMissing')
-                : /nothing|empty|choose|invalid|required/i.test(message)
-                  ? i18n.t('error.invalidInput')
-                  : /phase [A-Z]/i.test(message)
-                    ? i18n.t('error.notAvailable')
-                    : message;
+  const translated = /cancelled|canceled/i.test(message)
+    ? i18n.t('error.cancelled')
+    : /^no note |open a note/i.test(message)
+      ? i18n.t('error.noteRequired')
+      : /^no course /i.test(message)
+        ? i18n.t('error.courseMissing')
+        : /^no section /i.test(message)
+          ? i18n.t('error.sectionMissing')
+          : /^no snapshot /i.test(message)
+            ? i18n.t('error.snapshotMissing')
+            : /^no task /i.test(message)
+              ? i18n.t('error.taskMissing')
+              : /nothing|empty|choose|invalid|required/i.test(message)
+                ? i18n.t('error.invalidInput')
+                : /phase [A-Z]/i.test(message)
+                  ? i18n.t('error.notAvailable')
+                  : message;
   return { ok: false, code, message: translated, details };
 }
 

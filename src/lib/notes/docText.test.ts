@@ -39,9 +39,7 @@ describe('docHasFeature', () => {
   it('finds nested nodes', () => {
     const nested: NoteDoc = {
       type: 'doc',
-      content: [
-        { type: 'callout', content: [{ type: 'table', content: [] }] },
-      ],
+      content: [{ type: 'callout', content: [{ type: 'table', content: [] }] }],
     };
     expect(docHasFeature(nested, 'table')).toBe(true);
     expect(docHasFeature(nested, 'drawing')).toBe(false);

@@ -21,15 +21,7 @@
  * attribute on a document node, and a document can arrive from a backup file —
  * an `<img>` is the boundary that makes an SVG a picture and not a script.
  */
-import {
-  FileImage,
-  FilePlus2,
-  FileText,
-  Maximize2,
-  Minus,
-  Plus,
-  X,
-} from 'lucide-react';
+import { FileImage, FilePlus2, FileText, Maximize2, Minus, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';

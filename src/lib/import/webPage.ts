@@ -71,13 +71,15 @@ function absolutise(root: Element, base: string): void {
 
 /** Collapse the runs of blank lines that page markup tends to leave behind. */
 function tidy(markdown: string): string {
-  return markdown
-    // Non-breaking spaces, written as an escape: page markup is full of them,
-    // and a literal one here is invisible to the next reader.
-    .replace(/\u00a0/g, ' ')
-    .replace(/[ \t]+$/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return (
+    markdown
+      // Non-breaking spaces, written as an escape: page markup is full of them,
+      // and a literal one here is invisible to the next reader.
+      .replace(/\u00a0/g, ' ')
+      .replace(/[ \t]+$/gm, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 }
 
 function fallbackTitle(url: string): string {
@@ -158,9 +160,15 @@ export function extractPage(html: string, url: string): ExtractedPage {
  * and it has to survive being turned into a note, which means it belongs in the
  * Markdown rather than in chrome around it.
  */
-export function snapshotMarkdown(page: ExtractedPage, url: string, fetchedAt: string): string {
+export function snapshotMarkdown(
+  page: ExtractedPage,
+  url: string,
+  fetchedAt: string,
+): string {
   const stamp = new Date(fetchedAt);
-  const when = Number.isNaN(stamp.getTime()) ? fetchedAt : stamp.toISOString().slice(0, 10);
+  const when = Number.isNaN(stamp.getTime())
+    ? fetchedAt
+    : stamp.toISOString().slice(0, 10);
   const credit = [page.byline, page.siteName].filter(Boolean).join(' · ');
 
   return [

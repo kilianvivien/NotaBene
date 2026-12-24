@@ -314,7 +314,7 @@ Phase L notes worth knowing before touching it:
 
 - Schema v9 added `notes.import_key` (`{source}:{key}` — a path for a folder,
   Notion's page id), `notes.imported_at`, and `tasks.import_key` for the
-  coming `.ics` import. `createdAt` keeps the *source file's* date;
+  coming `.ics` import. `createdAt` keeps the _source file's_ date;
   `importedAt` is when NotaBene wrote it, and `updatedAt > importedAt` is how
   a re-import knows a note was edited here since.
 - `src-tauri/src/folder_import.rs` is a security boundary like `web.rs`: it
@@ -327,7 +327,7 @@ Phase L notes worth knowing before touching it:
   an in-batch link carries its target's id before either note exists.
   `applySourceImportCommand` only executes the plan.
 - Foreign Markdown is parsed with `markdownToDoc(md, { wikiLinks: 'obsidian',
-  resolveWikiLink })`; the default dialect stays NotaBene's `[[Title|id]]`.
+resolveWikiLink })`; the default dialect stays NotaBene's `[[Title|id]]`.
   An alias is the node's `label` attr — presentation only; Markdown export
   drops it (`docs/export-fidelity.md`).
 - `createNotesCommand` takes `BatchNoteInput` (id, importKey, importedAt,
@@ -359,8 +359,8 @@ Phase L notes worth knowing before touching it:
   stay a subset of what the handler accepts. Measure with `pnpm eval:agent`
   on more than one model before and after changing a tool's shape.
 - Reasoning levels per model live in `MISTRAL_REASONING` (`budgets.ts`),
-  probed, because an unsupported level is a 400. Settings' *Automatic /
-  Light / Thorough* map through these tables. A truncated agent turn is
+  probed, because an unsupported level is a 400. Settings' _Automatic /
+  Light / Thorough_ map through these tables. A truncated agent turn is
   retried once at the lightest level, or with twice the room.
   `GEMINI_REASONING` holds Gemini Helium's levels, taken from Google's
   notes rather than a probe. They go out as `thinkingConfig.thinkingLevel`
@@ -404,10 +404,10 @@ Agent tier 2 notes (1.3, plan §3.2 items 5–9) worth knowing before touching i
 
 - The study-feature tools (`generate_flashcards`, `synthesize_notes`,
   `visualize_note`, `define`) call the same commands as the dialogs, passing
-  the *tool's* `CommandContext` through (`StudyWrite` in `studyCommands.ts`),
+  the _tool's_ `CommandContext` through (`StudyWrite` in `studyCommands.ts`),
   so a write carries the run id and whole-run undo finds it. Their model cost
   reaches the run through `context.onModelUsage`, and `modelCallFits` refuses
-  one that would not fit the ceiling *before* paying for it. Over MCP they
+  one that would not fit the ceiling _before_ paying for it. Over MCP they
   need write access, because they spend the student's key.
 - A run whose plan uses `organize`, `manage_tags`, `archive_notes` or
   `trash_notes` stages those writes in `run.changeset` (`agentChangeset.ts`)
@@ -475,14 +475,14 @@ Transcription notes (phase N, plan §10.3) worth knowing before touching it:
   under 0.5 become review highlights.
 - The lecture's vocabulary (`src/lib/transcript/vocabulary.ts`: accepted
   course terms, the lecture note's own words, the course harvest; never a
-  rejected term) goes to the engine as hints, then respells *doubtful* words
+  rejected term) goes to the engine as hints, then respells _doubtful_ words
   that are near misses (≤ 25 % edits, not an inflection, two words may merge
   into one term). Corrected words stay highlighted. Confident words are
-  never touched. Both are behind *Use course vocabulary*.
+  never touched. Both are behind _Use course vocabulary_.
 - Recording level: automatic level is NotaBene's leveller in the capture
   graph (`mediaRecorderAdapter.ts`), never `autoGainControl`, which ramped
   from near silence over the first seconds of a real recording.
-- A new transcript note anchors to a *copy* of the attachment whose id is
+- A new transcript note anchors to a _copy_ of the attachment whose id is
   minted before the note exists (`copyAttachmentCommand(…, id)`); the lecture
   and transcript are matched by backlink + shared `assetId`, never by
   attachment id. Appending anchors to the attachment already there.
@@ -529,19 +529,19 @@ Graph view notes (phase O, plan §5) worth knowing before touching it:
   a dot's size is the note's length (`GraphNode.size`, then its links), a
   small library gets more room per note (`spreadFor`) and every note its
   name, and a strip above the stage says nothing is linked yet, counts the
-  mentions it found unasked, and offers *Suggest links*.
+  mentions it found unasked, and offers _Suggest links_.
 - Two AI features do run in the graph, both writing nothing by themselves:
-  the card's *Quick summary* (Ask at note scope with the question already
-  asked; shown in the card, saved nowhere) and *Suggest links*
+  the card's _Quick summary_ (Ask at note scope with the question already
+  asked; shown in the card, saved nowhere) and _Suggest links_
   (`suggestLinksCommand` → `requestLinkSuggestions`). The model names notes
   by position in the list it was shown, never by id, and anything that does
   not map back to two different, unlinked notes is dropped. Accepting one is
   `acceptSuggestedLinkCommand`: a "See also" line at the foot of the note,
   `source: 'ai'`. These suggestions remain separate from local embeddings.
 - AI in the graph is otherwise three hand-offs:
-  *Synthesise* (the note and its links go to `SynthesisDialog` through
-  `uiStore.aiSources`), *Ask* (opens the note with Ask's `linked` scope), and
-  *Link them with the agent* (drafts a task into `uiStore.agentDraft`; the
+  _Synthesise_ (the note and its links go to `SynthesisDialog` through
+  `uiStore.aiSources`), _Ask_ (opens the note with Ask's `linked` scope), and
+  _Link them with the agent_ (drafts a task into `uiStore.agentDraft`; the
   student still asks for the plan). Each button is absent when no provider
   can serve it — the graph is complete without AI.
 - `linked` is an `AskScope`, but only Ask offers it. The agent shares the
@@ -556,22 +556,22 @@ Graph view notes (phase O, plan §5) worth knowing before touching it:
 - `linkMentionCommand` only replaces a mention that sits inside one text node,
   and never inside code or a web link. It refuses the rest (`not_supported`)
   rather than guessing at marks.
-- *Close in meaning* (`store/src/db/semantic/neighbours.rs`,
+- _Close in meaning_ (`store/src/db/semantic/neighbours.rs`,
   `library_meaning_graph`) compares one vector per note, its passage 0 —
   the excerpt Related notes scores — within one language, never linked
   pairs or transcripts. The cut-off is relative to the library (mean +
   1.5σ, top three per note, at most 8,000 pairs), never an absolute
   floor: query and note scales differ by language. Two streaming passes;
   never hold a score per pair. A separate opt-in read beside the graph,
-  `null` without a sentence model; the view says that, and *still reading*,
+  `null` without a sentence model; the view says that, and _still reading_,
   in words. Its curves are drawn, not layout forces (`meaningLinks`), and
-  are not AI suggestions: *Link* on the card writes `source: 'user'`.
+  are not AI suggestions: _Link_ on the card writes `source: 'user'`.
 
 Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 
 - Schema v10: `courses.meetings_json` (the timetable), `courses.lecture_recording`
   (`ask`/`always`/`never`), `courses.lecture_notify`, and `notes.lecture_key`.
-  All three legs moved together; a v9 library reads as no timetable, *ask*, off.
+  All three legs moved together; a v9 library reads as no timetable, _ask_, off.
 - A meeting is a **dated session by default** (`from === until`); a weekly
   series is the exception. That came from a real school export (one event per
   session, course in `CATEGORIES`, title in `SUMMARY`, re-imported weekly), not
@@ -591,7 +591,7 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   ever **inserts** into the student's note and marks only the transcript.
   Positions go to the model and back; anything kept is a `UnitLocator`, found
   again at write time, and skipped when it is gone — never guessed.
-- An appended transcript is recognised by its heading (either locale) *and*
+- An appended transcript is recognised by its heading (either locale) _and_
   its unanchored provenance line. Change what `writeTranscript` writes and
   `transcriptSections` / `isTranscriptNote` change with it;
   `reviewCommands.test.ts` runs the real transcriber to hold that.
@@ -625,7 +625,7 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
 - Regenerate the document type fixture from `src-tauri` with
   `NB_GENERATE_DOC_TYPES=1 cargo test -p notabene-core generated_document_types`.
   The contract test checks both directions against Zod. Zod remains authoritative.
-- *Hybrid search* keeps text paging and counts independent of the local
+- _Hybrid search_ keeps text paging and counts independent of the local
   index. The interactive list appends meaning matches after its last text
   page. Palette suggestions and MCP `search_notes` with `semantic: true`
   fill unused slots. `store/src/db/semantic/search.rs` reuses note filters
@@ -650,7 +650,7 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   Cite only retained blocks. No PDF text is sent. Without a named passage,
   an unheaded note is never sliced. `note` and `linked` never ask the
   reader.
-- *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
+- _Related notes_ (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
   sentence embeddings (bounded excerpts over stdin, no downloads).
   Schema v13 keeps derived vectors in `store/src/db/semantic.rs`, outside
@@ -668,7 +668,7 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   runs FTS5 and the memory adapter approximates it for browser tests.
   The labelled corpus is `related/fixtures.ts`; never tune
   on the `held` half. Run `cargo test --lib semantic_related_development --
-  --ignored --nocapture` in `src-tauri` for the offline development comparison.
+--ignored --nocapture` in `src-tauri` for the offline development comparison.
 - A large untrusted value goes through `overBounds` (`schema/bounds.ts`) before
   Zod: Zod walks every element, and 4.6.6 would too for unbounded arrays. A new
   boundary needs the check. Tool calls get it in `executeToolHandler` and, for
@@ -697,7 +697,7 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   The rules are `lib/pdf/annotationMerge.ts` and only there: edited here
   (`updatedAt > importedAt`) wins, a key with no highlight is a deletion that
   stays deleted, and a second read of the same file writes nothing. A key the
-  *file* dropped is released, or one wrong copy would lose it for good. A
+  _file_ dropped is released, or one wrong copy would lose it for good. A
   replacement is read before it is stored, and every highlight write goes
   through `updatePdfAnnotationsCommand` (a change to the current list, never
   the caller's copy of it). Text under a mark is cut by real glyph widths. Test the
@@ -719,7 +719,7 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   only when picked — never in the tool guide or a definition. It makes no
   planning call; `planNeedsReview` still decides the gate. `run.skill` names
   the run in the panel, because `run.instruction` is the English procedure.
-  The review is not a tool: *After the lecture* ends on a button, not a call.
+  The review is not a tool: _After the lecture_ ends on a button, not a call.
 - `PlanProgress` ticks a step when every tool it promised has succeeded — the
   completion audit's own test. Keep the two the same.
 - Ask and the agent are one surface with two modes, built from
@@ -783,10 +783,10 @@ microphone checks and battery spike) worth knowing before touching it:
   `done`. It stops reading when it is 30 s behind `volatileRange`: the
   analyzer itself buffers without bound, so nothing else is backpressure.
   `asr/live.rs` owns the child: bounded queue (128 frames of ≤ 64,000 bytes),
-  idle, start, write and drain deadlines (drain runs from the *request* to
+  idle, start, write and drain deadlines (drain runs from the _request_ to
   stop, which a helper that stopped reading cannot delay), kill on cancel and quit, and every line is
   rebuilt by `checked_event` before it is used. Each final is appended to
-  `recordings/{id}.transcript.jsonl` and flushed *before* it is shown, and
+  `recordings/{id}.transcript.jsonl` and flushed _before_ it is shown, and
   so are the undecided words every 2 s, because a final can be a minute in
   coming. At Stop the file, not the channel, is what the note is written from.
   Its first line names the note and locale, so text whose audio was kept but
@@ -802,7 +802,7 @@ microphone checks and battery spike) worth knowing before touching it:
 - The feed buffers until the helper is up so the helper's zero is the
   encoder's; any failure ends live text only (`ASR_LIVE_*`, translated as
   `liveTranscript.failure.*`). No restart, no hosted fallback, no
-  *Automatic* language, and dictation excludes it on both sides.
+  _Automatic_ language, and dictation excludes it on both sides.
 - At Stop the finals go through `writeLiveTranscriptCommand` — the batch
   writer, paragraphs, vocabulary pass and highlights. The strip never takes
   the caret (prevented mousedown). `e2e/live-transcript.spec.ts` fakes the

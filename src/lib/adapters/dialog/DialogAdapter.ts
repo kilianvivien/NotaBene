@@ -19,5 +19,8 @@ export interface DialogAdapter {
     defaultPath?: string;
     filters?: FileFilter[];
   }): Promise<string | null>;
-  confirm(message: string, options?: { title?: string; danger?: boolean }): Promise<boolean>;
+  confirm(
+    message: string,
+    options?: { title?: string; danger?: boolean },
+  ): Promise<boolean>;
 }

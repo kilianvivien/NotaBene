@@ -7,13 +7,7 @@
  */
 import type { Task } from '@/lib/schema';
 
-export type TaskGroupId =
-  | 'overdue'
-  | 'today'
-  | 'week'
-  | 'later'
-  | 'noDate'
-  | 'done';
+export type TaskGroupId = 'overdue' | 'today' | 'week' | 'later' | 'noDate' | 'done';
 
 export const TASK_GROUP_LABELS: Record<TaskGroupId, string> = {
   overdue: 'tasks.groupOverdue',

@@ -8,14 +8,23 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 const { tauriAssetAdapter } = await import('./tauriAssetAdapter');
 const ID = 'a'.repeat(64);
-const asset = { id: ID, mime: 'image/png', bytes: 3, width: null, height: null, createdAt: '' };
+const asset = {
+  id: ID,
+  mime: 'image/png',
+  bytes: 3,
+  width: null,
+  height: null,
+  createdAt: '',
+};
 
 describe('tauriAssetAdapter', () => {
   beforeEach(() => invoke.mockReset());
 
   it('sends raw bytes with the MIME type in a header, never base64', async () => {
     invoke.mockResolvedValue(asset);
-    await tauriAssetAdapter.put(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    await tauriAssetAdapter.put(
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+    );
     const [command, body, options] = invoke.mock.calls[0] as [string, unknown, unknown];
     expect(command).toBe('assets_put');
     expect(body).toBeInstanceOf(ArrayBuffer);

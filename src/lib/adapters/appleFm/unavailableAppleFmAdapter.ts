@@ -11,13 +11,17 @@ export const unavailableAppleFmAdapter: AppleFmAdapter = {
     };
   },
   async start() {
-    throw new Error('Apple Foundation Models require the NotaBene desktop app on macOS 27');
+    throw new Error(
+      'Apple Foundation Models require the NotaBene desktop app on macOS 27',
+    );
   },
   async stop() {},
   async status() {
     return { running: false, port: null, managed: false, error: null };
   },
   async countTokens() {
-    throw new Error('Apple Foundation Models require the NotaBene desktop app on macOS 27');
+    throw new Error(
+      'Apple Foundation Models require the NotaBene desktop app on macOS 27',
+    );
   },
 };
