@@ -16,7 +16,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassButton, GlassSelect } from '@/components/glass';
 import { AgentPanel } from '@/app/ai/AgentPanel';
@@ -52,6 +52,7 @@ import { useUiStore } from '@/lib/state/uiStore';
 import { formatTimestamp } from '@/lib/utils/timestamp';
 import { parseImportKey } from '@/lib/import/provenance';
 import { NoteTasksPanel } from '@/app/tasks/NoteTasksPanel';
+import { useSettledDoc } from './useSettledDoc';
 import { TaskInspector } from '@/app/tasks/TaskInspector';
 import { ReviewPanel } from '@/app/recording/ReviewPanel';
 import { useReviewStore } from '@/lib/state/reviewStore';
@@ -467,6 +468,8 @@ function InfoPanel({
   // CollapsiblePane stays mounted even when the inspector is hidden.
   const visible = useUiStore((state) => state.inspectorVisible);
   const revision = useAttachmentStore((state) => state.revision);
+  const settled = useSettledDoc(note) ?? note.doc;
+  const words = useMemo(() => docStats(settled).words, [settled]);
   const [versionCount, setVersionCount] = useState<number>();
   const [attachmentCount, setAttachmentCount] = useState<number>();
   const [backlinkCount, setBacklinkCount] = useState<number>();
@@ -592,7 +595,7 @@ function InfoPanel({
         </div>
         <div>
           <dt>{t('inspector.wordCount')}</dt>
-          <dd className="tabular-nums">{docStats(note.doc).words}</dd>
+          <dd className="tabular-nums">{words}</dd>
         </div>
         {provenance && (
           <div>

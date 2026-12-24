@@ -127,6 +127,15 @@ export async function searchNotesCommand(
   }
 }
 
+/** Fewer than this is the note just edited, on its way in within seconds. */
+const UNREAD_WORTH_SAYING = 5;
+
+/** How many notes a search by meaning is still missing, or 0. */
+export async function meaningUnreadCommand(): Promise<number> {
+  const unread = await library.meaningUnread?.().catch(() => null);
+  return unread && unread >= UNREAD_WORTH_SAYING ? unread : 0;
+}
+
 /**
  * A search that found nothing, respelled with words the library holds, or
  * `null`. Offered, never applied: only one that finds something is worth

@@ -540,6 +540,8 @@
     "moveErrorNewer": "A newer version of NotaBene saved the library in that folder. Update NotaBene before using it."
   },
   "search": {
+    "stillReading_one": "{{count}} note is still being read. Matches by meaning are incomplete.",
+    "stillReading_other": "{{count}} notes are still being read. Matches by meaning are incomplete.",
     "didYouMean": "Did you mean “{{query}}”?",
     "placeholder": "Search notes or commands",
     "scopeAll": "Everywhere",

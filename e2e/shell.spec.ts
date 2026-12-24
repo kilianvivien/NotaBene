@@ -107,3 +107,39 @@ test('keyboard undo and redo cross the note title and body after autosave', asyn
   await title.press('Control+y');
   await expect(body).toHaveText('Second edit');
 });
+
+test('the word count follows the typing, and changes at once with the note', async ({
+  page,
+}) => {
+  await openApp(page, 'empty');
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { createNoteCommand } = await load('/src/lib/commands/index.ts');
+    const { useUiStore } = await load('/src/lib/state/uiStore.ts');
+    const { useEditorStore } = await load('/src/lib/state/editorStore.ts');
+    const note = (title: string, text: string) =>
+      createNoteCommand({
+        title,
+        doc: {
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+        },
+      });
+    await note('Other', 'one two three four five six seven');
+    const first = await note('First', 'one two');
+    useUiStore.getState().selectNote(first.value.id);
+    await useEditorStore.getState().openNote(first.value.id);
+    useUiStore.getState().setInspectorTab('info');
+  });
+  const words = page
+    .getByRole('complementary', { name: 'Details' })
+    .locator('dt', { hasText: 'Words' })
+    .locator('xpath=following-sibling::dd[1]');
+  await expect(words).toHaveText('2');
+  await page.locator('.nb-prosemirror p').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' three four');
+  await expect(words).toHaveText('4');
+  await page.locator('.nb-note-rows').getByText('Other').click();
+  await expect(words).toHaveText('7');
+});

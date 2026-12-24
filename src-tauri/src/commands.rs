@@ -214,6 +214,14 @@ pub fn library_resolve_wiki_title(
     notes::resolve_wiki_title(&store, &title)
 }
 
+#[tauri::command]
+pub async fn library_meaning_unread(store: State<'_, Store>) -> DbResult<Option<u32>> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || crate::semantic::unread(&store))
+        .await
+        .map_err(|error| DbError::Other(error.to_string()))
+}
+
 /// For each searched word the library does not hold, the closest one it does.
 #[tauri::command]
 pub async fn library_suggest_words(

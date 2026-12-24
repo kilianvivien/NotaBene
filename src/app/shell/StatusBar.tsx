@@ -1,4 +1,5 @@
 import { Bot, Lock } from 'lucide-react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
@@ -7,6 +8,7 @@ import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { writingProgress } from '@/lib/longForm/outline';
 import { RecordingStatus } from '@/app/recording/RecordingControls';
 import { TranscriptionStatus } from '@/app/recording/TranscriptionStatus';
+import { useSettledDoc } from './useSettledDoc';
 import { UpdateStatus } from './UpdateStatus';
 
 /**
@@ -52,7 +54,8 @@ export function StatusBar() {
   const shownNote = showingTask ? null : note;
   // In concentration mode the focus dock carries the sitting's figures and
   // the writing target, beside the tools for the page.
-  const target = shownNote && !focusMode ? writingProgress(shownNote.doc) : null;
+  const doc = useSettledDoc(focusMode ? null : shownNote);
+  const target = useMemo(() => doc && writingProgress(doc), [doc]);
 
   return (
     <>

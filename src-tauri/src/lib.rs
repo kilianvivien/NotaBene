@@ -230,6 +230,7 @@ pub fn run() {
             commands::library_get_note,
             commands::library_create_notes,
             commands::library_resolve_wiki_title,
+            commands::library_meaning_unread,
             commands::library_suggest_words,
             commands::library_find_lecture_note,
             commands::library_list_imported_notes,

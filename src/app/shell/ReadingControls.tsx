@@ -21,13 +21,14 @@ import {
   ListTree,
   Pilcrow,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { runAppCommand } from '@/lib/commands';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { docStats } from '@/lib/notes/docText';
+import { useSettledDoc } from './useSettledDoc';
 import { writingProgress } from '@/lib/longForm/outline';
 import type { AppSettings } from '@/lib/adapters';
 import { EDITOR_FONT_SIZES, EDITOR_MEASURES, MEASURE_STEP } from './readingScale';
@@ -47,12 +48,15 @@ export function ReadingControls() {
   const update = useSettingsStore((state) => state.update);
   const elapsed = useElapsed(focusMode ? (session?.startedAt ?? null) : null);
 
+  const doc = useSettledDoc(focusMode ? note : null);
+  const counting = session !== null;
+  const stats = useMemo(() => (counting && doc ? docStats(doc) : null), [counting, doc]);
+  const target = useMemo(() => doc && writingProgress(doc), [doc]);
+
   if (!focusMode) return null;
 
   const { editorFontSize: fontSize, editorMeasure: measure, focus } = settings;
   const set = (patch: Partial<AppSettings>) => void update(patch);
-  const stats = session && note ? docStats(note.doc) : null;
-  const target = note ? writingProgress(note.doc) : null;
   const lineFocus = focus.lineFocus === 'paragraph';
 
   return (

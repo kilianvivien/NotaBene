@@ -203,6 +203,8 @@ export interface LibraryAdapter {
    * `from` names the box being typed in: a query overtaken there by a newer one
    * may answer with nothing. */
   semanticNotes?(query: NoteQuery, from?: 'list' | 'palette'): Promise<NoteSummary[]>;
+  /** Notes a search by meaning cannot find yet, or `null` without a model. */
+  meaningUnread?(): Promise<number | null>;
   /** For each word the library does not hold, the closest one it does. */
   suggestWords?(words: string[]): Promise<(string | null)[]>;
   /** Count the same filtered query without its limit or offset. */

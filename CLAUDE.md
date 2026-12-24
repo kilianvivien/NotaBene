@@ -42,7 +42,7 @@ pnpm format      # Prettier write
 pnpm core:build  # rebuild notabene-core's WASM after a change in src-tauri/core
 ```
 
-Run `pnpm typecheck && pnpm lint && pnpm test` before committing, plus
+Run `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test` before committing, plus
 `cargo check` in `src-tauri/` when Rust changed (`cargo test --workspace`
 there also runs the document helper's crash tests).
 
@@ -657,7 +657,8 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   the backup envelope. Source generations invalidate stale jobs, including
   after restore or PDF replacement. `src-tauri/src/semantic.rs` runs the
   worker outside the save path. The Swift embedding worker stays warm for
-  30 seconds of idle time. Queries use independent processes. Reuse complete same-model, same-language
+  30 seconds of idle time. Queries have a warm helper of their own
+  (`semantic/query.rs`). Reuse complete same-model, same-language
   shortlists by excerpt digest. Keep the existing helper for misses.
   Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
@@ -904,3 +905,37 @@ Core notes (1.8, plan §7) worth knowing before touching it:
   pdf.js on multi-column pages.
 - Podcast WAV join and MP3 encode stay in the webview (owner, 1.8): every
   Rust MP3 encoder is copyleft or not LAME.
+
+Faster and cleverer notes (2.1) worth knowing before touching it:
+
+- Dialogs, the graph and the PDF viewer load when first opened
+  (`src/app/onDemand.tsx`). `pnpm bench:launch <dist> <runs>` compares two
+  builds in Chromium. It says nothing about WKWebView or SQLite. The Apple
+  model server starts on first use, and the integrity check runs after launch.
+- An autosave announces `NoteEdited(id)`, not a general `notes` change, and
+  the list updates that row in place (`showSavedNote`). The query runs again
+  only when the sort, filter or search could change.
+- Ask numbers its passages (`ai/citations.ts`) and keeps only the numbers it
+  sent. Markers count towards the token budget, and must be stripped from
+  anything copied, saved or put back into the history.
+- A typed query can be overtaken: `library_semantic_notes` takes `from`, the
+  box being typed in, and a newer query from the same box drops the older one
+  before the model. Text matches never move when meaning matches arrive.
+- A spelling suggestion (`db/spelling.rs`) is offered, never applied, and only
+  after it has been counted to find something. `library_meaning_unread` is
+  `null` without a sentence model, so nothing claims to be reading then.
+- Hosted transcription runs three windows at once, and drops to one after a
+  failure. A hosted review runs two. Local engines and runtimes stay at one.
+  Results are merged in the lecture's order. The review waits for every
+  request in flight, so its cost is reported even when it is stopped.
+  Findings shown while it runs can be read but not answered.
+- `src/lib/refusals/` is what the student refused: `localStorage`, ids and
+  folded words, no backup, never sent to a provider. Apply refusals to a
+  model's answer, never in its prompt. Each stops one suggestion only.
+  A respelling put back in a transcript is noticed at the next transcription
+  (`respellings.ts`).
+- Figures about the whole open note read `useSettledDoc`, at most a second
+  behind. Never count a note on every keystroke. The meaning index waits for
+  six quiet seconds, or two minutes of steady typing, before it reads
+  (`settle` in `src-tauri/src/semantic.rs`). Keep that above
+  `AUTOSAVE_MAX_MS`, because every autosave wakes it.

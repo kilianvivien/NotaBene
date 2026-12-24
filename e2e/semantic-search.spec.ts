@@ -62,3 +62,20 @@ test('a search that finds nothing offers the library’s own word', async ({ pag
   await expect(page.locator('.nb-note-rows')).toContainText('Eigenvector lecture');
   await expect(page.getByText(/Did you mean/)).toHaveCount(0);
 });
+
+test('a search says how many notes are still being read, until they are', async ({
+  page,
+}) => {
+  await openApp(page, 'empty');
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { library } = await load('/src/lib/adapters/index.ts');
+    const left = [120, 0];
+    library.meaningUnread = async () => left.shift() ?? 0;
+  });
+  const search = page.getByRole('combobox', { name: 'Search notes or commands' });
+  await search.fill('anything');
+  const line = page.getByText('120 notes are still being read.');
+  await expect(line).toBeVisible();
+  await expect(line).toHaveCount(0, { timeout: 8000 });
+});

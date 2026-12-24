@@ -540,6 +540,8 @@
     "moveErrorNewer": "Une version plus récente de NotaBene a enregistré la bibliothèque de ce dossier. Mettez NotaBene à jour avant de l’utiliser."
   },
   "search": {
+    "stillReading_one": "{{count}} note est encore en cours de lecture. Les résultats par le sens sont incomplets.",
+    "stillReading_other": "{{count}} notes sont encore en cours de lecture. Les résultats par le sens sont incomplets.",
     "didYouMean": "Vouliez-vous dire « {{query}} » ?",
     "placeholder": "Rechercher des notes ou des commandes",
     "scopeAll": "Partout",

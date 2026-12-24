@@ -7,7 +7,7 @@ use notabene_store::db::semantic::{self, Embedding};
 use query::Queries;
 pub use query::SearchBox;
 use std::sync::{mpsc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use worker::Indexer;
 
 static MODEL: OnceLock<String> = OnceLock::new();
@@ -55,6 +55,13 @@ pub fn neighbours(store: &Store) -> Option<notabene_store::db::model::MeaningGra
     semantic::neighbours(store, MODEL.get()?).ok()
 }
 
+/// Notes a search by meaning cannot find yet. `None` without a sentence model:
+/// nothing is being read then, and nothing should say so.
+pub fn unread(store: &Store) -> Option<u32> {
+    MODEL.get()?;
+    semantic::unread(store).ok()
+}
+
 pub fn cached(store: &Store, texts: &[String]) -> Option<Vec<f64>> {
     semantic::scores(store, MODEL.get()?, texts).ok().flatten()
 }
@@ -91,6 +98,27 @@ fn drain(
         }
         semantic::publish(store, model, &sources, &vectors).map_err(|e| e.to_string())?;
     }
+}
+
+/// Longer than the editor's autosave ceiling (`AUTOSAVE_MAX_MS`, five seconds),
+/// so someone typing without a pause never looks quiet.
+const QUIET: Duration = Duration::from_secs(6);
+/// A lecture is typed for an hour. Its notes are still read along the way.
+const LONGEST_WAIT: Duration = Duration::from_secs(120);
+
+/// Wait for the saves to stop before reading what they changed: every autosave
+/// wakes this worker, and a sentence model should not start under a typing
+/// hand. False when the library has closed.
+fn settle(wake: &mpsc::Receiver<()>, quiet: Duration, longest: Duration) -> bool {
+    let started = Instant::now();
+    while started.elapsed() < longest {
+        match wake.recv_timeout(quiet) {
+            Ok(()) => (),
+            Err(mpsc::RecvTimeoutError::Timeout) => return true,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+    true
 }
 
 // Clone the store before installing its change listener so the worker
@@ -133,10 +161,44 @@ pub fn start(store: Store) -> mpsc::SyncSender<()> {
                             }
                         }
                     }
+                    if !settle(&events, QUIET, LONGEST_WAIT) {
+                        break;
+                    }
                 }
             });
     }
     wake
+}
+
+#[test]
+fn indexing_waits_for_the_typing_to_stop_but_not_for_ever() {
+    let ms = Duration::from_millis;
+    let (save, wake) = mpsc::sync_channel(1);
+    let typing = std::thread::spawn(move || {
+        for _ in 0..10 {
+            let _ = save.try_send(());
+            std::thread::sleep(ms(20));
+        }
+        save
+    });
+    let started = Instant::now();
+    assert!(settle(&wake, ms(150), ms(5_000)));
+    assert!(started.elapsed() >= ms(300));
+    let save = typing.join().unwrap();
+
+    // Saves that never stop.
+    let typing = std::thread::spawn(move || {
+        while save.send(()).is_ok() {
+            std::thread::sleep(ms(5));
+        }
+    });
+    assert!(settle(&wake, ms(1_000), ms(100)));
+    drop(wake);
+    typing.join().unwrap();
+
+    let (save, wake) = mpsc::sync_channel::<()>(1);
+    drop(save);
+    assert!(!settle(&wake, ms(1_000), ms(1_000)));
 }
 
 #[test]

@@ -64,6 +64,7 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_query_notes', { query }),
   semanticNotes: (query, from) =>
     invoke('library_semantic_notes', { query, from: from ?? null }),
+  meaningUnread: () => invoke('library_meaning_unread'),
   suggestWords: (words) => invoke('library_suggest_words', { words }),
   countNotes: (query: NoteQuery): Promise<number> =>
     invoke('library_count_notes', { query }),

@@ -378,6 +378,7 @@ mod tests {
             .unwrap();
         let graph = neighbours(&store, "m").unwrap();
         assert_eq!((graph.indexed, graph.total), (6, 7));
+        assert_eq!(super::super::unread(&store).unwrap(), 1);
         assert_eq!(neighbours(&store, "other").unwrap().indexed, 0);
     }
 }

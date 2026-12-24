@@ -380,6 +380,7 @@ export interface Ipc {
   library_list_templates: {args: void, result: Array<NoteTemplate>};
   library_list_unlinked_mentions: {args: { noteId: string }, result: Array<UnlinkedMention>};
   library_meaning_graph: {args: void, result: MeaningGraph | null};
+  library_meaning_unread: {args: void, result: number | null};
   library_merge_tags: {args: { fromTagId: string, intoTagId: string }, result: void};
   library_move_history: {args: { requests: Array<UndoRequest> }, result: Array<UndoOutcome>};
   library_organization_command: {args: { command: OrganizationCommand }, result: OrganizationPlan};

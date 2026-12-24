@@ -71,6 +71,19 @@ pub fn prepare(store: &Store, model: &str) -> DbResult<()> {
     })
 }
 
+/// Live notes the current model has yet to read. Until it reaches zero, a
+/// search by meaning answers from part of the library.
+pub fn unread(store: &Store) -> DbResult<u32> {
+    store.with(|db| {
+        Ok(db.query_row(
+            "SELECT count(*) FROM semantic_sources s JOIN notes n ON n.id=s.note_id
+            WHERE s.model IS NULL AND n.trashed_at IS NULL",
+            [],
+            |row| row.get(0),
+        )?)
+    })
+}
+
 pub fn pending(store: &Store) -> DbResult<Vec<Source>> {
     store.ensure_writable()?;
     let rows = store.with(|db| {

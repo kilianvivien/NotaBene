@@ -15,6 +15,7 @@ import { HighlightedSnippet } from './HighlightedSnippet';
 import { NoteContextMenu } from './NoteContextMenu';
 import { SelectionBar } from './SelectionBar';
 import { TrashTabs } from './TrashTabs';
+import { useMeaningUnread } from './useMeaningUnread';
 import { useSearchSuggestion } from './useSearchSuggestion';
 import { endDrag, readDrag, startDrag } from './dnd';
 import type { NoteSummary } from '@/lib/schema';
@@ -76,6 +77,7 @@ export function NoteList() {
   const hasNotes = notes.length > 0;
   const setSearchQuery = useUiStore((state) => state.setSearchQuery);
   const textless = useLibraryStore((state) => textResultCount(state) === 0);
+  const unread = useMeaningUnread(view.kind === 'search');
   const suggestion = useSearchSuggestion(
     view.kind === 'search' ? view.query : '',
     view.kind === 'search' && textless,
@@ -245,6 +247,15 @@ export function NoteList() {
       </div>
 
       <SelectionBar />
+
+      {unread > 0 && (
+        <p
+          role="status"
+          className="shrink-0 border-b border-[var(--nb-divider)] px-3 py-2 text-[11.5px] leading-snug text-nb-text-3"
+        >
+          {t('search.stillReading', { count: unread })}
+        </p>
+      )}
 
       {suggestion && (
         <button
