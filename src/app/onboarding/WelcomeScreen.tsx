@@ -54,6 +54,7 @@ import { GlassButton, ModalOverlay } from '@/components/glass';
 import { runOnboardingCommand, skipOnboardingCommand } from '@/lib/commands';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
+import { isDemo } from '@/lib/platform/demo';
 import './welcome.css';
 
 const FEATURES = [
@@ -180,22 +181,29 @@ export function WelcomeScreen() {
           <p className="wl-lead">{t('welcome.lead')}</p>
 
           <div className="wl-actions">
-            <GlassButton
-              variant="accent"
-              data-autofocus
-              aria-describedby="wl-import-hint"
-              disabled={busy !== null}
-              onClick={() => void begin('import')}
-            >
-              <FolderInput size={16} aria-hidden />
-              {t('welcome.import.title')}
-            </GlassButton>
-            <p className="wl-hint" id="wl-import-hint">
-              {t('welcome.import.description')}
-            </p>
+            {/* A page cannot read a vault, so the demo leads with the sample. */}
+            {!isDemo && (
+              <>
+                <GlassButton
+                  variant="accent"
+                  data-autofocus
+                  aria-describedby="wl-import-hint"
+                  disabled={busy !== null}
+                  onClick={() => void begin('import')}
+                >
+                  <FolderInput size={16} aria-hidden />
+                  {t('welcome.import.title')}
+                </GlassButton>
+                <p className="wl-hint" id="wl-import-hint">
+                  {t('welcome.import.description')}
+                </p>
+              </>
+            )}
             {mode === 'firstRun' && (
               <>
                 <GlassButton
+                  variant={isDemo ? 'accent' : undefined}
+                  data-autofocus={isDemo || undefined}
                   disabled={busy !== null}
                   onClick={() => void begin('sample')}
                 >

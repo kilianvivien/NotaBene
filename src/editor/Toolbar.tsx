@@ -1,5 +1,12 @@
 import type { Editor } from '@tiptap/core';
-import { ChevronDown, Loader2, MoreHorizontal, Play, Square, Volume2 } from 'lucide-react';
+import {
+  ChevronDown,
+  Loader2,
+  MoreHorizontal,
+  Play,
+  Square,
+  Volume2,
+} from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +28,7 @@ import { useSpeechStore } from '@/lib/state/speechStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { cn } from '@/lib/utils/cn';
 import { useUiStore } from '@/lib/state/uiStore';
+import { hiddenInDemo } from '@/lib/platform/demo';
 
 interface ToolbarProps {
   editor: Editor;
@@ -300,9 +308,12 @@ export function Toolbar({ editor, run }: ToolbarProps) {
         <MoreHorizontal size={15} />
       </button>
 
-      <span className="nb-toolbar-divider" />
-
-      <ReadAloudButton editor={editor} />
+      {!hiddenInDemo('note.readAloud') && (
+        <>
+          <span className="nb-toolbar-divider" />
+          <ReadAloudButton editor={editor} />
+        </>
+      )}
 
       {more &&
         // Portalled: a backdrop-filter on the toolbar would otherwise become

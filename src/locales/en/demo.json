@@ -1,0 +1,78 @@
+{
+  "demo": {
+    "label": "Web demo",
+    "notice": "Nothing you write here is saved. Reloading starts over.",
+    "download": "Get the Mac app",
+    "narrowTitle": "This demo needs a wider window",
+    "narrowBody": "NotaBene is a Mac app. Open this page on a computer, or widen the window, to try it."
+  },
+  "ai": {
+    "notConfiguredHint": "AI is off in this demo. In the Mac app it works with your own key."
+  },
+  "error": {
+    "boundaryBody": "Reload to start the demo again. Notes written here are not kept."
+  },
+  "import": {
+    "description": "This demo reads Markdown and text files, in this tab. The Mac app also converts PDF and Word.",
+    "localOnly": "In this tab"
+  },
+  "importSource": {
+    "description": "This demo can read a Notion export, in this tab. The Mac app also imports Obsidian vaults and Markdown folders."
+  },
+  "settings": {
+    "desc_general": "Interface language.",
+    "completionLearnHint": "Words you take with Tab rank higher next time. Forgotten when you close this demo.",
+    "aboutPrivacyLocal": "Your notes stay in this browser tab and are gone when you reload or close it.",
+    "aboutPrivacyNetwork": "This page sends your notes nowhere. The site that serves it only delivers the app’s files.",
+    "aboutPrivacyKeys": "AI is off here, so this demo never asks for an API key.",
+    "aboutAiWhat": "AI is off in this demo. In the Mac app, every AI feature is marked, and each one sends the text you point it at to the provider you configured."
+  },
+  "welcome": {
+    "lead": "Try it here in your browser. Nothing you write is saved.",
+    "sample": "Explore a sample library",
+    "failed": "The demo could not start. Reload the page and try again.",
+    "features": {
+      "record": {
+        "description": "In the Mac app: record and transcribe lectures."
+      },
+      "study": {
+        "description": "In the Mac app: flashcards, syntheses and podcasts."
+      },
+      "plan": {
+        "description": "Tasks, deadlines and your calendar."
+      },
+      "ask": {
+        "description": "In the Mac app: question your notes with your own AI."
+      }
+    }
+  },
+  "help": {
+    "topics": {
+      "start": {
+        "lead": "NotaBene keeps each class in a course and each lecture in a note.",
+        "tip": "Your notes stay in this browser tab and are gone when you reload or close it."
+      },
+      "study": {
+        "lead": "The Mac app turns notes into flashcards, syntheses, mind maps and podcasts. Those need AI, which is off in this demo.",
+        "tip": "Reading notes aloud also needs the Mac app."
+      },
+      "tasks": {
+        "tip": "Reminders appear as notifications in the Mac app only."
+      },
+      "files": {
+        "tip": "Exports work here. Backups need the Mac app.",
+        "entries": {
+          "fromApp": {
+            "text": "Read a Notion export here. The Mac app also imports Obsidian vaults and Markdown folders."
+          },
+          "document": {
+            "text": "Turn a Markdown or text file into a note. The Mac app also converts PDF and Word, scans included."
+          }
+        }
+      }
+    }
+  },
+  "tasks": {
+    "reminderPermissionDenied": "Reminders appear in the Mac app only."
+  }
+}

@@ -809,6 +809,21 @@ microphone checks and battery spike) worth knowing before touching it:
   platform by patching adapters in the page; `pnpm eval:asr` measures live
   against batch on the Mac.
 
+Web demo notes (`VITE_DEMO=1`, deployed by `vercel.json`) worth knowing before touching it:
+
+- It is the browser build on the memory adapters, with AI and desktop-only
+  features left out. It keeps nothing, by decision (plan §1): never give it
+  durable storage or an API key field.
+- `src/lib/platform/demo.ts` is the only switch. `hiddenInDemo(id)` decides
+  per command; a new command that needs Rust or a provider goes in its list
+  (`ai.*` is covered). It is the first import in `main.tsx`, because it
+  clears an earlier visit's `localStorage` before any store reads it.
+- `isDemo` gates behaviour. Code that must stay out of the desktop bundle
+  sits behind the bare `__DEMO__` constant and a dynamic import.
+- Wording that is untrue in a page is replaced key by key in
+  `src/locales/*/demo.json`. The sample library is `src/lib/demo/`, in both
+  languages with the same shape; `demo.test.ts` holds both.
+
 ## House rules
 
 - Match surrounding style; keep comments purposeful — explain _why_, not _what_.

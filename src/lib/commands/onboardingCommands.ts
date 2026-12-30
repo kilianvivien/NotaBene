@@ -13,6 +13,7 @@
  */
 import { library } from '@/lib/adapters';
 import i18n from '@/lib/i18n';
+import { isDemo } from '@/lib/platform/demo';
 import { mindMapToSvg } from '@/lib/mindmap/layout';
 import type { MindMap, NoteDoc } from '@/lib/schema';
 import { useEditorStore } from '@/lib/state/editorStore';
@@ -156,6 +157,11 @@ let onboardingRun: Promise<CommandResult<string | null>> | null = null;
 async function performOnboarding(): Promise<CommandResult<string | null>> {
   const settings = useSettingsStore.getState().settings;
   if (settings.onboardingCompleted) return ok(null);
+  // The bare constant too: it is what keeps the sample out of other builds.
+  if (__DEMO__ && isDemo) {
+    const { seedDemoLibraryCommand } = await import('./demoCommands');
+    return seedDemoLibraryCommand();
+  }
 
   const course = await createCourseCommand({
     name: i18n.t('onboarding.course'),

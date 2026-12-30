@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUiStore } from '@/lib/state/uiStore';
 import type { EditorCommand } from './commandBridge';
+import { isDemo } from '@/lib/platform/demo';
 
 export interface SlashState {
   query: string;
@@ -150,7 +151,11 @@ export function SlashMenu({ editor, state, close, run }: SlashMenuProps) {
           icon: PencilRuler,
           action: () => run('drawing'),
         },
-      ].filter((item) => item.label.toLowerCase().includes(state.query.toLowerCase())),
+      ].filter(
+        (item) =>
+          !(isDemo && (item.id === 'wikipedia' || item.id === 'define')) &&
+          item.label.toLowerCase().includes(state.query.toLowerCase()),
+      ),
     [editor, run, state.query, t],
   );
 

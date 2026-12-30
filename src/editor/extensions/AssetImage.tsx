@@ -15,6 +15,7 @@ import { APP_COMMANDS, runAppCommand } from '@/lib/commands/appCommands';
 import { useImageDrawingStore } from '@/lib/state/imageDrawingStore';
 import { IMAGE_JOB_SPEC } from './ImageDrawingJobs';
 import { ImageDrawingBar } from './ImageDrawingBar';
+import { hiddenInDemo } from '@/lib/platform/demo';
 
 function AssetImageView({
   node,
@@ -104,6 +105,8 @@ function AssetImageView({
       tabIndex={0}
       onContextMenu={(event: React.MouseEvent) => {
         if (
+          // Its only item is the AI redraw.
+          hiddenInDemo('ai.imageDrawing') ||
           event.shiftKey ||
           (event.target instanceof Element && event.target.closest('input, button'))
         )
@@ -219,7 +222,7 @@ function AssetImageView({
               <Icon size={14} />
             </button>
           ))}
-          {editor.isEditable && (
+          {editor.isEditable && !hiddenInDemo('ai.imageDrawing') && (
             <>
               <span className="nb-node-toolbar-divider" aria-hidden />
               <button

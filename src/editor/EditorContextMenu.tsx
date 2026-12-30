@@ -79,6 +79,7 @@ import { useUiStore } from '@/lib/state/uiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { selectedTerm } from './define/selectedTerm';
 import { selectionTarget, textSlice, wordRangeAt } from './selectionTarget';
+import { hiddenInDemo } from '@/lib/platform/demo';
 
 interface MenuState {
   point: ContextPoint;
@@ -249,18 +250,21 @@ export function EditorContextMenu({ editor }: { editor: Editor }) {
     id: AppCommandId,
     icon: typeof Bold,
     options: { label?: string; disabled?: boolean; title?: string } = {},
-  ): ContextMenuEntry => ({
-    id,
-    icon,
-    label: options.label || t(APP_COMMANDS[id].labelKey),
-    disabled: options.disabled,
-    title: options.title,
-    shortcut: commandShortcut(APP_COMMANDS[id].accelerator) || undefined,
-    onSelect: () => {
-      editor.commands.focus();
-      void runAppCommand(id);
-    },
-  });
+  ): ContextMenuEntry =>
+    hiddenInDemo(id)
+      ? null
+      : {
+          id,
+          icon,
+          label: options.label || t(APP_COMMANDS[id].labelKey),
+          disabled: options.disabled,
+          title: options.title,
+          shortcut: commandShortcut(APP_COMMANDS[id].accelerator) || undefined,
+          onSelect: () => {
+            editor.commands.focus();
+            void runAppCommand(id);
+          },
+        };
 
   async function paste(plain: boolean) {
     editor.commands.focus();

@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import type { SettingsTab } from '@/lib/state/uiStore';
 import { fold } from '@/lib/search/fold';
+import { isDemo } from '@/lib/platform/demo';
 
 export interface SettingsSectionEntry {
   /** The anchor the section carries in its pane. Unique across Settings. */
@@ -59,8 +60,7 @@ const section = (id: string, titleKey: string): SettingsSectionEntry => ({
   titleKey,
 });
 
-/** Nav groups, in the order they appear. */
-export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
+const ALL_GROUPS: SettingsGroupEntry[] = [
   {
     labelKey: 'settings.groupApp',
     panes: [
@@ -196,6 +196,29 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = [
     ],
   },
 ];
+
+/** Panes about the Mac, or about a provider: nothing in them works in a page. */
+const DESKTOP_PANES: ReadonlySet<SettingsTab> = new Set<SettingsTab>([
+  'speech',
+  'recording',
+  'backups',
+  'dataStorage',
+  'aiProviders',
+  'agent',
+]);
+
+/** Nav groups, in the order they appear. */
+export const SETTINGS_GROUPS: SettingsGroupEntry[] = isDemo
+  ? ALL_GROUPS.map((group) => ({
+      ...group,
+      panes: group.panes
+        .filter((pane) => !DESKTOP_PANES.has(pane.id))
+        .map((pane) => ({
+          ...pane,
+          sections: pane.sections.filter((entry) => entry.id !== 'graphAi'),
+        })),
+    })).filter((group) => group.panes.length > 0)
+  : ALL_GROUPS;
 
 export const SETTINGS_PANES: SettingsPaneEntry[] = SETTINGS_GROUPS.flatMap(
   (group) => group.panes,

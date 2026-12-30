@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { GlassButton, ModalOverlay } from '@/components/glass';
 import { APP_COMMANDS, runAppCommand, type AppCommandId } from '@/lib/commands';
 import type { MenuNode } from '@/lib/adapters';
+import { hiddenInDemo, isDemo } from '@/lib/platform/demo';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
 import { buildMenuBar } from '../menuBar';
@@ -112,7 +113,9 @@ const TOPICS = {
 
 type ArticleId = keyof typeof TOPICS;
 type TopicId = ArticleId | 'shortcuts';
-const ARTICLE_IDS = Object.keys(TOPICS) as ArticleId[];
+const ARTICLE_IDS = (Object.keys(TOPICS) as ArticleId[]).filter(
+  (id) => !isDemo || id !== 'ai',
+);
 const TOPIC_IDS: TopicId[] = [...ARTICLE_IDS, 'shortcuts'];
 
 function topicIcon(id: TopicId): LucideIcon {
@@ -120,7 +123,8 @@ function topicIcon(id: TopicId): LucideIcon {
 }
 
 function entriesOf(topic: ArticleId): Entry[] {
-  return TOPICS[topic].entries;
+  const entries: Entry[] = TOPICS[topic].entries;
+  return entries.filter((entry) => !entry.command || !hiddenInDemo(entry.command));
 }
 
 function Keys({ value }: { value: string }) {

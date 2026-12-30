@@ -12,6 +12,9 @@ export default defineConfig({
   // `get_app_state` tool hands to agents).
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    // The hosted demo (`vercel.json`). A constant rather than an env read, so
+    // every demo branch is folded away from the desktop bundle.
+    __DEMO__: JSON.stringify(process.env.VITE_DEMO === '1'),
   },
   // Tauri drives the dev server; fail loudly rather than silently picking
   // another port, which would leave the shell pointing at nothing.

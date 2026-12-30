@@ -1,4 +1,5 @@
-import { StrictMode } from 'react';
+import { isDemo } from './lib/platform/demo';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { ErrorBoundary } from './app/ErrorBoundary';
@@ -17,13 +18,26 @@ performance.mark('notabene-start');
 // the reverse) while React mounts.
 document.documentElement.dataset.windowMaterial = String(appWindow.windowMaterial);
 
+// Behind the bare constant, so no other build carries the frame or its styles.
+const DemoFrame = __DEMO__
+  ? lazy(() => import('./app/demo/DemoFrame').then((m) => ({ default: m.DemoFrame })))
+  : null;
+
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
 createRoot(root).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      {DemoFrame && isDemo ? (
+        <Suspense>
+          <DemoFrame>
+            <App />
+          </DemoFrame>
+        </Suspense>
+      ) : (
+        <App />
+      )}
     </ErrorBoundary>
   </StrictMode>,
 );

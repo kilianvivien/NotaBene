@@ -28,6 +28,7 @@ import { createCourseCommand } from './organizationCommands';
 import { exportTimetableCommand } from './calendarCommands';
 import { startLectureCommand } from './lectureCommands';
 import i18n from '@/lib/i18n';
+import { hiddenInDemo } from '@/lib/platform/demo';
 import { beginDocumentImportCommand } from './importCommands';
 import { fail, ok, USER, type CommandContext, type CommandResult } from './types';
 import { runEditorCommand, type EditorCommand } from '@/editor/commandBridge';
@@ -1110,7 +1111,7 @@ function newCourseName(): string {
 }
 
 export function isCommandAvailable(id: AppCommandId): boolean {
-  return APP_COMMANDS[id].run !== undefined;
+  return APP_COMMANDS[id].run !== undefined && !hiddenInDemo(id);
 }
 
 /**
@@ -1124,6 +1125,7 @@ export async function runAppCommand(
   context: CommandContext = USER,
 ): Promise<CommandResult<unknown>> {
   const command = APP_COMMANDS[id];
+  if (hiddenInDemo(id)) return fail('not_supported', `${id} needs the desktop app`);
   if (!command.run) {
     return fail('not_supported', `${id} lands in phase ${command.landsIn}`);
   }

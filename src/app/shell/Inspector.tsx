@@ -54,6 +54,7 @@ import { NoteTasksPanel } from '@/app/tasks/NoteTasksPanel';
 import { TaskInspector } from '@/app/tasks/TaskInspector';
 import { ReviewPanel } from '@/app/recording/ReviewPanel';
 import { useReviewStore } from '@/lib/state/reviewStore';
+import { isDemo } from '@/lib/platform/demo';
 
 type VisibleTab = 'info' | 'versions' | 'links' | 'tasks' | 'ai' | 'review';
 
@@ -95,7 +96,7 @@ export function Inspector() {
     (state) => state.status !== 'idle' && note !== null && state.noteId === note.id,
   );
   const readOnly = useLibraryAccessStore((state) => state.status?.readOnly === true);
-  const tabs: { value: VisibleTab; label: string; icon: LucideIcon }[] = showingTasks
+  const allTabs: { value: VisibleTab; label: string; icon: LucideIcon }[] = showingTasks
     ? [
         { value: 'info', label: t('tasks.title'), icon: ListTodo },
         { value: 'ai', label: t('agent.title'), icon: Sparkles },
@@ -107,6 +108,7 @@ export function Inspector() {
         { value: 'tasks', label: t('tasks.title'), icon: ListTodo },
         { value: 'ai', label: t('ai.ask'), icon: Sparkles },
       ];
+  const tabs = isDemo ? allTabs.filter((item) => item.value !== 'ai') : allTabs;
   if (reviewing && !showingTasks) {
     tabs.push({ value: 'review', label: t('review.title'), icon: ListChecks });
   }

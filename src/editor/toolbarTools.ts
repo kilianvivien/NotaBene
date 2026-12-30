@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import type { ToolbarToolId } from '@/lib/adapters';
 import type { AppCommandId } from '@/lib/commands/appCommands';
+import { hiddenInDemo } from '@/lib/platform/demo';
 import type { EditorCommand } from './commandBridge';
 
 export type ToolbarGroup = 'format' | 'lists' | 'blocks' | 'insert' | 'view';
@@ -62,7 +63,7 @@ const runs =
   ({ run }: ToolbarContext) =>
     run(command);
 
-export const TOOLBAR_TOOLS: readonly ToolbarTool[] = [
+const ALL_TOOLS: readonly ToolbarTool[] = [
   {
     id: 'bold',
     group: 'format',
@@ -255,5 +256,9 @@ export const TOOLBAR_TOOLS: readonly ToolbarTool[] = [
     run: ({ toggleDocumentMap }) => toggleDocumentMap(),
   },
 ];
+
+export const TOOLBAR_TOOLS: readonly ToolbarTool[] = ALL_TOOLS.filter(
+  (tool) => !tool.command || !hiddenInDemo(tool.command),
+);
 
 export const TOOL_BY_ID = new Map(TOOLBAR_TOOLS.map((tool) => [tool.id, tool]));

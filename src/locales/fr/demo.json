@@ -1,0 +1,78 @@
+{
+  "demo": {
+    "label": "Démo web",
+    "notice": "Rien de ce que vous écrivez ici n’est conservé. Recharger la page remet tout à zéro.",
+    "download": "Télécharger l’app Mac",
+    "narrowTitle": "Cette démo demande une fenêtre plus large",
+    "narrowBody": "NotaBene est une app Mac. Ouvrez cette page sur un ordinateur, ou élargissez la fenêtre, pour l’essayer."
+  },
+  "ai": {
+    "notConfiguredHint": "L’IA est désactivée dans cette démo. Dans l’app Mac, elle fonctionne avec votre propre clé."
+  },
+  "error": {
+    "boundaryBody": "Rechargez pour relancer la démo. Les notes écrites ici ne sont pas conservées."
+  },
+  "import": {
+    "description": "Cette démo lit les fichiers Markdown et texte, dans cet onglet. L’app Mac convertit aussi les PDF et Word.",
+    "localOnly": "Dans cet onglet"
+  },
+  "importSource": {
+    "description": "Cette démo peut lire un export Notion, dans cet onglet. L’app Mac importe aussi les coffres Obsidian et les dossiers Markdown."
+  },
+  "settings": {
+    "desc_general": "Langue de l’interface.",
+    "completionLearnHint": "Les mots pris avec Tab remontent la fois suivante. Oubliés à la fermeture de cette démo.",
+    "aboutPrivacyLocal": "Vos notes restent dans cet onglet et disparaissent quand vous le rechargez ou le fermez.",
+    "aboutPrivacyNetwork": "Cette page n’envoie vos notes nulle part. Le site qui l’héberge ne fait que livrer les fichiers de l’app.",
+    "aboutPrivacyKeys": "L’IA est désactivée ici : cette démo ne demande jamais de clé d’API.",
+    "aboutAiWhat": "L’IA est désactivée dans cette démo. Dans l’app Mac, chaque fonction d’IA est signalée et envoie le texte que vous lui désignez au fournisseur que vous avez configuré."
+  },
+  "welcome": {
+    "lead": "Essayez-le dans votre navigateur. Rien n’est conservé.",
+    "sample": "Découvrir une bibliothèque d’exemple",
+    "failed": "La démo n’a pas pu démarrer. Rechargez la page et réessayez.",
+    "features": {
+      "record": {
+        "description": "Dans l’app Mac : enregistrez et transcrivez vos cours."
+      },
+      "study": {
+        "description": "Dans l’app Mac : fiches, synthèses et podcasts."
+      },
+      "plan": {
+        "description": "Tâches, échéances et calendrier."
+      },
+      "ask": {
+        "description": "Dans l’app Mac : interrogez vos notes avec votre IA."
+      }
+    }
+  },
+  "help": {
+    "topics": {
+      "start": {
+        "lead": "NotaBene range chaque matière dans un cours et chaque séance dans une note.",
+        "tip": "Vos notes restent dans cet onglet et disparaissent quand vous le rechargez ou le fermez."
+      },
+      "study": {
+        "lead": "L’app Mac transforme vos notes en fiches, synthèses, cartes mentales et podcasts. Ces outils demandent l’IA, désactivée dans cette démo.",
+        "tip": "La lecture à voix haute demande aussi l’app Mac."
+      },
+      "tasks": {
+        "tip": "Les rappels s’affichent en notification dans l’app Mac uniquement."
+      },
+      "files": {
+        "tip": "Les exports fonctionnent ici. Les sauvegardes demandent l’app Mac.",
+        "entries": {
+          "fromApp": {
+            "text": "Lisez ici un export Notion. L’app Mac importe aussi les coffres Obsidian et les dossiers Markdown."
+          },
+          "document": {
+            "text": "Transformez un fichier Markdown ou texte en note. L’app Mac convertit aussi les PDF et Word, scans compris."
+          }
+        }
+      }
+    }
+  },
+  "tasks": {
+    "reminderPermissionDenied": "Les rappels s’affichent uniquement dans l’app Mac."
+  }
+}

@@ -31,6 +31,7 @@ import {
 } from '@/lib/commands';
 import { documentImportSupported } from '@/lib/import/documentImport';
 import type { Attachment } from '@/lib/schema';
+import { isDemo } from '@/lib/platform/demo';
 import { useAttachmentStore } from '@/lib/state/attachmentStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { AttachmentViewer } from './AttachmentViewer';
@@ -264,30 +265,35 @@ export function AttachmentPanel({
           <Plus size={14} />
           {busy ? t('editor.addingAttachment') : t('editor.addAttachment')}
         </button>
-        <button
-          type="button"
-          className="nb-attachment-add"
-          disabled={busy}
-          onClick={() => setLinkOpen(true)}
-        >
-          <Link2 size={14} />
-          {t('editor.addLink')}
-        </button>
-        {/* Wikipedia sits with the other two because what it produces is an
+        {/* Both fetch pages through Rust, which the web demo does not have. */}
+        {!isDemo && (
+          <>
+            <button
+              type="button"
+              className="nb-attachment-add"
+              disabled={busy}
+              onClick={() => setLinkOpen(true)}
+            >
+              <Link2 size={14} />
+              {t('editor.addLink')}
+            </button>
+            {/* Wikipedia sits with the other two because what it produces is an
           attachment: `attachWikipediaArticleCommand` saves the article as the
           same `.md` a web link becomes, and this is where a student comes
           looking for it afterwards. The dialog itself lives with the editor,
           which is where its other half — inserting a link into the prose —
           has to be; opening it is a one-line request to the ui store. */}
-        <button
-          type="button"
-          className="nb-attachment-add"
-          disabled={busy}
-          onClick={() => useUiStore.getState().openWikipedia()}
-        >
-          <BookOpen size={14} />
-          {t('wikipedia.menu')}
-        </button>
+            <button
+              type="button"
+              className="nb-attachment-add"
+              disabled={busy}
+              onClick={() => useUiStore.getState().openWikipedia()}
+            >
+              <BookOpen size={14} />
+              {t('wikipedia.menu')}
+            </button>
+          </>
+        )}
       </div>
       <AddWebLinkDialog
         open={linkOpen}

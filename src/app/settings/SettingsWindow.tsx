@@ -38,6 +38,7 @@ import {
   GlassSelect,
   ModalOverlay,
 } from '@/components/glass';
+import { isDemo } from '@/lib/platform/demo';
 import { platformRuntime } from '@/lib/platform/runtime';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { GraphSettings } from './GraphSettings';
@@ -296,17 +297,19 @@ export function SettingsWindow() {
                       }))}
                     />
                   </FieldRow>
-                  <FieldRow
-                    label={t('settings.checkForUpdates')}
-                    hint={t('settings.checkForUpdatesHint')}
-                    align="end"
-                  >
-                    <FieldToggle
+                  {!isDemo && (
+                    <FieldRow
                       label={t('settings.checkForUpdates')}
-                      checked={settings.checkForUpdates}
-                      onChange={(checked) => set('checkForUpdates', checked)}
-                    />
-                  </FieldRow>
+                      hint={t('settings.checkForUpdatesHint')}
+                      align="end"
+                    >
+                      <FieldToggle
+                        label={t('settings.checkForUpdates')}
+                        checked={settings.checkForUpdates}
+                        onChange={(checked) => set('checkForUpdates', checked)}
+                      />
+                    </FieldRow>
+                  )}
                   {/* Only the desktop app has a menu bar to sit in. The hint says
                     what the switch also changes: closing the window. */}
                   {platformRuntime.capabilities.nativeMenus && (
@@ -325,22 +328,24 @@ export function SettingsWindow() {
                   {/* The hint is not decoration: reminders cannot fire while the
                     app is closed, and a student should read that here rather
                     than discover it the morning an essay is due. */}
-                  <FieldRow
-                    label={t('tasks.reminderSetting')}
-                    hint={t('tasks.reminderSettingHint')}
-                    align="end"
-                  >
-                    <FieldToggle
+                  {!isDemo && (
+                    <FieldRow
                       label={t('tasks.reminderSetting')}
-                      checked={settings.taskRemindersEnabled}
-                      onChange={(checked) => {
-                        set('taskRemindersEnabled', checked);
-                        // Ask only when they turn it on, and only if macOS has
-                        // not already been asked.
-                        if (checked) void ensureReminderPermission();
-                      }}
-                    />
-                  </FieldRow>
+                      hint={t('tasks.reminderSettingHint')}
+                      align="end"
+                    >
+                      <FieldToggle
+                        label={t('tasks.reminderSetting')}
+                        checked={settings.taskRemindersEnabled}
+                        onChange={(checked) => {
+                          set('taskRemindersEnabled', checked);
+                          // Ask only when they turn it on, and only if macOS has
+                          // not already been asked.
+                          if (checked) void ensureReminderPermission();
+                        }}
+                      />
+                    </FieldRow>
+                  )}
                 </FieldSection>
               )}
 

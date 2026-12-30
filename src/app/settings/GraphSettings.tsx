@@ -11,6 +11,7 @@ import {
   GRAPH_LIMITS,
   type GraphSettings as GraphPreferences,
 } from '@/lib/adapters';
+import { isDemo } from '@/lib/platform/demo';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 
 const OUTPUT_ALLOWANCES = [8_192, 16_384, 32_768, 65_536];
@@ -46,17 +47,19 @@ export function GraphSettings() {
             onChange={(value) => set('showMentions', value)}
           />
         </FieldRow>
-        <FieldRow
-          label={t('settings.graphShowMeaning')}
-          hint={t('settings.graphShowMeaningHint')}
-          align="end"
-        >
-          <FieldToggle
+        {!isDemo && (
+          <FieldRow
             label={t('settings.graphShowMeaning')}
-            checked={preferences.showMeaning}
-            onChange={(value) => set('showMeaning', value)}
-          />
-        </FieldRow>
+            hint={t('settings.graphShowMeaningHint')}
+            align="end"
+          >
+            <FieldToggle
+              label={t('settings.graphShowMeaning')}
+              checked={preferences.showMeaning}
+              onChange={(value) => set('showMeaning', value)}
+            />
+          </FieldRow>
+        )}
         <FieldRow
           label={t('settings.graphLinkedOnly')}
           hint={t('settings.graphLinkedOnlyHint')}
@@ -70,56 +73,58 @@ export function GraphSettings() {
         </FieldRow>
       </FieldSection>
 
-      <FieldSection
-        anchor="graphAi"
-        title={t('settings.graphAi')}
-        description={t('settings.graphAiHint')}
-      >
-        <FieldRow
-          label={t('settings.graphMaxOutputTokens')}
-          hint={t('settings.graphMaxOutputTokensHint')}
+      {!isDemo && (
+        <FieldSection
+          anchor="graphAi"
+          title={t('settings.graphAi')}
+          description={t('settings.graphAiHint')}
         >
-          <GlassSelect
-            label={t('settings.graphMaxOutputTokens')}
-            value={preferences.maxOutputTokens}
-            onChange={(event) => set('maxOutputTokens', Number(event.target.value))}
-          >
-            {!OUTPUT_ALLOWANCES.includes(preferences.maxOutputTokens) && (
-              <option value={preferences.maxOutputTokens}>
-                {number(preferences.maxOutputTokens)}
-              </option>
-            )}
-            {OUTPUT_ALLOWANCES.map((value) => (
-              <option key={value} value={value}>
-                {number(value)}
-              </option>
-            ))}
-          </GlassSelect>
-        </FieldRow>
-        {SLIDERS.map((key) => (
           <FieldRow
-            key={key}
-            label={t(`settings.graphLimits.${key}`)}
-            hint={t(`settings.graphLimits.${key}Hint`)}
+            label={t('settings.graphMaxOutputTokens')}
+            hint={t('settings.graphMaxOutputTokensHint')}
           >
-            <div className="flex w-full items-center gap-3">
-              <input
-                type="range"
-                min={GRAPH_LIMITS[key].min}
-                max={GRAPH_LIMITS[key].max}
-                step={1}
-                value={preferences[key]}
-                aria-label={t(`settings.graphLimits.${key}`)}
-                onChange={(event) => set(key, Number(event.target.value))}
-                className="min-w-0 flex-1 accent-[var(--nb-accent)]"
-              />
-              <span className="w-12 shrink-0 text-right text-[12px] tabular-nums text-nb-text-3">
-                {number(preferences[key])}
-              </span>
-            </div>
+            <GlassSelect
+              label={t('settings.graphMaxOutputTokens')}
+              value={preferences.maxOutputTokens}
+              onChange={(event) => set('maxOutputTokens', Number(event.target.value))}
+            >
+              {!OUTPUT_ALLOWANCES.includes(preferences.maxOutputTokens) && (
+                <option value={preferences.maxOutputTokens}>
+                  {number(preferences.maxOutputTokens)}
+                </option>
+              )}
+              {OUTPUT_ALLOWANCES.map((value) => (
+                <option key={value} value={value}>
+                  {number(value)}
+                </option>
+              ))}
+            </GlassSelect>
           </FieldRow>
-        ))}
-      </FieldSection>
+          {SLIDERS.map((key) => (
+            <FieldRow
+              key={key}
+              label={t(`settings.graphLimits.${key}`)}
+              hint={t(`settings.graphLimits.${key}Hint`)}
+            >
+              <div className="flex w-full items-center gap-3">
+                <input
+                  type="range"
+                  min={GRAPH_LIMITS[key].min}
+                  max={GRAPH_LIMITS[key].max}
+                  step={1}
+                  value={preferences[key]}
+                  aria-label={t(`settings.graphLimits.${key}`)}
+                  onChange={(event) => set(key, Number(event.target.value))}
+                  className="min-w-0 flex-1 accent-[var(--nb-accent)]"
+                />
+                <span className="w-12 shrink-0 text-right text-[12px] tabular-nums text-nb-text-3">
+                  {number(preferences[key])}
+                </span>
+              </div>
+            </FieldRow>
+          ))}
+        </FieldSection>
+      )}
       <GlassButton
         size="sm"
         variant="ghost"

@@ -39,6 +39,7 @@ import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { moveItems } from './noteMenuItems';
 import { commandShortcut } from './useCommandSearch';
+import { hiddenInDemo } from '@/lib/platform/demo';
 
 type SheetCommand =
   'ai.synthesize' | 'ai.flashcards' | 'ai.podcast' | 'note.export' | 'note.merge';
@@ -204,7 +205,7 @@ export function NoteContextMenu({
           ? t('noteList.selectedCount', { count: ids.length })
           : note.title || t('noteList.untitled')
       }
-      items={items}
+      items={items.filter((item) => !item || !hiddenInDemo(item.id as SheetCommand))}
     />
   );
 }

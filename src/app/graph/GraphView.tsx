@@ -75,6 +75,7 @@ import {
 import { tagLabel } from '@/lib/notes/tagLabel';
 import type { LibraryGraph, MeaningGraph } from '@/lib/schema';
 import { fold } from '@/lib/search/fold';
+import { isDemo } from '@/lib/platform/demo';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
@@ -1066,32 +1067,38 @@ export function GraphView() {
       checked: filters.mentions,
       onSelect: () => set({ mentions: !filters.mentions }),
     },
-    {
-      id: 'filter-meaning',
-      icon: Spline,
-      label: t('graph.meaning.toggle'),
-      title:
-        meaning.status === 'unavailable'
-          ? t('graph.meaning.unavailable')
-          : t('graph.meaning.hint'),
-      detail: meaning.status === 'unavailable' ? t('graph.meaning.notHere') : undefined,
-      checked: filters.meaning,
-      onSelect: () => {
-        // Asking again is how a model that was still starting up, a read
-        // that failed, or indexing that had stopped moving gets another
-        // chance; nothing retries on its own.
-        if (
-          !filters.meaning &&
-          (meaning.status === 'unavailable' ||
-            meaning.status === 'failed' ||
-            stillReading)
-        ) {
-          lastIndexed.current = -1;
-          setMeaning({ status: 'idle' });
-        }
-        set({ meaning: !filters.meaning });
-      },
-    },
+    // The sentence model is macOS's; a page has none to turn on.
+    ...(isDemo
+      ? []
+      : [
+          {
+            id: 'filter-meaning',
+            icon: Spline,
+            label: t('graph.meaning.toggle'),
+            title:
+              meaning.status === 'unavailable'
+                ? t('graph.meaning.unavailable')
+                : t('graph.meaning.hint'),
+            detail:
+              meaning.status === 'unavailable' ? t('graph.meaning.notHere') : undefined,
+            checked: filters.meaning,
+            onSelect: () => {
+              // Asking again is how a model that was still starting up, a read
+              // that failed, or indexing that had stopped moving gets another
+              // chance; nothing retries on its own.
+              if (
+                !filters.meaning &&
+                (meaning.status === 'unavailable' ||
+                  meaning.status === 'failed' ||
+                  stillReading)
+              ) {
+                lastIndexed.current = -1;
+                setMeaning({ status: 'idle' });
+              }
+              set({ meaning: !filters.meaning });
+            },
+          },
+        ]),
     ...(narrowed
       ? [
           null,
