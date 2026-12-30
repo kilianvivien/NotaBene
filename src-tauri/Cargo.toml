@@ -1,6 +1,6 @@
 [package]
 name = "notabene"
-version = "2.0.1"
+version = "2.0.2"
 description = "A simple, privacy-first note-taking app for students"
 authors = ["NotaBene contributors"]
 edition = "2021"
@@ -107,10 +107,13 @@ objc2-foundation = { version = "0.3", features = [
     "block2",
 ] }
 # Reduce transparency (accessibility.rs): WebKit has no media query for it, so
-# the setting and its change notification come from AppKit.
+# the setting and its change notification come from AppKit. NSWindow is for the
+# saved window frame (window_frame.rs).
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
     "NSAccessibility",
+    "NSResponder",
+    "NSWindow",
     "NSWorkspace",
 ] }
 block2 = "0.6"

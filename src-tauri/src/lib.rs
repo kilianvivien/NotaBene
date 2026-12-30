@@ -32,6 +32,7 @@ mod storage;
 mod tls;
 mod tts;
 mod web;
+mod window_frame;
 
 use tauri::{Emitter, Manager};
 #[cfg(desktop)]
@@ -120,6 +121,12 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(asset_protocol::SCHEME, asset_protocol::handle)
         .setup(|app| {
             let handle = app.handle();
+
+            // First, so the window does not sit at its default size while the
+            // store opens.
+            if let Some(window) = app.get_webview_window("main") {
+                window_frame::remember(&window);
+            }
 
             // Opening the store runs migrations. Failing here is fatal on
             // purpose: a note app that cannot reach its library should say so

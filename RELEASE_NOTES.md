@@ -1,5 +1,26 @@
 # Release notes
 
+## NotaBene 2.0.2 — 30 December 2026
+
+NotaBene now opens where you left it.
+
+- **Window size and position are remembered.** Resize or move the window and
+  it comes back the same way at the next launch, even after a crash or a
+  force quit. If you quit in full screen, NotaBene reopens as a normal window
+  at its earlier size. If the display it was on is no longer connected, the
+  window moves back onto a visible screen.
+
+Nothing is remembered yet the first time you open 2.0.2, so the window starts
+at its usual size.
+
+No library schema change. If you are updating from 1.9 or earlier, make a
+backup first (⌘⇧B) and read the 2.0.0 notes. NotaBene needs macOS 15 Sequoia
+or newer. The app is ad-hoc signed and not notarized.
+
+**Download** [NotaBene 2.0.2 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.2/NotaBene_2.0.2_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v2.0.1...v2.0.2)
+
 ## NotaBene 2.0.1 — 21 December 2026
 
 Mistral's hosted speech features now use its new Voxtral 3.1 models.

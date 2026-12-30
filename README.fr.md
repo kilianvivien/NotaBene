@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Plateforme : macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Construit avec Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.1"><img alt="Dernière version : 2.0.1" src="https://img.shields.io/badge/version-2.0.1-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.2"><img alt="Dernière version : 2.0.2" src="https://img.shields.io/badge/version-2.0.2-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="Licence : Apache 2.0" src="https://img.shields.io/badge/licence-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -58,7 +58,7 @@ NotaBene accompagne un cours, de l’amphi jusqu’à l’examen.
 
 ## Télécharger
 
-### **[⬇ NotaBene 2.0.1 pour Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.1/NotaBene_2.0.1_aarch64.dmg)**
+### **[⬇ NotaBene 2.0.2 pour Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.2/NotaBene_2.0.2_aarch64.dmg)**
 
 Nécessite **macOS 15 Sequoia ou plus récent** ; conçu pour macOS 26 Tahoe.
 
