@@ -27,6 +27,7 @@
 
 <p align="center">
   <a href="#download"><strong>Download</strong></a> ·
+  <a href="https://notabene-demo.vercel.app"><strong>Try the demo</strong></a> ·
   <a href="#whats-new-in-20">What's new</a> ·
   <a href="#features">Features</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -54,13 +55,18 @@ NotaBene follows a class from the lecture to the exam.
   too — bring a library from Obsidian, Markdown or Notion, write long
   documents with footnotes, and annotate PDFs.
 - **What it is not:** there is no iPhone, iPad or web version, no sync and no
-  collaboration.
+  collaboration. The [web demo](https://notabene-demo.vercel.app) is only for trying
+  the app.
 
 ## Download
 
 ### **[⬇ NotaBene 2.0.2 for Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.2/NotaBene_2.0.2_aarch64.dmg)**
 
 Needs **macOS 15 Sequoia or newer**; designed for macOS 26 Tahoe.
+
+**Just want a look?** [Try the demo in your browser](https://notabene-demo.vercel.app),
+with a sample library to explore. Nothing you write there is saved, and AI
+and recording are only in the Mac app. It needs a computer-sized window.
 
 > [!IMPORTANT]
 > **First launch.** The app is not notarized by Apple, so macOS may block it

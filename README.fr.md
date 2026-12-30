@@ -27,6 +27,7 @@
 
 <p align="center">
   <a href="#télécharger"><strong>Télécharger</strong></a> ·
+  <a href="https://notabene-demo.vercel.app"><strong>Essayer la démo</strong></a> ·
   <a href="#nouveautés-de-la-20">Nouveautés</a> ·
   <a href="#fonctionnalités">Fonctionnalités</a> ·
   <a href="#confidentialité">Confidentialité</a> ·
@@ -54,13 +55,19 @@ NotaBene accompagne un cours, de l’amphi jusqu’à l’examen.
   chercheurs — importez une bibliothèque Obsidian, Markdown ou Notion,
   rédigez de longs documents avec notes de bas de page et annotez des PDF.
 - **Ce que ce n’est pas :** pas de version iPhone, iPad ou web, pas de
-  synchronisation et pas de travail à plusieurs.
+  synchronisation et pas de travail à plusieurs. La
+  [démo web](https://notabene-demo.vercel.app) sert seulement à essayer l’app.
 
 ## Télécharger
 
 ### **[⬇ NotaBene 2.0.2 pour Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.2/NotaBene_2.0.2_aarch64.dmg)**
 
 Nécessite **macOS 15 Sequoia ou plus récent** ; conçu pour macOS 26 Tahoe.
+
+**Juste envie de voir ?** [Essayez la démo dans votre navigateur](https://notabene-demo.vercel.app),
+avec une bibliothèque d’exemple à explorer. Rien de ce que vous y écrivez
+n’est conservé ; l’IA et l’enregistrement sont réservés à l’app Mac. Il faut
+une fenêtre de la taille d’un écran d’ordinateur.
 
 > [!IMPORTANT]
 > **Premier lancement.** L’app n’est pas notariée par Apple : macOS peut la
