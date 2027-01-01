@@ -2,13 +2,21 @@
 //! *Your own agent*). Experimental, and off unless chosen: nothing in here
 //! runs until the student asks for it.
 //!
-//! Built so far: finding the engines, starting and ending their process, and
-//! asking one whether it is ready. There is no conversation yet, and an engine
-//! gets no access to the library.
+//! Built so far: finding the engines, starting and ending their process,
+//! asking one whether it is ready, and the private way into the library that
+//! a chat will use. There is no conversation yet, so nothing opens that way in.
+#[cfg_attr(not(test), expect(dead_code, reason = "phase 4 opens chats"))]
+mod access;
 mod check;
 mod discover;
+#[cfg_attr(not(test), expect(dead_code, reason = "phase 4 opens chats"))]
+mod permission;
+#[cfg_attr(not(test), expect(dead_code, reason = "phase 4 opens chats"))]
+mod preview;
 mod process;
 mod registry;
+#[cfg_attr(not(test), expect(dead_code, reason = "phase 4 opens chats"))]
+mod scope;
 
 use std::path::PathBuf;
 

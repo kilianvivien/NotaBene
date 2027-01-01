@@ -115,7 +115,7 @@ impl Write {
     }
 
     /// The arguments as the handler's Zod schema returns them, or its error.
-    pub(super) fn parse(&self) -> Result<Value, Value> {
+    pub(crate) fn parse(&self) -> Result<Value, Value> {
         match self {
             Self::CreateTask(params) => task_writes::parse_create(params),
             Self::UpdateTask(params) => task_writes::parse_update(params),

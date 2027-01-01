@@ -2,7 +2,7 @@
 //! the webview uses to control it and to answer forwarded requests.
 
 pub mod bridge;
-mod native;
+pub(crate) mod native;
 pub mod server;
 pub mod setup;
 pub mod tools;
@@ -37,6 +37,16 @@ pub fn init(app: &AppHandle) {
         bridge: Arc::new(McpBridge::new(app.clone())),
         server: Mutex::new(None),
     });
+}
+
+/// What a chat with the student's own agent serves its tools from
+/// (`agents/access.rs`): the same store, bridge and editor lease as a pairing.
+#[expect(dead_code, reason = "phase 4 opens chats")]
+pub(crate) fn tool_parts(app: &AppHandle) -> (Arc<McpBridge>, native::Reader) {
+    (
+        app.state::<McpShared>().bridge.clone(),
+        app.state::<native::Reader>().inner().clone(),
+    )
 }
 
 /// Start (or restart with fresh settings) the embedded server. Returns the

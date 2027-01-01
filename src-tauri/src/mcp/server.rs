@@ -75,12 +75,20 @@ fn has_expected_bearer(headers: &axum::http::HeaderMap, expected: &str) -> bool 
         })
 }
 
+/// What a request must show to come in, and whether anyone still may.
+struct Door {
+    token: String,
+    closed: CancellationToken,
+}
+
 async fn require_bearer(
-    State(expected): State<Arc<String>>,
+    State(door): State<Arc<Door>>,
     request: Request,
     next: Next,
 ) -> Result<Response, StatusCode> {
-    let authorized = has_expected_bearer(request.headers(), expected.as_str());
+    // A connection kept alive past the shutdown is refused like a stranger's.
+    let authorized =
+        !door.closed.is_cancelled() && has_expected_bearer(request.headers(), &door.token);
     if authorized {
         let (parts, body) = request.into_parts();
         let body = read_bounded(body, MAX_REQUEST_BYTES).await?;
@@ -132,6 +140,47 @@ pub async fn start_server(
         )
     })?;
 
+    let reader = app.state::<super::native::Reader>().inner().clone();
+    let task_app = app.clone();
+    let handle = serve(
+        listener,
+        token,
+        move || NotaBeneMcpServer::new(bridge.clone(), reader.clone(), can_write),
+        move |message| emit_status(&task_app, false, None, message),
+    )?;
+    emit_status(&app, true, Some(port), None);
+    Ok(handle)
+}
+
+/// Serve one chat's tools on a port of its own. Says nothing to the window:
+/// the status shown in Settings is the external server's.
+pub(crate) async fn start_private<S>(
+    token: String,
+    tools: impl Fn() -> S + Send + Sync + 'static,
+) -> Result<ServerHandle, String>
+where
+    S: rmcp::ServerHandler + Send + 'static,
+{
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .map_err(|error| error.to_string())?;
+    serve(listener, token, tools, |_| ())
+}
+
+/// `tools` makes the handler for each MCP session a client opens.
+fn serve<S>(
+    listener: tokio::net::TcpListener,
+    token: String,
+    tools: impl Fn() -> S + Send + Sync + 'static,
+    ended: impl FnOnce(Option<String>) + Send + 'static,
+) -> Result<ServerHandle, String>
+where
+    S: rmcp::ServerHandler + Send + 'static,
+{
+    let port = listener
+        .local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
     let cancel = CancellationToken::new();
     let config = StreamableHttpServerConfig::default()
         .with_cancellation_token(cancel.clone())
@@ -146,24 +195,17 @@ pub async fn start_server(
         ]);
     let mut session_manager = LocalSessionManager::default();
     session_manager.session_config.keep_alive = Some(SESSION_KEEP_ALIVE);
-    let reader = app.state::<super::native::Reader>().inner().clone();
-    let service = StreamableHttpService::new(
-        move || {
-            Ok(NotaBeneMcpServer::new(
-                bridge.clone(),
-                reader.clone(),
-                can_write,
-            ))
-        },
-        Arc::new(session_manager),
-        config,
-    );
-    let router = axum::Router::new().nest_service("/mcp", service).layer(
-        axum::middleware::from_fn_with_state(Arc::new(token), require_bearer),
-    );
+    let service =
+        StreamableHttpService::new(move || Ok(tools()), Arc::new(session_manager), config);
+    let door = Arc::new(Door {
+        token,
+        closed: cancel.clone(),
+    });
+    let router = axum::Router::new()
+        .nest_service("/mcp", service)
+        .layer(axum::middleware::from_fn_with_state(door, require_bearer));
 
     let shutdown = cancel.clone();
-    let task_app = app.clone();
     let running = Arc::new(AtomicBool::new(true));
     let task_running = running.clone();
     let error = Arc::new(Mutex::new(None));
@@ -175,10 +217,9 @@ pub async fn start_server(
         task_running.store(false, Ordering::Relaxed);
         let message = served.err().map(|err| err.to_string());
         *task_error.lock().expect("mcp server error lock poisoned") = message.clone();
-        emit_status(&task_app, false, None, message);
+        ended(message);
     });
 
-    emit_status(&app, true, Some(port), None);
     Ok(ServerHandle {
         port,
         cancel,

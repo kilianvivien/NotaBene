@@ -813,8 +813,9 @@ Your-own-agent notes (2.1, plan §2.1 second track, **experimental**) worth
 knowing before touching it:
 
 - The student's own Mistral Vibe or Codex, spoken to over ACP from
-  `src-tauri/src/agents/`. So far it finds engines and tests them
-  (Settings → Agent). It cannot hold a conversation, and the copy says so.
+  `src-tauri/src/agents/`. So far it finds engines, tests them
+  (Settings → Agent) and has a guarded way into the library that nothing opens
+  yet. It cannot hold a conversation, and the copy says so.
 - Nothing runs before a click. `acp_engines` only looks at files; `acp_check`
   opens an empty session, sends no prompt and deletes the session. The webview
   names an engine, never a program or a path.
@@ -825,6 +826,17 @@ knowing before touching it:
 - Both engines open in a permissive mode. Set `ask_mode` from `registry.rs`
   and refuse an engine that lacks it. Codex still reads any file unasked
   (`reads_without_asking`), and the interface must say so.
+- A chat reaches the library through `access.rs`: the external server's own
+  handler on a private port and token, behind `Desk` (`permission.rs`). Every
+  call passes there. A new MCP tool is refused in chats until `group()` sorts
+  it, and a new id argument needs a look at `scope.rs`; tests fail until both.
+- A card (`preview.rs`) is built from the call that will run, and a call that
+  cannot succeed is refused before asking. Past `Patience` the agent is told to
+  end its turn, the card stays, and a late answer still runs the call
+  (`Event::Settled { late: true }`). Never raise `Patience` past what the engine
+  was measured to wait.
+- `cargo test --lib real_vibe -- --ignored --nocapture` drives the installed
+  Vibe against it with a scripted model and no account.
 - Errors are `ACP_*` codes, in `schema/acp.ts` and both locales.
 - `cargo test --lib real_engines -- --ignored --nocapture` starts the installed
   engines on the developer's account, without a prompt.

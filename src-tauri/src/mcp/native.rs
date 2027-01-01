@@ -8,13 +8,13 @@
 mod arguments;
 mod attachments;
 mod batch;
-pub(super) mod exports;
+pub(crate) mod exports;
 mod filing;
-mod note_writes;
-mod read_note;
+pub(crate) mod note_writes;
+pub(crate) mod read_note;
 mod related;
 mod study;
-pub(super) use study::Study;
+pub(crate) use study::Study;
 mod task_time;
 mod task_writes;
 mod tasks;

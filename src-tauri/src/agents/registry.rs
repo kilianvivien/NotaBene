@@ -1,6 +1,10 @@
 //! The engines NotaBene knows how to start, as data. An engine that is not in
 //! this table cannot be started: there is no free-text command (plan §2.1).
+use std::time::Duration;
+
 use serde::Serialize;
+
+use super::permission::Patience;
 
 pub struct Engine {
     pub id: &'static str,
@@ -19,6 +23,10 @@ pub struct Engine {
     /// Whether, even in `ask_mode`, the engine reads files anywhere on the Mac
     /// without asking. Measured, not documented: see the plan's phase 0 table.
     pub reads_without_asking: bool,
+    /// How long it waits for one of our tools, less a margin to answer in.
+    /// Measured too.
+    #[cfg_attr(not(test), expect(dead_code, reason = "phase 4 opens chats"))]
+    pub patience: Patience,
 }
 
 pub const ENGINES: [Engine; 2] = [
@@ -32,6 +40,8 @@ pub const ENGINES: [Engine; 2] = [
         docs: "https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides",
         ask_mode: "ask",
         reads_without_asking: false,
+        // Sixty seconds for a whole program, whose calls share a connection.
+        patience: Patience::Connection(Duration::from_secs(45)),
     },
     Engine {
         id: "codex",
@@ -43,6 +53,7 @@ pub const ENGINES: [Engine; 2] = [
         docs: "https://developers.openai.com/codex/",
         ask_mode: "read-only",
         reads_without_asking: true,
+        patience: Patience::Call(Duration::from_secs(45)),
     },
 ];
 

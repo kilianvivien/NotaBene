@@ -769,7 +769,9 @@ impl NotaBeneMcpServer {
 }
 
 /// Tool outcome → client-visible tool result.
-fn to_tool_result(outcome: Result<Value, BridgeCallError>) -> Result<CallToolResult, ErrorData> {
+pub(crate) fn to_tool_result(
+    outcome: Result<Value, BridgeCallError>,
+) -> Result<CallToolResult, ErrorData> {
     match outcome {
         Ok(value) => Ok(CallToolResult::success(vec![ContentBlock::text(
             value.to_string(),
@@ -1253,7 +1255,9 @@ impl NotaBeneMcpServer {
             return refusal;
         }
         let args = to_args(&params)?;
-        let app = self.bridge.app.clone();
+        let Some(app) = self.bridge.app.clone() else {
+            return Err(ErrorData::internal_error("no window", None));
+        };
         let store = self.reader.store.clone();
         let running =
             tokio::task::spawn_blocking(move || super::native::exports::run(app, store, params));

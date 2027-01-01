@@ -73,7 +73,8 @@ pub type Lease = std::sync::Arc<std::sync::Mutex<Option<String>>>;
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub struct McpBridge {
-    pub(super) app: AppHandle,
+    /// `None` only in tests, which have no window to forward to.
+    pub(super) app: Option<AppHandle>,
     pending: Mutex<HashMap<String, oneshot::Sender<BridgeResponse>>>,
     counter: AtomicU64,
     lease: Lease,
@@ -82,6 +83,15 @@ pub struct McpBridge {
 
 impl McpBridge {
     pub fn new(app: AppHandle) -> Self {
+        Self::over(Some(app))
+    }
+
+    #[cfg(test)]
+    pub fn detached() -> Self {
+        Self::over(None)
+    }
+
+    fn over(app: Option<AppHandle>) -> Self {
         Self {
             app,
             pending: Mutex::new(HashMap::new()),
@@ -162,7 +172,7 @@ impl McpBridge {
                 error,
             }),
         };
-        let _ = self.app.emit_to("main", "notabene-mcp-request", payload);
+        let _ = self.emit(payload);
     }
 
     /// Whether the student can see the main window. Closing it with the
@@ -171,7 +181,8 @@ impl McpBridge {
     /// open.
     pub fn window_visible(&self) -> bool {
         self.app
-            .get_webview_window("main")
+            .as_ref()
+            .and_then(|app| app.get_webview_window("main"))
             .and_then(|window| window.is_visible().ok())
             .unwrap_or(false)
     }
@@ -179,7 +190,16 @@ impl McpBridge {
     /// The version `get_app_state` reports, as the webview's `__APP_VERSION__`
     /// does (both come from the same release bump).
     pub fn app_version(&self) -> String {
-        self.app.package_info().version.to_string()
+        self.app.as_ref().map_or_else(
+            || env!("CARGO_PKG_VERSION").into(),
+            |app| app.package_info().version.to_string(),
+        )
+    }
+
+    fn emit(&self, payload: BridgeRequestPayload) -> Result<(), String> {
+        let app = self.app.as_ref().ok_or("no window")?;
+        app.emit_to("main", "notabene-mcp-request", payload)
+            .map_err(|error| error.to_string())
     }
 
     /// Forward one MCP call to the webview and await its answer.
@@ -204,9 +224,9 @@ impl McpBridge {
             client,
             native_outcome: None,
         };
-        if let Err(err) = self.app.emit_to("main", "notabene-mcp-request", payload) {
+        if let Err(err) = self.emit(payload) {
             self.forget(&id);
-            return Err(BridgeCallError::Emit(err.to_string()));
+            return Err(BridgeCallError::Emit(err));
         }
 
         match tokio::time::timeout(timeout, receiver).await {
