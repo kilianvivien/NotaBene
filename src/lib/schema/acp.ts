@@ -3,6 +3,7 @@
  * it crosses IPC and is never stored.
  */
 import { z } from 'zod';
+import { AgentKeptSchema, type AgentScope } from './agent';
 
 export const AcpEngineSchema = z.object({
   id: z.string().min(1),
@@ -36,5 +37,110 @@ export const ACP_ERRORS = [
   'ACP_BUSY',
   'ACP_STORAGE',
   'ACP_UNSUPPORTED',
+  'ACP_ENDED',
+  'ACP_MESSAGE',
+  'ACP_UNRESPONSIVE',
+  'ACP_SIGN_IN',
 ] as const;
 export type AcpErrorCode = (typeof ACP_ERRORS)[number];
+
+/** What a chat may reach. The in-app agent's own three scopes. */
+export type AcpScope = AgentScope;
+
+const Named = z.object({ id: z.string(), title: z.string() });
+
+/** A change to the library, built from the call that will run. */
+export const AcpCardSchema = z.object({
+  id: z.string().min(1),
+  tool: z.string().min(1),
+  /** Asked about every time: *Allow for this chat* is not offered. */
+  always: z.boolean(),
+  change: z.object({
+    notes: z.array(Named),
+    task: Named.nullable(),
+    courses: z.array(Named),
+    hunks: z.array(
+      z.object({
+        at: z.number(),
+        before: z.array(z.string()),
+        after: z.array(z.string()),
+      }),
+    ),
+    arguments: z.unknown(),
+  }),
+});
+export type AcpCard = z.infer<typeof AcpCardSchema>;
+
+/** `late`: the agent stopped waiting, and the student can still answer. */
+const Answer = z.enum([
+  'open',
+  'late',
+  'allowed',
+  'done',
+  'failed',
+  'refused',
+  'withdrawn',
+]);
+export type AcpAnswer = z.infer<typeof Answer>;
+
+const Body = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('student'), text: z.string() }),
+  z.object({ kind: z.literal('agent'), text: z.string() }),
+  z.object({ kind: z.literal('thought'), text: z.string() }),
+  z.object({
+    kind: z.literal('plan'),
+    steps: z.array(z.object({ text: z.string(), status: z.string() })),
+  }),
+  z.object({
+    kind: z.literal('tool'),
+    title: z.string(),
+    progress: z.enum(['running', 'done', 'failed', 'stopped']),
+  }),
+  z.object({
+    kind: z.literal('ask'),
+    ask: z.string().min(1),
+    title: z.string(),
+    detail: z.string(),
+    cut: z.boolean(),
+    answer: Answer,
+  }),
+  z.object({ kind: z.literal('read'), tool: z.string(), note: Named.nullable() }),
+  z.object({
+    kind: z.literal('change'),
+    card: AcpCardSchema,
+    answer: Answer,
+    error: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal('notice'),
+    notice: z.enum(['stopped', 'limit', 'declined', 'failed', 'told']),
+    detail: z.string(),
+  }),
+  z.object({
+    kind: z.literal('undone'),
+    undone: z.string(),
+    kept: z.array(AgentKeptSchema),
+  }),
+]);
+
+export const AcpLineSchema = z.object({
+  id: z.number().int().positive(),
+  /** The turn it belongs to, which an undo goes by. */
+  runId: z.string().nullable(),
+  body: Body,
+});
+export type AcpLine = z.infer<typeof AcpLineSchema>;
+
+/** A chat, or what changed in it: then `lines` has only those that did. */
+export const AcpChatSchema = z.object({
+  id: z.string().min(1),
+  engine: z.string().min(1),
+  name: z.string().min(1),
+  version: z.number().int(),
+  state: z.enum(['starting', 'signedOut', 'ready', 'working', 'ended']),
+  error: z.string().nullable(),
+  signIn: z.array(z.object({ id: z.string(), name: z.string() })),
+  waiting: z.array(z.string()),
+  lines: z.array(AcpLineSchema),
+});
+export type AcpChat = z.infer<typeof AcpChatSchema>;

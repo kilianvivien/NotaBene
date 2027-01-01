@@ -10,16 +10,16 @@ use super::super::scope::Args;
 use super::*;
 use crate::db::{notes, organization, tasks, Store};
 
-const AT: &str = "2026-12-15T12:00:00.000Z";
+pub(in crate::agents) const AT: &str = "2026-12-15T12:00:00.000Z";
 
-pub(super) struct Library {
+pub(in crate::agents) struct Library {
     pub store: Store,
     _folder: tempfile::TempDir,
 }
 
 /// `in`, in the chat's course, and `out`, in another. Everything that belongs
 /// to the other course has "Hidden" in its name.
-pub(super) fn library() -> Library {
+pub(in crate::agents) fn library() -> Library {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(&folder.path().join("library.sqlite"), Default::default()).unwrap();
     for (id, name) in [("c-in", "Physics"), ("c-out", "Hidden course")] {
@@ -78,7 +78,7 @@ async fn open(
     open_for(library, scope, rules, Patience::Call(patience)).await
 }
 
-pub(super) async fn open_for(
+pub(in crate::agents) async fn open_for(
     library: &Library,
     scope: Scope,
     rules: Rules,
@@ -90,13 +90,13 @@ pub(super) async fn open_for(
         similarity: false,
     };
     let bridge = Arc::new(McpBridge::detached());
-    ChatAccess::open((bridge, reader), scope, rules, patience)
+    ChatAccess::open((bridge, reader), "Stand-in", scope, rules, patience)
         .await
         .unwrap()
 }
 
 #[derive(Clone)]
-struct Engine {
+pub(in crate::agents) struct Engine {
     http: reqwest::Client,
     url: String,
     token: String,
@@ -104,7 +104,7 @@ struct Engine {
 }
 
 impl Engine {
-    async fn connect(url: &str, token: &str) -> Result<Self, u16> {
+    pub(in crate::agents) async fn connect(url: &str, token: &str) -> Result<Self, u16> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut engine = Self {
             http: reqwest::Client::builder()
@@ -163,7 +163,7 @@ impl Engine {
         listed["result"]["tools"].as_array().unwrap().clone()
     }
 
-    async fn call(&mut self, tool: &str, args: Value) -> Outcome {
+    pub(in crate::agents) async fn call(&mut self, tool: &str, args: Value) -> Outcome {
         let params = json!({"name":format!("notabene_{tool}"),"arguments":args});
         let reply = self
             .send("tools/call", params, Some(rand::random()))
@@ -198,10 +198,15 @@ async fn asked(events: &mut mpsc::UnboundedReceiver<Event>) -> super::super::per
 }
 
 async fn next(events: &mut mpsc::UnboundedReceiver<Event>) -> Event {
-    tokio::time::timeout(Duration::from_secs(10), events.recv())
-        .await
-        .expect("an event in time")
-        .expect("an open chat")
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(10), events.recv())
+            .await
+            .expect("an event in time")
+            .expect("an open chat");
+        if !matches!(event, Event::Read { .. }) {
+            return event;
+        }
+    }
 }
 
 fn text_of(library: &Library, id: &str) -> String {
@@ -457,7 +462,9 @@ async fn nothing_outside_the_scope_is_reached_or_named() {
             );
             assert!(answer.contains(shows), "{scope:?} {tool} {args}: {answer}");
         }
-        assert!(events.try_recv().is_err(), "the student was asked");
+        while let Ok(event) = events.try_recv() {
+            assert!(matches!(event, Event::Read { .. }), "the student was asked");
+        }
     }
 }
 
@@ -761,9 +768,10 @@ async fn an_edit_to_the_note_being_typed_in_is_shown_against_what_was_read() {
     let bridge = Arc::new(McpBridge::detached());
     bridge.set_lease(Some("in".into()));
     let patience = Patience::Call(SOON);
-    let (access, mut events) = ChatAccess::open((bridge, reader), course(), ASKS, patience)
-        .await
-        .unwrap();
+    let (access, mut events) =
+        ChatAccess::open((bridge, reader), "Stand-in", course(), ASKS, patience)
+            .await
+            .unwrap();
     let mut engine = Engine::to(&access).await;
     let typed = |at: &str, text: &str| {
         let mut note = notes::get(&library.store, "in").unwrap().unwrap();
@@ -789,4 +797,81 @@ async fn an_edit_to_the_note_being_typed_in_is_shown_against_what_was_read() {
     let card = asked(&mut events).await;
     assert_eq!(card.change.hunks[0].before, ["Second words"]);
     assert_eq!(card.change.hunks[0].after, ["Changed"]);
+}
+
+/// What the agent did in a turn goes back together, whoever answered when, and
+/// the turn after it is left alone.
+#[tokio::test]
+async fn a_turn_is_undone_whole_and_a_late_card_is_its_own_turns() {
+    use crate::db::runs;
+    use notabene_core::note::undo::run::RunUndo;
+    let library = library();
+    let (access, mut events) = open(&library, course(), ASKS, Duration::from_millis(300)).await;
+    let mut engine = Engine::to(&access).await;
+    access.begin_turn("one");
+    let waiting = engine.start("update_note", append("From the agent"));
+    let card = asked(&mut events).await;
+    assert!(access.journal("one").is_none(), "its card is still open");
+    assert!(access.answer(&card.id, Decision::Chat));
+    let saved = waiting.await.unwrap().unwrap();
+    assert!(
+        saved.get("doc").is_none() && saved["saved"] == true,
+        "{saved}"
+    );
+    assert!(saved["text"].as_str().unwrap().contains("From the agent"));
+
+    let tagged = json!({"noteId":"in2","baseUpdatedAt":AT,"add":["week 1"]});
+    engine.call("manage_tags", tagged).await.unwrap();
+    let made = json!({"title":"Summary","courseId":"c-in","markdown":"Words"});
+    let made = engine.call("create_note", made).await.unwrap();
+    engine
+        .call("create_task", json!({"title":"Revise more"}))
+        .await
+        .unwrap();
+    // Always asked about, and answered when the next turn has begun.
+    let waiting = engine.start(
+        "trash_notes",
+        json!({"notes":[{"noteId":"in2","baseUpdatedAt":notes::get(&library.store, "in2").unwrap().unwrap().updated_at}]}),
+    );
+    let late = loop {
+        if let Event::Asked(card) = next(&mut events).await {
+            break card;
+        }
+    };
+    assert_eq!(code(&waiting.await.unwrap()), "WAITING_FOR_STUDENT");
+    access.end_turn();
+    access.begin_turn("two");
+    engine
+        .call("create_task", json!({"title":"Of the next turn"}))
+        .await
+        .unwrap();
+    assert!(access.answer(&late.id, Decision::Once));
+    while access.journal("one").is_none() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let journal = access.journal("one").unwrap();
+    assert_eq!(journal.touched_notes.len(), 3, "{journal:?}");
+    let mut number = 0;
+    let undone = runs::undo(
+        &library.store,
+        "one",
+        &journal,
+        &Default::default(),
+        &crate::commands::now(),
+        || {
+            number += 1;
+            format!("undo-{number}")
+        },
+    )
+    .unwrap();
+    assert!(matches!(undone, RunUndo::Undone { .. }), "{undone:?}");
+    let note = |id: &str| notes::get(&library.store, id).unwrap().unwrap();
+    assert!(!text_of(&library, "in").contains("From the agent"));
+    assert_eq!(note("in2").tag_ids, ["t-c-in"]);
+    assert!(note("in2").trashed_at.is_none());
+    assert!(note(made["id"].as_str().unwrap()).archived);
+    let left = tasks::list(&library.store, &Default::default()).unwrap();
+    let left: Vec<_> = left.iter().map(|task| task.title.as_str()).collect();
+    assert!(left.contains(&"Of the next turn") && !left.contains(&"Revise more"));
 }

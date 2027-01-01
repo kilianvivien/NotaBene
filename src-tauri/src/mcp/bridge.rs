@@ -20,6 +20,10 @@ pub struct ClientInfo {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The turn of a chat the call belongs to, which its versions carry and
+    /// its undo goes by. Outside clients have none.
+    #[serde(rename = "runId", skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]

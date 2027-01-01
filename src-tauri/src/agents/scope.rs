@@ -13,6 +13,7 @@ use crate::db::{notes, organization, tasks, DbError, Store};
 
 pub type Args = Map<String, Value>;
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpScope"))]
 #[derive(Clone, Debug, Deserialize)]
 #[serde(
     tag = "kind",
@@ -98,7 +99,7 @@ impl Guard {
         self.made.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn note(&self, id: &str) -> Result<bool, Value> {
+    pub fn note(&self, id: &str) -> Result<bool, Value> {
         if self.made().notes.contains(id) {
             return Ok(true);
         }

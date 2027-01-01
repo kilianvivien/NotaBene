@@ -827,9 +827,9 @@ Your-own-agent notes (2.1, plan §2.1 second track, **experimental**) worth
 knowing before touching it:
 
 - The student's own Mistral Vibe or Codex, spoken to over ACP from
-  `src-tauri/src/agents/`. So far it finds engines, tests them
-  (Settings → Agent) and has a guarded way into the library that nothing opens
-  yet. It cannot hold a conversation, and the copy says so.
+  `src-tauri/src/agents/`. Settings → Agent finds and tests the engines. A chat
+  works, but only development builds show it (`OwnAgentChat.tsx`, no design
+  yet), and the copy in Settings says that it cannot be used.
 - Nothing runs before a click. `acp_engines` only looks at files; `acp_check`
   opens an empty session, sends no prompt and deletes the session. The webview
   names an engine, never a program or a path.
@@ -844,6 +844,23 @@ knowing before touching it:
   handler on a private port and token, behind `Desk` (`permission.rs`). Every
   call passes there. A new MCP tool is refused in chats until `group()` sorts
   it, and a new id argument needs a look at `scope.rs`; tests fail until both.
+- `session.rs` owns the connection in one task and hears everything in order.
+  Rust keeps the chat, and the window merges `acp-chat` updates by version
+  (`acpStore.ts`), so a turn goes on while the window is closed. Nothing is
+  written to disk yet.
+- Each turn has a run id. `Desk` journals every change under the turn that
+  asked for it, also when its card is answered later, and holds one write at a
+  time so the journal is exact. A write that goes through the window carries
+  the id in `client.runId`. The study tools do not yet, so they stay off.
+- A call counts as ours only by the fields the engine's program writes
+  (`is_ours` in `transcript.rs`), never by a title. Ours are answered *once* and
+  decided on our card. The engine's own tools get a card each time, without
+  *Allow for this chat*.
+- An engine that leaves the asking mode, or does not stop within ten seconds,
+  is ended. What it changed can still be undone.
+- What the agent is told is in `context.rs` and the `chat` prompt of
+  `core/src/agent/prompts.rs`. The open note is named only if the chat may
+  reach it.
 - A card (`preview.rs`) is built from the call that will run, and a call that
   cannot succeed is refused before asking. Past `Patience` the agent is told to
   end its turn, the card stays, and a late answer still runs the call

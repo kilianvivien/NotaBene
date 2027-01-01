@@ -10,12 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use notabene_core::note::undo::run::{RunJournal, RunMade, RunSeen, Watch};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
-use super::preview::{self, Preview};
+use super::preview::{self, Named, Preview};
 use super::scope::{Args, Guard};
 use crate::mcp::bridge::McpBridge;
 
@@ -83,6 +84,7 @@ pub enum Patience {
     Connection(Duration),
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpDecision"))]
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Decision {
@@ -93,10 +95,14 @@ pub enum Decision {
     No,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpCard"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Card {
     pub id: String,
+    /// The turn it belongs to, also when it is answered after that.
+    #[serde(skip)]
+    pub run_id: String,
     pub tool: String,
     /// *Allow for this chat* is not offered.
     pub always: bool,
@@ -109,6 +115,8 @@ pub enum Event {
     Asked(Card),
     /// The agent no longer waits, but the card stays open.
     Late(String),
+    /// The agent was shown something. Only a note it read has a name.
+    Read { tool: String, note: Option<Named> },
     /// Made under *Allow for this chat*: shown after the fact.
     Allowed(Card),
     /// How a card, or an allowed change, ended.
@@ -129,6 +137,7 @@ struct Pending {
 #[derive(Clone)]
 struct Call {
     id: String,
+    run_id: String,
     outcome: watch::Receiver<Option<Outcome>>,
 }
 
@@ -143,6 +152,9 @@ struct State {
     calls: HashMap<String, Call>,
     refused: HashSet<String>,
     read: VecDeque<(String, String, Value)>,
+    /// The turn under way, and what each one changed, for its undo.
+    turn: String,
+    journals: HashMap<String, RunJournal>,
 }
 
 pub struct Desk {
@@ -152,6 +164,9 @@ pub struct Desk {
     patience: Patience,
     events: mpsc::UnboundedSender<Event>,
     state: Mutex<State>,
+    /// One change at a time, so that what is read before and after it is its
+    /// own doing.
+    writing: tokio::sync::Mutex<()>,
 }
 
 fn refusal(code: &str, message: &str, recoverable: bool) -> Value {
@@ -206,6 +221,7 @@ impl Desk {
             patience,
             events,
             state: Mutex::default(),
+            writing: tokio::sync::Mutex::default(),
         };
         (Arc::new(desk), heard)
     }
@@ -248,6 +264,41 @@ impl Desk {
         card.answer.send(decision).is_ok()
     }
 
+    pub fn begin_turn(&self, run_id: &str) {
+        self.state().turn = run_id.into();
+    }
+
+    pub fn journal(&self, run_id: &str) -> Option<RunJournal> {
+        let state = self.state();
+        let open = state
+            .calls
+            .values()
+            .any(|call| call.run_id == run_id && call.outcome.borrow().is_none());
+        (!open).then(|| state.journals.get(run_id).cloned().unwrap_or_default())
+    }
+
+    pub fn forget(&self, run_id: &str) {
+        self.state().journals.remove(run_id);
+    }
+
+    pub fn idle(&self) -> bool {
+        let state = self.state();
+        let mut calls = state.calls.values();
+        calls.all(|call| call.outcome.borrow().is_some())
+    }
+
+    pub async fn open_note(&self, id: &str) -> Option<(String, String)> {
+        self.bridge.flush_editor(id).await;
+        let (guard, id) = (self.guard.clone(), id.to_owned());
+        let note = blocking(move || {
+            Ok(guard
+                .note(&id)?
+                .then(|| crate::db::notes::get(&guard.store, &id)))
+        });
+        let note = note.await.ok()??.ok()??;
+        Some((note.title, note.updated_at))
+    }
+
     /// The agent's turn is over. Cards it stopped waiting for stay open.
     pub fn end_turn(&self) {
         let mut state = self.state();
@@ -282,7 +333,7 @@ impl Desk {
         run: F,
     ) -> Outcome
     where
-        F: FnOnce(Args) -> R + Send + 'static,
+        F: FnOnce(Args, String) -> R + Send + 'static,
         R: Future<Output = Outcome> + Send + 'static,
     {
         if self.state().closed {
@@ -332,14 +383,16 @@ impl Desk {
                 let (done, outcome) = watch::channel(None);
                 let call = Call {
                     id: format!("change-{}", state.counter),
+                    // A card answered after its turn is still that turn's.
+                    run_id: state.turn.clone(),
                     outcome,
                 };
                 state.calls.insert(key.clone(), call.clone());
-                let (desk, tool, id) = (self.clone(), tool.to_owned(), call.id.clone());
+                let (desk, tool, made) = (self.clone(), tool.to_owned(), call.clone());
                 // A task of its own, so that it outlives an agent that stops
                 // waiting for the student.
                 tokio::spawn(async move {
-                    let outcome = desk.change(&id, &key, &tool, group, args, run).await;
+                    let outcome = desk.change(&made, &key, &tool, group, args, run).await;
                     if outcome.is_err() || !MAKES.contains(&tool.as_str()) {
                         desk.state().calls.remove(&key);
                     }
@@ -353,18 +406,31 @@ impl Desk {
 
     async fn look<F, R>(&self, tool: String, mut args: Args, run: F) -> Outcome
     where
-        F: FnOnce(Args) -> R,
+        F: FnOnce(Args, String) -> R,
         R: Future<Output = Outcome>,
     {
         let asked = args.clone();
         let (guard, name) = (self.guard.clone(), tool.clone());
         let args = blocking(move || guard.enter(&name, &mut args).map(|()| args)).await?;
-        let mut value = run(args).await?;
+        let turn = self.state().turn.clone();
+        let mut value = run(args, turn).await?;
         if tool == "read_note" {
             self.remember(&value).await;
         }
-        let guard = self.guard.clone();
-        blocking(move || guard.leave(&tool, &asked, &mut value).map(|()| value)).await
+        let (guard, name) = (self.guard.clone(), tool.clone());
+        let value =
+            blocking(move || guard.leave(&name, &asked, &mut value).map(|()| value)).await?;
+        let named = |field: &str| value[field].as_str().map(String::from);
+        let note = (tool == "read_note")
+            .then(|| {
+                Some(Named {
+                    id: named("id")?,
+                    title: named("title")?,
+                })
+            })
+            .flatten();
+        self.tell(Event::Read { tool, note });
+        Ok(value)
     }
 
     /// Keep the text an agent was shown, if the library still has it.
@@ -389,7 +455,7 @@ impl Desk {
 
     async fn change<F, R>(
         self: &Arc<Self>,
-        id: &str,
+        call: &Call,
         key: &str,
         tool: &str,
         group: Group,
@@ -397,9 +463,10 @@ impl Desk {
         run: F,
     ) -> Outcome
     where
-        F: FnOnce(Args) -> R,
+        F: FnOnce(Args, String) -> R,
         R: Future<Output = Outcome>,
     {
+        let id = call.id.as_str();
         // What the student typed last belongs in what the card compares with.
         if let Some(note) = args.get("noteId").and_then(Value::as_str) {
             self.bridge.flush_editor(note).await;
@@ -428,6 +495,7 @@ impl Desk {
         let always = group == Group::Always;
         let card = Card {
             id: id.into(),
+            run_id: call.run_id.clone(),
             tool: tool.into(),
             always,
             change,
@@ -473,27 +541,66 @@ impl Desk {
             }
         }
 
-        let outcome = self.carry_out(tool, asked, args, run).await;
+        let outcome = self.carry_out(tool, &call.run_id, asked, args, run).await;
         self.settle(id, &late, &outcome);
         outcome
     }
 
     /// The library may have changed while the card was open: the scope is
     /// checked again here, and the revisions by the write itself.
-    async fn carry_out<F, R>(&self, tool: &str, asked: Args, args: Args, run: F) -> Outcome
+    async fn carry_out<F, R>(
+        &self,
+        tool: &str,
+        run_id: &str,
+        asked: Args,
+        args: Args,
+        run: F,
+    ) -> Outcome
     where
-        F: FnOnce(Args) -> R,
+        F: FnOnce(Args, String) -> R,
         R: Future<Output = Outcome>,
     {
+        let _alone = self.writing.lock().await;
         if self.state().closed {
             return Err(closed());
         }
         let (guard, name) = (self.guard.clone(), tool.to_owned());
         let mut again = args.clone();
         blocking(move || guard.enter(&name, &mut again)).await?;
-        let mut value = run(args).await?;
+
+        let watch = Watch::new(tool, &Value::Object(args.clone()));
+        let before = self.observe(run_id, &watch).await?;
+        let result = run(args, run_id.into()).await;
+        // Also when it failed: a step may have been written before that.
+        let made = result.as_ref().ok().and_then(made_by);
+        match self.observe(run_id, &watch).await {
+            Ok(after) => {
+                let mut state = self.state();
+                let journal = state.journals.entry(run_id.into()).or_default();
+                journal.record(tool, before, after, made);
+            }
+            Err(_) if result.is_err() => {}
+            Err(error) => return Err(error),
+        }
+
+        let mut value = result?;
+        self.remember(&value).await;
         let (guard, name) = (self.guard.clone(), tool.to_owned());
-        blocking(move || guard.leave(&name, &asked, &mut value).map(|()| value)).await
+        blocking(move || {
+            guard
+                .leave(&name, &asked, &mut value)
+                .map(|()| receipt(value))
+        })
+        .await
+    }
+
+    async fn observe(&self, run_id: &str, watch: &Watch) -> Result<RunSeen, Value> {
+        let (store, run_id, watch) = (self.guard.store.clone(), run_id.to_owned(), watch.clone());
+        blocking(move || {
+            crate::db::runs::observe(&store, &run_id, &watch)
+                .map_err(|error| refusal("storage_failed", &error.to_string(), false))
+        })
+        .await
     }
 
     fn settle(&self, id: &str, late: &AtomicBool, outcome: &Outcome) {
@@ -529,6 +636,51 @@ impl Desk {
             until = Instant::now() + Duration::from_millis(200);
         }
     }
+}
+
+/// The note or task a call answered with. The journal knows which tools make
+/// one.
+fn made_by(value: &Value) -> Option<RunMade> {
+    serde_json::from_value(value.clone()).ok()
+}
+
+/// How much of a note's text a receipt shows at each end.
+const EDGE: usize = 700;
+
+/// A change answers with how the note now stands, not with the whole of it: a
+/// long note would fill the engine's context with what it just wrote. The
+/// in-app agent's rule (`noteReceipt` in `lib/ai/agent.ts`).
+fn receipt(value: Value) -> Value {
+    let Some(text) = value["plainText"].as_str() else {
+        return value;
+    };
+    let length = text.chars().count();
+    let mut short = json!({
+        "saved": true,
+        "characters": length,
+        "note": "Saved. This is the note as it now stands; use updatedAt for the next change to it. No need to read it again to check.",
+    });
+    for field in [
+        "id",
+        "title",
+        "updatedAt",
+        "courseId",
+        "sectionId",
+        "tagIds",
+        "archived",
+        "imageDrawingWarnings",
+    ] {
+        if let Some(found) = value.get(field) {
+            short[field] = found.clone();
+        }
+    }
+    if length <= EDGE * 2 {
+        short["text"] = json!(text);
+    } else {
+        short["opening"] = json!(text.chars().take(EDGE).collect::<String>());
+        short["ending"] = json!(text.chars().skip(length - EDGE).collect::<String>());
+    }
+    short
 }
 
 fn already_done(mut value: Value) -> Value {

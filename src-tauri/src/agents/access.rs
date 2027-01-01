@@ -4,6 +4,7 @@
 //! where a chat's calls are checked and no second set of tools.
 use std::sync::Arc;
 
+use notabene_core::note::undo::run::RunJournal;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ListToolsResult,
     PaginatedRequestParams, ServerConfig, Tool,
@@ -41,6 +42,7 @@ fn random() -> String {
 impl ChatAccess {
     pub async fn open(
         (bridge, reader): (Arc<McpBridge>, Reader),
+        engine: &'static str,
         scope: Scope,
         rules: Rules,
         patience: Patience,
@@ -51,6 +53,7 @@ impl ChatAccess {
         let at_desk = desk.clone();
         let server = start_private(token.clone(), move || ChatServer {
             inner: NotaBeneMcpServer::new(bridge.clone(), reader.clone(), !rules.read_only),
+            engine,
             desk: at_desk.clone(),
             connected: Instant::now(),
         })
@@ -69,25 +72,57 @@ impl ChatAccess {
         self.desk.answer(card, decision)
     }
 
+    /// What the agent does from now on belongs to the turn `run_id`.
+    pub fn begin_turn(&self, run_id: &str) {
+        self.desk.begin_turn(run_id);
+    }
+
     pub fn end_turn(&self) {
         self.desk.end_turn();
+    }
+
+    /// What a turn changed, or `None` while one of its changes may still come.
+    pub fn journal(&self, run_id: &str) -> Option<RunJournal> {
+        self.desk.journal(run_id)
+    }
+
+    /// A turn that was undone has nothing left to undo.
+    pub fn forget(&self, run_id: &str) {
+        self.desk.forget(run_id);
     }
 
     pub fn stop(&self) {
         self.desk.withdraw();
     }
+
+    /// The token and the port die here. The journals stay, for undo.
+    pub fn close(&self) {
+        self.desk.close();
+        self.server.shutdown();
+    }
+
+    /// Whether every change that was asked for has ended.
+    pub fn idle(&self) -> bool {
+        self.desk.idle()
+    }
+
+    /// The open note as it is saved, if this chat may know of it. What the
+    /// student typed last is saved first.
+    pub async fn open_note(&self, id: &str) -> Option<(String, String)> {
+        self.desk.open_note(id).await
+    }
 }
 
 impl Drop for ChatAccess {
     fn drop(&mut self) {
-        self.desk.close();
-        self.server.shutdown();
+        self.close();
     }
 }
 
 /// One MCP session of the chat's engine.
 struct ChatServer {
     inner: NotaBeneMcpServer,
+    engine: &'static str,
     desk: Arc<Desk>,
     connected: Instant,
 }
@@ -141,8 +176,9 @@ impl ServerHandler for ChatServer {
         let args = request.arguments.take().unwrap_or_default();
         let name = request.name.to_string();
         let tool = name.strip_prefix(PREFIX).unwrap_or_default();
-        let inner = self.inner.clone();
-        let run = move |args| async move {
+        let (inner, engine) = (self.inner.clone(), self.engine);
+        let run = move |args, run_id| async move {
+            let inner = inner.in_turn(engine, run_id);
             request.arguments = Some(args);
             match inner.call_tool(request, context).await {
                 Ok(CallToolResponse::Complete(result)) => outcome(&result),
@@ -158,6 +194,6 @@ impl ServerHandler for ChatServer {
 }
 
 #[cfg(test)]
-mod live;
+pub(super) mod live;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -3124,7 +3124,64 @@
       "ACP_TIMEOUT": "It did not answer within a minute. Open it in Terminal to check that it starts.",
       "ACP_BUSY": "Another agent is being tested. Try again in a moment.",
       "ACP_STORAGE": "NotaBene could not create a working folder for it. Check the free space on this Mac.",
-      "ACP_UNSUPPORTED": "This needs the desktop app."
+      "ACP_UNSUPPORTED": "This needs the desktop app.",
+      "ACP_ENDED": "This conversation has ended. Start another one.",
+      "ACP_MESSAGE": "This message is empty or too long to send.",
+      "ACP_UNRESPONSIVE": "It did not stop when asked, so NotaBene ended it.",
+      "ACP_SIGN_IN": "Signing in did not work. Try again."
+    },
+    "chat": {
+      "before": "The agent works under your own account and sends what it reads to its own provider. It can also use its own tools on this Mac. NotaBene shows what it asks for, but cannot stop what it does without asking.",
+      "start": "Talk to {{name}}",
+      "back": "Back to the NotaBene agent",
+      "message": "Message",
+      "send": "Send",
+      "stop": "Stop",
+      "close": "End the conversation",
+      "waiting": "Waiting to be sent: {{text}}",
+      "state": {
+        "starting": "{{name}} is starting. This can take ten seconds or more.",
+        "signedOut": "{{name}} needs you to sign in.",
+        "ready": "{{name}} is ready.",
+        "working": "{{name}} is working.",
+        "ended": "The conversation with {{name}} has ended."
+      },
+      "error": {
+        "ACP_CRASHED": "The agent stopped by itself. You can still undo what it changed here.",
+        "ACP_BUSY": "The agent is still at work, or one of its changes is waiting for your answer."
+      },
+      "thought": "Thinking",
+      "details": "Details",
+      "progress": {
+        "running": "running",
+        "done": "done",
+        "failed": "failed",
+        "stopped": "stopped"
+      },
+      "asks": "The agent wants to use one of its own tools: {{title}}",
+      "cut": "This is too long to show whole. Say no if you are not sure.",
+      "once": "Allow once",
+      "allow": "Allow for this chat",
+      "no": "Don’t allow",
+      "answer": {
+        "late": "The agent is no longer waiting. You can still answer, and it will be told.",
+        "allowed": "Allowed.",
+        "done": "Done.",
+        "failed": "Allowed, but it could not be done.",
+        "refused": "Not allowed.",
+        "withdrawn": "Not done. Nobody answered in time, or it was stopped."
+      },
+      "notice": {
+        "stopped": "Stopped.",
+        "limit": "The agent reached its own limit for one answer.",
+        "declined": "The agent would not go on with this.",
+        "failed": "The agent could not answer.",
+        "told": "The agent is told of your answer."
+      },
+      "undoLast": "Undo the last turn’s changes",
+      "undoEarlier_one": "Undo the changes of the turn before it",
+      "undoEarlier_other": "Undo the changes from {{count}} turns earlier",
+      "undone": "The changes of this turn were undone."
     }
   },
   "timetable": {

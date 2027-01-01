@@ -3124,7 +3124,64 @@
       "ACP_TIMEOUT": "Il n’a pas répondu en une minute. Ouvrez-le dans le Terminal pour vérifier qu’il démarre.",
       "ACP_BUSY": "Un autre agent est en cours de test. Réessayez dans un instant.",
       "ACP_STORAGE": "NotaBene n’a pas pu créer de dossier de travail. Vérifiez l’espace libre sur ce Mac.",
-      "ACP_UNSUPPORTED": "Cela demande l’app de bureau."
+      "ACP_UNSUPPORTED": "Cela demande l’app de bureau.",
+      "ACP_ENDED": "Cette conversation est terminée. Commencez-en une autre.",
+      "ACP_MESSAGE": "Ce message est vide ou trop long pour être envoyé.",
+      "ACP_UNRESPONSIVE": "Il ne s’est pas arrêté quand on le lui a demandé. NotaBene l’a donc fermé.",
+      "ACP_SIGN_IN": "La connexion n’a pas fonctionné. Réessayez."
+    },
+    "chat": {
+      "before": "L’agent travaille avec votre propre compte et envoie ce qu’il lit à son propre fournisseur. Il peut aussi utiliser ses propres outils sur ce Mac. NotaBene montre ce qu’il demande, mais ne peut pas empêcher ce qu’il fait sans demander.",
+      "start": "Parler à {{name}}",
+      "back": "Revenir à l’agent NotaBene",
+      "message": "Message",
+      "send": "Envoyer",
+      "stop": "Arrêter",
+      "close": "Terminer la conversation",
+      "waiting": "En attente d’envoi : {{text}}",
+      "state": {
+        "starting": "{{name}} démarre. Cela peut prendre dix secondes ou plus.",
+        "signedOut": "{{name}} vous demande de vous connecter.",
+        "ready": "{{name}} est prêt.",
+        "working": "{{name}} travaille.",
+        "ended": "La conversation avec {{name}} est terminée."
+      },
+      "error": {
+        "ACP_CRASHED": "L’agent s’est arrêté de lui-même. Vous pouvez encore annuler ce qu’il a modifié ici.",
+        "ACP_BUSY": "L’agent travaille encore, ou l’une de ses modifications attend votre réponse."
+      },
+      "thought": "Réflexion",
+      "details": "Détails",
+      "progress": {
+        "running": "en cours",
+        "done": "terminé",
+        "failed": "échec",
+        "stopped": "arrêté"
+      },
+      "asks": "L’agent veut utiliser l’un de ses propres outils : {{title}}",
+      "cut": "C’est trop long pour être affiché en entier. Refusez en cas de doute.",
+      "once": "Autoriser une fois",
+      "allow": "Autoriser pour cette conversation",
+      "no": "Refuser",
+      "answer": {
+        "late": "L’agent n’attend plus. Vous pouvez encore répondre, et il en sera informé.",
+        "allowed": "Autorisé.",
+        "done": "Fait.",
+        "failed": "Autorisé, mais cela n’a pas pu être fait.",
+        "refused": "Refusé.",
+        "withdrawn": "Non fait. Personne n’a répondu à temps, ou cela a été arrêté."
+      },
+      "notice": {
+        "stopped": "Arrêté.",
+        "limit": "L’agent a atteint sa propre limite pour une réponse.",
+        "declined": "L’agent n’a pas voulu continuer.",
+        "failed": "L’agent n’a pas pu répondre.",
+        "told": "L’agent est informé de votre réponse."
+      },
+      "undoLast": "Annuler les modifications du dernier tour",
+      "undoEarlier_one": "Annuler les modifications du tour précédent",
+      "undoEarlier_other": "Annuler les modifications faites {{count}} tours plus tôt",
+      "undone": "Les modifications de ce tour ont été annulées."
     }
   },
   "timetable": {

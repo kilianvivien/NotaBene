@@ -14,6 +14,7 @@ use crate::mcp::native::{exports, note_writes, read_note, Study, Write};
 /// Past this many pairs of blocks, a change is shown as one block of text.
 const LARGEST_COMPARISON: usize = 4_000_000;
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpNamed"))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Named {
     pub id: String,
@@ -21,6 +22,7 @@ pub struct Named {
 }
 
 /// Blocks that give way to others, as Markdown, from block `at` of the note.
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpHunk"))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Hunk {
     pub at: usize,
@@ -28,6 +30,7 @@ pub struct Hunk {
     pub after: Vec<String>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpPreview"))]
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {

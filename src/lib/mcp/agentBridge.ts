@@ -47,6 +47,7 @@ async function handleRequest(request: McpBridgeRequest): Promise<void> {
           : await executeToolHandler('update_note', request.args, {
               source: 'agent',
               agentName: request.client?.name,
+              agentRunId: request.client?.runId,
             });
       if (answer.ok) await mcp.respond(request.id, { ok: true, result: answer.value });
       else
@@ -104,6 +105,7 @@ async function handleRequest(request: McpBridgeRequest): Promise<void> {
     const result = await executeToolHandler(request.method, request.args, {
       source: 'agent',
       agentName: request.client?.name,
+      agentRunId: request.client?.runId,
     });
 
     if (result.ok) {

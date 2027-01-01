@@ -25,7 +25,6 @@ pub struct Engine {
     pub reads_without_asking: bool,
     /// How long it waits for one of our tools, less a margin to answer in.
     /// Measured too.
-    #[cfg_attr(not(test), expect(dead_code, reason = "phase 4 opens chats"))]
     pub patience: Patience,
 }
 

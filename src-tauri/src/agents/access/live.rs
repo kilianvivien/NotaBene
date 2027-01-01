@@ -73,7 +73,7 @@ async fn model(body: String) -> Response {
         .into_response()
 }
 
-async fn serve_model() -> u16 {
+pub(in crate::agents) async fn serve_model() -> u16 {
     let router = axum::Router::new()
         .route("/v1/chat/completions", axum::routing::post(model))
         .layer(axum::extract::DefaultBodyLimit::disable());
@@ -83,7 +83,7 @@ async fn serve_model() -> u16 {
     port
 }
 
-fn start(home: &Path, model: u16) -> tokio::process::Child {
+pub(in crate::agents) fn start(home: &Path, model: u16) -> tokio::process::Child {
     let engine = registry::engine("vibe").unwrap();
     let places = discover::places();
     let program = discover::presence(engine, &places)

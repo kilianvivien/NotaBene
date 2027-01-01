@@ -11,6 +11,7 @@ import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
+import { registerSelectedText } from '@/lib/notes/selectedText';
 import type { DocNode, NoteDoc } from '@/lib/schema';
 import {
   releaseImageDrawingJobsCommand,
@@ -856,6 +857,17 @@ export function RichTextEditor({
   );
 
   useEffect(() => registerEditorCommandRunner(run), [run]);
+
+  useEffect(
+    () =>
+      registerSelectedText(() => {
+        const state = editorRef.current?.state;
+        if (!state || state.selection.empty) return null;
+        const { from, to } = state.selection;
+        return state.doc.textBetween(from, to, '\n\n', '\n').trim() || null;
+      }),
+    [],
+  );
   // Image → drawing jobs outlive the editor: pick up this note's (the student
   // left and came back mid-request), and be the place a finished one lands.
   useEffect(() => {

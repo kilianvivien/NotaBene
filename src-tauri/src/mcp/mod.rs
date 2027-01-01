@@ -41,7 +41,6 @@ pub fn init(app: &AppHandle) {
 
 /// What a chat with the student's own agent serves its tools from
 /// (`agents/access.rs`): the same store, bridge and editor lease as a pairing.
-#[expect(dead_code, reason = "phase 4 opens chats")]
 pub(crate) fn tool_parts(app: &AppHandle) -> (Arc<McpBridge>, native::Reader) {
     (
         app.state::<McpShared>().bridge.clone(),

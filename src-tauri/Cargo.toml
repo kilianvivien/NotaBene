@@ -142,6 +142,8 @@ strip = "none"
 ts-rs = { version = "12", features = ["no-serde-warnings", "serde-json-impl"] }
 syn = { version = "2", features = ["full"] }
 heck = "0.5"
+# Lets a test of a time limit run without waiting for it.
+tokio = { version = "1.54.1", features = ["test-util"] }
 notabene-core = { path = "core", features = ["bindings"] }
 notabene-store = { path = "store", features = ["bindings"] }
 notabene-docparse-client = { path = "docparse/client", features = ["bindings"] }

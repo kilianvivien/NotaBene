@@ -15,9 +15,9 @@
  * audit record and the sentence a student reads are not the same string.
  */
 import { CornerDownRight, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GlassPopupButton } from '@/components/glass';
+import { GlassButton, GlassPopupButton } from '@/components/glass';
 import type { AskScope } from '@/lib/ai';
 import type { AgentSkillId } from '@/lib/ai/agentSkills';
 import {
@@ -29,6 +29,7 @@ import {
   undoAgentRunCommand,
 } from '@/lib/commands';
 import type { AgentRunRecord, AgentScope } from '@/lib/schema';
+import { platformRuntime } from '@/lib/platform/runtime';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
@@ -43,6 +44,10 @@ import { agentErrorText } from './agentLanguage';
 import { SCOPE_ICONS } from './scopeIcons';
 import { useAiAvailability } from './useAiAvailability';
 import { RunView, RunActions } from './AgentRunView';
+
+/** The student's own agent, still without a design. Left out of every build
+ * that is shipped (plan §2.1, phase 4). */
+const OwnAgentChat = import.meta.env.DEV ? lazy(() => import('./OwnAgentChat')) : null;
 
 /** What is worth offering, per view. A student looking at their to-do list is
  * not there to file notes into courses, and an example of work they did not
@@ -82,6 +87,7 @@ export function AgentPanel({
   const [requiredScope, setRequiredScope] = useState<'library' | null>(null);
   /** A skill picked and not yet started: its setup card replaces the list. */
   const [skill, setSkill] = useState<AgentSkillId | null>(null);
+  const [ownAgent, setOwnAgent] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   // A task written elsewhere — the graph's "link these mentions" — lands in
@@ -307,6 +313,17 @@ export function AgentPanel({
     />
   );
 
+  if (OwnAgentChat && ownAgent) {
+    return (
+      <Suspense fallback={null}>
+        <OwnAgentChat
+          scope={agentScope(effective, noteId, selected, courseId)}
+          onBack={() => setOwnAgent(false)}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div data-agent-panel className="flex min-h-0 flex-1 flex-col gap-2.5">
       {(!agentOnly || (run && !running)) && (
@@ -355,6 +372,11 @@ export function AgentPanel({
           />
         ) : (
           <EmptyState
+            onOwnAgent={
+              OwnAgentChat && platformRuntime.capabilities.mcpServer
+                ? () => setOwnAgent(true)
+                : undefined
+            }
             disabled={!availability.available}
             taskContext={agentOnly}
             noteId={noteId}
@@ -471,12 +493,14 @@ function agentScope(
 }
 
 function EmptyState({
+  onOwnAgent,
   disabled,
   taskContext,
   noteId,
   onPickSkill,
   onPick,
 }: {
+  onOwnAgent?(): void;
   disabled: boolean;
   /** The Tasks view, where the work in front of the student is a deadline. */
   taskContext: boolean;
@@ -488,6 +512,11 @@ function EmptyState({
   return (
     <div className="flex flex-col gap-3.5 px-0.5 pt-1">
       <PanelIntro title={t('agent.emptyTitle')} />
+      {onOwnAgent && (
+        <GlassButton size="sm" onClick={onOwnAgent}>
+          {t('ownAgent.title')}
+        </GlassButton>
+      )}
 
       <section>
         <Eyebrow>{t('agent.skills.heading')}</Eyebrow>

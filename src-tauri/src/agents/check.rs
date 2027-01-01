@@ -6,23 +6,24 @@ use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    DeleteSessionRequest, InitializeRequest, NewSessionRequest, NewSessionResponse,
+    DeleteSessionRequest, InitializeRequest, NewSessionRequest,
 };
 use agent_client_protocol::v1::ConnectionTo;
-use agent_client_protocol::{Agent, Client, Lines};
+use agent_client_protocol::{Agent, Client, ConnectTo, Lines};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
+use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::codec::{FramedRead, FramedWrite, LinesCodec, LinesCodecError};
 
 use super::registry::Engine;
 
 /// Vibe needed ten seconds on the owner's Mac the first time.
-const START: Duration = Duration::from_secs(60);
+pub(super) const START: Duration = Duration::from_secs(60);
 const DELETE: Duration = Duration::from_secs(3);
 /// One message is one line. Anything longer ends the connection.
 const LONGEST_LINE: usize = 32 * 1024 * 1024;
-const SIGNED_OUT: i32 = -32000;
+pub(super) const SIGNED_OUT: i32 = -32000;
 
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, PartialEq, Serialize)]
@@ -41,10 +42,21 @@ fn broken(error: LinesCodecError) -> std::io::Error {
     }
 }
 
+/// One JSON message per line, as ACP speaks over standard input and output.
+pub(super) fn transport(
+    input: impl AsyncWrite + Send + Unpin + 'static,
+    output: impl AsyncRead + Send + Unpin + 'static,
+) -> impl ConnectTo<Client> {
+    let codec = || LinesCodec::new_with_max_length(LONGEST_LINE);
+    Lines::new(
+        SinkExt::<String>::sink_map_err(FramedWrite::new(input, codec()), broken),
+        FramedRead::new(output, codec()).map(|line| line.map_err(broken)),
+    )
+}
+
 /// Whether the session can be put in the mode in which the engine asks
 /// before using its own tools. Engines offer modes in two places.
-fn can_ask(session: &NewSessionResponse, mode: &str) -> bool {
-    let listed = serde_json::to_value(session).unwrap_or_default();
+pub(super) fn can_ask(listed: &Value, mode: &str) -> bool {
     let in_modes = listed["modes"]["availableModes"]
         .as_array()
         .into_iter()
@@ -76,11 +88,7 @@ async fn check_within(
     folder: PathBuf,
     limit: Duration,
 ) -> Result<AcpCheck, &'static str> {
-    let codec = || LinesCodec::new_with_max_length(LONGEST_LINE);
-    let transport = Lines::new(
-        SinkExt::<String>::sink_map_err(FramedWrite::new(input, codec()), broken),
-        FramedRead::new(output, codec()).map(|line| line.map_err(broken)),
-    );
+    let transport = transport(input, output);
     let talk = Client.v1().name("notabene").connect_with(
         transport,
         async move |agent: ConnectionTo<Agent>| {
@@ -114,7 +122,10 @@ async fn check_within(
                 Err(error) => return Err(error),
             };
             // An engine that cannot be told to ask is not offered.
-            let asks = can_ask(&session, engine.ask_mode);
+            let asks = can_ask(
+                &serde_json::to_value(&session).unwrap_or_default(),
+                engine.ask_mode,
+            );
             if can.session_capabilities.delete.is_some() {
                 // Leave no empty conversation in the engine's own history.
                 let request = agent.send_request(DeleteSessionRequest::new(session.session_id));
@@ -138,7 +149,7 @@ async fn check_within(
 mod tests {
     use super::*;
     use crate::agents::registry::engine;
-    use serde_json::{json, Value};
+    use serde_json::json;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     /// Play an engine: `answer` gives each request's `result` or `error`, or
