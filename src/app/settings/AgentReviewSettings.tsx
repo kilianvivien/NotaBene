@@ -14,15 +14,18 @@ export function AgentReviewSettings() {
   const { t } = useTranslation();
   const value = useSettingsStore((state) => state.settings.agentReview);
   const update = useSettingsStore((state) => state.update);
+  // Kept as they are for when NotaBene's agent is chosen again.
+  const ownAgent = useSettingsStore((state) => state.settings.agentEngine !== 'notabene');
 
   return (
     <FieldSection
       anchor="agentReview"
       title={t('agent.review.title')}
-      description={t('agent.review.hint')}
+      description={t(ownAgent ? 'ownAgent.reviewOff' : 'agent.review.hint')}
     >
       <ChoiceGroup<AppSettings['agentReview']>
         label={t('agent.review.title')}
+        disabled={ownAgent}
         value={value}
         onChange={(next) => void update({ agentReview: next })}
         options={[

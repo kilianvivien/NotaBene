@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import {
+  AGENT_ENGINES,
   appSettings,
   appWindow,
   COMPLETION_MIN_PREFIX,
@@ -112,6 +113,19 @@ export function normalizeToolbar(value: unknown): ToolbarToolId[] {
   ];
 }
 
+/** A hand-edited file reaches an engine's own options. */
+function normalizePicks(stored: unknown): AppSettings['ownAgentPicks'] {
+  const text = (value: unknown) =>
+    typeof value === 'string' && value.length <= 200 ? value : undefined;
+  return Object.fromEntries(
+    AGENT_ENGINES.flatMap((engine) => {
+      const picks = (stored as AppSettings['ownAgentPicks'] | undefined)?.[engine];
+      if (!picks) return [];
+      return [[engine, { model: text(picks.model), effort: text(picks.effort) }]];
+    }),
+  );
+}
+
 function normalizeGraph(value: unknown): AppSettings['graph'] {
   const stored = (value ?? {}) as Partial<AppSettings['graph']>;
   const defaults = DEFAULT_SETTINGS.graph;
@@ -189,6 +203,10 @@ export function migrateSettings(stored: Partial<AppSettings>): AppSettings {
       ? (rest.agentReasoning as AppSettings['agentReasoning'])
       : DEFAULT_SETTINGS.agentReasoning,
     agentReview: rest.agentReview === 'always' ? 'always' : DEFAULT_SETTINGS.agentReview,
+    agentEngine: AGENT_ENGINES.includes(rest.agentEngine as never)
+      ? (rest.agentEngine as AppSettings['agentEngine'])
+      : DEFAULT_SETTINGS.agentEngine,
+    ownAgentPicks: normalizePicks(rest.ownAgentPicks),
     skippedUpdateVersion:
       typeof rest.skippedUpdateVersion === 'string' ? rest.skippedUpdateVersion : null,
     // Hand-edited or older settings files reach the typing path directly.

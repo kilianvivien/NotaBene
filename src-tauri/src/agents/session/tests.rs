@@ -9,6 +9,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
 use super::*;
 use crate::agents::access::tests::{library, open_for, Engine as Tools, Library, AT};
+use crate::agents::options::Kind;
 use crate::agents::permission::{Patience, Rules};
 use crate::agents::registry::engine;
 use crate::agents::scope::Scope;
@@ -150,14 +151,16 @@ async fn open_on(
         read_only: false,
         may_spend: false,
     };
-    let described = context::describe(&library.store, &scope);
     let (access, events) = open_for(library, scope, rules, patience).await;
     Chat::open(
         Opening {
             engine: engine("vibe").unwrap(),
             access,
             events,
-            scope: described,
+            picks: vec![Pick {
+                kind: Kind::Model,
+                value: "large".into(),
+            }],
             guide: context::guide("en", "2027-01-01", ""),
             tell: Box::new(|_| {}),
         },
@@ -209,6 +212,7 @@ fn about_in() -> About {
     About {
         note_id: Some("in".into()),
         selection: Some("Second words".into()),
+        ..About::default()
     }
 }
 
@@ -506,6 +510,143 @@ async fn the_agent_is_told_of_an_answer_that_came_late() {
     assert_eq!(chat.journal(&run).unwrap().touched_notes.len(), 1);
 }
 
+/// An engine whose model and effort can be chosen, as both real ones do.
+fn listed(mode: &str, model: &str, effort: &str) -> Value {
+    json!([
+        {"id":"mode","category":"mode","type":"select","name":"Mode","currentValue":mode,
+         "options":[{"value":"ask","name":"Ask"},{"value":"auto","name":"Auto"}]},
+        {"id":"m","category":"model","type":"select","name":"Model","currentValue":model,
+         "options":[{"value":"small","name":"Small"},{"value":"large","name":"Large"}]},
+        {"id":"t","category":"thought_level","type":"select","name":"Thinking","currentValue":effort,
+         "options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}])
+}
+
+#[tokio::test]
+async fn the_model_and_effort_are_the_students_to_choose() {
+    let library = library();
+    let (chat, mut engine) = open(&library).await;
+    let playing = tokio::spawn(async move {
+        engine.hello().await;
+        let new = engine.expect("session/new").await;
+        let first = json!({"sessionId":"s","configOptions":listed("auto", "small", "low")});
+        engine.reply(&new, first).await;
+        // What they chose the last time comes before the mode, which is checked last.
+        for (option, value, now) in [
+            ("m", "large", listed("auto", "large", "low")),
+            ("mode", "ask", listed("ask", "large", "low")),
+            ("t", "high", listed("ask", "large", "high")),
+        ] {
+            let set = engine.expect("session/set_config_option").await;
+            assert_eq!(set["params"]["configId"], option);
+            assert_eq!(set["params"]["value"], value);
+            engine.reply(&set, json!({"configOptions":now})).await;
+        }
+        let (prompt, _) = engine.prompt().await;
+        engine.end(&prompt, "end_turn").await;
+        // One that cannot be had is said, and the chat goes on.
+        let set = engine.expect("session/set_config_option").await;
+        let error = json!({"code":-32602,"message":"Not in your plan"});
+        engine.write(json!({"id":set["id"],"error":error})).await;
+        // One that would end the asking ends the chat.
+        let set = engine.expect("session/set_config_option").await;
+        let now = listed("auto", "small", "high");
+        engine.reply(&set, json!({"configOptions":now})).await;
+        engine
+    });
+    let pick = |kind, value: &str| Pick {
+        kind,
+        value: value.into(),
+    };
+    let on = |view: &View| -> Vec<String> {
+        let options = view.options.iter();
+        options.map(|option| option.current.clone()).collect()
+    };
+    assert_eq!(chat.choose(pick(Kind::Effort, "high")), Err("ACP_BUSY"));
+    assert_eq!(on(&becomes(&chat, State::Ready).await), ["large", "low"]);
+    chat.choose(pick(Kind::Effort, "high")).unwrap();
+    until(&chat, |view| (on(view) == ["large", "high"]).then_some(())).await;
+    say(&chat, "One");
+    until(&chat, |view| (view.lines.len() == 1).then_some(())).await;
+    becomes(&chat, State::Ready).await;
+    chat.choose(pick(Kind::Model, "small")).unwrap();
+    let view = until(&chat, |view| view.error.is_some().then(|| view.clone())).await;
+    assert_eq!(view.error.as_deref(), Some("ACP_OPTION"));
+    assert_eq!(
+        (on(&view), view.state),
+        (vec!["large".into(), "high".into()], State::Ready)
+    );
+    chat.choose(pick(Kind::Model, "small")).unwrap();
+    let view = becomes(&chat, State::Ended).await;
+    assert_eq!(view.error.as_deref(), Some("ACP_CANNOT_ASK"));
+    playing.await.unwrap();
+}
+
+/// The scope goes with the message. A card shown before that stays what it was.
+#[tokio::test]
+async fn each_message_says_what_may_be_reached() {
+    let library = library();
+    let patience = Patience::Call(Duration::from_millis(200));
+    let (chat, mut engine) = open_with(&library, patience).await;
+    let about = |scope| About {
+        scope: Some(scope),
+        ..About::default()
+    };
+    chat.send("One".into(), about(Scope::Library)).unwrap();
+    let playing = tokio::spawn(async move {
+        engine.ready().await;
+        let (prompt, told) = engine.prompt().await;
+        assert!(told.contains("You may reach the whole library"), "{told}");
+        let mut tools = engine.tools().await;
+        tools
+            .call("read_note", json!({"noteId":"out"}))
+            .await
+            .unwrap();
+        let edit = json!({"noteId":"out","baseUpdatedAt":AT,"appendMarkdown":"New line"});
+        let waits = tools.call("update_note", edit).await;
+        assert_eq!(waits.unwrap_err()["code"], "WAITING_FOR_STUDENT");
+        engine.end(&prompt, "end_turn").await;
+        let (prompt, told) = engine.prompt().await;
+        assert!(told.contains("only these notes: \"Entropy\""), "{told}");
+        assert!(told.contains("picked this") && told.ends_with("The procedure"));
+        let read = tools.call("read_note", json!({"noteId":"out"})).await;
+        assert_eq!(read.unwrap_err()["code"], "SCOPE_DENIED");
+        engine.end(&prompt, "end_turn").await;
+        let (prompt, told) = engine.prompt().await;
+        assert!(told.contains("allowed it, and it is done"), "{told}");
+        engine.end(&prompt, "end_turn").await;
+        engine
+    });
+    let card = until(&chat, |view| {
+        view.lines.iter().find_map(|line| match &line.body {
+            Body::Change {
+                card,
+                answer: Answer::Late,
+                ..
+            } => Some(card.id.clone()),
+            _ => None,
+        })
+    })
+    .await;
+    becomes(&chat, State::Ready).await;
+    let skill = About {
+        shown: Some("After the lecture".into()),
+        ..about(Scope::Selection {
+            note_ids: vec!["in".into()],
+        })
+    };
+    chat.send("The procedure".into(), skill).unwrap();
+    until(&chat, |view| {
+        let shown = |line: &Line| matches!(&line.body, Body::Student { text } if text == "After the lecture");
+        view.lines.iter().any(shown).then_some(())
+    })
+    .await;
+    becomes(&chat, State::Ready).await;
+    assert!(chat.answer(&card, Decision::Once));
+    let _engine = playing.await.unwrap();
+    let note = notes::get(&library.store, "out").unwrap().unwrap();
+    assert!(note.plain_text.contains("New line"));
+}
+
 /// The same conversation with the real Vibe, on a scripted model and with no
 /// account: `cargo test --lib real_vibe -- --ignored --nocapture`.
 #[tokio::test]
@@ -551,6 +692,44 @@ async fn real_vibe_holds_a_conversation() {
     let kept = undo(&library, &chat, &run);
     chat.undone(&run, kept);
     assert!(!text().contains("Written by Vibe"));
+
+    // Its model and effort, and whether choosing one is written to its settings.
+    let settings = || {
+        let output = std::process::Command::new("grep")
+            .args(["-rlE", "thinking|active_model|effort"])
+            .arg(home.path())
+            .output()
+            .unwrap();
+        let files = String::from_utf8_lossy(&output.stdout).into_owned();
+        let read = |file: &str| std::fs::read_to_string(file).unwrap_or_default();
+        files
+            .lines()
+            .filter(|file| file.ends_with("toml"))
+            .map(read)
+            .collect::<String>()
+    };
+    let before = settings();
+    for option in chat.view().options {
+        println!(
+            "{:?}: {} of {:?}",
+            option.kind, option.current, option.choices
+        );
+        let other = option
+            .choices
+            .iter()
+            .find(|one| one.value != option.current);
+        // And back: the other model is a real one, and this home has no account.
+        for value in [other.unwrap().value.clone(), option.current.clone()] {
+            let (kind, wanted) = (option.kind, value.clone());
+            chat.choose(Pick { kind, value }).unwrap();
+            until(&chat, |view| {
+                let now = view.options.iter().find(|one| one.kind == kind);
+                now.is_none_or(|one| one.current == wanted).then_some(())
+            })
+            .await;
+        }
+    }
+    println!("settings changed by choosing: {}", before != settings());
 
     // Stopped with a card open: Vibe ends the turn, and goes on.
     chat.send(

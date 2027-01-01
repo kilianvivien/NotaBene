@@ -169,11 +169,11 @@ const ALL_GROUPS: SettingsGroupEntry[] = [
         icon: Bot,
         tint: '#30a5d8',
         sections: [
+          section('ownAgent', 'ownAgent.title'),
           section('agentInstructions', 'agent.instructions.title'),
           section('agentReview', 'agent.review.title'),
           section('agentReasoning', 'agent.reasoning.title'),
           section('mistralWebSearch', 'ai.webTitle'),
-          section('ownAgent', 'ownAgent.title'),
           section('agentServer', 'mcp.serverSection'),
           section('agentClients', 'mcp.clientSetup'),
           section('agentActivity', 'mcp.activityTitle'),

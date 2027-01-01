@@ -77,6 +77,15 @@ impl ChatAccess {
         self.desk.begin_turn(run_id);
     }
 
+    /// What the agent may reach from now on.
+    pub fn set_scope(&self, scope: Scope) {
+        self.desk.set_scope(scope);
+    }
+
+    pub async fn described(&self) -> String {
+        self.desk.described().await
+    }
+
     pub fn end_turn(&self) {
         self.desk.end_turn();
     }

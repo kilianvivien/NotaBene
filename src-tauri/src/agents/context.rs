@@ -17,7 +17,16 @@ const LONGEST_STANDING: usize = 4_000;
 pub struct About {
     pub note_id: Option<String>,
     pub selection: Option<String>,
+    /// What the agent may reach for this message and until the next one says
+    /// otherwise.
+    pub scope: Option<Scope>,
+    /// Shown instead of the words sent: the name of a built-in skill.
+    pub shown: Option<String>,
 }
+
+/// The skills are written for the in-app agent, which has more tools and a
+/// field for what was not needed.
+pub const SKILL: &str = "(The student picked this from NotaBene's list. Where it names a tool you do not have, do that step yourself and write the result with the tools you do have. Where it speaks of notNeeded or of the summary, say it in your answer.)";
 
 fn short(text: &str, most: usize) -> String {
     let mut short: String = text.chars().take(most).collect();

@@ -9,6 +9,7 @@ mod access;
 mod check;
 mod context;
 mod discover;
+mod options;
 mod permission;
 mod preview;
 mod process;
@@ -29,12 +30,14 @@ use session::{Chat, Ends, Opening};
 
 pub use check::AcpCheck;
 pub use context::About as AcpAbout;
+pub use options::Pick as AcpPick;
 pub use permission::Decision as AcpDecision;
 pub use registry::{AcpEngine, AcpPresence};
 pub use scope::Scope as AcpScope;
 pub use session::View as AcpChat;
 #[cfg(test)]
 pub use {
+    options::{Choice, Kind as OptionKind, Setting},
     permission::Card,
     preview::{Hunk, Named, Preview},
     session::{SignIn, State as ChatState},
@@ -127,7 +130,8 @@ pub async fn acp_check(agents: State<'_, Agents>, engine: String) -> Result<AcpC
 #[serde(rename_all = "camelCase")]
 pub struct AcpChatRequest {
     engine: String,
-    scope: AcpScope,
+    /// The model and effort of the student's last chat with it.
+    picks: Vec<AcpPick>,
     /// The student's global setting for agents, which wins over a chat's.
     read_only: bool,
     language: String,
@@ -152,11 +156,11 @@ pub async fn acp_chat_open(
         // Those tools need a run id of their own before a chat may use them.
         may_spend: false,
     };
-    let scope = context::describe(&reader.store, &request.scope);
     let (access, events) = ChatAccess::open(
         (bridge, reader),
         engine.name,
-        request.scope,
+        // Nothing, until a message says what.
+        AcpScope::Selection { note_ids: vec![] },
         rules,
         engine.patience,
     )
@@ -168,7 +172,7 @@ pub async fn acp_chat_open(
         engine,
         access,
         events,
-        scope,
+        picks: request.picks,
         guide: context::guide(&request.language, &request.today, &request.standing),
         tell: Box::new(move |view| {
             let _ = window.emit_to("main", "acp-chat", view);
@@ -228,6 +232,15 @@ pub fn acp_chat_sign_in(
 ) -> Result<(), String> {
     agents.chat(&chat)?.sign_in(method);
     Ok(())
+}
+
+#[tauri::command]
+pub fn acp_chat_choose(
+    agents: State<'_, Agents>,
+    chat: String,
+    pick: AcpPick,
+) -> Result<(), String> {
+    Ok(agents.chat(&chat)?.choose(pick)?)
 }
 
 /// What a turn changed, to be undone by `library_undo_run`.

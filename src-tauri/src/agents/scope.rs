@@ -47,7 +47,7 @@ fn storage(error: DbError) -> Value {
 fn outside() -> Value {
     json!({
         "code": "SCOPE_DENIED",
-        "message": "That is outside what this chat may reach, and nothing was changed. Work with what is in scope, or tell the student that they can widen the chat's scope.",
+        "message": "That is outside what this chat may reach, and nothing was changed. Work with what is in scope, or tell the student that they can choose a wider scope under the message box.",
         "recoverable": true
     })
 }
@@ -97,6 +97,19 @@ impl Guard {
 
     fn made(&self) -> std::sync::MutexGuard<'_, Made> {
         self.made.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The same chat from its next message on. What it made stays reachable.
+    pub fn within(&self, scope: Scope) -> Self {
+        Self {
+            store: self.store.clone(),
+            scope,
+            made: self.made.clone(),
+        }
+    }
+
+    pub fn scope(&self) -> &Scope {
+        &self.scope
     }
 
     pub fn note(&self, id: &str) -> Result<bool, Value> {

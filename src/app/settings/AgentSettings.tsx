@@ -80,11 +80,11 @@ export function AgentSettings() {
 
   return (
     <div className="space-y-6">
+      <OwnAgentSettings />
       <AgentInstructionsSettings />
       <AgentReviewSettings />
       <AgentReasoningSettings />
       {webSearch}
-      <OwnAgentSettings />
 
       <FieldSection
         anchor="agentServer"

@@ -827,9 +827,20 @@ Your-own-agent notes (2.1, plan §2.1 second track, **experimental**) worth
 knowing before touching it:
 
 - The student's own Mistral Vibe or Codex, spoken to over ACP from
-  `src-tauri/src/agents/`. Settings → Agent finds and tests the engines. A chat
-  works, but only development builds show it (`OwnAgentChat.tsx`, no design
-  yet), and the copy in Settings says that it cannot be used.
+  `src-tauri/src/agents/`. `settings.agentEngine` says who works in Agent mode
+  (`notabene` by default), and `AgentPanel` loads `OwnAgentPanel` only for
+  another engine. Neither agent ever steps in for the other. Codex can be
+  tested but not chosen until `chats` is true in `registry.rs`.
+- Every message carries its scope (`useAgentScope`, shared by both panels). A
+  chat starts with an empty one, so a message without a scope reaches nothing.
+- Model and effort are the engine's own options, found by category
+  (`options.rs`), chosen between turns and remembered in `ownAgentPicks`. The
+  asking mode is checked after each choice.
+- There is no plan review, so the card is the review. `acpChange.ts` puts a
+  call into words, and an argument it does not say makes it `complete: false`,
+  which opens the call itself on the card. Give a new tool or argument words
+  there.
+- `e2e/own-agent.ts` fakes the adapter in the page.
 - Nothing runs before a click. `acp_engines` only looks at files; `acp_check`
   opens an empty session, sends no prompt and deletes the session. The webview
   names an engine, never a program or a path.

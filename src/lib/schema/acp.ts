@@ -15,6 +15,8 @@ export const AcpEngineSchema = z.object({
   docs: z.string().url(),
   /** Even when told to ask, it reads files anywhere on the Mac unasked. */
   readsWithoutAsking: z.boolean(),
+  /** Conversations with it have been tried. Until then it cannot be chosen. */
+  chats: z.boolean(),
 });
 export type AcpEngine = z.infer<typeof AcpEngineSchema>;
 
@@ -41,6 +43,7 @@ export const ACP_ERRORS = [
   'ACP_MESSAGE',
   'ACP_UNRESPONSIVE',
   'ACP_SIGN_IN',
+  'ACP_OPTION',
 ] as const;
 export type AcpErrorCode = (typeof ACP_ERRORS)[number];
 
@@ -131,6 +134,21 @@ export const AcpLineSchema = z.object({
 });
 export type AcpLine = z.infer<typeof AcpLineSchema>;
 
+/** The model an engine works with, or how hard it thinks. */
+export const AcpOptionSchema = z.object({
+  kind: z.enum(['model', 'effort']),
+  current: z.string(),
+  choices: z.array(
+    z.object({
+      value: z.string(),
+      name: z.string(),
+      description: z.string().nullable(),
+    }),
+  ),
+});
+export type AcpOption = z.infer<typeof AcpOptionSchema>;
+export type AcpPick = { kind: AcpOption['kind']; value: string };
+
 /** A chat, or what changed in it: then `lines` has only those that did. */
 export const AcpChatSchema = z.object({
   id: z.string().min(1),
@@ -140,6 +158,7 @@ export const AcpChatSchema = z.object({
   state: z.enum(['starting', 'signedOut', 'ready', 'working', 'ended']),
   error: z.string().nullable(),
   signIn: z.array(z.object({ id: z.string(), name: z.string() })),
+  options: z.array(AcpOptionSchema),
   waiting: z.array(z.string()),
   lines: z.array(AcpLineSchema),
 });

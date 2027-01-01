@@ -16,8 +16,9 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
+use super::context;
 use super::preview::{self, Named, Preview};
-use super::scope::{Args, Guard};
+use super::scope::{Args, Guard, Scope};
 use crate::mcp::bridge::McpBridge;
 
 pub type Outcome = Result<Value, Value>;
@@ -158,7 +159,9 @@ struct State {
 }
 
 pub struct Desk {
-    guard: Guard,
+    /// Changes with a message. A call keeps the one it was made under, so that
+    /// a card answered later is still the card that was shown.
+    guard: Mutex<Guard>,
     bridge: Arc<McpBridge>,
     rules: Rules,
     patience: Patience,
@@ -215,7 +218,7 @@ impl Desk {
     ) -> (Arc<Self>, mpsc::UnboundedReceiver<Event>) {
         let (events, heard) = mpsc::unbounded_channel();
         let desk = Self {
-            guard,
+            guard: Mutex::new(guard),
             bridge,
             rules,
             patience,
@@ -224,6 +227,24 @@ impl Desk {
             writing: tokio::sync::Mutex::default(),
         };
         (Arc::new(desk), heard)
+    }
+
+    fn guard(&self) -> Guard {
+        let guard = self.guard.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.clone()
+    }
+
+    pub fn set_scope(&self, scope: Scope) {
+        let mut guard = self.guard.lock().unwrap_or_else(PoisonError::into_inner);
+        *guard = guard.within(scope);
+    }
+
+    /// What the chat may reach now, in words.
+    pub async fn described(&self) -> String {
+        let guard = self.guard();
+        blocking(move || Ok(context::describe(&guard.store, guard.scope())))
+            .await
+            .unwrap_or_default()
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -289,7 +310,7 @@ impl Desk {
 
     pub async fn open_note(&self, id: &str) -> Option<(String, String)> {
         self.bridge.flush_editor(id).await;
-        let (guard, id) = (self.guard.clone(), id.to_owned());
+        let (guard, id) = (self.guard(), id.to_owned());
         let note = blocking(move || {
             Ok(guard
                 .note(&id)?
@@ -410,14 +431,15 @@ impl Desk {
         R: Future<Output = Outcome>,
     {
         let asked = args.clone();
-        let (guard, name) = (self.guard.clone(), tool.clone());
+        let within = self.guard();
+        let (guard, name) = (within.clone(), tool.clone());
         let args = blocking(move || guard.enter(&name, &mut args).map(|()| args)).await?;
         let turn = self.state().turn.clone();
         let mut value = run(args, turn).await?;
         if tool == "read_note" {
             self.remember(&value).await;
         }
-        let (guard, name) = (self.guard.clone(), tool.clone());
+        let (guard, name) = (within, tool.clone());
         let value =
             blocking(move || guard.leave(&name, &asked, &mut value).map(|()| value)).await?;
         let named = |field: &str| value[field].as_str().map(String::from);
@@ -438,7 +460,7 @@ impl Desk {
         let (Some(id), Some(at)) = (shown["id"].as_str(), shown["updatedAt"].as_str()) else {
             return;
         };
-        let (store, wanted) = (self.guard.store.clone(), id.to_owned());
+        let (store, wanted) = (self.guard().store, id.to_owned());
         let note = blocking(move || Ok(crate::db::notes::get(&store, &wanted).ok().flatten()));
         let Ok(Some(note)) = note.await else { return };
         if note.updated_at == at {
@@ -472,12 +494,13 @@ impl Desk {
             self.bridge.flush_editor(note).await;
         }
         let asked = args.clone();
-        let (desk, name) = (self.clone(), tool.to_owned());
+        let within = self.guard();
+        let (desk, guard, name) = (self.clone(), within.clone(), tool.to_owned());
         let (args, change) = blocking(move || {
             let mut args = args;
-            desk.guard.enter(&name, &mut args)?;
+            guard.enter(&name, &mut args)?;
             let change = preview::preview(
-                &desk.guard.store,
+                &guard.store,
                 &name,
                 &mut args,
                 |note| desk.bridge.holds(note),
@@ -541,7 +564,9 @@ impl Desk {
             }
         }
 
-        let outcome = self.carry_out(tool, &call.run_id, asked, args, run).await;
+        let outcome = self
+            .carry_out(tool, &call.run_id, within, asked, args, run)
+            .await;
         self.settle(id, &late, &outcome);
         outcome
     }
@@ -552,6 +577,7 @@ impl Desk {
         &self,
         tool: &str,
         run_id: &str,
+        within: Guard,
         asked: Args,
         args: Args,
         run: F,
@@ -564,7 +590,7 @@ impl Desk {
         if self.state().closed {
             return Err(closed());
         }
-        let (guard, name) = (self.guard.clone(), tool.to_owned());
+        let (guard, name) = (within.clone(), tool.to_owned());
         let mut again = args.clone();
         blocking(move || guard.enter(&name, &mut again)).await?;
 
@@ -585,7 +611,7 @@ impl Desk {
 
         let mut value = result?;
         self.remember(&value).await;
-        let (guard, name) = (self.guard.clone(), tool.to_owned());
+        let (guard, name) = (within, tool.to_owned());
         blocking(move || {
             guard
                 .leave(&name, &asked, &mut value)
@@ -595,7 +621,7 @@ impl Desk {
     }
 
     async fn observe(&self, run_id: &str, watch: &Watch) -> Result<RunSeen, Value> {
-        let (store, run_id, watch) = (self.guard.store.clone(), run_id.to_owned(), watch.clone());
+        let (store, run_id, watch) = (self.guard().store, run_id.to_owned(), watch.clone());
         blocking(move || {
             crate::db::runs::observe(&store, &run_id, &watch)
                 .map_err(|error| refusal("storage_failed", &error.to_string(), false))

@@ -2,10 +2,23 @@
 import type { Channel } from '@tauri-apps/api/core';
 import type { ReviewCommand, ReviewError, ReviewPlan, NoteBatch, NoteBatchError, NewNote, NoteSelection, SelectionPlan, NoteEdit, EditorChange, EditorReceipt, UndoRequest, UndoOutcome, RunJournal, RunSeen, RunMade, Kept, RunUndo, OrganizationCommand, OrganizationPlan, Course, Section, Tag, Note, NoteSummary, NoteMatch, Snapshot, SnapshotMeta, Asset, Attachment, RecordingUsage, SavedSearch, NoteTemplate, Backlink, LibraryGraph, UnlinkedMention, MeaningGraph, Task, TaskBatch, CalendarSummary, RecordCommand, RecordResult, TaskCommand, TaskError, TaskPlan, TaskNoteLink, TaskQuery, CourseTerm, NoteText, ImportedNote, NoteTitle, Library, NoteQuery, SnapshotRetentionPolicy, PendingRecovery } from './library/wire.generated';
 export type AcpCheck = { signedIn: boolean, version: string | null, images: boolean, resume: boolean, };
-export type AcpEngine = { id: string, name: string, maker: string, presence: AcpPresence, program: string | null, install: string, docs: string, readsWithoutAsking: boolean, };
+export type AcpEngine = { id: string, name: string, maker: string, presence: AcpPresence, program: string | null, install: string, docs: string, readsWithoutAsking: boolean, chats: boolean, };
 export type AcpPresence = "missing" | "adapterMissing" | "installed";
-export type AcpAbout = { noteId: string | null, selection: string | null, };
-export type AcpChatRequest = { engine: string, scope: AcpScope,
+export type AcpAbout = { noteId: string | null, selection: string | null,
+/**
+ * What the agent may reach for this message and until the next one says
+ * otherwise.
+ */
+scope: AcpScope | null,
+/**
+ * Shown instead of the words sent: the name of a built-in skill.
+ */
+shown: string | null, };
+export type AcpChatRequest = { engine: string,
+/**
+ * The model and effort of the student's last chat with it.
+ */
+picks: Array<AcpPick>,
 /**
  * The student's global setting for agents, which wins over a chat's.
  */
@@ -21,6 +34,10 @@ export type AcpChat = { id: string, engine: string, name: string, version: numbe
  * Why it ended, or why signing in did not work. An `ACP_*` code.
  */
 error: string | null, signIn: Array<AcpSignIn>,
+/**
+ * The model and the effort, once the engine has said what it offers.
+ */
+options: Array<AcpOption>,
 /**
  * Messages to be sent when the agent is done.
  */
@@ -46,6 +63,10 @@ courses: Array<AcpNamed>, hunks: Array<AcpHunk>,
  */
 arguments: unknown, };
 export type AcpSignIn = { id: string, name: string, };
+export type AcpPick = { kind: AcpOptionKind, value: string, };
+export type AcpOptionKind = "model" | "effort";
+export type AcpChoice = { value: string, name: string, description: string | null, };
+export type AcpOption = { kind: AcpOptionKind, current: string, choices: Array<AcpChoice>, };
 export type AcpState = "starting" | "signedOut" | "ready" | "working" | "ended";
 export type AcpAnswer = "open" | "late" | "allowed" | "done" | "failed" | "refused" | "withdrawn";
 export type AcpBody = { "kind": "student", text: string, } | { "kind": "agent", text: string, } | { "kind": "thought", text: string, } | { "kind": "plan", steps: Array<AcpStep>, } | { "kind": "tool", title: string, progress: AcpProgress, } | { "kind": "ask", ask: string, title: string,
@@ -345,6 +366,7 @@ excerpt: string | null, };
 export type WriteRequest = { selection: NoteRequest, expected: ExpectedExport, destination: string, jobId?: string, };
 export interface Ipc {
   acp_chat_answer: {args: { chat: string, card: string, decision: AcpDecision }, result: boolean};
+  acp_chat_choose: {args: { chat: string, pick: AcpPick }, result: void};
   acp_chat_close: {args: { chat: string }, result: void};
   acp_chat_journal: {args: { chat: string, runId: string }, result: RunJournal};
   acp_chat_open: {args: { request: AcpChatRequest }, result: AcpChat};

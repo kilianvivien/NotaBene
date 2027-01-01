@@ -81,6 +81,7 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
+import { platformRuntime } from '@/lib/platform/runtime';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { GraphDetail, type DetailNote } from './GraphDetail';
 import { GraphSuggestions, type SuggestionRow } from './GraphSuggestions';
@@ -819,7 +820,9 @@ export function GraphView() {
   // selection as its input.
   const canSynthesize = useAiAvailability('synthesis').available;
   const canAsk = useAiAvailability('ask').available;
-  const canRunAgent = useAiAvailability('agent').available;
+  const ownAgent = useSettingsStore((state) => state.settings.agentEngine !== 'notabene');
+  const agentReady = useAiAvailability('agent').available;
+  const canRunAgent = agentReady || (ownAgent && platformRuntime.capabilities.mcpServer);
 
   /** Put the inspector's AI tab on screen, as the conversation or the agent. */
   const showAiTab = useCallback((agent: boolean) => {

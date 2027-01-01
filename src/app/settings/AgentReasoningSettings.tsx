@@ -17,6 +17,8 @@ export function AgentReasoningSettings() {
   const { t } = useTranslation();
   const value = useSettingsStore((state) => state.settings.agentReasoning);
   const update = useSettingsStore((state) => state.update);
+  // Kept as they are for when NotaBene's agent is chosen again.
+  const ownAgent = useSettingsStore((state) => state.settings.agentEngine !== 'notabene');
   const availability = useAiAvailability('agent');
   const model = availability.available
     ? modelDisplayName(availability.definition, availability.model)
@@ -37,10 +39,11 @@ export function AgentReasoningSettings() {
     <FieldSection
       anchor="agentReasoning"
       title={t('agent.reasoning.title')}
-      description={t('agent.reasoning.hint')}
+      description={t(ownAgent ? 'ownAgent.reasoningOff' : 'agent.reasoning.hint')}
     >
       <ChoiceGroup<AgentReasoning>
         label={t('agent.reasoning.title')}
+        disabled={ownAgent}
         value={value}
         onChange={(next) => void update({ agentReasoning: next })}
         columns={3}

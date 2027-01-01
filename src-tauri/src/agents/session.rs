@@ -29,6 +29,7 @@ use tokio::time::Instant;
 use super::access::ChatAccess;
 use super::check::{can_ask, transport, SIGNED_OUT, START};
 use super::context::{self, About};
+use super::options::{self, Pick, Setting};
 use super::permission::{Decision, Event, Outcome};
 use super::process::Process;
 use super::registry::Engine;
@@ -42,6 +43,8 @@ const ASK: Duration = Duration::from_secs(120);
 const GRACE: Duration = Duration::from_secs(10);
 /// Parts of an answer are shown together, at a pace the eye can follow.
 const PACE: Duration = Duration::from_millis(60);
+/// For an engine to change its model.
+const CHOOSE: Duration = Duration::from_secs(30);
 const MOST_WAITING: usize = 20;
 const LONGEST_MESSAGE: usize = 100_000;
 /// What the agent is told of a change it had stopped waiting for.
@@ -81,6 +84,8 @@ pub struct View {
     /// Why it ended, or why signing in did not work. An `ACP_*` code.
     pub error: Option<String>,
     pub sign_in: Vec<SignIn>,
+    /// The model and the effort, once the engine has said what it offers.
+    pub options: Vec<Setting>,
     /// Messages to be sent when the agent is done.
     pub waiting: Vec<String>,
     pub lines: Vec<Line>,
@@ -97,6 +102,7 @@ struct Shared {
     state: State,
     error: Option<&'static str>,
     sign_in: Vec<SignIn>,
+    options: Vec<Setting>,
     waiting: VecDeque<Message>,
     transcript: Transcript,
     /// The turn under way.
@@ -114,6 +120,7 @@ enum Command {
     Look,
     Stop,
     SignIn(String),
+    Choose(Pick),
     Answer(String, bool),
     Close,
 }
@@ -124,9 +131,9 @@ pub struct Opening {
     pub engine: &'static Engine,
     pub access: ChatAccess,
     pub events: mpsc::UnboundedReceiver<Event>,
-    /// What the chat may reach, in words.
-    pub scope: String,
     pub guide: String,
+    /// What the student chose the last time, where the engine still offers it.
+    pub picks: Vec<Pick>,
     pub tell: Tell,
 }
 
@@ -134,7 +141,7 @@ pub struct Chat {
     pub id: String,
     engine: &'static Engine,
     access: ChatAccess,
-    scope: String,
+    picks: Vec<Pick>,
     commands: mpsc::UnboundedSender<Command>,
     shared: Mutex<Shared>,
     tell: Tell,
@@ -155,8 +162,8 @@ impl Chat {
             engine,
             access,
             events,
-            scope,
             guide,
+            picks,
             tell,
         } = opening;
         let transcript = Transcript::new(engine.id, &access.alias, &access.token);
@@ -164,13 +171,14 @@ impl Chat {
             id: format!("chat-{:016x}", rand::random::<u64>()),
             engine,
             access,
-            scope,
+            picks,
             commands,
             shared: Mutex::new(Shared {
                 version: 1,
                 state: State::Starting,
                 error: None,
                 sign_in: Vec::new(),
+                options: Vec::new(),
                 waiting: VecDeque::new(),
                 transcript,
                 turn: None,
@@ -190,7 +198,7 @@ impl Chat {
 
     fn show(&self, shared: &Shared, lines: Vec<Line>) -> View {
         let waiting = shared.waiting.iter().filter_map(|message| match message {
-            Message::Student(text, _) => Some(text.clone()),
+            Message::Student(text, about) => Some(about.shown.as_ref().unwrap_or(text).clone()),
             Message::News(_) => None,
         });
         View {
@@ -201,6 +209,7 @@ impl Chat {
             state: shared.state,
             error: shared.error.map(String::from),
             sign_in: shared.sign_in.clone(),
+            options: shared.options.clone(),
             waiting: waiting.collect(),
             lines,
         }
@@ -266,6 +275,8 @@ impl Chat {
             let mut shared = self.shared();
             for message in std::mem::take(&mut shared.waiting) {
                 match message {
+                    // A skill is picked again, not edited as text.
+                    Message::Student(_, About { shown: Some(_), .. }) => {}
                     Message::Student(text, _) => unsent.push(text),
                     Message::News(news) => shared.aside.push(news),
                 }
@@ -290,6 +301,17 @@ impl Chat {
 
     pub fn sign_in(&self, method: String) {
         let _ = self.commands.send(Command::SignIn(method));
+    }
+
+    /// Work with another model, or think more or less, from the next message.
+    pub fn choose(&self, pick: Pick) -> Result<(), &'static str> {
+        match self.shared().state {
+            State::Ready => {}
+            State::Ended => return Err("ACP_ENDED"),
+            _ => return Err("ACP_BUSY"),
+        }
+        let _ = self.commands.send(Command::Choose(pick));
+        Ok(())
     }
 
     pub fn close(&self) {
@@ -353,7 +375,9 @@ impl Chat {
             _ => None,
         };
         let line = match &words {
-            Some((text, _)) => Body::Student { text: text.clone() },
+            Some((text, about)) => Body::Student {
+                text: about.shown.as_ref().unwrap_or(text).clone(),
+            },
             None => Body::Notice {
                 notice: Notice::Told,
                 detail: String::new(),
@@ -365,6 +389,9 @@ impl Chat {
         shared.error = None;
         shared.touched = true;
         drop(shared);
+        if let Some(scope) = words.as_ref().and_then(|(_, about)| about.scope.clone()) {
+            self.access.set_scope(scope);
+        }
         self.access.begin_turn(&run_id);
         Some((run_id, before, words))
     }
@@ -500,6 +527,8 @@ struct Ask {
 
 enum Work {
     Started(Result<Started, &'static str>),
+    /// The engine's options after one was changed.
+    Chosen(Result<Value, &'static str>),
     Ended(Result<StopReason, agent_client_protocol::Error>),
 }
 
@@ -507,6 +536,7 @@ struct Started {
     sign_in: Vec<SignIn>,
     /// `None` when the student has to sign in first.
     session: Option<SessionId>,
+    options: Vec<Setting>,
 }
 
 /// The whole life of a chat, from the handshake to the last change.
@@ -594,7 +624,8 @@ async fn drive(
     let open = |method: Option<String>| -> BoxFuture<'static, Work> {
         let limit = if method.is_some() { SIGN_IN } else { START };
         let session = NewSessionRequest::new(folder.clone()).mcp_servers(vec![server.clone()]);
-        let work = start(agent.clone(), chat.engine.ask_mode, session, method);
+        let picks = chat.picks.clone();
+        let work = start(agent.clone(), chat.engine.ask_mode, session, method, picks);
         Box::pin(async move {
             let started = tokio::time::timeout(limit, work).await;
             Work::Started(started.unwrap_or(Err("ACP_TIMEOUT")))
@@ -603,6 +634,7 @@ async fn drive(
     let mut session: Option<SessionId> = None;
     let mut work: Option<BoxFuture<'static, Work>> = Some(open(None));
     let mut signing_in = false;
+    let mut picks: VecDeque<Pick> = VecDeque::new();
     let mut asks: HashMap<String, Ask> = HashMap::new();
     let mut asked = 0u64;
     let stopping = Arc::new(AtomicBool::new(false));
@@ -613,6 +645,21 @@ async fn drive(
     tokio::pin!(closed);
 
     loop {
+        if let (None, Some(id)) = (&work, &session) {
+            // Before the next message, which is meant for the new model.
+            while let Some(pick) = picks.pop_front() {
+                let wanted = options::wanted(&chat.shared().options, &pick);
+                if let Some(option) = wanted {
+                    let (agent, id) = (agent.clone(), id.clone());
+                    work = Some(Box::pin(async move {
+                        let set = choose(&agent, id, option, pick.value);
+                        let set = tokio::time::timeout(CHOOSE, set).await;
+                        Work::Chosen(set.unwrap_or(Err("ACP_OPTION")))
+                    }));
+                    break;
+                }
+            }
+        }
         if let (None, Some(id)) = (&work, &session) {
             if let Some((_, before, words)) = chat.next_turn() {
                 stopping.store(false, Ordering::Relaxed);
@@ -651,6 +698,7 @@ async fn drive(
                         reply(chat, ask, Some(yes));
                     }
                 }
+                Some(Command::Choose(pick)) => picks.push_back(pick),
                 Some(Command::SignIn(method)) => {
                     let known = chat.shared().sign_in.iter().any(|way| way.id == method);
                     if work.is_none() && session.is_none() && known {
@@ -682,6 +730,10 @@ async fn drive(
                         return Some("ACP_CANNOT_ASK");
                     }
                     let mut shared = chat.shared();
+                    if update["sessionUpdate"] == "config_option_update" {
+                        shared.options = options::read(&update["configOptions"]);
+                        shared.touched = true;
+                    }
                     if let Some(turn) = shared.turn.clone() {
                         shared.transcript.update(&turn, &update);
                     }
@@ -721,6 +773,7 @@ async fn drive(
                         } else {
                             State::SignedOut
                         };
+                        shared.options = started.options;
                         shared.touched = true;
                         session = started.session;
                         signing_in = false;
@@ -734,6 +787,23 @@ async fn drive(
                         chat.become_(State::SignedOut, Some("ACP_SIGN_IN"));
                     }
                     Work::Started(Err(error)) => return Some(error),
+                    Work::Chosen(result) => {
+                        if agent.is_incoming_closed() {
+                            return Some("ACP_CRASHED");
+                        }
+                        let mut shared = chat.shared();
+                        shared.touched = true;
+                        match result {
+                            Ok(now) if mode_option(&now).is_some_and(|mode| mode["currentValue"] != chat.engine.ask_mode) => {
+                                return Some("ACP_CANNOT_ASK");
+                            }
+                            Ok(now) => {
+                                shared.options = options::read(&now);
+                                shared.error = None;
+                            }
+                            Err(error) => shared.error = Some(error),
+                        }
+                    }
                     Work::Ended(result) => {
                         patience = None;
                         for (_, ask) in asks.drain() {
@@ -809,6 +879,21 @@ fn mode_option(options: &Value) -> Option<&Value> {
     options.iter().find(|option| option["category"] == "mode")
 }
 
+/// Answers with all the engine's options as they now are: another model can
+/// offer other levels.
+async fn choose(
+    agent: &ConnectionTo<Agent>,
+    session: SessionId,
+    option: String,
+    value: String,
+) -> Result<Value, &'static str> {
+    let set = SetSessionConfigOptionRequest::new(session, option, value.as_str());
+    let now = agent.send_request(set).block_task().await;
+    let now = now.map_err(|_| "ACP_OPTION")?;
+    let now = serde_json::to_value(&now).map_err(|_| "ACP_OPTION")?;
+    Ok(now["configOptions"].clone())
+}
+
 /// The handshake, or after signing in only the session, left in the mode in
 /// which the engine asks.
 async fn start(
@@ -816,6 +901,7 @@ async fn start(
     mode: &'static str,
     session: NewSessionRequest,
     method: Option<String>,
+    picks: Vec<Pick>,
 ) -> Result<Started, &'static str> {
     let crashed = |_| "ACP_CRASHED";
     let mut sign_in = Vec::new();
@@ -853,6 +939,7 @@ async fn start(
             return Ok(Started {
                 sign_in,
                 session: None,
+                options: Vec::new(),
             })
         }
         Err(error) => return Err(crashed(error)),
@@ -862,6 +949,16 @@ async fn start(
         return Err("ACP_CANNOT_ASK");
     }
     let id = opened.session_id;
+    let mut options = options::read(&listed["configOptions"]);
+    for pick in picks {
+        if let Some(option) = options::wanted(&options, &pick) {
+            // What was liked once is not a reason to refuse a chat.
+            if let Ok(now) = choose(&agent, id.clone(), option, pick.value).await {
+                options = options::read(&now);
+            }
+        }
+    }
+    // The mode goes last, so that nothing chosen before can have undone it.
     let cannot = |_| "ACP_CANNOT_ASK";
     if let Some(option) = mode_option(&listed["configOptions"]) {
         let option = option["id"].as_str().unwrap_or("mode").to_owned();
@@ -878,6 +975,7 @@ async fn start(
     Ok(Started {
         sign_in,
         session: Some(id),
+        options,
     })
 }
 
@@ -898,7 +996,11 @@ async fn turn(
             .as_ref()
             .zip(about.note_id.as_ref())
             .map(|((title, at), id)| (id.as_str(), title.as_str(), at.as_str()));
-        parts.push(context::now(&chat.scope, open, about.selection.as_deref()));
+        let scope = chat.access.described().await;
+        parts.push(context::now(&scope, open, about.selection.as_deref()));
+        if about.shown.is_some() {
+            parts.push(context::SKILL.into());
+        }
         parts.push(text);
     }
     // Stopped while the open note was being saved: nothing is sent.

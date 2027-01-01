@@ -888,7 +888,7 @@ function CallIcon({ status }: { status: AgentRunRecord['calls'][number]['status'
  * words these are. `clamp` keeps a long instruction to two lines once the
  * run has started and the plan below it is what matters.
  */
-function Instruction({
+export function Instruction({
   label,
   clamp = false,
   children,

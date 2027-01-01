@@ -385,6 +385,7 @@ pub fn run() {
             agents::acp_chat_stop,
             agents::acp_chat_answer,
             agents::acp_chat_sign_in,
+            agents::acp_chat_choose,
             agents::acp_chat_journal,
             agents::acp_chat_undone,
             agents::acp_chat_close,

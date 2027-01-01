@@ -23,6 +23,9 @@ pub struct Engine {
     /// Whether, even in `ask_mode`, the engine reads files anywhere on the Mac
     /// without asking. Measured, not documented: see the plan's phase 0 table.
     pub reads_without_asking: bool,
+    /// Whether conversations with it have been tried. Until then it can be found
+    /// and tested, and not chosen.
+    pub chats: bool,
     /// How long it waits for one of our tools, less a margin to answer in.
     /// Measured too.
     pub patience: Patience,
@@ -39,6 +42,7 @@ pub const ENGINES: [Engine; 2] = [
         docs: "https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides",
         ask_mode: "ask",
         reads_without_asking: false,
+        chats: true,
         // Sixty seconds for a whole program, whose calls share a connection.
         patience: Patience::Connection(Duration::from_secs(45)),
     },
@@ -52,6 +56,7 @@ pub const ENGINES: [Engine; 2] = [
         docs: "https://developers.openai.com/codex/",
         ask_mode: "read-only",
         reads_without_asking: true,
+        chats: false,
         patience: Patience::Call(Duration::from_secs(45)),
     },
 ];
@@ -82,4 +87,5 @@ pub struct AcpEngine {
     pub install: &'static str,
     pub docs: &'static str,
     pub reads_without_asking: bool,
+    pub chats: bool,
 }

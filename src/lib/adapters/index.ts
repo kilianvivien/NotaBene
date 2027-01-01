@@ -224,6 +224,7 @@ export type { FetchedPage, WebAdapter } from './web/WebAdapter';
 export type {
   Abbreviation,
   AccentColor,
+  AgentEngine,
   AiProviderSettings,
   AppSettings,
   CompletionHint,
@@ -240,6 +241,7 @@ export type {
   ToolbarToolId,
 } from './settings/SettingsAdapter';
 export {
+  AGENT_ENGINES,
   COMPLETION_MIN_PREFIX,
   DEFAULT_SETTINGS,
   DEFAULT_TOOLBAR,

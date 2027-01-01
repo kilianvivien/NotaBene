@@ -8,7 +8,7 @@
  * the same title row, the same card for "something you can start", the same
  * composer with what it may read on the left and where it is sent on the right.
  */
-import { Bot, Loader2, Send, Sparkles, type LucideIcon } from 'lucide-react';
+import { Bot, Loader2, Send, Sparkles, Square, type LucideIcon } from 'lucide-react';
 import { useEffect, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassButton } from '@/components/glass';
@@ -188,6 +188,7 @@ export function AiComposer({
   value,
   disabled,
   busy = false,
+  queues = false,
   placeholder,
   label,
   submitLabel,
@@ -199,11 +200,15 @@ export function AiComposer({
   onStop,
 }: {
   inputRef: RefObject<HTMLTextAreaElement | null>;
-  feature: AiFeature;
+  /** Which of the student's providers answers. Left out for their own agent,
+   * which uses none of them. */
+  feature?: AiFeature;
   value: string;
   disabled: boolean;
   /** Working: the send button becomes the stop button. */
   busy?: boolean;
+  /** What is sent while working waits its turn, so both buttons are there. */
+  queues?: boolean;
   placeholder: string;
   label: string;
   submitLabel: string;
@@ -231,7 +236,9 @@ export function AiComposer({
   // question: the footer's one line goes to the way in instead, and the scope
   // comes back with the provider. Two controls that each need their words whole
   // ("Cette note", "Connecter un fournisseur") never share 240px.
-  const connected = useAiAvailability(feature).available;
+  const provider = useAiAvailability(feature ?? 'agent').available;
+  const connected = !feature || provider;
+  const stops = busy && !queues;
   const showScope = (scope !== undefined || !!options) && (connected || busy);
 
   return (
@@ -256,6 +263,9 @@ export function AiComposer({
         title={t('ai.composerHint')}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
+          // Return also ends a composed accent, and WebKit reports that one
+          // after the composition, as key 229.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
             onSubmit();
@@ -279,19 +289,34 @@ export function AiComposer({
           {/* Connected, the provider is a detail you check, so it is the
               glyph with the model in its tooltip; unconnected it stays in
               words, because then it is the way in. */}
-          <AiStatusPill feature={feature} compact className="min-w-0" />
-          <AiDisclosureButton />
+          {feature && (
+            <>
+              <AiStatusPill feature={feature} compact className="min-w-0" />
+              <AiDisclosureButton />
+            </>
+          )}
         </div>
+        {queues && busy && (
+          <GlassButton
+            size="sm"
+            aria-label={stopLabel}
+            title={stopLabel}
+            onClick={onStop}
+            className="size-7 shrink-0 rounded-full px-0"
+          >
+            <Square size={10} fill="currentColor" aria-hidden />
+          </GlassButton>
+        )}
         <GlassButton
           size="sm"
-          variant={busy ? 'default' : 'accent'}
-          aria-label={busy ? stopLabel : submitLabel}
-          title={busy ? stopLabel : submitLabel}
-          disabled={!busy && (!value.trim() || disabled)}
-          onClick={() => (busy ? onStop() : onSubmit())}
+          variant={stops ? 'default' : 'accent'}
+          aria-label={stops ? stopLabel : submitLabel}
+          title={stops ? stopLabel : submitLabel}
+          disabled={!stops && (!value.trim() || disabled)}
+          onClick={() => (stops ? onStop() : onSubmit())}
           className="size-7 shrink-0 rounded-full px-0 transition-[background-color,opacity,transform] active:scale-95"
         >
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+          {stops ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
         </GlassButton>
       </div>
     </div>

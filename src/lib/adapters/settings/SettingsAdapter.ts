@@ -149,6 +149,9 @@ export interface TranscriptionSettings {
 
 export const RECORDING_GAIN = { min: 1, max: 4 } as const;
 
+export const AGENT_ENGINES = ['notabene', 'vibe', 'codex'] as const;
+export type AgentEngine = (typeof AGENT_ENGINES)[number];
+
 export interface AppSettings {
   /** Set only after the starter course has been written successfully. Keeping
    * this in settings means deleting that course later does not resurrect it. */
@@ -234,6 +237,11 @@ export interface AppSettings {
    * or riskier tasks (`planNeedsReview`), or for every new task. Follow-ups
    * never wait for review. */
   agentReview: 'large' | 'always';
+  /** Who works in Agent mode: NotaBene's agent, or an engine of the student's
+   * own (plan §2.1). Neither ever steps in for the other. */
+  agentEngine: AgentEngine;
+  /** The model and effort last chosen for each engine. */
+  ownAgentPicks: Partial<Record<AgentEngine, { model?: string; effort?: string }>>;
   /** Provider id per AI feature, so synthesis can use a stronger model than
    * spell-fixing without the user re-picking every time. The `default` entry is
    * what every unlisted feature resolves through. */
@@ -403,6 +411,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   agentInstructions: '',
   agentReasoning: 'auto',
   agentReview: 'large',
+  agentEngine: 'notabene',
+  ownAgentPicks: {},
   aiFeatureModels: {},
   aiProviders: {},
   graph: {

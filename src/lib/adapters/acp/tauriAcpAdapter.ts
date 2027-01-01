@@ -21,6 +21,7 @@ export const tauriAcpAdapter: AcpAdapter = {
   stop: (chat) => invoke('acp_chat_stop', { chat }),
   answer: (chat, card, decision) => invoke('acp_chat_answer', { chat, card, decision }),
   signIn: (chat, method) => invoke('acp_chat_sign_in', { chat, method }),
+  choose: (chat, pick) => invoke('acp_chat_choose', { chat, pick }),
   journal: async (chat, runId) =>
     JournalSchema.parse(await invoke('acp_chat_journal', { chat, runId })),
   undone: (chat, runId, kept) => invoke('acp_chat_undone', { chat, runId, kept }),
@@ -42,6 +43,7 @@ export const unavailableAcpAdapter: AcpAdapter = {
   stop: unsupported,
   answer: unsupported,
   signIn: unsupported,
+  choose: unsupported,
   journal: unsupported,
   undone: unsupported,
   closeChat: unsupported,

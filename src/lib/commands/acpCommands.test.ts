@@ -2,11 +2,20 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { acp, library, mcp, type McpBridgeRequest } from '@/lib/adapters';
 import { startAgentBridge } from '@/lib/mcp/agentBridge';
 import { registerSelectedText } from '@/lib/notes/selectedText';
-import type { AcpChat, AcpLine } from '@/lib/schema/acp';
+import type { AcpChat, AcpLine, AcpScope } from '@/lib/schema/acp';
 import { useAcpStore } from '@/lib/state/acpStore';
 import { useEditorStore } from '@/lib/state/editorStore';
-import { sendAcpMessageCommand, undoAcpTurnCommand } from './acpCommands';
+import {
+  chooseAcpOptionCommand,
+  openAcpChatCommand,
+  sendAcpMessageCommand,
+  sendAcpSkillCommand,
+  undoAcpTurnCommand,
+} from './acpCommands';
+import { createCourseCommand } from './organizationCommands';
 import { createNoteCommand } from './noteCommands';
+
+const scope: AcpScope = { kind: 'library' };
 
 const line = (id: number, text: string): AcpLine => ({
   id,
@@ -22,6 +31,7 @@ const chat: AcpChat = {
   state: 'working',
   error: null,
   signIn: [],
+  options: [],
   waiting: [],
   lines: [line(1, 'One'), line(2, 'Tw')],
 };
@@ -60,16 +70,20 @@ it('sends the open note and what is selected in it, as the message leaves', asyn
   const note = await createNoteCommand({ title: 'Entropy' });
   if (!note.ok) throw new Error(note.message);
   const forget = registerSelectedText(() => 'A passage');
-  await sendAcpMessageCommand('chat-1', 'Hello');
+  await sendAcpMessageCommand('chat-1', 'Hello', scope);
   expect(send).toHaveBeenLastCalledWith('chat-1', 'Hello', {
     noteId: null,
     selection: null,
+    scope,
+    shown: null,
   });
   await useEditorStore.getState().openNote(note.value.id);
-  await sendAcpMessageCommand('chat-1', 'Hello');
+  await sendAcpMessageCommand('chat-1', 'Hello', scope);
   expect(send).toHaveBeenLastCalledWith('chat-1', 'Hello', {
     noteId: note.value.id,
     selection: 'A passage',
+    scope,
+    shown: null,
   });
   forget();
 });
@@ -124,4 +138,41 @@ it('undoes a turn whose edit went through the open note', async () => {
     ok: false,
     details: { acp: 'ACP_BUSY' },
   });
+});
+
+it('starts the next chat with the model and effort of the last', async () => {
+  vi.spyOn(acp, 'choose').mockResolvedValue();
+  await chooseAcpOptionCommand('chat-1', 'vibe', { kind: 'effort', value: 'high' });
+  await chooseAcpOptionCommand('chat-1', 'vibe', { kind: 'model', value: 'large' });
+  const open = vi.spyOn(acp, 'openChat').mockResolvedValue(chat);
+  await openAcpChatCommand('vibe', 'en');
+  // The model first: the efforts there are depend on it.
+  expect(open.mock.calls[0]![0].picks).toEqual([
+    { kind: 'model', value: 'large' },
+    { kind: 'effort', value: 'high' },
+  ]);
+  // One the engine refused is not remembered.
+  vi.spyOn(acp, 'choose').mockRejectedValue('ACP_OPTION');
+  await chooseAcpOptionCommand('chat-1', 'vibe', { kind: 'model', value: 'gone' });
+  await openAcpChatCommand('codex', 'en');
+  await openAcpChatCommand('vibe', 'en');
+  expect(open.mock.calls[1]![0].picks).toEqual([]);
+  expect(open.mock.calls[2]![0].picks[0]).toEqual({ kind: 'model', value: 'large' });
+});
+
+it('sends a skill under its name, in its own scope', async () => {
+  const send = vi.spyOn(acp, 'send').mockResolvedValue();
+  const course = await createCourseCommand({ name: 'Physics' });
+  if (!course.ok) throw new Error(course.message);
+  const courseId = course.value.id;
+  await sendAcpSkillCommand('chat-1', { skill: 'tidyCourse', courseId });
+  const [, text, about] = send.mock.calls[0]!;
+  expect(text).toContain('on the course "Physics" only');
+  expect(about.scope).toEqual({ kind: 'course', courseId });
+  expect(about.shown).toMatch(/^Tidy/);
+  expect(about.shown).not.toContain(courseId);
+  expect(
+    await sendAcpSkillCommand('chat-1', { skill: 'tidyCourse', courseId: 'gone' }),
+  ).toMatchObject({ ok: false });
+  expect(send).toHaveBeenCalledTimes(1);
 });

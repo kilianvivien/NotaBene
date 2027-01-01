@@ -327,6 +327,31 @@ export interface PlanAgentSkillInput {
   examDate?: string;
 }
 
+/** What a skill is about, looked up and checked. Both agents start from it. */
+export async function skillContextCommand(
+  input: PlanAgentSkillInput,
+): Promise<CommandResult<SkillContext>> {
+  const note = input.noteId ? await library.getNote(input.noteId) : null;
+  if (input.noteId && (!note || note.trashedAt))
+    return fail('not_found', `no note ${input.noteId}`);
+  const course = input.courseId
+    ? (await library.listCourses()).find((entry) => entry.id === input.courseId)
+    : undefined;
+  if (input.courseId && !course) return fail('not_found', `no course ${input.courseId}`);
+  const context: SkillContext = {
+    note: note
+      ? { id: note.id, title: note.title || i18n.t('editor.untitled') }
+      : undefined,
+    course: course ? { id: course.id, name: course.name } : undefined,
+    examDate: input.examDate,
+    examLabel: input.examDate ? examDayLabel(input.examDate, language()) : undefined,
+    today: localDay(new Date()),
+  };
+  const missing = skillMissing(input.skill, context);
+  if (missing) return fail('invalid_input', i18n.t(`agent.skills.missing.${missing}`));
+  return ok(context);
+}
+
 /**
  * Start a built-in skill (plan §5 item 6). Its plan is fixed, so no planning
  * call is made: the run is ready at once, and waits for review exactly when a
@@ -346,25 +371,9 @@ export async function planAgentSkillCommand(
   const lookup = await providerFor('agent');
   if (!lookup.ok) return fail('not_supported', lookup.reason);
 
-  const note = input.noteId ? await library.getNote(input.noteId) : null;
-  if (input.noteId && (!note || note.trashedAt))
-    return fail('not_found', `no note ${input.noteId}`);
-  const course = input.courseId
-    ? (await library.listCourses()).find((entry) => entry.id === input.courseId)
-    : undefined;
-  if (input.courseId && !course) return fail('not_found', `no course ${input.courseId}`);
-  const context: SkillContext = {
-    note: note
-      ? { id: note.id, title: note.title || i18n.t('editor.untitled') }
-      : undefined,
-    course: course ? { id: course.id, name: course.name } : undefined,
-    examDate: input.examDate,
-    examLabel: input.examDate ? examDayLabel(input.examDate, language()) : undefined,
-    today: localDay(new Date()),
-  };
-  const missing = skillMissing(input.skill, context);
-  if (missing) return fail('invalid_input', i18n.t(`agent.skills.missing.${missing}`));
-
+  const found = await skillContextCommand(input);
+  if (!found.ok) return found;
+  const context = found.value;
   const scope = skillScope(input.skill, context);
   const scopeDescription = await describeScope(scope);
   const plan = finalizeAgentPlan(

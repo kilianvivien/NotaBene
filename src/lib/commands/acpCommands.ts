@@ -2,22 +2,27 @@
  * The student's own agent (plan §2.1). Rust finds, starts and ends the engine;
  * these wrappers only name what went wrong.
  */
-import { acp } from '@/lib/adapters';
+import { acp, notifications, type AgentEngine } from '@/lib/adapters';
+import i18n from '@/lib/i18n';
+import { skillInstruction, skillPlan, skillScope } from '@/lib/ai/agentSkills';
 import type { AcpDecision } from '@/lib/adapters/acp/AcpAdapter';
 import { selectedText } from '@/lib/notes/selectedText';
 import {
   ACP_ERRORS,
+  type AcpChat,
   type AcpCheck,
   type AcpEngine,
   type AcpErrorCode,
+  type AcpPick,
   type AcpScope,
 } from '@/lib/schema/acp';
 import { useAcpStore } from '@/lib/state/acpStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { localDay } from '@/lib/utils/calendar';
+import { skillContextCommand, type PlanAgentSkillInput } from './agentCommands';
 import { undoRunCommand } from './historyCommands';
-import { fail, type CommandResult } from './types';
+import { fail, ok, type CommandResult } from './types';
 
 export type AcpResult<T> = { ok: true; value: T } | { ok: false; code: AcpErrorCode };
 
@@ -38,10 +43,39 @@ export const checkAcpEngineCommand = (engine: string): Promise<AcpResult<AcpChec
 
 let listening: Promise<() => void> | null = null;
 
+/** Cards the student has to answer. */
+export function openCards(chat: AcpChat | null): string[] {
+  return (chat?.lines ?? []).flatMap(({ body }) => {
+    if (body.kind === 'ask' && body.answer === 'open') return [body.ask];
+    const waits =
+      body.kind === 'change' && (body.answer === 'open' || body.answer === 'late');
+    return waits ? [body.card.id] : [];
+  });
+}
+
+/** Say that the agent is done or needs an answer, to a student who is looking
+ * at something else. Without titles: it may show on a locked screen. */
+function tellAway(before: AcpChat | null, after: AcpChat | null): void {
+  if (!before || !after || before.id !== after.id) return;
+  if (!document.hidden && document.hasFocus()) return;
+  const known = new Set(openCards(before));
+  const asks = openCards(after).some((card) => !known.has(card));
+  const done = before.state === 'working' && after.state !== 'working';
+  if (!asks && !done) return;
+  void notifications.notify({
+    title: after.name,
+    body: i18n.t(asks ? 'ownAgent.chat.notifyAsks' : 'ownAgent.chat.notifyDone'),
+  });
+}
+
 /** Hear the chat from now on, and pick up one that was under way. */
 export function listenToAcpChat(): Promise<() => void> {
   listening ??= (async () => {
-    const stop = await acp.onChat((changed) => useAcpStore.getState().merge(changed));
+    const stop = await acp.onChat((changed) => {
+      const before = useAcpStore.getState().chat;
+      useAcpStore.getState().merge(changed);
+      tellAway(before, useAcpStore.getState().chat);
+    });
     if (!useAcpStore.getState().chat) useAcpStore.getState().open(await acp.chat());
     return stop;
   })();
@@ -50,17 +84,22 @@ export function listenToAcpChat(): Promise<() => void> {
 
 /** Start a chat. This starts the engine, and sends it nothing yet. */
 export const openAcpChatCommand = (
-  engine: string,
-  scope: AcpScope,
+  engine: AgentEngine,
   language: string,
 ): Promise<AcpResult<void>> =>
   named(async () => {
     await listenToAcpChat();
+    // A turn can take minutes, and the student is free to leave meanwhile.
+    void notifications.requestPermission();
     const { settings } = useSettingsStore.getState();
+    const picked = settings.ownAgentPicks[engine] ?? {};
     const chat = await acp.openChat({
       engine,
-      scope,
       language,
+      // The model first: another one can offer other efforts.
+      picks: (['model', 'effort'] as const).flatMap((kind) =>
+        picked[kind] ? [{ kind, value: picked[kind] }] : [],
+      ),
       readOnly: settings.mcpScope === 'read',
       today: localDay(new Date()),
       standing: settings.agentInstructions,
@@ -71,17 +110,62 @@ export const openAcpChatCommand = (
     if (whole) useAcpStore.getState().merge(whole);
   });
 
-/** Say something, with the note that is open and what is selected in it. Rust
- * leaves both out when the chat may not reach that note. */
+/** Say something, with the note that is open, what is selected in it, and what
+ * the agent may reach from now on. Rust leaves the note out when it may not. */
 export const sendAcpMessageCommand = (
   chat: string,
   text: string,
+  scope: AcpScope,
+  shown: string | null = null,
 ): Promise<AcpResult<void>> => {
   const noteId = useEditorStore.getState().note?.id ?? null;
   return named(() =>
-    acp.send(chat, text, { noteId, selection: noteId && selectedText() }),
+    acp.send(chat, text, {
+      noteId,
+      selection: noteId && selectedText(),
+      scope,
+      shown,
+    }),
   );
 };
+
+/** A built-in skill, as a message: its procedure, in the scope it works in. */
+export async function sendAcpSkillCommand(
+  chat: string,
+  input: PlanAgentSkillInput,
+): Promise<CommandResult<void>> {
+  const found = await skillContextCommand(input);
+  if (!found.ok) return found;
+  const context = found.value;
+  const plan = skillPlan(input.skill, context, (key, values) => i18n.t(key, values));
+  const sent = await sendAcpMessageCommand(
+    chat,
+    skillInstruction(input.skill, context),
+    skillScope(input.skill, context),
+    `${i18n.t(`agent.skills.${input.skill}.name`)}\n${plan.summary}`,
+  );
+  return sent.ok ? ok(undefined) : fail('conflict', sent.code, { acp: sent.code });
+}
+
+/** Work with another model, or think more or less, in this chat and the next. */
+export const chooseAcpOptionCommand = (
+  chat: string,
+  engine: AgentEngine,
+  pick: AcpPick,
+): Promise<AcpResult<void>> =>
+  named(async () => {
+    await acp.choose(chat, pick);
+    const { settings, update } = useSettingsStore.getState();
+    const picks = { ...settings.ownAgentPicks[engine], [pick.kind]: pick.value };
+    await update({ ownAgentPicks: { ...settings.ownAgentPicks, [engine]: picks } });
+  });
+
+/** Who works in Agent mode from now on. The chat there was ends here. */
+export async function chooseAgentEngineCommand(engine: AgentEngine): Promise<void> {
+  const { chat } = useAcpStore.getState();
+  if (chat) await closeAcpChatCommand(chat.id);
+  await useSettingsStore.getState().update({ agentEngine: engine });
+}
 
 export const stopAcpTurnCommand = (chat: string): Promise<AcpResult<string[]>> =>
   named(() => acp.stop(chat));

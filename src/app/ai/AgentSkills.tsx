@@ -79,6 +79,7 @@ export function SkillSetup({
   courseId: initialCourseId,
   disabled,
   starting,
+  ownAgent,
   onBack,
   onStart,
 }: {
@@ -88,6 +89,8 @@ export function SkillSetup({
   courseId: string | null;
   disabled: boolean;
   starting: boolean;
+  /** The name of the student's own agent, which has no plan to review. */
+  ownAgent?: string;
   onBack(): void;
   onStart(start: SkillStart): void;
 }) {
@@ -122,7 +125,8 @@ export function SkillSetup({
     [skill, noteId, noteTitle, course, examDay, today, t, i18n.language],
   );
   const steps = plan.steps;
-  const reviewed = planNeedsReview({ ...plan, noteReferences: [] }, reviewSetting);
+  const reviewed =
+    !ownAgent && planNeedsReview({ ...plan, noteReferences: [] }, reviewSetting);
   const ready =
     (!needs.includes('course') || !!course) &&
     (!needs.includes('examDate') || (!!examDay && examDay > today)) &&
@@ -240,7 +244,9 @@ export function SkillSetup({
       </ol>
 
       <p className="mt-2.5 rounded-nb-xs bg-[var(--nb-inset-surface)] px-2 py-1.5 text-[10.5px] leading-relaxed text-nb-text-3">
-        {t(reviewed ? 'agent.skills.reviewFirst' : 'agent.skills.runsAtOnce')}
+        {ownAgent
+          ? t('ownAgent.chat.skillHint', { name: ownAgent })
+          : t(reviewed ? 'agent.skills.reviewFirst' : 'agent.skills.runsAtOnce')}
       </p>
 
       <GlassButton
