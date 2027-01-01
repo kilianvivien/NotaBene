@@ -62,8 +62,14 @@ tokio = { version = "1.54.1", features = [
     "rt",
     "fs",
     "io-util",
+    "process",
 ] }
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["codec"] }
+# The student's own agent (src/agents): the Agent Client Protocol, as a client.
+# No `process` feature: NotaBene starts the engine itself, to clear its
+# environment and give it a process group.
+agent-client-protocol = "5.10"
+libc = "0.2"
 fs2 = "0.4"
 
 # AI provider traffic leaves through Rust rather than the webview's `fetch`, so

@@ -73,6 +73,7 @@ describe('the Settings index', () => {
       'AgentSettings',
       'AgentInstructionsSettings',
       'AgentReviewSettings',
+      'OwnAgentSettings',
       'AgentReasoningSettings',
       'AboutSettings',
     ]

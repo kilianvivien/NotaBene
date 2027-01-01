@@ -173,6 +173,7 @@ const ALL_GROUPS: SettingsGroupEntry[] = [
           section('agentReview', 'agent.review.title'),
           section('agentReasoning', 'agent.reasoning.title'),
           section('mistralWebSearch', 'ai.webTitle'),
+          section('ownAgent', 'ownAgent.title'),
           section('agentServer', 'mcp.serverSection'),
           section('agentClients', 'mcp.clientSetup'),
           section('agentActivity', 'mcp.activityTitle'),

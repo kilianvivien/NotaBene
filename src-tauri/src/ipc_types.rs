@@ -134,6 +134,9 @@ fn generated_ipc() {
     collect(&root.join("src"), &mut commands);
     let mut body = String::new();
     for declaration in [
+        crate::agents::AcpCheck::decl(&config),
+        crate::agents::AcpEngine::decl(&config),
+        crate::agents::AcpPresence::decl(&config),
         crate::ai::AiStreamFrame::decl(&config),
         crate::backup::Progress::decl(&config),
         crate::asr::InstallProgress::decl(&config),

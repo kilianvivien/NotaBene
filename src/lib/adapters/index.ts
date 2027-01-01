@@ -33,6 +33,7 @@ import { createGeminiTtsEngine } from './tts/geminiTtsEngine';
 import { createTtsEngineRegistry } from './tts/ttsEngineRegistry';
 import { createLocalTtsEngine, unavailableLocalTtsEngine } from './tts/localTtsEngines';
 import { tauriMcpAdapter, unavailableMcpAdapter } from './mcp/tauriMcpAdapter';
+import { tauriAcpAdapter, unavailableAcpAdapter } from './acp/tauriAcpAdapter';
 import { tauriWebAdapter, unavailableWebAdapter } from './web/tauriWebAdapter';
 import {
   tauriNotificationAdapter,
@@ -89,6 +90,7 @@ import type { ExportAdapter } from './export/ExportAdapter';
 import type { MenuAdapter } from './menu/MenuAdapter';
 import type { AiTransport } from './ai/AiTransport';
 import type { McpAdapter } from './mcp/McpAdapter';
+import type { AcpAdapter } from './acp/AcpAdapter';
 import type { NotificationAdapter } from './notification/NotificationAdapter';
 import type { WebAdapter } from './web/WebAdapter';
 import type { ExternalLinkAdapter } from './external/ExternalLinkAdapter';
@@ -125,6 +127,7 @@ export const exporter: ExportAdapter = isTauri
   ? tauriExportAdapter
   : browserExportAdapter;
 export const mcp: McpAdapter = isTauri ? tauriMcpAdapter : unavailableMcpAdapter;
+export const acp: AcpAdapter = isTauri ? tauriAcpAdapter : unavailableAcpAdapter;
 export const web: WebAdapter = isTauri ? tauriWebAdapter : unavailableWebAdapter;
 export const notifications: NotificationAdapter = isTauri
   ? tauriNotificationAdapter

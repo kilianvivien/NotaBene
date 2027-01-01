@@ -6,6 +6,7 @@
 //! editor and AI orchestration stay in TypeScript.
 
 mod accessibility;
+mod agents;
 mod ai;
 mod apple_fm;
 mod asr;
@@ -192,6 +193,7 @@ pub fn run() {
             app.manage(tts::VoxtralManager::new(handle).map_err(std::io::Error::other)?);
             app.manage(tts::KokoroManager::new(handle).map_err(std::io::Error::other)?);
             mcp::init(handle);
+            agents::init(handle);
             accessibility::watch(handle.clone());
             Ok(())
         })
@@ -372,6 +374,8 @@ pub fn run() {
             mcp::mcp_stop_server,
             mcp::mcp_server_status,
             mcp::mcp_bridge_respond,
+            agents::acp_engines,
+            agents::acp_check,
             mcp::agent_write,
             mcp::agent_read,
             mcp::agent_step,
@@ -387,6 +391,7 @@ pub fn run() {
                 apple_fm::shutdown(app);
                 document_import::shutdown(app);
                 asr::live::shutdown(app);
+                agents::shutdown(app);
             }
             // Clicking the Dock icon with the window hidden to the menu bar.
             #[cfg(target_os = "macos")]

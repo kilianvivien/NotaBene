@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils/cn';
 import { AgentInstructionsSettings } from './AgentInstructionsSettings';
 import { AgentReasoningSettings } from './AgentReasoningSettings';
 import { AgentReviewSettings } from './AgentReviewSettings';
+import { OwnAgentSettings } from './OwnAgentSettings';
 
 export function AgentSettings() {
   const { t } = useTranslation();
@@ -83,6 +84,7 @@ export function AgentSettings() {
       <AgentReviewSettings />
       <AgentReasoningSettings />
       {webSearch}
+      <OwnAgentSettings />
 
       <FieldSection
         anchor="agentServer"

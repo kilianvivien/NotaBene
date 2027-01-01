@@ -809,6 +809,26 @@ microphone checks and battery spike) worth knowing before touching it:
   platform by patching adapters in the page; `pnpm eval:asr` measures live
   against batch on the Mac.
 
+Your-own-agent notes (2.1, plan §2.1 second track, **experimental**) worth
+knowing before touching it:
+
+- The student's own Mistral Vibe or Codex, spoken to over ACP from
+  `src-tauri/src/agents/`. So far it finds engines and tests them
+  (Settings → Agent). It cannot hold a conversation, and the copy says so.
+- Nothing runs before a click. `acp_engines` only looks at files; `acp_check`
+  opens an empty session, sends no prompt and deletes the session. The webview
+  names an engine, never a program or a path.
+- `process.rs` owns every engine: cleared environment (the allow-list is in
+  `discover.rs`), a 0700 folder outside the library, its own process group,
+  killed on drop and on quit. Its error output is discarded, because it can
+  quote a note.
+- Both engines open in a permissive mode. Set `ask_mode` from `registry.rs`
+  and refuse an engine that lacks it. Codex still reads any file unasked
+  (`reads_without_asking`), and the interface must say so.
+- Errors are `ACP_*` codes, in `schema/acp.ts` and both locales.
+- `cargo test --lib real_engines -- --ignored --nocapture` starts the installed
+  engines on the developer's account, without a prompt.
+
 Web demo notes (`VITE_DEMO=1`, deployed by `vercel.json`) worth knowing before touching it:
 
 - It is the browser build on the memory adapters, with AI and desktop-only
