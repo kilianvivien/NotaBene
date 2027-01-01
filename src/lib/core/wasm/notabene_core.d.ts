@@ -27,6 +27,7 @@ export class NoteUndo {
     constructor();
     record(before: string, after: string, run?: string | null, agent?: boolean | null): void;
     travel(request: string, note: string, now: string): string;
+    undoRun(run_id: string, journal: string, held: string, state: string, now: string): string;
 }
 
 export class PdfBackfill {
@@ -238,6 +239,12 @@ export function relatedExcerpt(title: string, json: string): string;
 
 export function relatedKeyTerms(title: string, json: string): string;
 
+export function runReads(journal: string): string;
+
+export function runRecord(journal: string, tool: string, before: string, after: string, made: string): string;
+
+export function runWatch(tool: string, args: string): string;
+
 export function searchFold(value: string): string;
 
 export function searchWeights(): string;
@@ -342,6 +349,7 @@ export interface InitOutput {
     readonly noteundo_new: () => number;
     readonly noteundo_record: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly noteundo_travel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly noteundo_undoRun: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly parseDocNode: (a: number, b: number) => [number, number];
     readonly parseFrontmatter: (a: number, b: number) => [number, number, number, number];
@@ -357,6 +365,9 @@ export interface InitOutput {
     readonly recordPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly relatedExcerpt: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly relatedKeyTerms: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly runReads: (a: number, b: number) => [number, number, number, number];
+    readonly runRecord: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
+    readonly runWatch: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly searchFold: (a: number, b: number) => [number, number];
     readonly searchWeights: () => [number, number, number, number];
     readonly shiftReminder: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];

@@ -1743,6 +1743,17 @@
     "stepErrorFallback": "This step could not finish.",
     "undoRun": "Undo the changes",
     "undoing": "Putting your notes back…",
+    "undoRefused": {
+      "changed": "Nothing was undone. Changed since this run: {{notes}}. Earlier versions are in the Versions tab.",
+      "noVersion": "Nothing was undone. The earlier version is no longer kept for: {{notes}}."
+    },
+    "undoKept": {
+      "title": "Left as it is",
+      "changed": "“{{name}}” was changed after this run.",
+      "gone": "“{{name}}” was deleted after this run.",
+      "inUse": "“{{name}}” is used by something else now.",
+      "nameTaken": "“{{name}}” keeps its new name, because another tag has the old one."
+    },
     "activityLive": "What it is doing",
     "activityDone": "What it did",
     "thinking": "Working out the next step…",

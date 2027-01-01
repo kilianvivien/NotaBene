@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as commands from '@/lib/commands';
-import type { AgentRunRecord } from '@/lib/schema';
+import { TaskSchema, type AgentRunRecord } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -101,6 +101,41 @@ describe('AgentPanel review gate', () => {
     render(<AgentPanel noteId="note-1" />);
     expect(document.activeElement).toBe(editor);
     editor.remove();
+  });
+
+  it('undoes a run that only touched tasks, and says what it left', async () => {
+    const task = TaskSchema.parse({
+      ...{ id: 't', title: 'Read', createdAt: '2026-12-01T10:00:00.000Z' },
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    });
+    const base = plannedRun();
+    const run: AgentRunRecord = {
+      ...base,
+      status: 'completed',
+      undoJournal: { ...base.undoJournal, tasksBefore: [task] },
+    };
+    useAgentStore.setState({ runs: [run], activeRunId: run.id });
+    const undo = vi.spyOn(commands, 'undoAgentRunCommand');
+    undo.mockResolvedValueOnce({
+      ...{ ok: false, code: 'conflict', message: 'raw words' },
+      details: { undo: { why: 'changed', notes: ['Entropy', ''] } },
+    });
+    render(<AgentPanel noteId="note-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo the changes' }));
+    await screen.findByText(/Changed since this run: Entropy, Untitled note\./);
+    expect(screen.queryByText('raw words')).toBeNull();
+
+    undo.mockImplementationOnce(async () => {
+      const undone: AgentRunRecord = {
+        ...run,
+        status: 'undone',
+        undoKept: [{ kind: 'task', id: 't', name: 'Read', why: 'changed' }],
+      };
+      useAgentStore.getState().putRun(undone);
+      return { ok: true, value: undone };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo the changes' }));
+    await screen.findByText('“Read” was changed after this run.');
   });
 
   it('meters a finished run against the larger of its two ceilings', () => {

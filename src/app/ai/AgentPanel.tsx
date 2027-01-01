@@ -1,4 +1,3 @@
-import { syncLibrary } from '@/lib/state/libraryChanges';
 /**
  * The agent half of the inspector's AI tab.
  *
@@ -221,9 +220,20 @@ export function AgentPanel({
     setError('');
     const response = await undoAgentRunCommand(run.id);
     setUndoing(false);
-    if (!response.ok) {
-      setError(agentErrorText(response.message) ?? t('agent.errorFallback'));
-    } else await syncLibrary('notes');
+    if (response.ok) return;
+    const refused = (
+      response.details as
+        { undo?: { why: 'changed' | 'noVersion'; notes: string[] } } | undefined
+    )?.undo;
+    setError(
+      refused
+        ? t(`agent.undoRefused.${refused.why}`, {
+            notes: refused.notes
+              .map((title) => title || t('noteList.untitled'))
+              .join(', '),
+          })
+        : (agentErrorText(response.message) ?? t('agent.errorFallback')),
+    );
   }
 
   async function applyChanges() {

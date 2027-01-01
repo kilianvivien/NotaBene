@@ -871,7 +871,7 @@ pub(super) fn commit_edit(
     Ok(Some(plan.note))
 }
 
-fn snapshot_in(
+pub(super) fn snapshot_in(
     tx: &Connection,
     id: &str,
     note_id: &str,
@@ -1049,7 +1049,7 @@ pub fn review(
     })
 }
 
-fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> DbResult<bool> {
+pub(super) fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> DbResult<bool> {
     // Editing formatting or a note's other non-searchable metadata need
     // not tokenize the whole note again. Recheck the tags after a match.
     let Some(search_text_matches) = transaction

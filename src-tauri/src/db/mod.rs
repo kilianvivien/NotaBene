@@ -7,7 +7,7 @@ mod source_benchmark;
 mod year_benchmark;
 
 pub use notabene_store::db::{
-    assets, collections, graph, journal, model, notes, organization, pdf_index, related, tasks,
+    assets, collections, graph, journal, model, notes, organization, pdf_index, related, runs, tasks,
     vocabulary, DbError, DbResult, Store,
 };
 use std::path::PathBuf;

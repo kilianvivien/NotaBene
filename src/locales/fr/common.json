@@ -1743,6 +1743,17 @@
     "stepErrorFallback": "Cette étape n’a pas pu aboutir.",
     "undoRun": "Restaurer mes notes",
     "undoing": "Restauration de vos notes…",
+    "undoRefused": {
+      "changed": "Rien n’a été annulé. Modifié depuis cette tâche : {{notes}}. Les versions précédentes sont dans l’onglet Versions.",
+      "noVersion": "Rien n’a été annulé. La version précédente n’est plus conservée pour : {{notes}}."
+    },
+    "undoKept": {
+      "title": "Laissé en l’état",
+      "changed": "« {{name}} » a été modifié après cette tâche.",
+      "gone": "« {{name}} » a été supprimé après cette tâche.",
+      "inUse": "« {{name}} » sert maintenant à autre chose.",
+      "nameTaken": "« {{name}} » garde son nouveau nom, car une autre étiquette porte l’ancien."
+    },
     "activityLive": "Ce qu’il fait",
     "activityDone": "Ce qu’il a fait",
     "thinking": "Recherche de l’étape suivante…",

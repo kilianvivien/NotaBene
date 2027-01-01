@@ -7,6 +7,7 @@
 use base64::Engine;
 use notabene_core::note::batch::{NoteBatch, NoteBatchError};
 use notabene_core::note::steps::{EditorChange, EditorReceipt};
+use notabene_core::note::undo::run;
 use notabene_core::note::{NewNote, NoteEdit, NoteSelection, SelectionPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -21,8 +22,8 @@ use crate::db::model::{
     TaskQuery, UnlinkedMention,
 };
 use crate::db::{
-    assets, collections, graph, journal, notes, organization, tasks, transfer, vocabulary, DbError,
-    DbResult, Store,
+    assets, collections, graph, journal, notes, organization, runs, tasks, transfer, vocabulary,
+    DbError, DbResult, Store,
 };
 
 pub(crate) fn now() -> String {
@@ -241,6 +242,45 @@ pub fn library_move_history(
     requests: Vec<notabene_core::note::undo::UndoRequest>,
 ) -> DbResult<Vec<notabene_core::note::undo::UndoOutcome>> {
     notes::move_history(&store, requests, &now(), || format!("snap_{}", uuid_like()))
+}
+
+/// The rows an agent's call can change, read before it runs.
+#[tauri::command]
+pub fn library_observe_run(
+    store: State<'_, Store>,
+    run_id: String,
+    tool: String,
+    args: serde_json::Value,
+) -> DbResult<run::RunSeen> {
+    runs::observe(&store, &run_id, &run::Watch::new(&tool, &args))
+}
+
+/// Read them again and add the difference to the run's journal.
+#[tauri::command]
+pub fn library_record_run(
+    store: State<'_, Store>,
+    run_id: String,
+    tool: String,
+    args: serde_json::Value,
+    before: run::RunSeen,
+    made: Option<run::RunMade>,
+    mut journal: run::RunJournal,
+) -> DbResult<run::RunJournal> {
+    let after = runs::observe(&store, &run_id, &run::Watch::new(&tool, &args))?;
+    journal.record(&tool, before, after, made);
+    Ok(journal)
+}
+
+#[tauri::command]
+pub fn library_undo_run(
+    store: State<'_, Store>,
+    run_id: String,
+    journal: run::RunJournal,
+    held: std::collections::HashMap<String, String>,
+) -> DbResult<run::RunUndo> {
+    runs::undo(&store, &run_id, &journal, &held, &now(), || {
+        format!("snap_{}", uuid_like())
+    })
 }
 
 #[tauri::command]

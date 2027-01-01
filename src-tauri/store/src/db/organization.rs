@@ -203,32 +203,36 @@ pub(crate) fn upsert_course_in(connection: &Connection, course: &Course) -> DbRe
 /// the same way: an assignment outlives the course it was set for.
 pub fn delete_course(store: &Store, course_id: &str) -> DbResult<()> {
     store.write(crate::db::LibraryChange::CourseDeleted, |connection| {
-        let note_ids = ids_for(
-            connection,
-            "SELECT id FROM notes WHERE course_id = ?",
-            course_id,
-        )?;
-        let task_ids = ids_for(
-            connection,
-            "SELECT id FROM tasks WHERE course_id = ?",
-            course_id,
-        )?;
-        connection.execute("DELETE FROM courses WHERE id = ?", [course_id])?;
-        for note_id in note_ids {
-            notes::reindex_note(connection, &note_id)?;
-        }
-        for task_id in task_ids {
-            tasks::reindex_task(connection, &task_id)?;
-        }
-        Ok(())
+        delete_course_in(connection, course_id)
     })
+}
+
+pub(super) fn delete_course_in(connection: &Connection, course_id: &str) -> DbResult<()> {
+    let note_ids = ids_for(
+        connection,
+        "SELECT id FROM notes WHERE course_id = ?",
+        course_id,
+    )?;
+    let task_ids = ids_for(
+        connection,
+        "SELECT id FROM tasks WHERE course_id = ?",
+        course_id,
+    )?;
+    connection.execute("DELETE FROM courses WHERE id = ?", [course_id])?;
+    for note_id in note_ids {
+        notes::reindex_note(connection, &note_id)?;
+    }
+    for task_id in task_ids {
+        tasks::reindex_task(connection, &task_id)?;
+    }
+    Ok(())
 }
 
 pub fn list_sections(store: &Store, course_id: &str) -> DbResult<Vec<Section>> {
     store.with(|connection| list_sections_in(connection, course_id))
 }
 
-fn list_sections_in(connection: &Connection, course_id: &str) -> DbResult<Vec<Section>> {
+pub(super) fn list_sections_in(connection: &Connection, course_id: &str) -> DbResult<Vec<Section>> {
     let mut statement = connection.prepare(
         "SELECT id, course_id, name, \"order\" FROM sections \
              WHERE course_id = ? ORDER BY \"order\"",
@@ -283,9 +287,13 @@ pub(crate) fn upsert_section_in(connection: &Connection, section: &Section) -> D
 
 pub fn delete_section(store: &Store, section_id: &str) -> DbResult<()> {
     store.write(crate::db::LibraryChange::SectionDeleted, |connection| {
-        connection.execute("DELETE FROM sections WHERE id = ?", [section_id])?;
-        Ok(())
+        delete_section_in(connection, section_id)
     })
+}
+
+pub(super) fn delete_section_in(connection: &Connection, section_id: &str) -> DbResult<()> {
+    connection.execute("DELETE FROM sections WHERE id = ?", [section_id])?;
+    Ok(())
 }
 
 pub fn list_tags(store: &Store) -> DbResult<Vec<Tag>> {
@@ -347,17 +355,21 @@ pub(crate) fn upsert_tag_in(connection: &Connection, tag: &Tag) -> DbResult<()> 
 
 pub fn delete_tag(store: &Store, tag_id: &str) -> DbResult<()> {
     store.write(crate::db::LibraryChange::TagLinks, |connection| {
-        let note_ids = ids_for(
-            connection,
-            "SELECT note_id FROM note_tags WHERE tag_id = ?",
-            tag_id,
-        )?;
-        connection.execute("DELETE FROM tags WHERE id = ?", [tag_id])?;
-        for note_id in note_ids {
-            notes::reindex_note(connection, &note_id)?;
-        }
-        Ok(())
+        delete_tag_in(connection, tag_id)
     })
+}
+
+pub(super) fn delete_tag_in(connection: &Connection, tag_id: &str) -> DbResult<()> {
+    let note_ids = ids_for(
+        connection,
+        "SELECT note_id FROM note_tags WHERE tag_id = ?",
+        tag_id,
+    )?;
+    connection.execute("DELETE FROM tags WHERE id = ?", [tag_id])?;
+    for note_id in note_ids {
+        notes::reindex_note(connection, &note_id)?;
+    }
+    Ok(())
 }
 
 pub fn merge_tags(store: &Store, from_tag_id: &str, into_tag_id: &str) -> DbResult<()> {
@@ -393,7 +405,11 @@ pub fn merge_tags(store: &Store, from_tag_id: &str, into_tag_id: &str) -> DbResu
     })
 }
 
-fn ids_for(connection: &rusqlite::Connection, sql: &str, value: &str) -> DbResult<Vec<String>> {
+pub(super) fn ids_for(
+    connection: &rusqlite::Connection,
+    sql: &str,
+    value: &str,
+) -> DbResult<Vec<String>> {
     let mut statement = connection.prepare(sql)?;
     let ids = statement
         .query_map([value], |row| row.get(0))?

@@ -1,5 +1,7 @@
 //! Session history is independent of the snapshot retention cadence.
 //! A cursor is valid only for the durable revision we last acknowledged.
+pub mod run;
+
 use super::{EditPlan, History, NoteEdit, NotePatch};
 use crate::library::Note;
 use serde::{Deserialize, Serialize};
@@ -30,9 +32,6 @@ pub enum UndoOutcome {
     Empty,
     Conflict,
     AlreadyUndone,
-    NeedsSnapshots {
-        note_ids: Vec<String>,
-    },
     Applied {
         note: Note,
         run_id: Option<String>,
@@ -158,16 +157,6 @@ impl UndoHistory {
     ) -> Result<Vec<UndoOutcome>, String> {
         if requests.len() != notes.len() {
             return Err("missing history input".into());
-        }
-        let missing: Vec<_> = requests
-            .iter()
-            .filter(|r| {
-                r.run_id.is_some() && r.fallback.is_none() && !self.cursors.contains_key(&r.note_id)
-            })
-            .map(|r| r.note_id.clone())
-            .collect();
-        if !missing.is_empty() {
-            return Ok(vec![UndoOutcome::NeedsSnapshots { note_ids: missing }]);
         }
         let mut next = self.clone();
         let mut results = Vec::new();

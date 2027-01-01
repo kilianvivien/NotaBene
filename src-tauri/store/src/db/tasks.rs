@@ -264,10 +264,6 @@ pub fn execute_batch(
         for task in &plan.tasks {
             upsert_in(tx, task)?;
         }
-        for links in &plan.links {
-            set_manual_note_links_in(tx, &links.task_id, &links.note_ids)?;
-        }
-        trash_in(tx, &plan.trash, now)?;
         Ok(plan.summary)
     })
 }
@@ -755,38 +751,6 @@ mod tests {
         assert_eq!(updated.priority, "high");
         assert!(updated.reminded_at.is_none());
         assert_eq!(updated.import_key.as_deref(), Some("ics:old"));
-    }
-
-    #[test]
-    fn agent_rollback_includes_links_and_created_tasks() {
-        let store = store();
-        let now = "2026-09-10T12:00:00.000Z";
-        upsert(&store, &task("existing", "After")).unwrap();
-        upsert(&store, &task("created", "New")).unwrap();
-        let undo = |links: Vec<&str>| {
-            serde_json::from_value(json!({
-                "kind":"undoRun","before":[task("existing","Before")],"created":["created"],
-                "links":[{"taskId":"existing","noteIds":links}]
-            }))
-            .unwrap()
-        };
-        assert!(execute_batch(&store, undo(vec!["missing"]), now).is_err());
-        assert_eq!(get(&store, "existing").unwrap().unwrap().title, "After");
-        assert!(get(&store, "created")
-            .unwrap()
-            .unwrap()
-            .trashed_at
-            .is_none());
-        execute_batch(&store, undo(vec![]), now).unwrap();
-        assert_eq!(get(&store, "existing").unwrap().unwrap().title, "Before");
-        assert_eq!(
-            get(&store, "created")
-                .unwrap()
-                .unwrap()
-                .trashed_at
-                .as_deref(),
-            Some(now)
-        );
     }
 
     #[test]

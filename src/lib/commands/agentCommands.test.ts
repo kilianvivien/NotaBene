@@ -14,6 +14,7 @@ import {
 } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { createNoteCommand, trashNoteCommand, updateNoteCommand } from './noteCommands';
+import { createTaskCommand, updateTaskCommand } from './taskCommands';
 import {
   executeAgentTool,
   finalizeAgentPlan,
@@ -673,6 +674,44 @@ describe('agent command boundary', () => {
     useAgentStore.getState().putRun(record);
     await expect(undoAgentRunCommand(record.id)).resolves.toMatchObject({ ok: true });
     expect((await library.getNote(trashed.id))?.trashedAt).toBeTruthy();
+  });
+
+  it('puts subtasks back too, and leaves a task the student changed since', async () => {
+    const record = run({ kind: 'library' });
+    const make = async (title: string, parentId?: string) => {
+      const made = await createTaskCommand({ title, parentId });
+      if (!made.ok) throw new Error(made.message);
+      return made.value.id;
+    };
+    const parent = await make('Essay');
+    const child = await make('Outline', parent);
+    const other = await make('Read');
+    for (const taskId of [parent, other]) {
+      const task = (await library.getTask(taskId))!;
+      const done = await executeAgentTool(
+        record,
+        'complete_task',
+        { taskId, baseUpdatedAt: task.updatedAt },
+        new AbortController().signal,
+      );
+      expect(done.ok).toBe(true);
+    }
+    expect((await library.getTask(child))?.status).toBe('done');
+    expect((await updateTaskCommand({ taskId: other, title: 'Read it' })).ok).toBe(true);
+
+    useAgentStore.getState().putRun({ ...record, status: 'completed' });
+    expect(await undoAgentRunCommand(record.id)).toMatchObject({
+      ok: true,
+      value: {
+        undoKept: [{ kind: 'task', id: other, name: 'Read it', why: 'changed' }],
+      },
+    });
+    expect((await library.getTask(parent))?.status).toBe('todo');
+    expect((await library.getTask(child))?.status).toBe('todo');
+    expect(await library.getTask(other)).toMatchObject({
+      title: 'Read it',
+      status: 'done',
+    });
   });
 
   it('preserves a run-created tag that another note started using', async () => {

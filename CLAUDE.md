@@ -400,6 +400,20 @@ Agent review notes (1.5, plan §3.3) worth knowing before touching it:
 - `markdownToDoc` reads any `> [!kind]` callout, with text on the marker line;
   `docToMarkdown` still writes only NotaBene's canonical form.
 
+Run undo notes (2.1, plan §2.1 second track) worth knowing before touching it:
+
+- What a run changed and how it goes back is decided in
+  `core/src/note/undo/run.rs`, for the in-app agent and the student's own.
+  `store/src/db/runs.rs` and the memory adapter only read rows and commit.
+  A new writing tool must be in `Watch::new`, or its changes are not undone.
+- `observeRun` before a call, `recordRun` after it, also when it failed.
+  `undoRunCommand` takes the run back in one transaction and keeps the editor
+  in step.
+- A note changed since refuses the whole undo. A task, tag, section or course
+  that moved on is left alone and listed in `undoKept`, with the reason.
+- The journal's JSON is `AgentUndoJournalSchema`. Runs saved by 2.0 lack the
+  `*After` rows and must stay undoable: keep new fields optional.
+
 Agent tier 2 notes (1.3, plan §3.2 items 5–9) worth knowing before touching it:
 
 - The study-feature tools (`generate_flashcards`, `synthesize_notes`,

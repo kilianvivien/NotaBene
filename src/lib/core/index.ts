@@ -334,6 +334,9 @@ export const filingPatchJson = wasm.filingPatch;
 export const applyRewriteJson = wasm.applyRewrite;
 export const recordPlanJson = wasm.recordPlan;
 export const taskBatchPlanJson = wasm.taskBatchPlan;
+export const runWatchJson = wasm.runWatch;
+export const runRecordJson = wasm.runRecord;
+export const runReadsJson = wasm.runReads;
 export const PdfBackfill = wasm.PdfBackfill;
 export const taskRemindersJson = wasm.taskReminders;
 

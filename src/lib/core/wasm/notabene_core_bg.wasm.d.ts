@@ -70,6 +70,7 @@ export const noteundo_forget: (a: number, b: number, c: number) => void;
 export const noteundo_new: () => number;
 export const noteundo_record: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const noteundo_travel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+export const noteundo_undoRun: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
 export const organizationPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const parseDocNode: (a: number, b: number) => [number, number];
 export const parseFrontmatter: (a: number, b: number) => [number, number, number, number];
@@ -85,6 +86,9 @@ export const readFolder: (a: number, b: number, c: number, d: number, e: any, f:
 export const recordPlan: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const relatedExcerpt: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const relatedKeyTerms: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const runReads: (a: number, b: number) => [number, number, number, number];
+export const runRecord: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
+export const runWatch: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const searchFold: (a: number, b: number) => [number, number];
 export const searchWeights: () => [number, number, number, number];
 export const shiftReminder: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];

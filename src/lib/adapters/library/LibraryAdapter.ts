@@ -12,6 +12,9 @@
 import type {
   UndoRequest,
   UndoOutcome,
+  RunMade,
+  RunSeen,
+  RunUndo,
   EditorChange,
   EditorReceipt,
   NoteEdit,
@@ -36,6 +39,7 @@ import type {
   OrganizationPlan,
 } from './wire.generated';
 import type {
+  AgentRunRecord,
   Attachment,
   Asset,
   Backlink,
@@ -162,6 +166,13 @@ export type HistoryResult =
   | Exclude<UndoOutcome, { kind: 'applied' }>
   | { kind: 'applied'; note: Note; runId: string | null };
 
+/** What an agent's run touched and how it was, as its record keeps it. */
+export type RunJournal = Pick<AgentRunRecord, 'touchedNotes' | 'undoJournal'>;
+export type { RunMade, RunSeen };
+export type RunUndoResult =
+  | Exclude<RunUndo, { kind: 'undone' }>
+  | (Omit<Extract<RunUndo, { kind: 'undone' }>, 'notes'> & { notes: Note[] });
+
 export type LectureReviewReceipt = Omit<ReviewReceipt, 'notes'> & {
   notes: { noteId: string; updatedAt: string; before: NoteDoc }[];
 };
@@ -233,6 +244,28 @@ export interface LibraryAdapter {
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
   moveHistory(requests: UndoRequest[]): Promise<HistoryResult[]>;
+  /** Read what an agent's call can change, before it runs. */
+  observeRun(
+    runId: string,
+    tool: string,
+    args: Record<string, unknown>,
+  ): Promise<RunSeen>;
+  /** Read it again and add what changed to the run's journal. */
+  recordRun(
+    runId: string,
+    tool: string,
+    args: Record<string, unknown>,
+    before: RunSeen,
+    made: RunMade | null,
+    journal: RunJournal,
+  ): Promise<RunJournal>;
+  /** Take a whole run back in one transaction. `held` is the revision of the
+   * note the editor is showing. */
+  undoRun(
+    runId: string,
+    journal: RunJournal,
+    held: Record<string, string>,
+  ): Promise<RunUndoResult>;
   editNote(edit: NoteEdit): Promise<Note | null>;
   saveSteps(
     change: EditorChange,

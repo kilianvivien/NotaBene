@@ -77,6 +77,10 @@ export const tauriLibraryAdapter: LibraryAdapter = {
     invoke('library_list_imported_notes', { prefix }),
   listNoteTitles: (): Promise<NoteTitle[]> => invoke('library_list_note_titles'),
   moveHistory: (requests) => invoke('library_move_history', { requests }),
+  observeRun: (runId, tool, args) => invoke('library_observe_run', { runId, tool, args }),
+  recordRun: (runId, tool, args, before, made, journal) =>
+    invoke('library_record_run', { runId, tool, args, before, made, journal }),
+  undoRun: (runId, journal, held) => invoke('library_undo_run', { runId, journal, held }),
   saveSteps: (change, cause) => invoke('library_save_steps', { change, cause }),
   journalSteps: (change) => invoke('journal_write_steps', { change }),
   editNote: (edit): Promise<Note | null> => invoke('library_edit_note', { edit }),

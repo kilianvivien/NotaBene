@@ -41,6 +41,7 @@ fn wire(ty: &Type, outer: bool) -> String {
         "Result" | "DbResult" if outer => args[0].clone(),
         "Result" => format!("{{Ok: {}}} | {{Err: {}}}", args[0], args[1]),
         "Vec" => format!("Array<{}>", args[0]),
+        "HashMap" => format!("Record<{}, {}>", args[0], args[1]),
         "Option" => format!("{} | null", args[0]),
         "Channel" => format!("Channel<{}>", args[0]),
         "State" | "AppHandle" => String::new(),

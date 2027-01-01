@@ -751,6 +751,37 @@ use notabene_core::{
     task,
 };
 
+use notabene_core::note::undo::run;
+
+#[wasm_bindgen(js_name = runWatch)]
+pub fn run_watch(tool: &str, args: &str) -> Result<String, JsError> {
+    let args = doc::parse_json(args).map_err(js_error)?;
+    to_json(&run::Watch::new(tool, &args))
+}
+
+#[wasm_bindgen(js_name = runRecord)]
+pub fn run_record(
+    journal: &str,
+    tool: &str,
+    before: &str,
+    after: &str,
+    made: &str,
+) -> Result<String, JsError> {
+    let mut journal: run::RunJournal = from_json(journal)?;
+    journal.record(
+        tool,
+        from_json(before)?,
+        from_json(after)?,
+        from_json(made)?,
+    );
+    to_json(&journal)
+}
+
+#[wasm_bindgen(js_name = runReads)]
+pub fn run_reads(journal: &str) -> Result<String, JsError> {
+    to_json(&from_json::<run::RunJournal>(journal)?.reads())
+}
+
 #[wasm_bindgen(js_name = taskBatchPlan)]
 pub fn task_batch_plan(command: &str, tasks: &str, now: &str) -> Result<String, JsError> {
     let batch: notabene_core::command::TaskBatch = from_json(command)?;
@@ -962,6 +993,30 @@ impl NoteUndo {
             agent.unwrap_or(false),
         );
         Ok(())
+    }
+    #[wasm_bindgen(js_name = undoRun)]
+    pub fn undo_run(
+        &mut self,
+        run_id: &str,
+        journal: &str,
+        held: &str,
+        state: &str,
+        now: &str,
+    ) -> Result<String, JsError> {
+        // The state holds documents, which nest deeper than serde allows.
+        let state =
+            serde_json::from_value(doc::parse_json(state).map_err(js_error)?).map_err(js_error)?;
+        to_json(
+            &run::undo(
+                &mut self.0,
+                run_id,
+                &from_json(journal)?,
+                &from_json(held)?,
+                state,
+                now,
+            )
+            .map_err(js_error)?,
+        )
     }
     pub fn travel(&mut self, request: &str, note: &str, now: &str) -> Result<String, JsError> {
         let note = serde_json::from_value(notabene_core::doc::parse_json(note).map_err(js_error)?)
