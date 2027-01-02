@@ -700,6 +700,45 @@ fn year_library() {
         ((), "links and search row rebuilt".into())
     });
 
+    time(&mut rows, "Export: one course to Word", || {
+        let ids: Vec<String> = (0..note_count)
+            .step_by(COURSES)
+            .map(|index| format!("year-{index}"))
+            .collect();
+        let target = temp.path().join("course.docx");
+        let options = serde_json::from_value(json!({"format":"docx","layout":"combined"})).unwrap();
+        crate::note_export::export_for_agent(&store, &asset_root, &ids, options, &target).unwrap();
+        let bytes = fs::metadata(&target).unwrap().len();
+        ((), format!("{} notes, {} MB", ids.len(), bytes / 1_000_000))
+    });
+    let vault = temp.path().join("vault");
+    for index in 0..500 {
+        let folder = vault.join(format!("Course {}/Week {}", index % 8, index % 12));
+        fs::create_dir_all(&folder).unwrap();
+        let text = format!(
+            "# Part one\n\nSee [[Lecture {}]] and ![[figure-{}.bmp]]. #exam\n\n- one\n- **two**\n\n{}",
+            (index + 7) % 500,
+            index % 100,
+            "A paragraph about energy, cells and proof.\n\n".repeat(40)
+        );
+        fs::write(folder.join(format!("Lecture {index}.md")), text).unwrap();
+        if index < 100 {
+            let picture = bmp(index as u32 + 9_000, 320, 240);
+            fs::write(folder.join(format!("figure-{index}.bmp")), picture).unwrap();
+        }
+    }
+    time(&mut rows, "Import: read a 500-note Obsidian vault", || {
+        let read = crate::folder_import::read_notes(
+            &fs::canonicalize(&vault).unwrap(),
+            notabene_core::sources::note::Flavour::Obsidian,
+            &AtomicBool::new(false),
+            &|_, _| {},
+        )
+        .unwrap();
+        let bytes = serde_json::to_vec(&read).unwrap().len();
+        ((), format!("{} kB over IPC", bytes / 1_000))
+    });
+
     let library = transfer::export_library(&store).unwrap();
     let archive = temp.path().join("year.notabene-backup");
     time(&mut rows, "Backup: write and verify", || {

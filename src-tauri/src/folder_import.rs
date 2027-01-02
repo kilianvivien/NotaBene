@@ -365,7 +365,7 @@ impl FolderReader for DiskReader<'_> {
     }
 }
 
-fn read_notes(
+pub(crate) fn read_notes(
     root: &Path,
     flavour: Flavour,
     cancel: &AtomicBool,

@@ -310,10 +310,10 @@ export function GraphDetail({
                   <span className="nb-graph-detail-note-text">
                     <span>{other.title}</span>
                     {meaningRow && (
-                      <small>
+                      <small className="nb-why">
                         {shared && shared.length > 0
-                          ? t('graph.meaning.shares', { terms: shared.join(', ') })
-                          : t('graph.meaning.reason')}
+                          ? t('why.shares', { terms: shared.join(', ') })
+                          : t('why.meaning')}
                       </small>
                     )}
                   </span>

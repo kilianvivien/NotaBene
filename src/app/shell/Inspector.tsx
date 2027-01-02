@@ -16,7 +16,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassButton, GlassSelect } from '@/components/glass';
 import { useAttachmentStore } from '@/lib/state/attachmentStore';
@@ -53,18 +53,17 @@ import { NoteTasksPanel } from '@/app/tasks/NoteTasksPanel';
 import { TaskInspector } from '@/app/tasks/TaskInspector';
 import { useReviewStore } from '@/lib/state/reviewStore';
 import { isDemo } from '@/lib/platform/demo';
+import { loadable } from '@/app/onDemand';
 
 type VisibleTab = 'info' | 'versions' | 'links' | 'tasks' | 'ai' | 'review';
 
 // The assistant and the review: their code waits until the tab is opened.
-const AskPanel = lazy(() =>
-  import('@/app/ai/AskPanel').then((m) => ({ default: m.AskPanel })),
+const AskPanel = loadable(() => import('@/app/ai/AskPanel').then((m) => m.AskPanel));
+const AgentPanel = loadable(() =>
+  import('@/app/ai/AgentPanel').then((m) => m.AgentPanel),
 );
-const AgentPanel = lazy(() =>
-  import('@/app/ai/AgentPanel').then((m) => ({ default: m.AgentPanel })),
-);
-const ReviewPanel = lazy(() =>
-  import('@/app/recording/ReviewPanel').then((m) => ({ default: m.ReviewPanel })),
+const ReviewPanel = loadable(() =>
+  import('@/app/recording/ReviewPanel').then((m) => m.ReviewPanel),
 );
 
 /**
@@ -173,37 +172,35 @@ export function Inspector() {
         {shownTab !== 'ai' && (
           <h2 className="mb-2.5 px-1 text-[15px] font-semibold">{active.label}</h2>
         )}
-        <Suspense fallback={<ReadSkeleton />}>
-          {showingTasks ? (
-            // The AI tab in this view *is* the agent, whatever mode the note side
-            // was left in: Ask is about the note you are reading, and there is
-            // none here. An explanation of what is unavailable is not a panel.
-            shownTab === 'ai' ? (
-              <AgentPanel noteId={null} agentOnly />
-            ) : (
-              <TaskInspector />
-            )
-          ) : /* The agent is the one panel that works without an open note: its
+        {showingTasks ? (
+          // The AI tab in this view *is* the agent, whatever mode the note side
+          // was left in: Ask is about the note you are reading, and there is
+          // none here. An explanation of what is unavailable is not a panel.
+          shownTab === 'ai' ? (
+            <AgentPanel noteId={null} agentOnly />
+          ) : (
+            <TaskInspector />
+          )
+        ) : /* The agent is the one panel that works without an open note: its
              scope can be the whole library, and the shortcut that opens this
              tab is reachable from an empty editor. */
-          shownTab === 'ai' && agentMode ? (
-            <AgentPanel noteId={noteId} />
-          ) : !noteId ? (
-            <PaneEmpty icon={FileText}>{t('editor.noSelection')}</PaneEmpty>
-          ) : shownTab === 'ai' ? (
-            <AskPanel noteId={noteId} />
-          ) : shownTab === 'review' ? (
-            <ReviewPanel readOnly={readOnly} />
-          ) : shownTab === 'tasks' ? (
-            <NoteTasksPanel noteId={noteId} />
-          ) : shownTab === 'links' ? (
-            <LinksPanel noteId={noteId} linksFirst={linksFirst} />
-          ) : shownTab === 'versions' ? (
-            <VersionsPanel key={noteId} noteId={noteId} />
-          ) : (
-            <InfoPanel key={noteId} navigate={navigate} />
-          )}
-        </Suspense>
+        shownTab === 'ai' && agentMode ? (
+          <AgentPanel noteId={noteId} />
+        ) : !noteId ? (
+          <PaneEmpty icon={FileText}>{t('editor.noSelection')}</PaneEmpty>
+        ) : shownTab === 'ai' ? (
+          <AskPanel noteId={noteId} />
+        ) : shownTab === 'review' ? (
+          <ReviewPanel readOnly={readOnly} />
+        ) : shownTab === 'tasks' ? (
+          <NoteTasksPanel noteId={noteId} />
+        ) : shownTab === 'links' ? (
+          <LinksPanel noteId={noteId} linksFirst={linksFirst} />
+        ) : shownTab === 'versions' ? (
+          <VersionsPanel key={noteId} noteId={noteId} />
+        ) : (
+          <InfoPanel key={noteId} navigate={navigate} />
+        )}
       </div>
     </aside>
   );
@@ -922,10 +919,10 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
               ? courses.find((entry) => entry.id === row.courseId)?.name
               : undefined;
           const reason = row.terms.length
-            ? t('inspector.relatedTerms', { terms: row.terms.join(', ') })
+            ? t('why.shares', { terms: row.terms.join(', ') })
             : row.close
-              ? t('noteList.meaning')
-              : t('inspector.relatedVia', { title: row.via || t('noteList.untitled') });
+              ? t('why.meaning')
+              : t('why.via', { title: row.via || t('noteList.untitled') });
           return (
             <li
               key={row.noteId}
@@ -942,7 +939,7 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
                 <span className="block text-[12px] font-medium leading-snug">
                   {row.title || t('noteList.untitled')}
                 </span>
-                <span className="mt-0.5 block text-[11.5px] leading-snug text-nb-text-3">
+                <span className="nb-why">
                   {course ? `${course} · ${reason}` : reason}
                 </span>
               </button>

@@ -276,6 +276,16 @@ main:has(.nb-wrap-up) .nb-status-capsule {
   gap: 14px;
 }
 
+/* Why something is suggested: one short line, the same in search, Related
+   notes, the graph and the lecture review (`why` in the locales). */
+.nb-why {
+  display: block;
+  margin-top: 2px;
+  color: var(--nb-text-3);
+  font-size: 11.5px;
+  line-height: 1.375;
+}
+
 .nb-inspector-group,
 .nb-details-panel dl {
   border-radius: 12px;

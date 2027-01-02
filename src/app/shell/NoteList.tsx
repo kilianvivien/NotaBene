@@ -9,6 +9,7 @@ import {
   GlassButton,
   GlassSelect,
   StateMessage,
+  useRowFocus,
   type ContextPoint,
 } from '@/components/glass';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -77,6 +78,7 @@ export function NoteList() {
    * being re-queried, re-sorted, or paged. */
   const rangeAnchor = useRef<string | null>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
+  const rowFocus = useRowFocus(scrollArea, 'data-note-id');
   const sentinel = useRef<HTMLLIElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -286,6 +288,7 @@ export function NoteList() {
       ) : (
         <div
           ref={scrollArea}
+          {...rowFocus}
           // `pt-1`: a row's highlight is a filled rounded rectangle, and butted
           // straight against the divider above it, it reads as part of the
           // chrome rather than as a row. The gap belongs to the scroll area so

@@ -5,7 +5,7 @@
  * is today" are the two questions a student opens this view to answer. Subtasks
  * render nested under their parent instead of as rows of their own.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CheckCircle2, ListTodo, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,6 +14,7 @@ import {
   GlassSegmentedControl,
   GlassSelect,
   StateMessage,
+  useRowFocus,
   type ContextPoint,
 } from '@/components/glass';
 import type { TaskQuery } from '@/lib/adapters';
@@ -40,6 +41,9 @@ export function TaskList() {
   const selectTask = useUiStore((state) => state.selectTask);
   const tasks = useLibraryStore((state) => state.tasks);
   const links = useLibraryStore((state) => state.taskNoteLinks);
+
+  const list = useRef<HTMLDivElement>(null);
+  const rowFocus = useRowFocus(list, 'data-task-id', '[data-task-open]');
 
   const [filter, setFilter] = useState<StatusFilter>('open');
   const [sort, setSort] = useState<TaskSort>('due');
@@ -116,7 +120,11 @@ export function TaskList() {
   }
 
   return (
-    <div className="nb-under-titlebar nb-column-edge flex h-full min-h-0 flex-col bg-[var(--nb-list-surface)]">
+    <div
+      ref={list}
+      {...rowFocus}
+      className="nb-under-titlebar nb-column-edge flex h-full min-h-0 flex-col bg-[var(--nb-list-surface)]"
+    >
       <header className="flex items-center gap-1 px-2 py-1.5">
         <GlassSegmentedControl<StatusFilter>
           label={t('tasks.status')}

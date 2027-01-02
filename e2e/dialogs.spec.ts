@@ -42,3 +42,24 @@ test('the checked card gets opening focus and follows the arrow keys', async ({
   await page.keyboard.press('Escape');
   await expect(styles).toBeHidden();
 });
+
+test('a date can be chosen inside the task dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await openApp(page, 'empty');
+  await page.evaluate(async () => {
+    const path = '/src/lib/state/uiStore.ts';
+    const { useUiStore } = await import(/* @vite-ignore */ path);
+    useUiStore.getState().openTaskDialog({ title: 'Read chapter 3' });
+  });
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  const due = dialog.getByRole('button', { name: 'Due', exact: true });
+  await due.click();
+  // A real click: it fails if the dialog covers the calendar.
+  await page.getByRole('button', { name: 'Tomorrow' }).click();
+  await expect(due).not.toContainText('No date');
+  await expect(due).toBeFocused();
+  await due.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Tomorrow' })).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+});

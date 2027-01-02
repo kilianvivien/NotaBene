@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ContextMenu,
   GlassIconButton,
+  useRowFocus,
   useScrollEdges,
   type ContextPoint,
 } from '@/components/glass';
@@ -140,6 +141,7 @@ export function Sidebar() {
   const [editingSection, setEditingSection] = useState<Section | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const edges = useScrollEdges<HTMLElement>();
+  const rowFocus = useRowFocus(edges.ref, 'data-sidebar-row');
 
   const closeMenu = useCallback(() => setMenu(null), []);
 
@@ -250,6 +252,7 @@ export function Sidebar() {
       <nav
         aria-label={t('sidebar.courses')}
         {...edges}
+        {...rowFocus}
         className="nb-edge-mask flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3"
       >
         <NowLine />
@@ -405,6 +408,7 @@ export function Sidebar() {
                   <li key={search.id}>
                     <button
                       type="button"
+                      data-sidebar-row={search.id}
                       aria-current={sameView(view, target) ? 'page' : undefined}
                       className={cn(rowClass, rowStateClass(sameView(view, target)))}
                       onClick={() => setView(target)}
@@ -473,6 +477,7 @@ export function Sidebar() {
                 <li key={template.id}>
                   <button
                     type="button"
+                    data-sidebar-row={template.id}
                     className={cn(rowClass, rowIdleClass)}
                     onClick={() => void openTemplate(template.id)}
                     onContextMenu={(event) =>

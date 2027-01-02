@@ -62,4 +62,5 @@ docs/
 # Agent evaluation results (pnpm eval:agent) — per-machine, per-key
 agent-eval/
 review-eval/
+study-eval/
 /asr-eval/

@@ -536,8 +536,6 @@
 
 .nb-graph-detail-note-text small {
   overflow: hidden;
-  color: var(--nb-text-3);
-  font-size: 11px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -775,13 +773,6 @@
 .nb-graph-suggest-pair svg {
   color: var(--nb-text-3);
   flex: none;
-}
-
-.nb-graph-suggest-reason {
-  margin-top: 4px;
-  color: var(--nb-text-2);
-  font-size: 12.5px;
-  line-height: 1.45;
 }
 
 .nb-graph-suggest-actions {

@@ -22,11 +22,18 @@
     "library": "Library",
     "add": "Add"
   },
+  "why": {
+    "words": "Has your words",
+    "mostWords": "Has most of your words",
+    "meaning": "Close in meaning",
+    "transcript": "Similar transcript",
+    "shares": "Shares {{terms}}",
+    "via": "Also linked with {{title}}",
+    "missed": "Said in the lecture, not in your notes",
+    "stressed": "Stressed by the lecturer",
+    "task": "Announced in the lecture"
+  },
   "noteList": {
-    "textMatch": "Text match",
-    "meaning": "Similar meaning",
-    "mostWords": "Most of your words",
-    "transcriptMeaning": "Related transcript",
     "empty": "No notes here yet",
     "emptyHint": "Press ⌘N to start one",
     "newNote": "New note",
@@ -349,8 +356,6 @@
     "importedFromSource": "{{source}}, {{date}}",
     "importedUnknownSource": "another app",
     "relatedHeading": "Related notes",
-    "relatedTerms": "Shares: {{terms}}",
-    "relatedVia": "Also linked with {{title}}",
     "notRelated": "Not related",
     "notRelatedDone": "These two notes won’t be listed as related again."
   },
@@ -1216,8 +1221,6 @@
       "indexing": "Reading notes for meaning: {{indexed}} of {{total}} so far. Lines are added as it goes; if the count stops, turn the option on again.",
       "none": "No two unlinked notes stand out as close in meaning.",
       "heading": "Close in meaning",
-      "shares": "Shares {{terms}}",
-      "reason": "Similar subject, in other words",
       "linkHint": "Add “See also: {{title}}” at the end of this note",
       "noneHere": "Nothing else stands out as close in meaning to this note."
     }

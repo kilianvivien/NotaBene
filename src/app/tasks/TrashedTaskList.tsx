@@ -10,13 +10,14 @@
  * Subtasks nest under their parent, because trashing cascades: a parent and its
  * children arrive together and reading them as five unrelated rows loses why.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   ContextMenu,
   GlassIconButton,
   GlassScrollArea,
+  useRowFocus,
   type ContextPoint,
 } from '@/components/glass';
 import { restoreTasksCommand } from '@/lib/commands';
@@ -36,6 +37,8 @@ export function TrashedTaskList() {
   const trashedTasks = useLibraryStore((state) => state.trashedTasks);
   const selectedTaskId = useUiStore((state) => state.selectedTaskId);
   const selectTask = useUiStore((state) => state.selectTask);
+  const list = useRef<HTMLDivElement>(null);
+  const rowFocus = useRowFocus(list, 'data-task-id', '[data-task-open]');
   const [menu, setMenu] = useState<{ point: ContextPoint; task: Task } | null>(null);
 
   /** Most recently binned first: the row you want back is almost always the
@@ -68,6 +71,7 @@ export function TrashedTaskList() {
     const selected = task.id === selectedTaskId;
     return (
       <div
+        data-task-id={task.id}
         key={task.id}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -85,6 +89,7 @@ export function TrashedTaskList() {
         <button
           type="button"
           onClick={() => selectTask(task.id)}
+          data-task-open
           aria-current={selected}
           className="min-w-0 flex-1 text-left"
         >
@@ -108,7 +113,11 @@ export function TrashedTaskList() {
   }
 
   return (
-    <div className="nb-under-titlebar nb-column-edge flex h-full min-h-0 flex-col bg-[var(--nb-list-surface)]">
+    <div
+      ref={list}
+      {...rowFocus}
+      className="nb-under-titlebar nb-column-edge flex h-full min-h-0 flex-col bg-[var(--nb-list-surface)]"
+    >
       <div className="shrink-0 px-2 py-1.5">
         <TrashTabs />
       </div>

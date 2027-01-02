@@ -143,7 +143,8 @@ The platform-independent `notabene-core` still builds for WASM.
   A new sort or filter needs a look there (`editorSave.test.ts`).
 - Launch opens the last note before the lists, because native reads are
   answered in order. Put nothing in front of it in `App.tsx`. A dialog goes
-  through `onDemand`, which loads it at first use. Background work that can
+  through `onDemand`, which loads it at first use (never React's `lazy`, which
+  adds 300 ms). Background work that can
   wait calls `typingRests()` first. Measure with `pnpm bench:open-type`, which
   does not stand for desktop timings.
 - AI dialogs ask their question with `ChoiceGroup` (cards that each say what
@@ -644,7 +645,8 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   the third same fix offers the term. An agent's edit must never reach it.
 - The review has no `AI_FEATURE_MIN_CONTEXT`: `reviewBudget` sizes its windows
   for an 8k model and reserves the answer's room. Measure prompt changes with
-  `pnpm eval:review`.
+  `pnpm eval:review`, and flashcards and synthesis with `pnpm eval:study` on a
+  folder of exported notes.
 
 - A missed point's `missed`/`stressed` overlap is asked for in the prompt; the
   numbers behind it, per model, are in plan §4 item 4. Mistral's schemas go
@@ -1066,6 +1068,14 @@ Year-library notes (1.7, plan §6) worth knowing before touching it:
   asset, repoints every attachment on the old one, then collects garbage;
   it refuses a re-encode whose duration differs by over a second.
 - Empty, loading and error states are `StateMessage` from the glass kit.
+- `pnpm bench:library` times the graph, an import and a PDF in a browser. A
+  change to `layout.ts` for speed must give the same positions bit for bit.
+- A restore shares one drive flush per batch (`RestoreBatch` in `backup.rs`):
+  bytes first, then names. Never name a file before its batch is flushed.
+- Notes go to PDF through `renderPdf`, in a worker. Do not call `notesToPdf`
+  on the page.
+- Why something is suggested is a string under `why`, drawn as `.nb-why`. A
+  list whose rows can leave through a menu uses `useRowFocus`.
 
 Core notes (1.8, plan §7) worth knowing before touching it:
 

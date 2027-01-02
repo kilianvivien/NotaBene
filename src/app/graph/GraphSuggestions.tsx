@@ -116,7 +116,7 @@ export function GraphSuggestions({
                       <Dot colour={row.targetColour} />
                       <span>{row.targetTitle}</span>
                     </p>
-                    <p className="nb-graph-suggest-reason">{row.reason}</p>
+                    <p className="nb-why">{row.reason}</p>
                     {!readOnly && (
                       <p className="nb-graph-suggest-actions">
                         <button

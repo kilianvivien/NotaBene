@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
@@ -33,6 +33,10 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
+function focusedElement(): HTMLElement | null {
+  return document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
+
 export function ModalOverlay({
   open,
   onClose,
@@ -49,7 +53,9 @@ export function ModalOverlay({
   const [mounted, setMounted] = useState(open);
   const [closing, setClosing] = useState(false);
   const overlay = useRef<HTMLDivElement>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
+  // Read before the panel exists: a field with `autoFocus` has already taken
+  // focus by the time an effect could ask who had it.
+  const previousFocus = useRef(open ? focusedElement() : null);
 
   /**
    * Escape and the focus trap read the *current* `onClose`, but the effect
@@ -69,6 +75,7 @@ export function ModalOverlay({
 
   useEffect(() => {
     if (open) {
+      if (!mounted) previousFocus.current = focusedElement();
       setMounted(true);
       setClosing(false);
       return;
@@ -90,15 +97,25 @@ export function ModalOverlay({
     return () => clearTimeout(timer);
   }, [open, mounted]);
 
-  useEffect(() => {
+  // Before the panel is drawn: once it can be seen, Escape must close it and
+  // typing must not reach the note behind.
+  useLayoutEffect(() => {
     // `mounted` and not just `open`: the panel is rendered by the *next* commit,
     // so on the render where `open` first turns true `overlay.current` is still
     // null and there is nothing here to focus. Keying on `mounted` runs this
     // once the panel is in the DOM, which is the only moment the query below
     // can find anything.
-    if (!open || !mounted) return;
-    previousFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!mounted) return;
+    const focused = focusedElement();
+    if (!open) {
+      // Here and not only in the cleanup, whose focus React undoes: it puts
+      // focus back where it was while the closing panel is still in the page.
+      // Another dialog may have taken over meanwhile, and keeps it.
+      if (!focused || focused === document.body || overlay.current?.contains(focused))
+        previousFocus.current?.focus();
+      return;
+    }
+    if (!overlay.current?.contains(focused)) previousFocus.current = focused;
     // Synchronously, now that the panel is in the DOM. It used to wait for an
     // animation frame, which does not run at all in a hidden or background tab
     // — the dialog opened there with focus still in whatever the student was

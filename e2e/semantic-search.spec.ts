@@ -31,10 +31,10 @@ test('the list and command suggestions preserve the matched lecture passage', as
   const search = page.getByRole('combobox', { name: 'Search notes or commands' });
   await search.fill('paraphrase');
   const list = page.locator('.nb-note-rows');
-  await expect(list).toContainText('Related transcript');
+  await expect(list).toContainText('Similar transcript');
   const suggestion = page
     .locator('.nb-palette-hint')
-    .filter({ hasText: 'Related transcript' });
+    .filter({ hasText: 'Similar transcript' });
   await expect(suggestion).toContainText('Lecture evidence');
   await suggestion.click();
   await expect(

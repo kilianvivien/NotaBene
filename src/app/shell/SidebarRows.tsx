@@ -120,6 +120,7 @@ export function TagRow({
     <li>
       <button
         type="button"
+        data-sidebar-row={tag.id}
         onClick={onSelect}
         onContextMenu={onContextMenu}
         aria-current={sameView(current, target) ? 'page' : undefined}
@@ -222,6 +223,7 @@ export function CourseRow({
         </button>
         <button
           type="button"
+          data-sidebar-row={course.id}
           draggable
           onDragStart={(event) => startDrag(event, 'course', course.id, course.name)}
           onDragEnd={endDrag}
@@ -403,6 +405,7 @@ function SectionRow({
     <li className="group/section flex items-center" {...drop.handlers}>
       <button
         type="button"
+        data-sidebar-row={section.id}
         draggable
         onDragStart={(event) => startDrag(event, 'section', section.id, section.name)}
         onDragEnd={endDrag}

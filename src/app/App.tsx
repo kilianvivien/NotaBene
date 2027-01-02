@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { useEffect } from 'react';
 import { TitleBar } from './shell/TitleBar';
 import { Sidebar } from './shell/Sidebar';
 import { NoteList } from './shell/NoteList';
@@ -7,7 +7,7 @@ import { Inspector } from './shell/Inspector';
 import { StatusBar } from './shell/StatusBar';
 import { CommandPalette } from './shell/CommandPalette';
 import { RecoveryPrompt } from './recovery/RecoveryPrompt';
-import { onDemand } from './onDemand';
+import { loadable, onDemand } from './onDemand';
 import { useAppCommands } from './useAppCommands';
 import { watchLibraryChanges } from '@/lib/state/libraryChanges';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -121,15 +121,11 @@ const CourseVocabularyDialog = onDemand(
     import('./vocabulary/CourseVocabularyDialog').then((m) => m.CourseVocabularyDialog),
   (ui) => ui.vocabularyRequest !== null,
 );
-const SlidePane = lazy(() =>
-  import('./slides/SlidePane').then((m) => ({ default: m.SlidePane })),
+const SlidePane = loadable(() => import('./slides/SlidePane').then((m) => m.SlidePane));
+const PdfReader = loadable(() =>
+  import('@/editor/attachments/PdfReader').then((m) => m.PdfReader),
 );
-const PdfReader = lazy(() =>
-  import('@/editor/attachments/PdfReader').then((m) => ({ default: m.PdfReader })),
-);
-const GraphView = lazy(() =>
-  import('./graph/GraphView').then((m) => ({ default: m.GraphView })),
-);
+const GraphView = loadable(() => import('./graph/GraphView').then((m) => m.GraphView));
 
 /** Pane widths live here rather than in each pane's class list, because the
  * collapse animation has to know them. Each pane still owns everything else
@@ -380,13 +376,7 @@ export function App() {
                 what it holds is read closely. */}
             <div className="nb-inspector-dock h-full">
               <div className="nb-inspector-panel h-full">
-                {slides ? (
-                  <Suspense>
-                    <SlidePane slides={slides} />
-                  </Suspense>
-                ) : (
-                  <Inspector />
-                )}
+                {slides ? <SlidePane slides={slides} /> : <Inspector />}
               </div>
             </div>
           </CollapsiblePane>
@@ -416,8 +406,8 @@ export function App() {
       <TaskBreakdownDialog />
       <CourseVocabularyDialog />
       <EditorConflictDialog />
-      <Suspense>{pdfReading && <PdfReader request={pdfReading} />}</Suspense>
-      <Suspense>{graphOpen && <GraphView />}</Suspense>
+      {pdfReading && <PdfReader request={pdfReading} />}
+      {graphOpen && <GraphView />}
     </div>
   );
 }

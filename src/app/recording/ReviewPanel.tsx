@@ -254,6 +254,7 @@ function ReviewRow({
       data-decision={decision}
     >
       <p>{text}</p>
+      <p className="nb-why">{t(`why.${proposal.kind}`)}</p>
       {proposal.kind === 'task' && (
         <p className="text-[11px] text-nb-text-3">
           {proposal.reading && `${t('review.reading')} · `}

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -526,6 +526,7 @@ fn restore_assets(path: &Path, fingerprint: &str, root: &Path, job: &Job) -> DbR
     let root = fs::canonicalize(root).map_err(failure)?;
     let total = asset_bytes(&manifest);
     let mut done = 0;
+    let mut batch = RestoreBatch::default();
     for asset in &manifest.assets {
         let destination = root.join(asset_path(&asset.id)?);
         let parent = destination.parent().expect("asset directory");
@@ -542,11 +543,74 @@ fn restore_assets(path: &Path, fingerprint: &str, root: &Path, job: &Job) -> DbR
             "restoring",
             (&mut done, total),
         )?;
-        temp.as_file().sync_all().map_err(failure)?;
-        temp.persist(destination).map_err(failure)?;
+        batch.add(temp, destination, asset.bytes)?;
     }
+    batch.publish()?;
     job.progress("restoring", total, total);
     Ok(())
+}
+
+/// Restored files that are written but do not have their names yet.
+///
+/// On a Mac, `sync_all` makes the drive empty its whole cache, which takes
+/// milliseconds whatever the file holds: over a year of small pictures it was
+/// most of a restore. One such flush covers everything handed to the drive
+/// before it, so a batch shares one. The order is what keeps it safe: no file
+/// takes its name, or replaces a good one, before its bytes are on the disk.
+#[derive(Default)]
+struct RestoreBatch {
+    files: Vec<(tempfile::TempPath, PathBuf)>,
+    bytes: u64,
+    last: Option<File>,
+}
+
+/// A crash in the middle leaves at most this many unnamed files behind; a stop
+/// leaves none.
+const BATCH_FILES: usize = 128;
+const BATCH_BYTES: u64 = 256 * 1024 * 1024;
+
+impl RestoreBatch {
+    fn add(&mut self, temp: NamedTempFile, destination: PathBuf, bytes: u64) -> DbResult<()> {
+        let (file, path) = temp.into_parts();
+        hand_to_drive(&file).map_err(failure)?;
+        self.last = Some(file);
+        self.files.push((path, destination));
+        self.bytes += bytes;
+        if self.files.len() >= BATCH_FILES || self.bytes >= BATCH_BYTES {
+            self.publish()?;
+        }
+        Ok(())
+    }
+
+    fn publish(&mut self) -> DbResult<()> {
+        let Some(last) = self.last.take() else {
+            return Ok(());
+        };
+        last.sync_all().map_err(failure)?;
+        for (path, destination) in self.files.drain(..) {
+            path.persist(destination).map_err(failure)?;
+        }
+        self.bytes = 0;
+        // The names too, before the library is made to point at them.
+        last.sync_all().map_err(failure)
+    }
+}
+
+/// Send a file's bytes to the drive, without waiting for its cache.
+#[cfg(target_os = "macos")]
+fn hand_to_drive(file: &File) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: the descriptor is open for as long as `file` is borrowed.
+    if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn hand_to_drive(file: &File) -> io::Result<()> {
+    file.sync_all()
 }
 
 /// Stop a running backup, inspection or restore. Unknown ids are ignored: the
@@ -1127,6 +1191,69 @@ mod tests {
                 .iter()
                 .any(|tag| tag.id == format!("old-{version}") && tag.color == "#9b5c2f"));
         }
+    }
+
+    #[test]
+    fn restored_files_are_named_in_batches_and_never_before_a_bad_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open(
+            &temp.path().join("library.sqlite"),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .unwrap();
+        let root = temp.path().join("assets");
+        let count = BATCH_FILES + 3;
+        for index in 0..count {
+            let content = format!("asset {index}");
+            let id = digest(content.as_bytes());
+            let path = root.join(asset_path(&id).unwrap());
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, &content).unwrap();
+            let asset = Asset {
+                id,
+                mime: "application/pdf".into(),
+                bytes: content.len() as i64,
+                width: None,
+                height: None,
+                created_at: "2026-11-30T00:00:00Z".into(),
+            };
+            assets::upsert_asset(&store, &asset).unwrap();
+        }
+        let archive = temp.path().join("archive.notabene-backup");
+        let library = transfer::export_library(&store).unwrap();
+        write_archive(&library, &root, &archive, &Job::silent()).unwrap();
+        let files = |root: &Path| -> Vec<String> {
+            fs::read_dir(root)
+                .unwrap()
+                .flat_map(|folder| fs::read_dir(folder.unwrap().path()).unwrap())
+                .map(|file| file.unwrap().file_name().into_string().unwrap())
+                .collect()
+        };
+
+        let restored = temp.path().join("restored");
+        restore_all_assets(&archive, &restored).unwrap();
+        assert_eq!(files(&restored).len(), count);
+        for name in files(&restored) {
+            let bytes = fs::read(restored.join(asset_path(&name).unwrap())).unwrap();
+            assert_eq!(digest(&bytes), name);
+        }
+
+        // Damage the last asset, which is stored as it is. The batch before it
+        // stands, and nothing unnamed or unverified is left behind.
+        let last = &library.assets.last().unwrap().id;
+        let content = fs::read(root.join(asset_path(last).unwrap())).unwrap();
+        let mut bytes = fs::read(&archive).unwrap();
+        let at = bytes
+            .windows(content.len())
+            .rposition(|window| window == content)
+            .unwrap();
+        bytes[at] ^= 1;
+        fs::write(&archive, bytes).unwrap();
+        let partial = temp.path().join("partial");
+        assert!(restore_all_assets(&archive, &partial).is_err());
+        let left = files(&partial);
+        assert_eq!(left.len(), BATCH_FILES);
+        assert!(left.iter().all(|name| name.len() == 64 && name != last));
     }
 
     #[test]
