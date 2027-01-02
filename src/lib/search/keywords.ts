@@ -19,31 +19,238 @@ import { fold } from './fold';
  */
 const STOPWORDS = new Set([
   // English
-  'a', 'about', 'after', 'again', 'all', 'also', 'am', 'an', 'and', 'any', 'are',
-  'as', 'at', 'be', 'because', 'been', 'before', 'being', 'between', 'both', 'but',
-  'by', 'can', 'could', 'did', 'do', 'does', 'doing', 'done', 'down', 'during',
-  'each', 'explain', 'few', 'for', 'from', 'further', 'give', 'had', 'has', 'have',
-  'having', 'he', 'her', 'here', 'hers', 'him', 'his', 'how', 'i', 'if', 'in',
-  'into', 'is', 'it', 'its', 'just', 'know', 'like', 'me', 'mean', 'means', 'more',
-  'most', 'much', 'my', 'no', 'nor', 'not', 'of', 'off', 'on', 'once', 'only',
-  'or', 'other', 'our', 'out', 'over', 'own', 'said', 'same', 'say', 'says', 'she',
-  'should', 'so', 'some', 'som', 'such', 'tell', 'than', 'that', 'the', 'their',
-  'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through', 'to',
-  'too', 'under', 'until', 'up', 'very', 'was', 'we', 'were', 'what', 'when',
-  'where', 'which', 'while', 'who', 'whom', 'whose', 'why', 'will', 'with',
-  'would', 'you', 'your',
+  'a',
+  'about',
+  'after',
+  'again',
+  'all',
+  'also',
+  'am',
+  'an',
+  'and',
+  'any',
+  'are',
+  'as',
+  'at',
+  'be',
+  'because',
+  'been',
+  'before',
+  'being',
+  'between',
+  'both',
+  'but',
+  'by',
+  'can',
+  'could',
+  'did',
+  'do',
+  'does',
+  'doing',
+  'done',
+  'down',
+  'during',
+  'each',
+  'explain',
+  'few',
+  'for',
+  'from',
+  'further',
+  'give',
+  'had',
+  'has',
+  'have',
+  'having',
+  'he',
+  'her',
+  'here',
+  'hers',
+  'him',
+  'his',
+  'how',
+  'i',
+  'if',
+  'in',
+  'into',
+  'is',
+  'it',
+  'its',
+  'just',
+  'know',
+  'like',
+  'me',
+  'mean',
+  'means',
+  'more',
+  'most',
+  'much',
+  'my',
+  'no',
+  'nor',
+  'not',
+  'of',
+  'off',
+  'on',
+  'once',
+  'only',
+  'or',
+  'other',
+  'our',
+  'out',
+  'over',
+  'own',
+  'said',
+  'same',
+  'say',
+  'says',
+  'she',
+  'should',
+  'so',
+  'some',
+  'som',
+  'such',
+  'tell',
+  'than',
+  'that',
+  'the',
+  'their',
+  'them',
+  'then',
+  'there',
+  'these',
+  'they',
+  'this',
+  'those',
+  'through',
+  'to',
+  'too',
+  'under',
+  'until',
+  'up',
+  'very',
+  'was',
+  'we',
+  'were',
+  'what',
+  'when',
+  'where',
+  'which',
+  'while',
+  'who',
+  'whom',
+  'whose',
+  'why',
+  'will',
+  'with',
+  'would',
+  'you',
+  'your',
   // French
-  'alors', 'au', 'aux', 'aussi', 'autre', 'avait', 'avec', 'avoir', 'bien', 'ca',
-  'car', 'ce', 'cela', 'ces', 'cet', 'cette', 'ceux', 'chaque', 'comme',
-  'comment', 'dans', 'de', 'des', 'donc', 'dont', 'du', 'elle', 'elles', 'en',
-  'encore', 'est', 'et', 'etait', 'etaient', 'etre', 'eux', 'explique',
-  'expliquer', 'fait', 'faire', 'ici', 'il', 'ils', 'je', 'la', 'le', 'les',
-  'leur', 'leurs', 'lui', 'ma', 'mais', 'me', 'meme', 'mes', 'moi', 'mon', 'ne',
-  'ni', 'nos', 'notre', 'nous', 'on', 'ont', 'ou', 'par', 'parce', 'pas',
-  'peut', 'plus', 'pour', 'pourquoi', 'quand', 'que', 'quel', 'quelle',
-  'quelles', 'quels', 'qui', 'quoi', 'sa', 'sans', 'se', 'ses', 'si', 'son',
-  'sont', 'sous', 'sur', 'ta', 'te', 'tes', 'toi', 'ton', 'tous', 'tout',
-  'toute', 'toutes', 'tu', 'un', 'une', 'vos', 'votre', 'vous', 'y',
+  'alors',
+  'au',
+  'aux',
+  'aussi',
+  'autre',
+  'avait',
+  'avec',
+  'avoir',
+  'bien',
+  'ca',
+  'car',
+  'ce',
+  'cela',
+  'ces',
+  'cet',
+  'cette',
+  'ceux',
+  'chaque',
+  'comme',
+  'comment',
+  'dans',
+  'de',
+  'des',
+  'donc',
+  'dont',
+  'du',
+  'elle',
+  'elles',
+  'en',
+  'encore',
+  'est',
+  'et',
+  'etait',
+  'etaient',
+  'etre',
+  'eux',
+  'explique',
+  'expliquer',
+  'fait',
+  'faire',
+  'ici',
+  'il',
+  'ils',
+  'je',
+  'la',
+  'le',
+  'les',
+  'leur',
+  'leurs',
+  'lui',
+  'ma',
+  'mais',
+  'me',
+  'meme',
+  'mes',
+  'moi',
+  'mon',
+  'ne',
+  'ni',
+  'nos',
+  'notre',
+  'nous',
+  'on',
+  'ont',
+  'ou',
+  'par',
+  'parce',
+  'pas',
+  'peut',
+  'plus',
+  'pour',
+  'pourquoi',
+  'quand',
+  'que',
+  'quel',
+  'quelle',
+  'quelles',
+  'quels',
+  'qui',
+  'quoi',
+  'sa',
+  'sans',
+  'se',
+  'ses',
+  'si',
+  'son',
+  'sont',
+  'sous',
+  'sur',
+  'ta',
+  'te',
+  'tes',
+  'toi',
+  'ton',
+  'tous',
+  'tout',
+  'toute',
+  'toutes',
+  'tu',
+  'un',
+  'une',
+  'vos',
+  'votre',
+  'vous',
+  'y',
 ]);
 
 /** Past this, FTS5 prefix terms start costing more than they find. */
@@ -69,7 +276,10 @@ export function isContentWord(word: string): boolean {
  * Content words from a question, folded to match the index
  * (`unicode61 remove_diacritics 2`), so "théorème" and "theoreme" agree.
  */
-export function deriveKeywords(question: string, options: { max?: number } = {}): string[] {
+export function deriveKeywords(
+  question: string,
+  options: { max?: number } = {},
+): string[] {
   const max = options.max ?? MAX_TERMS;
   const terms: string[] = [];
   const seen = new Set<string>();
@@ -89,6 +299,31 @@ export function deriveKeywords(question: string, options: { max?: number } = {})
   return terms;
 }
 
+/** Openings that go on from what was said: "And the second one?" */
+const GOES_ON =
+  /^(?:and|but|or|so|then|also|what about|how about|et|mais|ou|donc|alors|puis|aussi)\b/;
+/** Words that stand for something named earlier. */
+const STANDS_FOR =
+  /\b(?:it|its|they|them|their|this|these|those|one|ones|same|opposite|latter|former|celui|celle|ceux|celles|cela|ca|inverse|contraire|meme|memes|derniere?|precedente?)\b/;
+
+/** Too thin to search on, or said as the rest of an earlier question. */
+function goesOn(question: string): boolean {
+  return (
+    deriveKeywords(question).length < MIN_TERMS_BEFORE_CARRY_FORWARD ||
+    GOES_ON.test(fold(question).trim())
+  );
+}
+
+/** The question as it should be searched by meaning: after the last one that
+ * had a subject, when it has none of its own. */
+export function turnQuestion(question: string, priorQuestions: string[]): string {
+  if (!goesOn(question) && !STANDS_FOR.test(fold(question))) return question;
+  const subject = [...priorQuestions]
+    .reverse()
+    .find((prior) => deriveKeywords(prior).length > 0);
+  return subject ? `${subject.trim()} ${question.trim()}` : question;
+}
+
 /**
  * Keywords for one turn of a conversation.
  *
@@ -96,10 +331,14 @@ export function deriveKeywords(question: string, options: { max?: number } = {})
  * kind of follow-up this panel exists for. When a question is too thin to
  * retrieve on, the previous questions' keywords come along, so the follow-up
  * searches the same neighbourhood the student is already in.
+ *
+ * A stand-in such as "it" is not enough here, though it is for
+ * `turnQuestion`: the earlier words then outrank a question that has its own
+ * (development half, 2027-01-02).
  */
 export function deriveTurnKeywords(question: string, priorQuestions: string[]): string[] {
   const own = deriveKeywords(question);
-  if (own.length >= MIN_TERMS_BEFORE_CARRY_FORWARD) return own;
+  if (!goesOn(question)) return own;
 
   const carried = [...own];
   const seen = new Set(own);

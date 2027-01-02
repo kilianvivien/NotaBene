@@ -47,6 +47,7 @@ import {
   proposeRewriteCommand,
 } from '@/lib/commands';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
@@ -88,6 +89,7 @@ export function CheckDialog() {
   const setPendingMode = useUiStore((state) => state.setPendingRewriteMode);
   const note = useEditorStore((state) => state.note);
   const running = useAiStore((state) => state.running);
+  const stageLabel = useStageLabel();
 
   const open = rewriteOpen;
 
@@ -331,7 +333,7 @@ export function CheckDialog() {
       {busy && !reviewing && (
         <p className="mt-3 flex items-center justify-center gap-2 text-[12px] text-nb-text-3">
           <Loader2 size={13} className="animate-spin" aria-hidden />
-          {task === 'paragraph' ? t('proofread.checking') : t('check.reading')}
+          {stageLabel}
         </p>
       )}
       {error && <FieldNote tone="danger">{error}</FieldNote>}
@@ -688,7 +690,7 @@ function Footer({
               cancelRun('proofread');
             }}
           >
-            {t('ai.cancel')}
+            {t('ai.stopRun')}
           </GlassButton>
         )}
         <GlassButton size="sm" variant="accent" disabled={!canRun} onClick={onRun}>

@@ -51,6 +51,7 @@ import {
 } from '@/lib/commands';
 import type { PodcastScript } from '@/lib/schema';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -151,6 +152,7 @@ function FooterStatus({
 
 export function PodcastDialog() {
   const { t } = useTranslation();
+  const stageLabel = useStageLabel();
   const open = useUiStore((state) => state.aiPodcastOpen);
   const setOpen = useUiStore((state) => state.setAiPodcastOpen);
   const multiSelection = useUiStore((state) => state.multiSelection);
@@ -398,7 +400,7 @@ export function PodcastDialog() {
    * dialog is in — writing, speaking, done, or holding a script with no audio
    * behind it. Its absence used to be why a half-made episode looked ready. */
   const statusLine = writing ? (
-    <FooterStatus busy label={t('ai.writingScript')} />
+    <FooterStatus busy label={t('ai.writingScript')} detail={stageLabel} />
   ) : speaking ? (
     <FooterStatus
       busy

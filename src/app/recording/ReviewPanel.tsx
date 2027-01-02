@@ -68,6 +68,9 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
         {job.total
           ? t('review.progress', { percent: Math.round((job.done / job.total) * 100) })
           : t('review.starting')}
+        <GlassButton size="sm" className="ml-auto" onClick={() => job.cancel()}>
+          {t('ai.stopRun')}
+        </GlassButton>
       </div>
     );
   }

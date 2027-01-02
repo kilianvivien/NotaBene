@@ -30,7 +30,13 @@ import { useWebSearch } from './useWebSearch';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassPopupButton } from '@/components/glass';
-import type { AskMode, AskScope, AskTurn } from '@/lib/ai';
+import {
+  streamedText,
+  type AskMode,
+  type AskScope,
+  type AskTurn,
+  type Passage,
+} from '@/lib/ai';
 import { askAboutNotesCommand, saveAnswerAsNoteCommand } from '@/lib/commands';
 import {
   beginRun,
@@ -42,6 +48,7 @@ import {
 } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
+import { inlineText } from '@/lib/review/lecture';
 import { cn } from '@/lib/utils/cn';
 import { aiErrorMessage } from './aiErrorMessage';
 import {
@@ -53,6 +60,7 @@ import {
 } from './AiPanelParts';
 import { AiRichText } from './AiRichText';
 import { SCOPE_ICONS } from './scopeIcons';
+import { useStageLabel } from './useAiStage';
 import { useAiAvailability } from './useAiAvailability';
 
 /** The three questions worth one click, each a card that says what it gets. */
@@ -109,6 +117,10 @@ export function AskPanel({ noteId }: { noteId: string }) {
     store.commitTurn(noteId, requestKey, { role: 'user', content: asked });
 
     const signal = beginRun('ask');
+    // Stop is answered here, not when the provider lets go: what had arrived
+    // is kept, because the student asked to stop and not to throw away the
+    // half they had already read.
+    signal.addEventListener('abort', () => keepPartial(requestKey), { once: true });
     const result = await askAboutNotesCommand(
       {
         noteIds: [noteId],
@@ -117,18 +129,25 @@ export function AskPanel({ noteId }: { noteId: string }) {
         question: asked,
         ...(web.consume() && { webSearch: true }),
         history: thread.turns,
+        citations: true,
       },
       {
         signal,
-        onToken: (token) => useAiStore.getState().appendToken(noteId, requestKey, token),
+        onToken: (token) => {
+          if (!signal.aborted)
+            useAiStore.getState().appendToken(noteId, requestKey, token);
+        },
       },
     );
+    if (signal.aborted) return;
     endRun('ask', signal);
 
     if (result.ok) {
       store.commitTurn(noteId, requestKey, {
         role: 'assistant',
         content: result.value.answer,
+        cited: result.value.cited,
+        citations: result.value.citations,
         sources: result.value.sources,
         webSources: result.value.webSources,
         droppedCount: result.value.droppedCount,
@@ -136,19 +155,27 @@ export function AskPanel({ noteId }: { noteId: string }) {
       return;
     }
 
-    // A cancelled answer keeps whatever streamed in — the student asked to
-    // stop, not to throw away the half they had already read.
-    const partial = useAiStore.getState().threads[noteId]?.[requestKey]?.streaming ?? '';
+    keepPartial(requestKey);
+    if (result.code === 'cancelled') return;
+    setError(aiErrorMessage(result, t));
+  }
+
+  /** Its references were never checked, so it is kept without them. */
+  function keepPartial(requestKey: string) {
+    const store = useAiStore.getState();
+    const partial = streamedText(
+      store.threads[noteId]?.[requestKey]?.streaming ?? '',
+    ).trim();
     if (partial) {
-      store.commitTurn(noteId, requestKey, {
-        role: 'assistant',
-        content: partial,
-      });
+      store.commitTurn(noteId, requestKey, { role: 'assistant', content: partial });
     } else {
       store.discardStreaming(noteId, requestKey);
     }
-    if (result.code === 'cancelled') return;
-    setError(aiErrorMessage(result, t));
+  }
+
+  async function openPassage({ noteId: id, ...passage }: Passage) {
+    selectNote(id);
+    await openSearchHitCommand({ id, passage });
   }
 
   /** A citation is a way back into the note, which is the point of showing it. */
@@ -224,6 +251,9 @@ export function AskPanel({ noteId }: { noteId: string }) {
               key={index}
               role={turn.role}
               content={turn.content}
+              cited={turn.cited}
+              citations={turn.citations}
+              onOpenPassage={(passage) => void openPassage(passage)}
               mode={mode}
               sources={turn.sources}
               webSources={turn.webSources}
@@ -243,9 +273,14 @@ export function AskPanel({ noteId }: { noteId: string }) {
         )}
 
         {thread.streaming && (
-          <Bubble role="assistant" content={thread.streaming} mode={mode} streaming />
+          <Bubble
+            role="assistant"
+            content={streamedText(thread.streaming)}
+            mode={mode}
+            streaming
+          />
         )}
-        {running && !thread.streaming && <Thinking scope={scope} />}
+        {running && !thread.streaming && <Thinking />}
         {error && (
           <p
             role="alert"
@@ -270,7 +305,7 @@ export function AskPanel({ noteId }: { noteId: string }) {
           placeholder={t('ai.askPlaceholder')}
           label={t('ai.ask')}
           submitLabel={t('ai.send')}
-          stopLabel={t('ai.cancel')}
+          stopLabel={t('ai.stopRun')}
           scope={scopeControl}
           // A switch, because the choice is one thing being on or off: may
           // the model add what it knows, or is it held to the notes? An icon
@@ -350,13 +385,11 @@ function EmptyState({
   );
 }
 
-function Thinking({ scope }: { scope: AskScope }) {
-  const { t } = useTranslation();
+function Thinking() {
+  const stage = useStageLabel();
   return (
     <div role="status" className="nb-ask-answer px-3.5 py-3">
-      <WaitingLine>
-        {t(scope === 'note' ? 'ai.askThinking' : 'ai.askSearching')}
-      </WaitingLine>
+      <WaitingLine>{stage}</WaitingLine>
     </div>
   );
 }
@@ -364,6 +397,9 @@ function Thinking({ scope }: { scope: AskScope }) {
 function Bubble({
   role,
   content,
+  cited,
+  citations,
+  onOpenPassage,
   mode,
   streaming = false,
   sources,
@@ -374,6 +410,10 @@ function Bubble({
 }: {
   role: 'user' | 'assistant';
   content: string;
+  /** The answer with its references, for the screen only. */
+  cited?: string;
+  citations?: Passage[];
+  onOpenPassage?(passage: Passage): void;
   /** The thread's grounding, which every answer in it shares. */
   mode: AskMode;
   streaming?: boolean;
@@ -402,11 +442,29 @@ function Bubble({
     );
   }
 
-  const citations = sources && sources.length > 1 ? sources : undefined;
+  const given = sources && sources.length > 1 ? sources : undefined;
 
   return (
     <div className="nb-answer-in nb-ask-answer px-3.5 pb-2 pt-3">
-      <AiRichText markdown={content} />
+      <AiRichText
+        markdown={cited ?? content}
+        cite={
+          citations && onOpenPassage
+            ? (number) => {
+                const passage = citations[number - 1];
+                return (
+                  passage && (
+                    <Reference
+                      number={number}
+                      passage={passage}
+                      onOpen={() => onOpenPassage(passage)}
+                    />
+                  )
+                );
+              }
+            : undefined
+        }
+      />
 
       {webSources && <WebSources sources={webSources} />}
       {/* One quiet footer: where the answer came from, what it may rest on,
@@ -419,9 +477,9 @@ function Bubble({
           <span className="flex h-6 min-w-0 flex-1 items-center">
             <WaitingLine>{t('ai.writing')}</WaitingLine>
           </span>
-        ) : citations ? (
+        ) : given ? (
           <Sources
-            sources={citations}
+            sources={given}
             droppedCount={droppedCount ?? 0}
             onOpen={onOpenSource}
           />
@@ -452,6 +510,44 @@ function Bubble({
         )}
       </div>
     </div>
+  );
+}
+
+/** The start of a passage, to recognise it without leaving the answer. */
+const PREVIEW_LENGTH = 180;
+
+/** A number in the answer that opens the block it rests on. */
+function Reference({
+  number,
+  passage,
+  onOpen,
+}: {
+  number: number;
+  passage: Passage;
+  onOpen(): void;
+}) {
+  const { t } = useTranslation();
+  const title = passage.title || t('noteList.untitled');
+  const words = inlineText(passage.node).trim();
+  const preview =
+    words.length > PREVIEW_LENGTH ? `${words.slice(0, PREVIEW_LENGTH)}…` : words;
+  return (
+    <button
+      type="button"
+      aria-label={t('ai.askCitation', { n: number, title })}
+      title={preview ? `${title}\n${preview}` : title}
+      onClick={onOpen}
+      className={cn(
+        'mx-px inline-grid h-[15px] min-w-[15px] place-items-center rounded-full px-1',
+        'translate-y-[-2px] bg-[var(--nb-accent-soft)] align-baseline',
+        'text-[10px] font-semibold leading-none tabular-nums text-[var(--nb-accent)]',
+        'transition-colors duration-[var(--nb-t-fast)]',
+        'hover:bg-[var(--nb-accent)] hover:text-[var(--nb-text-on-accent)]',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nb-accent-ring)]',
+      )}
+    >
+      {number}
+    </button>
   );
 }
 

@@ -1,6 +1,7 @@
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
   useMemo,
@@ -24,6 +25,7 @@ export function AiRichText({
   markdown,
   className,
   whole = false,
+  cite,
 }: {
   markdown: string;
   className?: string;
@@ -31,24 +33,40 @@ export function AiRichText({
    * For text that the student is asked to approve, or that an agent they
    * brought along wrote. */
   whole?: boolean;
+  /** What to draw for a checked reference, `[^1]`. Without it they are text. */
+  cite?(number: number): ReactNode;
 }) {
   const doc = useMemo(() => markdownToDoc(markdown), [markdown]);
 
   return (
     <Whole value={whole}>
-      <div
-        className={cn(
-          'min-w-0 break-words text-[13px] leading-[1.6] text-nb-text',
-          className,
-        )}
-      >
-        {doc.content.map((node, index) => renderBlock(node, `block-${index}`))}
-      </div>
+      <Cite value={cite}>
+        <div
+          className={cn(
+            'min-w-0 break-words text-[13px] leading-[1.6] text-nb-text',
+            className,
+          )}
+        >
+          {doc.content.map((node, index) => renderBlock(node, `block-${index}`))}
+        </div>
+      </Cite>
     </Whole>
   );
 }
 
 const Whole = createContext(false);
+const Cite = createContext<((number: number) => ReactNode) | undefined>(undefined);
+
+/** Text, with each `[^1]` in it drawn as its reference. */
+function Cited({ text }: { text: string }) {
+  const cite = useContext(Cite);
+  if (!cite) return text;
+  return text
+    .split(/\[\^(\d+)\]/)
+    .map((part, at) =>
+      at % 2 ? <Fragment key={at}>{cite(Number(part))}</Fragment> : part,
+    );
+}
 
 /** The address of a link whose words do not say it. */
 function Address({ href, said }: { href: string; said: string }) {
@@ -111,7 +129,10 @@ function renderInline(node: DocNode, key: string): ReactNode {
     );
   }
 
-  let value: ReactNode = node.text ?? '';
+  const text = node.text ?? '';
+  const code = node.marks?.some((mark) => mark.type === 'code');
+  let value: ReactNode =
+    !code && text.includes('[^') ? <Cited key={`${key}-cited`} text={text} /> : text;
   for (const [index, mark] of (node.marks ?? []).entries()) {
     const markKey = `${key}-mark-${index}`;
     switch (mark.type) {

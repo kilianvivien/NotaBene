@@ -700,7 +700,6 @@
     "askScopeCourseDisabled": "Cette note n'appartient à aucun cours",
     "askScopeLibrary": "Toutes les notes",
     "askScopeNote": "Cette note",
-    "askSearching": "Recherche dans vos notes…",
     "askSlide": "diapo {{page}}",
     "askSourceTruncated": "partiel",
     "askSourceTruncatedHint": "Seule la partie correspondante de cette note a été utilisée.",
@@ -711,7 +710,6 @@
     "askSuggestion_explain": "Explique simplement le passage le plus difficile",
     "askSuggestion_quiz": "Interroge-moi là-dessus",
     "askSuggestion_summary": "Quels sont les points clés ?",
-    "askThinking": "Lecture de la note…",
     "attachAudio": "Joindre le MP3 à la note",
     "audioAttached": "MP3 joint. Il est maintenant disponible dans les pièces jointes de cette note.",
     "audioMissing": "Pas encore d’audio",
@@ -928,7 +926,16 @@
       }
     },
     "answerHeading": "Réponse",
-    "writing": "Rédaction…"
+    "writing": "Rédaction…",
+    "stage": {
+      "reading": "Lecture de vos notes…",
+      "searching": "Recherche dans vos notes…",
+      "web": "Recherche sur le web…",
+      "waiting": "En attente du modèle…",
+      "retrying": "Pas de réponse. Nouvel essai…",
+      "repairing": "Demande d’une réponse lisible…"
+    },
+    "askCitation": "Passage {{n}}, dans « {{title}} »"
   },
   "tags": {
     "facet_topic": "Thème",
@@ -1155,7 +1162,6 @@
       "askHint": "Ouvrir cette note et poser une question sur elle et ses notes liées",
       "summarize": "Résumé rapide",
       "summarizeAgain": "Résumer à nouveau",
-      "summarizing": "Lecture de la note…",
       "summarizeHint": "Quelques phrases sur cette note, affichées ici et enregistrées nulle part",
       "summaryQuestion": "Résume cette note en deux ou trois phrases : son sujet et les points à retenir. En prose simple, sans titre ni liste."
     },
@@ -1171,7 +1177,6 @@
       "mentions_other": "{{count}} fois, une note en cite déjà une autre sans lien.",
       "showMentions": "Les afficher",
       "suggest": "Suggérer des liens",
-      "suggesting": "Lecture de vos notes…",
       "suggestHint": "Demander à votre fournisseur d’IA quelles notes vont ensemble. Rien n’est modifié tant que vous n’acceptez pas une suggestion."
     },
     "suggest": {
@@ -2393,14 +2398,12 @@
     "customHint": "Dites ce qu’il faut changer, avec vos mots.",
     "rewords": "Reformule",
     "runParagraph": "Vérifier le paragraphe",
-    "back": "Retour",
-    "reading": "Lecture de la note…"
+    "back": "Retour"
   },
   "proofread": {
     "checkAgain": "Vérifier à nouveau",
     "apply_one": "Appliquer {{count}} correction",
     "apply_other": "Appliquer {{count}} corrections",
-    "checking": "Lecture du paragraphe…",
     "clean": "Rien à corriger dans ce paragraphe.",
     "remove": "(supprimer)",
     "changed": "Le paragraphe a changé pendant la vérification. Vérifiez-le à nouveau avant d’appliquer.",
@@ -2983,7 +2986,6 @@
     "original": "Sélection originale",
     "proposal": "Remplacement proposé",
     "generate": "Générer une proposition",
-    "generating": "Traitement…",
     "apply": "Remplacer la sélection",
     "formattingNote": "Le remplacement utilise du texte brut ; la mise en forme peut changer. Vous pouvez annuler avec ⌘Z.",
     "changed": "La note a changé. Fermez cette fenêtre, sélectionnez à nouveau le passage et réessayez.",

@@ -53,6 +53,7 @@ import {
 import { useAiAvailability } from '@/app/ai/useAiAvailability';
 import type { TaskCheckResult } from '@/lib/ai';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { dialog } from '@/lib/adapters';
 import type { Task, TaskStatus } from '@/lib/schema';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -64,6 +65,7 @@ import { formatTaskDate, keySuffix } from './taskLabels';
 
 export function TaskDetail() {
   const { t, i18n } = useTranslation();
+  const stageLabel = useStageLabel();
   const view = useUiStore((state) => state.view);
   const selectedTaskId = useUiStore((state) => state.selectedTaskId);
   const selectTask = useUiStore((state) => state.selectTask);
@@ -401,7 +403,7 @@ export function TaskDetail() {
             ) : (
               <FileSearch size={13} aria-hidden />
             )}
-            {checking ? t('ai.running') : t('tasks.checkAgainstNotes')}
+            {checking ? stageLabel : t('tasks.checkAgainstNotes')}
           </GlassButton>
           {checking && (
             <button
@@ -409,7 +411,7 @@ export function TaskDetail() {
               onClick={() => cancelRun('taskCheck')}
               className="rounded-full px-2 py-1 text-[11.5px] text-nb-text-3 hover:bg-[var(--nb-hover)] hover:text-nb-text"
             >
-              {t('ai.cancel')}
+              {t('ai.stopRun')}
             </button>
           )}
         </div>

@@ -22,6 +22,7 @@ import { ChoiceGroup, Dialog, FieldNote, GlassButton } from '@/components/glass'
 import { MAX_AI_SOURCES, type SynthesisStyle } from '@/lib/ai';
 import { synthesizeNotesCommand } from '@/lib/commands';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -54,6 +55,7 @@ const STYLE_ICONS: Record<SynthesisStyle, LucideIcon> = {
 
 export function SynthesisDialog() {
   const { t } = useTranslation();
+  const stageLabel = useStageLabel();
   const open = useUiStore((state) => state.aiSynthesisOpen);
   const setOpen = useUiStore((state) => state.setAiSynthesisOpen);
   const selectNote = useUiStore((state) => state.selectNote);
@@ -143,7 +145,7 @@ export function SynthesisDialog() {
         <>
           {running && (
             <GlassButton size="sm" onClick={() => cancelRun('synthesis')}>
-              {t('ai.cancel')}
+              {t('ai.stopRun')}
             </GlassButton>
           )}
           <GlassButton
@@ -159,7 +161,7 @@ export function SynthesisDialog() {
             ) : (
               <Sparkles size={12} aria-hidden />
             )}
-            {running ? t('ai.running') : t('ai.createNote')}
+            {running ? stageLabel : t('ai.createNote')}
           </GlassButton>
         </>
       }

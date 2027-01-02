@@ -32,6 +32,8 @@
   "Comment le corps évite-t-il que le sang devienne trop acide": [],
   "Comment mesurer la pente d’une courbe en un point": [],
   "Comment préparer une solution tampon": [],
+  "Comment se forme un contrat Et s’il y a eu tromperie ?": [],
+  "Comment se propage le potentiel d’action Et entre deux neurones ?": [],
   "Comment s’opposait-on aux Allemands sans armée": [],
   "Comment trouver le sommet d’une courbe": [],
   "Comment un message voyage-t-il le long d’un nerf": [],
@@ -83,10 +85,22 @@
       "snippet": "Bentham and Mill Utilitarianism judges an act by its consequences: the greatest happiness of the greatest number. Bentham adds up pleasures as if they were equal. Mill ranks them. Better to be Socrate"
     }
   ],
+  "How do hash tables work What if I need the keys in order?": [
+    {
+      "id": "en-hash",
+      "snippet": "Hash tables A hash function turns a key into an index, so lookup takes constant time on average. Collisions go into a chain or the next free slot. Above a load factor of about 0.7 the table is resized"
+    }
+  ],
   "How do plasmids spread resistance": [],
   "How do red-black trees stay balanced": [],
   "How do scientists find where the ground started shaking": [],
   "How do sensitivity and specificity differ": [],
+  "How do sensitivity and specificity differ Which theorem gives the exact figure?": [
+    {
+      "id": "en-bayes",
+      "snippet": "Bayes’ theorem The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it. Ignoring the base rate is the usual mistake: a rare event stays u"
+    }
+  ],
   "How does a computer know that part of a download went missing": [],
   "How does the ocean floor get wider over time": [
     {
@@ -123,6 +137,7 @@
     }
   ],
   "Pourquoi faut-il bien plus de place pour s’arrêter quand on roule vite": [],
+  "Pourquoi la ville s’étale-t-elle Et l’effet sur les trajets de tous les jours ?": [],
   "Pourquoi le vinaigre pique-t-il moins que l’acide de batterie": [
     {
       "id": "fr-tampon",
@@ -195,6 +210,7 @@
     }
   ],
   "Que dit la deuxième loi de Newton": [],
+  "Que dit la deuxième loi de Newton Et quand on parle d’énergie ?": [],
   "Que dit l’article 1128 du Code civil": [
     {
       "id": "fr-qpc",
@@ -203,6 +219,7 @@
   ],
   "Que faire si le vendeur m’a menti": [],
   "Que gagne un objet que l’on pousse": [],
+  "Que mesure la dérivée Et l’opération inverse ?": [],
   "Que mesure le pKa": [],
   "Que se passe-t-il le 10 juillet 1940": [],
   "Que signifie une dérivée positive": [],
@@ -238,8 +255,30 @@
   ],
   "Qui vérifie que les textes respectent nos libertés": [],
   "Qu’est-ce que la démocratisation ségrégative": [],
+  "Qu’est-ce que le capital culturel Et l’ouverture du bac à tous ?": [
+    {
+      "id": "fr-capital",
+      "snippet": "Le capital culturel Bourdieu : l’école récompense une culture que certains enfants reçoivent à la maison. Langage, livres, aisance à l’oral. Trois états : incorporé, objectivé, institutionnalisé par l"
+    }
+  ],
   "Qu’est-ce que le dol": [],
+  "Qu’est-ce que le régime de Vichy Et ceux qui s’y opposaient ?": [
+    {
+      "id": "fr-resistance",
+      "snippet": "La Résistance intérieure Journaux clandestins, renseignement, sabotage, maquis. Les mouvements restent dispersés jusqu’en 1943. Jean Moulin les unit dans le Conseil national de la Résistance, dont le "
+    }
+  ],
   "Qu’est-ce que le suicide anomique": [],
+  "Qu’est-ce qu’un couple acide-base Et pour garder le pH stable ?": [
+    {
+      "id": "fr-tampon",
+      "snippet": "Solutions tampons Un acide faible et sa base conjuguée en quantités voisines. Le pH varie peu si l’on ajoute un peu d’acide ou de base. Le sang est tamponné par l’hydrogénocarbonate autour de 7,4."
+    },
+    {
+      "id": "fr-acide",
+      "snippet": "Couples acide-base Selon Brønsted, un acide cède un proton et une base le capte. Chaque acide a sa base conjuguée. Le pKa classe les couples : plus il est petit, plus l’acide est fort."
+    }
+  ],
   "Un geste personnel peut-il s’expliquer par la société": [],
   "Un mineur peut-il signer un engagement valable": [],
   "Un simple citoyen peut-il faire annuler un texte voté par le Parlement": [
@@ -259,8 +298,29 @@
     }
   ],
   "What did Ebbinghaus measure": [],
+  "What did Ebbinghaus measure And how much can we hold for a few seconds?": [],
   "What did Pavlov show with the bell": [],
+  "What did Pavlov show with the bell And the one with rewards instead?": [
+    {
+      "id": "en-mill",
+      "snippet": "Bentham and Mill Utilitarianism judges an act by its consequences: the greatest happiness of the greatest number. Bentham adds up pleasures as if they were equal. Mill ranks them. Better to be Socrate"
+    },
+    {
+      "id": "en-sonnets",
+      "snippet": "Shakespeare’s sonnets Three quatrains and a closing couplet in iambic pentameter. The volta often waits for the couplet. Sonnet 18 promises that verse outlives beauty. Sonnet 130 mocks the usual prais"
+    }
+  ],
   "What does Mill change in utilitarianism": [],
+  "What does Mill say about happiness Who says the opposite, that outcomes do not count?": [
+    {
+      "id": "en-kant",
+      "snippet": "The categorical imperative Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome. Persons are ends in themselves and never merely means. Lying fails the test"
+    },
+    {
+      "id": "en-mill",
+      "snippet": "Bentham and Mill Utilitarianism judges an act by its consequences: the greatest happiness of the greatest number. Bentham adds up pleasures as if they were equal. Mill ranks them. Better to be Socrate"
+    }
+  ],
   "What does duration measure for a bond": [],
   "What does it mean if a healthy person is told they are sick": [
     {
@@ -283,6 +343,7 @@
     }
   ],
   "What happens at a convergent boundary": [],
+  "What happens at plate boundaries And how do we locate the shaking it causes?": [],
   "What happens when two entries want the same place": [],
   "What if I need the keys in order?": [
     {
@@ -298,6 +359,16 @@
   ],
   "What is a population bottleneck": [],
   "What is a variable ratio schedule": [],
+  "What is natural selection And when it is only chance?": [
+    {
+      "id": "en-bayes",
+      "snippet": "Bayes’ theorem The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it. Ignoring the base rate is the usual mistake: a rare event stays u"
+    },
+    {
+      "id": "en-kant",
+      "snippet": "The categorical imperative Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome. Persons are ends in themselves and never merely means. Lying fails the test"
+    }
+  ],
   "What is the best way to revise for an exam": [],
   "What is the danger of giving medicine to healthy cattle": [
     {
@@ -408,6 +479,12 @@
     {
       "id": "en-screening",
       "snippet": "Screening tests Sensitivity is the share of ill patients the test catches. Specificity is the share of healthy people it clears. When a disease is rare most positive results are false, so the predicti"
+    }
+  ],
+  "Why does a central bank raise its rate What does that do to existing bonds?": [
+    {
+      "id": "en-bonds",
+      "snippet": "Bond prices and yields A bond pays a fixed coupon. When market interest rates rise its price falls, because new bonds pay more. Duration measures how sensitive the price is. Long maturities move most."
     }
   ],
   "Why does a file transfer speed up after it begins": [

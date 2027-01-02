@@ -676,6 +676,21 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   Cite only retained blocks. No PDF text is sent. Without a named passage,
   an unheaded note is never sliced. `note` and `linked` never ask the
   reader.
+- *References in Ask* (2.1, `lib/ai/citations.ts`): with `citations: true`,
+  each block sent carries `[^n]` above it and packing counts it. Web sources
+  keep `[1]`. `resolveCitations` drops what names nothing sent and renumbers.
+  Keep `cited` for the screen: history, copies and saved notes take `content`.
+  While streaming, `streamedText` hides unchecked numbers. `findBlock` finds
+  the block again after an edit, or nothing. The reminder beside the question
+  is measured: without it, models drop references from their second answer on.
+- A follow-up's subject comes from `turnQuestion` for search by meaning and
+  `deriveTurnKeywords` for words. Their rules differ on purpose.
+  `accuracy.rs` builds the same joined question for `meaning-hits.json`.
+- Keep guide and sources before the question in every prompt, and nothing that
+  varies above them. Set `cacheKey` only where the same prefix is sent again:
+  `protocols.ts` turns it into each provider's documented field, or nothing.
+- An AI wait shows its stage (`reportStage` on the run's signal, `useAiStage`
+  or `useStageLabel`) and a *Stop* (`ai.stopRun`) that answers at the click.
 - The 2.1 accuracy sets are `src/lib/eval/accuracy.json`, frozen. Tune on
   `development` only, and never print a `held` case. `meaning-hits.json` is
   written by `accuracy_baseline` (`mcp/native/accuracy.rs`) with the Mac's

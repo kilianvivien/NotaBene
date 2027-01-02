@@ -201,9 +201,18 @@ async fn accuracy_baseline() {
     );
 
     // What Ask asks the reader: the whole question, with no text rows first.
-    let asked = list("questions").iter().chain(list("followUps"));
-    for entry in asked {
-        let text = entry["question"].as_str().unwrap();
+    // A follow-up also after the question before it, as `turnQuestion` puts it.
+    let asked: Vec<String> = list("questions")
+        .iter()
+        .chain(list("followUps"))
+        .flat_map(|entry| {
+            let question = entry["question"].as_str().unwrap();
+            let prior = entry["prior"].as_array().and_then(|p| p.last());
+            let whole = prior.map(|p| format!("{} {question}", p.as_str().unwrap()));
+            std::iter::once(question.to_owned()).chain(whole)
+        })
+        .collect();
+    for text in &asked {
         let query = serde_json::from_value(json!({"scope":"live","text":text,"limit":8})).unwrap();
         // Ask searches the words itself, and takes only what is close.
         let mut rows =

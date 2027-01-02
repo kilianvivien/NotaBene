@@ -26,6 +26,7 @@ import {
 } from '@/lib/commands';
 import type { ImportedDocument, ImportWarning } from '@/lib/schema';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useUiStore } from '@/lib/state/uiStore';
 
 function formatLabel(format: string): string {
@@ -108,6 +109,7 @@ export function ImportDocumentDialog() {
   // a model is choosable per feature.
   const studyAvailability = useAiAvailability('rewrite');
   const formatting = useAiStore((state) => state.running) === 'importFormat';
+  const stageLabel = useStageLabel();
   const [document, setDocument] = useState<ImportedDocument | null>(null);
   const [extracting, setExtracting] = useState(true);
   const [extractionError, setExtractionError] = useState('');
@@ -525,7 +527,7 @@ export function ImportDocumentDialog() {
               className="underline underline-offset-2"
               onClick={() => ocrRun.current?.abort()}
             >
-              {t('ai.cancel')}
+              {t('ai.stopRun')}
             </button>
           </FieldNote>
         )}
@@ -579,7 +581,7 @@ export function ImportDocumentDialog() {
             </div>
             {formatting && (
               <FieldNote>
-                {t('import.formatting')}{' '}
+                <span>{t('import.formatting')}</span> {stageLabel}{' '}
                 {/* The toggle itself is disabled while the pass runs, so this
                     is the way back out — and it takes the toggle with it,
                     rather than leaving it on with nothing behind it. */}
@@ -589,7 +591,7 @@ export function ImportDocumentDialog() {
                   className="underline underline-offset-2"
                   onClick={() => void toggleReformat(false)}
                 >
-                  {t('ai.cancel')}
+                  {t('ai.stopRun')}
                 </button>
               </FieldNote>
             )}

@@ -66,9 +66,14 @@ export interface AiCall {
    */
   responses?: boolean;
   webSearch?: boolean;
-  /** Groups calls that share a long prefix — one agent run's turns — so a
-   * provider that caches prompts can reuse it. Sent only on the Responses
-   * endpoint, which documents the field. */
+  /**
+   * Groups calls that share a long prefix: one agent run's turns, or the
+   * questions of one conversation about the same notes. Set it only where the
+   * prefix will be sent again, because Anthropic bills a quarter more for
+   * writing one. What it becomes is each provider's own documented way, and
+   * nothing at all where there is none (`cacheFields`, `cachedSystem`).
+   * OpenAI and Gemini also reuse a prefix without being asked.
+   */
   cacheKey?: string;
 }
 
@@ -97,8 +102,12 @@ export interface AiToolResponse {
 }
 
 export interface AiUsage {
+  /** Everything sent, cached or not. */
   inputTokens: number;
   outputTokens: number;
+  /** The part of the input read from the provider's cache, billed at a
+   * fraction of the price. Absent when the provider does not say. */
+  cachedTokens?: number;
 }
 
 /** Trailing slashes turn `${base}/chat/completions` into a 404 that reads like
@@ -116,6 +125,30 @@ function splitSystem(messages: AiMessage[]): {
     .map((message) => message.content)
     .join('\n\n');
   return { system, rest: messages.filter((message) => message.role !== 'system') };
+}
+
+/** Anthropic caches up to a marked block, its tools included. The system
+ * message is the part that stays: the guide, then the notes. */
+function cachedSystem(text: string) {
+  return [{ type: 'text', text, cache_control: { type: 'ephemeral' } }];
+}
+
+/** Through OpenRouter, only Anthropic's models need the mark. */
+function marksCache(call: AiCall): boolean {
+  return Boolean(
+    call.cacheKey &&
+    call.provider.definition.id === 'openrouter' &&
+    /^~?anthropic\//.test(call.provider.model),
+  );
+}
+
+/** Mistral and OpenAI use the key to find the prefix, OpenRouter to reach the
+ * same host again. Any other endpoint might refuse a field it does not know. */
+function cacheFields(call: AiCall): Record<string, unknown> {
+  return call.cacheKey &&
+    ['mistral', 'openai', 'openrouter'].includes(call.provider.definition.id)
+    ? { prompt_cache_key: call.cacheKey }
+    : {};
 }
 
 /** Whether this call goes to the Responses endpoint. */
@@ -186,7 +219,7 @@ function anthropicRequest(call: AiCall): AiRequest {
       model: call.provider.model,
       max_tokens: call.maxTokens,
       ...(quirks.sendTemperature === false ? {} : { temperature: call.temperature }),
-      ...(system ? { system } : {}),
+      ...(system ? { system: call.cacheKey ? cachedSystem(system) : system } : {}),
       messages: rest.map((message) => ({
         role: message.role,
         content: message.images?.length
@@ -256,8 +289,11 @@ function openAiRequest(call: AiCall): AiRequest {
                 image_url: { url: `data:${image.mimeType};base64,${image.data}` },
               })),
             ]
-          : message.content,
+          : message.role === 'system' && marksCache(call)
+            ? cachedSystem(message.content)
+            : message.content,
       })),
+      ...cacheFields(call),
       [tokenField]: call.maxTokens,
       ...(call.reasoningEffort ? { reasoning_effort: call.reasoningEffort } : {}),
       ...openAiSampling(call),
@@ -653,33 +689,59 @@ export function parseToolResponse(
  */
 export function readUsage(payload: unknown): AiUsage | undefined {
   if (!isRecord(payload)) return undefined;
-  const pair = (input: unknown, output: unknown): AiUsage | undefined =>
-    typeof input === 'number' &&
-    typeof output === 'number' &&
-    Number.isFinite(input) &&
-    Number.isFinite(output)
-      ? { inputTokens: input, outputTokens: output }
-      : undefined;
+  const count = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) ? value : undefined;
   const usage = payload.usage;
   if (isRecord(usage)) {
     // Responses and Anthropic say input/output; chat completions says
     // prompt/completion.
-    return (
-      pair(usage.input_tokens, usage.output_tokens) ??
-      pair(usage.prompt_tokens, usage.completion_tokens)
-    );
+    const input = count(usage.input_tokens) ?? count(usage.prompt_tokens);
+    const output = count(usage.output_tokens) ?? count(usage.completion_tokens);
+    if (input === undefined || output === undefined) return undefined;
+    // Anthropic alone leaves what was cached out of its input count.
+    const read = count(usage.cache_read_input_tokens);
+    const written = count(usage.cache_creation_input_tokens);
+    const details = usage.input_tokens_details ?? usage.prompt_tokens_details;
+    const cached = read ?? (isRecord(details) ? count(details.cached_tokens) : undefined);
+    return {
+      inputTokens: input + (read ?? 0) + (written ?? 0),
+      outputTokens: output,
+      ...(cached === undefined ? {} : { cachedTokens: cached }),
+    };
   }
   const gemini = payload.usageMetadata;
   if (isRecord(gemini)) {
-    return pair(
-      gemini.promptTokenCount,
-      (typeof gemini.candidatesTokenCount === 'number'
-        ? gemini.candidatesTokenCount
-        : 0) +
-        (typeof gemini.thoughtsTokenCount === 'number' ? gemini.thoughtsTokenCount : 0),
-    );
+    const input = count(gemini.promptTokenCount);
+    if (input === undefined) return undefined;
+    const cached = count(gemini.cachedContentTokenCount);
+    return {
+      inputTokens: input,
+      outputTokens:
+        (count(gemini.candidatesTokenCount) ?? 0) +
+        (count(gemini.thoughtsTokenCount) ?? 0),
+      ...(cached === undefined ? {} : { cachedTokens: cached }),
+    };
   }
   return undefined;
+}
+
+/** Usage arrives in a stream's last frames. Anthropic splits it: the input
+ * with the first message, the output at the end. */
+export function readStreamUsage(frame: string, before?: AiUsage): AiUsage | undefined {
+  if (!frame.includes('"usage')) return before;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(frame);
+  } catch {
+    return before;
+  }
+  if (!isRecord(payload)) return before;
+  if (payload.type === 'message_start') return readUsage(payload.message);
+  if (payload.type === 'message_delta' && before && isRecord(payload.usage)) {
+    const output = payload.usage.output_tokens;
+    return typeof output === 'number' ? { ...before, outputTokens: output } : before;
+  }
+  return readUsage(payload) ?? before;
 }
 
 /** Pull the assistant's text out of a complete response body. Throws with the

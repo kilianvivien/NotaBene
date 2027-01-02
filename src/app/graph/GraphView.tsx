@@ -45,6 +45,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useAiStage } from '@/app/ai/useAiStage';
 import {
   ContextMenu,
   type ContextMenuEntry,
@@ -703,6 +704,7 @@ export function GraphView() {
   const [suggestBusy, setSuggestBusy] = useState<string | null>(null);
   const [suggestError, setSuggestError] = useState('');
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [stageLabel, watchStage] = useAiStage();
   const suggestRun = useRef<AbortController | null>(null);
   useEffect(() => () => suggestRun.current?.abort(), []);
 
@@ -710,6 +712,7 @@ export function GraphView() {
     suggestRun.current?.abort();
     const run = new AbortController();
     suggestRun.current = run;
+    watchStage(run.signal);
     setSuggesting(true);
     setSuggestError('');
     const result = await suggestLinksCommand({ signal: run.signal }, filters);
@@ -1401,14 +1404,12 @@ export function GraphView() {
                 ) : (
                   <Sparkles size={13} aria-hidden />
                 )}
-                {suggesting
-                  ? t('graph.unlinked.suggesting')
-                  : t('graph.unlinked.suggest')}
+                {suggesting ? stageLabel : t('graph.unlinked.suggest')}
               </button>
             )}
             {suggesting && (
               <button type="button" onClick={cancelSuggestions}>
-                {t('ai.cancel')}
+                {t('ai.stopRun')}
               </button>
             )}
           </div>
@@ -1529,7 +1530,7 @@ export function GraphView() {
               ) : (
                 <Sparkles size={11} aria-hidden />
               )}
-              {suggesting ? t('ai.cancel') : t('graph.unlinked.suggest')}
+              {suggesting ? t('ai.stopRun') : t('graph.unlinked.suggest')}
             </button>
           )}
           {canRunAgent &&

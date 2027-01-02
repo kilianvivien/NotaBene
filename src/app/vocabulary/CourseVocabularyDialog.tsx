@@ -34,6 +34,7 @@ import {
   type CourseTermStatus,
 } from '@/lib/schema';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -426,6 +427,7 @@ function allKeys(proposal: VocabularyProposal): Set<string> {
  */
 function useReview(courseId: string, reload: () => Promise<void>, visible: boolean) {
   const { t } = useTranslation();
+  const stageLabel = useStageLabel();
   const running = useAiStore((state) => state.running) === 'vocabulary';
   // Only while the tab is showing: availability asks local runtimes what they
   // have loaded, and the word lists have no reason to.
@@ -595,7 +597,7 @@ function useReview(courseId: string, reload: () => Promise<void>, visible: boole
       <>
         {running && (
           <GlassButton size="sm" onClick={() => cancelRun('vocabulary')}>
-            {t('ai.cancel')}
+            {t('ai.stopRun')}
           </GlassButton>
         )}
         {proposal ? (
@@ -627,7 +629,7 @@ function useReview(courseId: string, reload: () => Promise<void>, visible: boole
             ) : (
               <Sparkles size={12} aria-hidden />
             )}
-            {running ? t('ai.running') : t('vocabulary.runReview')}
+            {running ? stageLabel : t('vocabulary.runReview')}
           </GlassButton>
         )}
       </>

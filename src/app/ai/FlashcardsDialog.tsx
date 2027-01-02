@@ -43,6 +43,7 @@ import {
 } from '@/lib/commands';
 import { answerable, newId, type Flashcard, type FlashcardDeck } from '@/lib/schema';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -62,6 +63,7 @@ const STYLE_ICONS: Record<FlashcardStyle, LucideIcon> = {
 
 export function FlashcardsDialog() {
   const { t } = useTranslation();
+  const stageLabel = useStageLabel();
   const open = useUiStore((state) => state.aiFlashcardsOpen);
   const setOpen = useUiStore((state) => state.setAiFlashcardsOpen);
   const multiSelection = useUiStore((state) => state.multiSelection);
@@ -209,7 +211,7 @@ export function FlashcardsDialog() {
         <>
           {running && (
             <GlassButton size="sm" onClick={() => cancelRun('flashcards')}>
-              {t('ai.cancel')}
+              {t('ai.stopRun')}
             </GlassButton>
           )}
           <GlassButton
@@ -225,7 +227,7 @@ export function FlashcardsDialog() {
             ) : (
               <Sparkles size={12} aria-hidden />
             )}
-            {running ? t('ai.running') : deck ? t('ai.regenerate') : t('ai.generate')}
+            {running ? stageLabel : deck ? t('ai.regenerate') : t('ai.generate')}
           </GlassButton>
           {deck && (
             <>

@@ -700,7 +700,6 @@
     "askScopeCourseDisabled": "This note is not in a course",
     "askScopeLibrary": "All notes",
     "askScopeNote": "This note",
-    "askSearching": "Searching your notes…",
     "askSlide": "slide {{page}}",
     "askSourceTruncated": "partial",
     "askSourceTruncatedHint": "Only the matching part of this note was used.",
@@ -711,7 +710,6 @@
     "askSuggestion_explain": "Explain the hardest part simply",
     "askSuggestion_quiz": "Quiz me on this",
     "askSuggestion_summary": "What are the key points here?",
-    "askThinking": "Reading the note…",
     "attachAudio": "Attach MP3 to note",
     "audioAttached": "MP3 attached. It is now available in this note's Attachments.",
     "audioMissing": "No audio yet",
@@ -928,7 +926,16 @@
       }
     },
     "answerHeading": "Answer",
-    "writing": "Writing…"
+    "writing": "Writing…",
+    "stage": {
+      "reading": "Reading your notes…",
+      "searching": "Searching your notes…",
+      "web": "Searching the web…",
+      "waiting": "Waiting for the model…",
+      "retrying": "No answer yet. Trying again…",
+      "repairing": "Asking for a readable answer…"
+    },
+    "askCitation": "Passage {{n}}, in “{{title}}”"
   },
   "tags": {
     "facet_topic": "Topic",
@@ -1155,7 +1162,6 @@
       "askHint": "Open this note and ask a question about it and its linked notes",
       "summarize": "Quick summary",
       "summarizeAgain": "Summarise again",
-      "summarizing": "Reading the note…",
       "summarizeHint": "A few sentences about this note, shown here and saved nowhere",
       "summaryQuestion": "Summarise this note in two or three sentences: what it is about, and the points worth remembering. Plain prose, no heading, no list."
     },
@@ -1171,7 +1177,6 @@
       "mentions_other": "{{count}} times, a note already names another one without linking to it.",
       "showMentions": "Show them",
       "suggest": "Suggest links",
-      "suggesting": "Reading your notes…",
       "suggestHint": "Ask your AI provider which notes belong together. Nothing is changed until you accept a suggestion."
     },
     "suggest": {
@@ -2393,14 +2398,12 @@
     "customHint": "Tell it what to change, in your own words.",
     "rewords": "Changes wording",
     "runParagraph": "Check paragraph",
-    "back": "Back",
-    "reading": "Reading the note…"
+    "back": "Back"
   },
   "proofread": {
     "checkAgain": "Check again",
     "apply_one": "Apply {{count}} correction",
     "apply_other": "Apply {{count}} corrections",
-    "checking": "Reading the paragraph…",
     "clean": "Nothing to correct in this paragraph.",
     "remove": "(remove)",
     "changed": "The paragraph changed while it was being checked. Check it again before applying.",
@@ -2983,7 +2986,6 @@
     "original": "Original selection",
     "proposal": "Suggested replacement",
     "generate": "Generate suggestion",
-    "generating": "Working…",
     "apply": "Replace selection",
     "formattingNote": "Replacement uses plain text; inline formatting may change. You can undo it with ⌘Z.",
     "changed": "The note changed. Close this dialog, select the passage again and retry.",

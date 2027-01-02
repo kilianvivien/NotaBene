@@ -558,6 +558,14 @@ export function RichTextEditor({
       useUiStore.setState({ passage: null });
       const element = editor.view.dom.children.item(passage.index);
       element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // An animation and not a class: the editor watches its DOM for changes.
+      element?.animate?.(
+        [
+          { backgroundColor: 'var(--nb-accent-soft)' },
+          { backgroundColor: 'transparent' },
+        ],
+        { duration: 2200, easing: 'ease-in' },
+      );
     });
     return () => cancelAnimationFrame(frame);
   }, [editor, editable, noteId, passage, doc]);
