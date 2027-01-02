@@ -2869,7 +2869,7 @@
     "defaultLanguageHint": "Where the transcribe dialog starts. Automatic listens to the first minute.",
     "languageAuto": "Automatic",
     "useCourseVocabulary": "Use course vocabulary",
-    "useCourseVocabularyHint": "Gives the recognition the words of the lecture note and its course, and fixes the doubtful words that are near misses of them. The fixes stay highlighted for you to check.",
+    "useCourseVocabularyHint": "Gives the recognition the words of the lecture note, of the slides you took it beside and of its course, and fixes the doubtful words that are near misses of them. An online engine is sent the most useful of these words with the audio. The fixes stay highlighted for you to check.",
     "dictationSection": "Dictation",
     "dictationBody": "Open the menu beside the microphone in the title bar and choose live dictation (⇧⌥⌘S) to dictate straight into the note. Click the microphone again to stop. No recording is kept.",
     "dictationPrivacy": "Dictation streams your voice to Mistral AI (Voxtral 3.1) as you speak, using your Mistral key.",
@@ -3399,7 +3399,9 @@
     "notHere": "Review works on a lecture note you can edit, not on its transcript.",
     "slidesUnread_one": "A PDF beside this note could not be read, so its slides were not used.",
     "slidesUnread_other": "{{count}} PDFs beside this note could not be read, so their slides were not used.",
-    "slidesSent": "The text of the slides you took these notes beside is sent too."
+    "slidesSent": "The text of the slides you took these notes beside is sent too.",
+    "cutShort": "Only {{read}} of {{total}} parts of the lecture were read, so this list is not complete.",
+    "applyAfter": "Add once the lecture is read"
   },
   "wrapUp": {
     "title": "Lecture kept",

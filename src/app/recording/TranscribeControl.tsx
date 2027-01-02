@@ -167,6 +167,8 @@ export function TranscribeControl({
             t('transcription.statusBarDone', { title: noteTitle }),
             job.outcome.corrected > 0 &&
               t('transcription.corrected', { count: job.outcome.corrected }),
+            job.outcome.slidesUnread > 0 &&
+              t('review.slidesUnread', { count: job.outcome.slidesUnread }),
           ]
             .filter(Boolean)
             .join(' · ')}

@@ -2869,7 +2869,7 @@
     "defaultLanguageHint": "Le choix de départ de la fenêtre de transcription. Automatique écoute la première minute.",
     "languageAuto": "Automatique",
     "useCourseVocabulary": "Utiliser le vocabulaire du cours",
-    "useCourseVocabularyHint": "Donne à la reconnaissance les mots de la note du cours et de son cours, et corrige les mots douteux qui en sont proches. Les corrections restent surlignées pour vérification.",
+    "useCourseVocabularyHint": "Donne à la reconnaissance les mots de la note, des diapositives à côté desquelles vous l’avez prise et du cours, et corrige les mots douteux qui en sont proches. Un moteur en ligne reçoit les plus utiles de ces mots avec l’audio. Les corrections restent surlignées pour que vous les vérifiiez.",
     "dictationSection": "Dictée",
     "dictationBody": "Ouvrez le menu à côté du micro dans la barre de titre et choisissez la dictée en direct (⇧⌥⌘S) pour dicter directement dans la note. Cliquez de nouveau sur le micro pour arrêter. Aucun enregistrement n’est conservé.",
     "dictationPrivacy": "La dictée envoie votre voix à Mistral AI (Voxtral 3.1) pendant que vous parlez, avec votre clé Mistral.",
@@ -3399,7 +3399,9 @@
     "notHere": "La relecture se fait sur une note de cours modifiable, pas sur sa transcription.",
     "slidesUnread_one": "Un PDF joint à cette note n’a pas pu être lu : ses diapositives n’ont pas été utilisées.",
     "slidesUnread_other": "{{count}} PDF joints à cette note n’ont pas pu être lus : leurs diapositives n’ont pas été utilisées.",
-    "slidesSent": "Le texte des diapositives affichées pendant la prise de notes est aussi envoyé."
+    "slidesSent": "Le texte des diapositives affichées pendant la prise de notes est aussi envoyé.",
+    "cutShort": "Seules {{read}} parties du cours sur {{total}} ont été lues : cette liste n’est pas complète.",
+    "applyAfter": "Ajouter une fois le cours lu"
   },
   "wrapUp": {
     "title": "Cours enregistré",

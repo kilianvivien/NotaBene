@@ -64,6 +64,7 @@ async function lecture(
     capabilities: () => ({
       local: false,
       window: { seconds: 600, overlapSeconds: 3 },
+      parallel: 1,
       wordTimestamps: false,
       confidences: false,
       languageHint: false,
@@ -102,6 +103,7 @@ async function reviewOf(destination: 'append' | 'new-note'): Promise<LectureRevi
     recordingId: 'rec-1',
     transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
     windows: 1,
+    read: 1,
     unreadable: 0,
     slidesUnread: 0,
     proposals: [

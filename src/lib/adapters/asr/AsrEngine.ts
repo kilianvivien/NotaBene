@@ -27,6 +27,9 @@ export interface AsrEngineCapabilities {
   local: boolean;
   /** Window length and overlap this engine wants, in seconds. */
   window: { seconds: number; overlapSeconds: number };
+  /** Windows it may be sent at once. One for an engine on this Mac, which
+   * already uses all it can. */
+  parallel: number;
   /** Words with their own start and end. */
   wordTimestamps: boolean;
   /** Real per-word confidences, which is what review highlights need. */

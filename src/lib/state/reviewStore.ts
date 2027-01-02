@@ -4,6 +4,8 @@
  * Like a transcription, it outlives the popover that started it, and there is
  * one at a time. Accepting a row only stages it: `apply` writes everything
  * accepted at once, which is what makes the review one version and one undo.
+ * Rows arrive as the lecture is read and can be decided on at once. Stopping,
+ * or a failure on the way, keeps the ones that had arrived.
  */
 import { create } from 'zustand';
 import type { ReviewKind } from '@/lib/ai';
@@ -62,6 +64,9 @@ const IDLE = {
   failure: null,
 };
 
+/** Whether the review has rows to decide on already. */
+const found = () => Boolean(useReviewStore.getState().review?.proposals.length);
+
 export const useReviewStore = create<ReviewState>((set, get) => ({
   ...IDLE,
   kinds: ['missed', 'stressed', 'task'],
@@ -82,6 +87,9 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
         onWindow: (done, total) => {
           if (!signal.aborted) set({ done, total });
         },
+        onFindings: (review) => {
+          if (!signal.aborted) set({ review });
+        },
       },
     );
     // Cancelled, and possibly started again on another lecture since.
@@ -89,13 +97,15 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
     controller = null;
     if (result.ok) set({ status: 'ready', review: result.value });
     else if (result.code === 'cancelled') set({ ...IDLE });
-    else set({ status: 'failed', failure: result });
+    // What was found before it failed was paid for, and stays.
+    else set({ status: found() ? 'ready' : 'failed', failure: result });
   },
 
   cancel() {
     controller?.abort();
     controller = null;
-    set({ ...IDLE });
+    if (found()) set({ status: 'ready' });
+    else set({ ...IDLE });
   },
 
   decide(id, decision) {
@@ -117,8 +127,9 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 
   async apply() {
-    const { review, decisions, busy } = get();
-    if (!review || busy) return;
+    const { review, decisions, busy, status } = get();
+    // Until the last part is read the list still grows, and writes are made once.
+    if (!review || busy || status === 'running') return;
     set({ busy: true, failure: null });
     const result = await applyReviewCommand(
       review,

@@ -42,21 +42,25 @@ const request = (extra: Partial<LectureReviewRequest> = {}): LectureReviewReques
 function answers(...bodies: unknown[]) {
   let call = 0;
   return vi.spyOn(aiTransport, 'request').mockImplementation(async () => {
-    const body = bodies[Math.min(call++, bodies.length - 1)];
-    return {
-      status: 200,
-      headers: {},
-      body: JSON.stringify({
-        choices: [
-          {
-            finish_reason: 'stop',
-            message: { content: typeof body === 'string' ? body : JSON.stringify(body) },
-          },
-        ],
-      }),
-    };
+    return reply(bodies[Math.min(call++, bodies.length - 1)]);
   });
 }
+const reply = (body: unknown) => ({
+  status: 200,
+  headers: {},
+  body: JSON.stringify({
+    choices: [
+      {
+        finish_reason: 'stop',
+        message: { content: typeof body === 'string' ? body : JSON.stringify(body) },
+      },
+    ],
+  }),
+});
+const lecture = Array.from({ length: 400 }, (_, index) => ({
+  startMs: index * 30_000,
+  text: `Phrase ${index} ${'mot '.repeat(40)}`,
+}));
 
 describe('requestLectureReview', () => {
   it('turns positions into places, and drops what does not map back', async () => {
@@ -119,18 +123,17 @@ describe('requestLectureReview', () => {
   });
 
   it('reports a garbled stretch and keeps the others', async () => {
-    const long = Array.from({ length: 400 }, (_, index) => ({
-      startMs: index * 30_000,
-      text: `Phrase ${index} ${'mot '.repeat(40)}`,
-    }));
     // Unreadable, and unreadable again when asked to repair it.
-    answers('not json', 'still not', {
-      missed: [{ note: 0, said: 0, text: 'kept' }],
-      stressed: [],
-      tasks: [],
-    });
+    const send = answers();
+    send.mockImplementation(async ({ body }) =>
+      reply(
+        body!.includes('Phrase 0 ')
+          ? 'not json'
+          : { missed: [{ note: 0, said: 0, text: 'kept' }], stressed: [], tasks: [] },
+      ),
+    );
     const progress: number[] = [];
-    const result = await requestLectureReview(request({ said: long }), {
+    const result = await requestLectureReview(request({ said: lecture }), {
       onWindow: (done) => progress.push(done),
     });
     expect(result.windows).toBeGreaterThan(1);
@@ -139,6 +142,72 @@ describe('requestLectureReview', () => {
       result.proposals.map((entry) => entry.kind === 'missed' && entry.text),
     ).toContain('kept');
     expect(progress.at(-1)).toBe(result.windows);
+  });
+
+  it('reads two parts at once on a hosted model, one on this Mac', async () => {
+    for (const [id, lanes] of [
+      ['openai', 2],
+      ['ollama', 1],
+    ] as const) {
+      let open = 0;
+      let most = 0;
+      answers().mockImplementation(async () => {
+        most = Math.max(most, ++open);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        open -= 1;
+        return reply({ missed: [], stressed: [], tasks: [] });
+      });
+      await requestLectureReview(
+        request({ said: lecture.slice(0, 200), provider: provider(id) }),
+      );
+      expect(most).toBe(lanes);
+    }
+  });
+
+  it('shows rows as parts are read, and never takes one back', async () => {
+    // The first part answers last, and says what the second already said.
+    let release = () => {};
+    const first = new Promise<void>((resolve) => (release = resolve));
+    answers().mockImplementation(async ({ body }) => {
+      const opening = body!.includes('Phrase 0 ');
+      if (opening) await first;
+      else setTimeout(release, 5);
+      return reply({
+        missed: [{ note: 0, said: 0, text: 'Said twice.' }],
+        stressed: [],
+        tasks: [{ said: 0, title: opening ? 'Early' : 'Late', kind: 'reading', due: '' }],
+      });
+    });
+    const shown: string[][] = [];
+    const result = await requestLectureReview(request({ said: lecture }), {
+      onFindings: ({ proposals }) => shown.push(proposals.map(({ id }) => id)),
+    });
+    expect(shown.length).toBe(result.windows);
+    shown.reduce((before, now) => {
+      expect(now).toEqual(expect.arrayContaining(before));
+      return now;
+    });
+    expect(result.proposals.filter(({ kind }) => kind === 'missed')).toHaveLength(1);
+    expect(result.proposals[0]).toMatchObject({ kind: 'task', title: 'Early' });
+  });
+
+  it('counts every request of a review that fails, once each', async () => {
+    const counted: number[] = [];
+    let sent = 0;
+    answers().mockImplementation(async ({ signal }) => {
+      sent += 1;
+      if (sent === 2) return { status: 401, headers: {}, body: '{}' };
+      await new Promise((resolve) => signal!.addEventListener('abort', resolve));
+      throw new DOMException('aborted', 'AbortError');
+    });
+    await expect(
+      requestLectureReview(request({ said: lecture }), {
+        onUsage: (tokens) => counted.push(tokens),
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+    // The refused one is free, the one in flight had been sent, no third began.
+    expect(sent).toBe(2);
+    expect(counted).toHaveLength(1);
   });
 
   it('fails when nothing at all could be read', async () => {

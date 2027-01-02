@@ -6,13 +6,14 @@
  * only ever inserts into the student's note, and marks only the transcript.
  */
 import { syncLibrary } from '@/lib/state/libraryChanges';
-import { assets, documentImporter, library } from '@/lib/adapters';
+import { library } from '@/lib/adapters';
 import {
   AiParseError,
   REVIEW_KINDS,
   estimateLectureReview,
   requestLectureReview,
   type LectureReviewRequest,
+  type LectureReviewResult,
   type AiRunOptions,
   type ReviewKind,
   type ReviewProposal,
@@ -25,7 +26,6 @@ import {
   isTranscriptNote,
   noteUnits,
   transcriptNoteParagraphs,
-  type NoteUnit,
   type SaidParagraph,
 } from '@/lib/review/lecture';
 import { newId, type Attachment, type Note } from '@/lib/schema';
@@ -34,13 +34,13 @@ import type { LectureReviewReceipt } from '@/lib/adapters/library/LibraryAdapter
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { SNAPSHOT_RETENTION_POLICIES } from '@/lib/history/retention';
 import { useSettingsStore } from '@/lib/state/settingsStore';
-import { slideKey } from '@/lib/slides/anchors';
 import { syncEditorNote, useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { formatOffset } from '@/lib/recording/anchors';
 import { parseLocalDay } from '@/lib/timetable/meetings';
 import { aiFailure, language, providerFor } from './aiCommands';
 import { findTranscriptCommand, isAudioAttachment } from './transcriptionCommands';
+import { slideTexts } from './slideTexts';
 import { fail, ok, type CommandResult } from './types';
 
 export interface LectureTranscript {
@@ -57,6 +57,8 @@ export interface LectureReview {
   transcript: { noteId: string; recordingId: string };
   proposals: ReviewProposal[];
   windows: number;
+  /** Parts of the lecture read: all of them, unless it was cut short. */
+  read: number;
   unreadable: number;
   /** PDFs whose slides the note was typed against, and which did not open. */
   slidesUnread: number;
@@ -91,43 +93,8 @@ export interface ReviewLectureInput {
 
 export interface ReviewLectureOptions extends AiRunOptions {
   onWindow?(done: number, total: number): void;
-}
-
-/** The text of every slide the student's blocks were typed against. A deck
- * removed since is simply not there; one that will not open is counted, because
- * the review goes on without it and should say so. */
-async function slideTexts(
-  units: NoteUnit[],
-  attachments: Attachment[],
-  signal?: AbortSignal,
-): Promise<{ texts: Map<string, string>; unread: number }> {
-  const pages = new Map<string, Set<number>>();
-  for (const { slide } of units) {
-    if (!slide) continue;
-    pages.set(
-      slide.attachmentId,
-      (pages.get(slide.attachmentId) ?? new Set()).add(slide.page),
-    );
-  }
-  const texts = new Map<string, string>();
-  let unread = 0;
-  for (const attachment of attachments) {
-    const wanted = pages.get(attachment.id);
-    if (!wanted || signal?.aborted) continue;
-    try {
-      const read = await documentImporter.pdfPageTexts(
-        { assetId: attachment.assetId, load: () => assets.get(attachment.assetId) },
-        wanted,
-        { signal },
-      );
-      for (const [page, text] of read) {
-        texts.set(slideKey({ attachmentId: attachment.id, page }), text);
-      }
-    } catch {
-      unread += 1;
-    }
-  }
-  return { texts, unread };
+  /** The review as it stands, each time a part of the lecture is read. */
+  onFindings?(review: LectureReview): void;
 }
 
 /** Everything a review sends, read but not sent. */
@@ -193,14 +160,22 @@ export async function reviewLectureCommand(
     const prepared = await prepareReview(input, options.signal);
     if (!prepared.ok) return prepared;
     const { request, note, attachment, transcript, slidesUnread } = prepared.value;
-    const result = await requestLectureReview(request, options);
-    return ok({
+    const review = (result: LectureReviewResult): LectureReview => ({
       noteId: note.id,
       recordingId: attachment.id,
       transcript: { noteId: transcript.noteId, recordingId: transcript.recordingId },
       slidesUnread,
       ...result,
     });
+    const { onFindings, ...rest } = options;
+    return ok(
+      review(
+        await requestLectureReview(request, {
+          ...rest,
+          onFindings: onFindings && ((result) => onFindings(review(result))),
+        }),
+      ),
+    );
   } catch (error) {
     if (error instanceof AiParseError && !options.signal?.aborted) {
       return fail('invalid_input', error.message, { unreadable: true });

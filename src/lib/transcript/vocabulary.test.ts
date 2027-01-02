@@ -98,4 +98,49 @@ describe('correctFromVocabulary', () => {
     const input = [paragraph(['thyloïdes', 0.2])];
     expect(correctFromVocabulary(input, [])).toEqual({ paragraphs: input, corrected: 0 });
   });
+
+  it('ranks slide words after curated terms and in turn with the note', () => {
+    const terms = lectureVocabulary({
+      curated: [],
+      slides: ['Keynes Keynes multiplicateur'],
+      note: { id: 'n', title: '', plainText: 'inflation inflation chômage' },
+      harvested: [],
+    });
+    expect(terms.slice(0, 2).map(({ source }) => source)).toEqual(['slide', 'note']);
+    expect(terms.map(({ term }) => term)).toContain('multiplicateur');
+  });
+
+  it('leaves small words, agreement and conjugation alone', () => {
+    const vocabulary = lectureVocabulary({
+      curated: [],
+      note: {
+        id: 'n',
+        title: '',
+        plainText: 'fonction acide doubles conditioning osmose',
+      },
+      harvested: [],
+    });
+    const said = (...words: string[]) => {
+      const heard = words.map((text, at) => ({
+        text,
+        start: at,
+        end: at + 1,
+        confidence: 0.2,
+      }));
+      const [paragraph] = correctFromVocabulary(
+        [{ startMs: 0, endMs: 9, words: heard }] as never,
+        vocabulary,
+      ).paragraphs;
+      return paragraph!.words.map(({ text }) => text).join(' ');
+    };
+    for (const right of [
+      ['la', 'fonction'],
+      ['fonction', 'de'],
+      ['l’acide', 'est'],
+      ['doubled', 'its'],
+      ['a', 'conditioned'],
+    ])
+      expect(said(...right)).toBe(right.join(' '));
+    expect(said('l’osmase')).toBe('l’osmose');
+  });
 });

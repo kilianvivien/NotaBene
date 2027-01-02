@@ -185,17 +185,23 @@ export function ReviewControl({
 
   function run() {
     setTarget(null);
-    void job.start(noteId, recording.id, noteTitle).then(() => {
+    // Once, with the first rows that land, or at the end with none. Only if the
+    // student is still here: results do not change what they are looking at
+    // somewhere else.
+    let shown = false;
+    const show = () => {
       const state = useReviewStore.getState();
-      // Only if the student is still here: results do not change what they
-      // are looking at somewhere else.
-      if (
-        state.status === 'ready' &&
-        state.noteId === noteId &&
-        useEditorStore.getState().note?.id === noteId
-      ) {
+      const ready = state.status === 'ready' || state.review?.proposals.length;
+      if (shown || !ready || state.noteId !== noteId) return;
+      shown = true;
+      if (useEditorStore.getState().note?.id === noteId) {
         useUiStore.getState().setInspectorTab('review');
       }
+    };
+    const unsubscribe = useReviewStore.subscribe(show);
+    void job.start(noteId, recording.id, noteTitle).then(() => {
+      unsubscribe();
+      show();
     });
   }
 

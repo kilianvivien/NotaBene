@@ -495,15 +495,18 @@ Transcription notes (phase N, plan §10.3) worth knowing before touching it:
   the surface (`transcription.error.*`); it is never swapped for another.
   Nothing downloads except Apple's own language assets, on a click in
   Settings.
-- The pipeline is `transcribeAttachmentCommand` for every engine; one retry
-  per window, cancel kills the helper (`asr_cancel`), release in `finally`.
+- The pipeline is `transcribeAttachmentCommand` for every engine. A hosted one
+  gets `capabilities().parallel` windows at once through `lib/utils/pool.ts`,
+  which aborts the others on a failure and waits for them. One retry per
+  window, longer waits on a 429, cancel kills the helper (`asr_cancel`), release in `finally`.
   `confidence` is `null` where an engine has none, and only real numbers
   under 0.5 become review highlights.
 - The lecture's vocabulary (`src/lib/transcript/vocabulary.ts`: accepted
-  course terms, the lecture note's own words, the course harvest; never a
-  rejected term) goes to the engine as hints, then respells *doubtful* words
+  course terms, in turn the words of the slides it was typed beside and the
+  lecture note's own, the course harvest; never a rejected term) goes to the engine as hints, then respells *doubtful* words
   that are near misses (≤ 25 % edits, not an inflection, two words may merge
-  into one term). Corrected words stay highlighted. Confident words are
+  into one term, never a small word and the term itself). An elided "l’" is
+  kept. Corrected words stay highlighted. Confident words are
   never touched. Both are behind *Use course vocabulary*.
 - Recording level: automatic level is NotaBene's leveller in the capture
   graph (`mediaRecorderAdapter.ts`), never `autoGainControl`, which ramped
@@ -623,6 +626,11 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   `reviewCommands.test.ts` runs the real transcriber to hold that.
 - A missed point's `audioAnchor` is on the paragraph inside the callout, and
   names the lecture note's own recording, never the transcript copy's.
+- Two windows at once on a hosted model (`lectureReview.ts`). Rows land through
+  `onFindings`, and one on screen is never taken back. *Stop* or a failure
+  keeps them, with `read` under `windows`. Apply waits for the last window.
+- Do not filter missed points by closeness to the note: measured in 2.1, a new
+  point on the same subject scores like a repeat (plan §2.1 step 5).
 - Accept only stages; `applyReviewCommand` writes everything at once (one
   version per note) and `undoReviewCommand` takes it all back or refuses.
 - The review has no `AI_FEATURE_MIN_CONTEXT`: `reviewBudget` sizes its windows
