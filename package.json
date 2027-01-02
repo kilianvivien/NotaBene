@@ -1,7 +1,7 @@
 {
   "name": "notabene",
   "private": true,
-  "version": "2.0.2",
+  "version": "2.1.0",
   "type": "module",
   "description": "A simple, privacy-first note-taking app for students",
   "license": "Apache-2.0",
@@ -114,12 +114,15 @@
       "nanoid@>=4.0.0 <5.1.16": "^5.1.16",
       "dompurify": "^3.5.0",
       "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
-      "minimatch@>=11.0.6 <11.0.10": "^11.0.10",
+      "minimatch@>=11.0.6 <11.0.25": "^11.0.25",
       "mermaid": "^11.16.1",
       "lodash-es": "^4.18.0",
       "js-yaml@>=4.0.0 <4.3.1": "^4.3.1",
       "source-map-js@<1.2.2": "^1.2.2",
-      "katex@<0.18.2": "^0.18.10"
+      "katex@<0.18.2": "^0.18.10",
+      "es-toolkit@<1.53.1": "^1.53.1",
+      "semver@>=7.0.0 <7.8.6": "^7.8.6",
+      "@isaacs/nonrecursive-glob-match@<1.1.11": "^1.1.11"
     }
   }
 }

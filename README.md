@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Platform: macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Built with Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.2"><img alt="Latest release: 2.0.2" src="https://img.shields.io/badge/release-2.0.2-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.1.0"><img alt="Latest release: 2.1.0" src="https://img.shields.io/badge/release-2.1.0-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -28,7 +28,7 @@
 <p align="center">
   <a href="#download"><strong>Download</strong></a> ·
   <a href="https://notabene-demo.vercel.app"><strong>Try the demo</strong></a> ·
-  <a href="#whats-new-in-20">What's new</a> ·
+  <a href="#whats-new-in-21">What's new</a> ·
   <a href="#features">Features</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="#build-from-source">Build from source</a>
@@ -60,7 +60,7 @@ NotaBene follows a class from the lecture to the exam.
 
 ## Download
 
-### **[⬇ NotaBene 2.0.2 for Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.2/NotaBene_2.0.2_aarch64.dmg)**
+### **[⬇ NotaBene 2.1.0 for Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.1.0/NotaBene_2.1.0_aarch64.dmg)**
 
 Needs **macOS 15 Sequoia or newer**; designed for macOS 26 Tahoe.
 
@@ -89,24 +89,25 @@ versions can only read.
 begin: import your notes, explore a sample course, or start empty.
 Help → NotaBene help (⇧⌘/) covers the rest.
 
-## What's new in 2.0
+## What's new in 2.1
 
-- **A Mac app that looks like one.** A floating sidebar over the window's own
-  material, glass toolbars, dialogs that open as sheets, and a graphite dark
-  mode. Your note stays on plain paper. Reduce transparency is honoured.
-- **Search by meaning.** Search, ⌘K and Ask also find notes that say the same
-  thing in other words — on your Mac, with no AI provider, unless you choose
-  Mistral Embed for it.
-- **A redesigned graph** that can show notes _close in meaning_ that are not
-  linked yet, with a button to link them.
-- **Agents work alongside you.** An agent's edit merges into the note you are
-  typing in, never over the paragraph you are changing.
-- **Record in one click**, with live dictation in the menu beside the
-  microphone.
-- **Your toolbar, your way** in Settings → Appearance, a richer right-click
-  menu, and a model picker for every provider.
+- **Your own agent (experimental).** Use Mistral Vibe or Codex in the AI
+  panel, on your own account and without an API key. It asks before each
+  change, and a whole turn can be undone in one step.
+- **Opens on your last note**, with lighter autosaves.
+- **Better search.** Choose the model that reads your notes for search by
+  meaning, find notes with most of your words, and get a suggestion when a
+  word is misspelled.
+- **Ask shows its passages.** Click a reference to open the note at the
+  passage it names.
+- **After the lecture,** hosted transcription sends several parts at once and
+  takes names from your slides, and the review shows findings as they arrive.
+- **It remembers what you refused:** suggestions you turn down stop coming
+  back.
 
-Everything else is in the [2.0.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0).
+Everything else is in the [2.1.0 release notes](https://github.com/kilianvivien/NotaBene/releases/tag/v2.1.0).
+The new look, the redesigned graph and search by meaning came with
+[2.0.0](https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0).
 
 ## Features
 
@@ -236,7 +237,7 @@ Settings. The agent may keep its own copy.
 
 | Feature                              | Needs                                                |
 | ------------------------------------ | ---------------------------------------------------- |
-| NotaBene 2.0                         | macOS 15 Sequoia or newer, Apple silicon             |
+| NotaBene 2.1                         | macOS 15 Sequoia or newer, Apple silicon             |
 | On-device transcription              | macOS 26 Tahoe or newer (or a hosted engine and key) |
 | Apple Intelligence as an AI provider | macOS 27                                             |
 | Search by meaning, Close in meaning  | Apple’s model for your language, or one you choose   |

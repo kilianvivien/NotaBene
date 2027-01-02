@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Plateforme : macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?style=flat-square&logo=apple&logoColor=white">
   <img alt="Construit avec Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
-  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.2"><img alt="Dernière version : 2.0.2" src="https://img.shields.io/badge/version-2.0.2-22C55E?style=flat-square"></a>
+  <a href="https://github.com/kilianvivien/NotaBene/releases/tag/v2.1.0"><img alt="Dernière version : 2.1.0" src="https://img.shields.io/badge/version-2.1.0-22C55E?style=flat-square"></a>
   <a href="./LICENSE"><img alt="Licence : Apache 2.0" src="https://img.shields.io/badge/licence-Apache--2.0-3B82F6?style=flat-square"></a>
 </p>
 
@@ -28,7 +28,7 @@
 <p align="center">
   <a href="#télécharger"><strong>Télécharger</strong></a> ·
   <a href="https://notabene-demo.vercel.app"><strong>Essayer la démo</strong></a> ·
-  <a href="#nouveautés-de-la-20">Nouveautés</a> ·
+  <a href="#nouveautés-de-la-21">Nouveautés</a> ·
   <a href="#fonctionnalités">Fonctionnalités</a> ·
   <a href="#confidentialité">Confidentialité</a> ·
   <a href="#compiler-depuis-les-sources">Compiler</a>
@@ -60,7 +60,7 @@ NotaBene accompagne un cours, de l’amphi jusqu’à l’examen.
 
 ## Télécharger
 
-### **[⬇ NotaBene 2.0.2 pour Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.0.2/NotaBene_2.0.2_aarch64.dmg)**
+### **[⬇ NotaBene 2.1.0 pour Apple silicon (.dmg)](https://github.com/kilianvivien/NotaBene/releases/download/v2.1.0/NotaBene_2.1.0_aarch64.dmg)**
 
 Nécessite **macOS 15 Sequoia ou plus récent** ; conçu pour macOS 26 Tahoe.
 
@@ -92,27 +92,27 @@ que les versions précédentes ne peuvent que lire.
 demande comment commencer : importer vos notes, découvrir un cours
 d’exemple ou partir de zéro. Aide → Aide NotaBene (⇧⌘/) explique le reste.
 
-## Nouveautés de la 2.0
+## Nouveautés de la 2.1
 
-- **Une vraie app Mac.** Une barre latérale qui flotte sur la matière de la
-  fenêtre, des barres d’outils en verre, des fenêtres qui s’ouvrent en
-  feuilles et un mode sombre graphite. La note reste sur du papier uni.
-  L’option Réduire la transparence est respectée.
-- **Recherche par le sens.** La recherche, ⌘K et Interroger trouvent aussi
-  les notes qui disent la même chose autrement — sur votre Mac, sans
-  fournisseur d’IA, sauf si vous choisissez Mistral Embed.
-- **Un graphe repensé** qui peut montrer les notes _proches par le sens_ qui
-  ne sont pas encore liées, avec un bouton pour les lier.
-- **Les agents travaillent à vos côtés.** La modification d’un agent se
-  fond dans la note que vous êtes en train d’écrire, sans jamais écraser le
-  paragraphe que vous modifiez.
-- **Enregistrer en un clic**, avec la dictée en direct dans le menu à côté
-  du micro.
-- **Votre barre d’outils, à votre façon** dans Réglages → Apparence, un menu
-  contextuel plus riche et un choix de modèle dans une liste pour chaque
-  fournisseur.
+- **Votre propre agent (expérimental).** Utilisez Mistral Vibe ou Codex dans
+  le panneau d’IA, avec votre compte et sans clé API. Il demande avant chaque
+  modification, et un tour entier s’annule en une fois.
+- **Ouverture sur votre dernière note**, avec des enregistrements
+  automatiques plus légers.
+- **Une meilleure recherche.** Choisissez le modèle qui lit vos notes pour la
+  recherche par le sens, retrouvez les notes qui contiennent la plupart de vos
+  mots, et recevez une suggestion quand un mot est mal orthographié.
+- **Interroger montre ses passages.** Cliquez sur une référence pour ouvrir la
+  note au passage cité.
+- **Après le cours,** la transcription en ligne envoie plusieurs parties à la
+  fois et reprend les noms de vos diapositives, et la relecture affiche ses
+  résultats au fur et à mesure.
+- **Vos refus sont retenus :** les suggestions que vous écartez ne reviennent
+  plus.
 
-Tout le détail dans les [notes de version 2.0.0](https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0) (en anglais).
+Tout le détail dans les [notes de version 2.1.0](https://github.com/kilianvivien/NotaBene/releases/tag/v2.1.0) (en anglais).
+La nouvelle interface, le graphe repensé et la recherche par le sens sont
+arrivés avec la [2.0.0](https://github.com/kilianvivien/NotaBene/releases/tag/v2.0.0).
 
 ## Fonctionnalités
 
@@ -258,7 +258,7 @@ Les modèles locaux et Apple Intelligence restent sur votre Mac.
 
 | Fonction                                   | Nécessite                                                        |
 | ------------------------------------------ | ---------------------------------------------------------------- |
-| NotaBene 2.0                               | macOS 15 Sequoia ou plus récent, Apple silicon                   |
+| NotaBene 2.1                               | macOS 15 Sequoia ou plus récent, Apple silicon                   |
 | Transcription sur l’appareil               | macOS 26 Tahoe ou plus récent (ou un moteur en ligne et une clé) |
 | Apple Intelligence comme fournisseur d’IA  | macOS 27                                                         |
 | Recherche par le sens, Proches par le sens | Le modèle d’Apple pour votre langue, ou celui que vous choisissez |

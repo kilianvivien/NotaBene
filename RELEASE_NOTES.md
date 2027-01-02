@@ -1,5 +1,71 @@
 # Release notes
 
+## NotaBene 2.1.0 — 2 January 2027
+
+Faster to open and to search, answers that point to the exact passage, and
+your own agent in the AI panel.
+
+- **Your own agent (experimental).** If you already use Mistral Vibe or
+  Codex, choose it in Settings → Agent access and talk to it in the Agent
+  panel, on your own account and without an API key. Through NotaBene
+  it reads only what you put in scope, and asks before each change to your
+  notes. You can undo a whole turn in one step, and come back to a chat
+  later. NotaBene's own agent stays the default.
+- **Claude in one switch.** Settings → Agent access connects Claude Code and
+  the Claude app together, and disconnects them the same way.
+- **Opens on your last note.** NotaBene loads the note you were writing
+  before the lists around it, and autosaves do much less work.
+- **Better search.** Search by meaning uses a newer Apple model, or one you
+  choose in Settings → General: multilingual-e5-small, a 135 MB download
+  that runs on your Mac, or Mistral Embed. When no note has every word,
+  search shows those with most of them. When it finds nothing, it can
+  suggest a spelling from your own notes.
+- **Ask shows its passages.** Click a reference in an answer to open the
+  note at the passage it names. Follow-up questions keep the subject of the
+  one before. Every AI wait says what it is doing and has a *Stop*.
+- **After the lecture.** Hosted transcription sends several parts at once
+  and uses the words of your slides for names. The lecture review shows its
+  findings as they arrive and keeps them if you stop.
+- **It remembers what you refused.** Ignored links, notes marked *Not
+  related* and skipped review points stop coming back. A word you keep
+  correcting in transcripts is offered to the course's terms. Settings →
+  General lists all of it and can forget it.
+- **A lighter Agent.** NotaBene's agent sends the model only the tools a
+  task needs, and an undo says what it put back.
+- **Large libraries.** The graph opens faster, restoring a backup with many
+  attachments is quicker, and exporting a PDF no longer freezes the window.
+- **Fixed:** a WebP, GIF, SVG or BMP picture no longer stops a PDF export.
+  Underscores inside words, as in `a_n`, survive imports and agents' edits.
+  The date picker opens in front of its dialog.
+
+**Good to know**
+
+- Your own agent runs under your account and sends what it reads to its
+  maker. It also keeps its own tools for files and commands, which the scope
+  does not limit. Codex can read files on your Mac without asking, and
+  NotaBene warns you before the first chat. Antigravity is listed too, built from Google's documentation, but
+  nobody has tried it here yet.
+- Mistral Embed is sent your notes as you change them, and your searches.
+  Nothing is sent unless you choose it.
+- With Apple's model, search by meaning still misses many rephrased
+  questions, more often in French. Word search is not affected. Your notes
+  are read again for the new model, so these matches come back gradually.
+- External access is now set up for Claude only. Apps you connected in 2.0
+  keep working until you connect Claude again or turn the access off.
+- A reference shows where an answer comes from. It does not prove that the
+  passage supports it.
+
+You can also [try NotaBene in a browser](https://notabene-demo.vercel.app),
+with a sample library that keeps nothing.
+
+No library schema change. If you are updating from 1.9 or earlier, make a
+backup first (⌘⇧B) and read the 2.0.0 notes. NotaBene needs macOS 15 Sequoia
+or newer. The app is ad-hoc signed and not notarized.
+
+**Download** [NotaBene 2.1.0 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.1.0/NotaBene_2.1.0_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v2.0.2...v2.1.0)
+
 ## NotaBene 2.0.2 — 30 December 2026
 
 NotaBene now opens where you left it.
