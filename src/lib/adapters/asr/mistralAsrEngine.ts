@@ -29,6 +29,7 @@ const CAPABILITIES: AsrEngineCapabilities = {
   // Billed per minute either way; windows buy a progress bar, a cancel that
   // lands within ten minutes, and a failure that costs one window.
   window: { seconds: 600, overlapSeconds: 3 },
+  parallel: 3,
   wordTimestamps: false,
   confidences: false,
   // Let Mistral detect the language in each window, including mixed lectures.

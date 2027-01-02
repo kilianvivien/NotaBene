@@ -38,6 +38,7 @@ import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
 import { Eyebrow, WaitingLine } from './AiPanelParts';
 import { AiRichText } from './AiRichText';
+import { UndoReport } from './UndoReport';
 import { SKILL_ICONS } from './skillIcons';
 import {
   agentErrorText,
@@ -248,59 +249,70 @@ export function RunView({
 
       {/* Not while running: a Result box under a live run is what made one look
           finished while the agent was still deciding whether it was. */}
-      {!running && (run.summary || run.error || run.touchedNotes.length > 0) && (
-        <section className="nb-ask-answer px-3.5 py-3">
-          <Eyebrow>{t('agent.result')}</Eyebrow>
-          {run.summary && (
-            // The model writes its summary in Markdown like any answer, so it
-            // is drawn like one: "**Study tools**" is a title, not asterisks.
-            <AiRichText
-              className="mt-1 text-[12.5px] leading-normal"
-              markdown={userFacingAgentText(run.summary) ?? t('agent.resultFallback')}
-            />
-          )}
-          {run.error && (
-            <p className="mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-[var(--nb-danger)]">
-              <AlertCircle size={13} className="mt-px shrink-0" aria-hidden />
-              {agentErrorText(run.error) ?? t('agent.errorFallback')}
-            </p>
-          )}
-          {run.skill === 'afterLecture' && run.status === 'completed' && (
-            <ReviewHandOff run={run} />
-          )}
-          {run.touchedNotes.length > 0 && (
-            <ul className="-mx-1.5 mt-2 flex flex-col gap-px border-t border-[var(--nb-divider)] pt-1.5">
-              {run.touchedNotes.map((touched) => (
-                <li key={touched.noteId}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenNote(touched)}
-                    title={touched.snapshotId ? t('agent.openDiff') : t('agent.openNote')}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-[8px] px-1.5 py-1',
-                      'text-left text-[12px] text-nb-text',
-                      'transition-colors duration-[var(--nb-t-fast)]',
-                      'hover:bg-[var(--nb-hover)] hover:text-[var(--nb-accent)]',
-                    )}
-                  >
-                    <FileClock
-                      size={13}
-                      aria-hidden
-                      className="shrink-0 text-nb-text-3"
-                    />
-                    <span className="truncate">
-                      {touched.title || t('editor.untitled')}
-                    </span>
-                    <span className="ml-auto shrink-0 text-[11px] text-nb-text-3">
-                      {touched.created ? t('agent.created') : t('agent.changed')}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+      {!running &&
+        (run.summary ||
+          run.error ||
+          run.status === 'undone' ||
+          run.touchedNotes.length > 0) && (
+          <section className="nb-ask-answer px-3.5 py-3">
+            <Eyebrow>{t('agent.result')}</Eyebrow>
+            {run.summary && (
+              // The model writes its summary in Markdown like any answer, so it
+              // is drawn like one: "**Study tools**" is a title, not asterisks.
+              <AiRichText
+                className="mt-1 text-[12.5px] leading-normal"
+                markdown={userFacingAgentText(run.summary) ?? t('agent.resultFallback')}
+              />
+            )}
+            {run.error && (
+              <p className="mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-[var(--nb-danger)]">
+                <AlertCircle size={13} className="mt-px shrink-0" aria-hidden />
+                {agentErrorText(run.error) ?? t('agent.errorFallback')}
+              </p>
+            )}
+            {run.status === 'undone' && (
+              <div className="mt-2">
+                <UndoReport restored={run.undoRestored} kept={run.undoKept ?? []} />
+              </div>
+            )}
+            {run.skill === 'afterLecture' && run.status === 'completed' && (
+              <ReviewHandOff run={run} />
+            )}
+            {run.touchedNotes.length > 0 && (
+              <ul className="-mx-1.5 mt-2 flex flex-col gap-px border-t border-[var(--nb-divider)] pt-1.5">
+                {run.touchedNotes.map((touched) => (
+                  <li key={touched.noteId}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenNote(touched)}
+                      title={
+                        touched.snapshotId ? t('agent.openDiff') : t('agent.openNote')
+                      }
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-[8px] px-1.5 py-1',
+                        'text-left text-[12px] text-nb-text',
+                        'transition-colors duration-[var(--nb-t-fast)]',
+                        'hover:bg-[var(--nb-hover)] hover:text-[var(--nb-accent)]',
+                      )}
+                    >
+                      <FileClock
+                        size={13}
+                        aria-hidden
+                        className="shrink-0 text-nb-text-3"
+                      />
+                      <span className="truncate">
+                        {touched.title || t('editor.untitled')}
+                      </span>
+                      <span className="ml-auto shrink-0 text-[11px] text-nb-text-3">
+                        {touched.created ? t('agent.created') : t('agent.changed')}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
     </>
   );
 }
@@ -594,7 +606,10 @@ export function RunActions({
       run.undoJournal.createdCourses.length > 0 ||
       run.undoJournal.createdSections.length > 0 ||
       run.undoJournal.createdTagIds.length > 0 ||
-      run.undoJournal.tagsBeforeRename.length > 0);
+      run.undoJournal.tagsBeforeRename.length > 0 ||
+      Boolean(run.undoJournal.createdTaskIds?.length) ||
+      Boolean(run.undoJournal.tasksBefore?.length) ||
+      Boolean(run.undoJournal.taskLinksBefore?.length));
 
   if (running) {
     return (
@@ -868,7 +883,7 @@ function CallIcon({ status }: { status: AgentRunRecord['calls'][number]['status'
  * words these are. `clamp` keeps a long instruction to two lines once the
  * run has started and the plan below it is what matters.
  */
-function Instruction({
+export function Instruction({
   label,
   clamp = false,
   children,

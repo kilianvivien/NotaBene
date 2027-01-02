@@ -20,7 +20,7 @@ pub struct CalendarRow {
     recurrence: Option<Recurrence>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 pub struct ManualLinks {
@@ -40,11 +40,6 @@ pub enum TaskBatch {
         rows: Vec<CalendarRow>,
         course_id: Option<String>,
     },
-    UndoRun {
-        before: Vec<Task>,
-        links: Vec<ManualLinks>,
-        created: Vec<String>,
-    },
 }
 
 #[derive(Default, Serialize)]
@@ -59,8 +54,6 @@ pub struct CalendarSummary {
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 pub struct TaskBatchPlan {
     pub tasks: Vec<Task>,
-    pub links: Vec<ManualLinks>,
-    pub trash: Vec<String>,
     pub summary: CalendarSummary,
 }
 
@@ -72,7 +65,6 @@ impl TaskBatch {
                 .filter(|r| !r.unchanged)
                 .map(|r| r.existing_id.as_deref().unwrap_or(&r.id))
                 .collect(),
-            Self::UndoRun { created, .. } => created.iter().map(String::as_str).collect(),
         }
     }
 
@@ -80,19 +72,6 @@ impl TaskBatch {
         let mut current: HashMap<_, _> = tasks.into_iter().map(|t| (t.id.clone(), t)).collect();
         let mut plan = TaskBatchPlan::default();
         match self {
-            Self::UndoRun {
-                before,
-                links,
-                created,
-            } => {
-                // Restore complete journal rows, including the original timestamps.
-                plan.tasks = before;
-                plan.links = links;
-                plan.trash = created
-                    .into_iter()
-                    .filter(|id| current.get(id).is_some_and(|t| t.trashed_at.is_none()))
-                    .collect();
-            }
             Self::Calendar { rows, course_id } => {
                 let mut seen = HashSet::new();
                 for row in rows {

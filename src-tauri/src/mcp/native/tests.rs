@@ -291,20 +291,20 @@ fn arguments_are_refused_as_the_handlers_refuse_them() {
     }
 }
 
-fn store() -> (tempfile::TempDir, Store) {
+pub(super) fn store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("library.sqlite"), Default::default()).unwrap();
     (dir, store)
 }
 
-fn note(args: Value) -> notabene_core::library::Note {
+pub(super) fn note(args: Value) -> notabene_core::library::Note {
     serde_json::from_value::<notabene_core::note::NewNote>(args)
         .unwrap()
         .build("2026-12-15T12:00:00.000Z")
         .unwrap()
 }
 
-fn course(store: &Store, id: &str) {
+pub(super) fn course(store: &Store, id: &str) {
     let now = "2026-12-15T12:00:00.000Z";
     let course = serde_json::from_value(json!({
         "id":id, "name":id, "color":"#123456", "icon":"book",
@@ -314,7 +314,7 @@ fn course(store: &Store, id: &str) {
     organization::upsert_course(store, &course).unwrap();
 }
 
-fn paragraph(text: &str) -> Value {
+pub(super) fn paragraph(text: &str) -> Value {
     json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":text}]}]})
 }
 
@@ -1447,8 +1447,9 @@ async fn semantic_related_development() {
         .unwrap();
         queries += 1;
         let start = Instant::now();
-        if let Some((model, vector)) = crate::semantic::query_vector(&query) {
-            let hits = semantic::search(&store, &query, model, &vector).unwrap();
+        {
+            let hits =
+                semantic::supplements(&store, &query, crate::semantic::query_vector).unwrap();
             times.push(start.elapsed());
             ids.extend(
                 hits.into_iter()
@@ -1503,7 +1504,7 @@ async fn semantic_inspector_held() {
         } else {
             None
         };
-        let (_, suggestions) = read.finish(scores.as_deref());
+        let (_, suggestions) = read.finish(scores.as_deref(), vec![]);
         let labels = entry["related"].as_array().unwrap();
         shown += suggestions.len();
         right += suggestions

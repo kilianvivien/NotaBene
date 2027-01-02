@@ -15,6 +15,7 @@ const CAPABILITIES: AsrEngineCapabilities = {
   local: false,
   // 16 kHz mono PCM: under 10 MB per window, below Albert's 20 MB limit.
   window: { seconds: 300, overlapSeconds: 3 },
+  parallel: 2,
   wordTimestamps: false,
   confidences: false,
   // Albert's `language` requests translation when it differs from the audio.

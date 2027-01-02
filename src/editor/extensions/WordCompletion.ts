@@ -72,6 +72,10 @@ export interface WordCompletionOptions {
   learned?(key: string): number;
   /** Told of every accepted completion, with its folded key. */
   onAccept?(key: string): void;
+  /** Words dismissed often enough that they are no longer offered. */
+  refused?(key: string): boolean;
+  /** Told of every suggestion dismissed with Escape, with its folded key. */
+  onRefuse?(key: string): void;
   /** Whether the `auto` hint still has something to teach. */
   hintWanted?(): boolean;
 }
@@ -231,6 +235,7 @@ function computeSuggestion(
       course: options.resolve(),
       note: settings.fromCurrentNote ? noteIndex : null,
       learned: settings.learn ? options.learned : undefined,
+      refused: settings.learn ? options.refused : undefined,
     },
     typed,
     MAX_CANDIDATES,
@@ -488,6 +493,7 @@ export const WordCompletion = Extension.create<WordCompletionOptions>({
               return true;
             }
             if (event.key === 'Escape') {
+              options.onRefuse?.(suggestion.candidates[suggestion.choice]?.key ?? '');
               view.dispatch(
                 view.state.tr
                   .setMeta(wordCompletionPluginKey, {

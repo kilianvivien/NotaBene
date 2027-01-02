@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
+import { useAiStage } from '@/app/ai/useAiStage';
 import { PenLine, SpellCheck2 } from 'lucide-react';
 import { ChoiceGroup, Dialog, GlassButton } from '@/components/glass';
 import { AiDialogStatus } from '@/app/ai/AiDisclosure';
@@ -31,6 +32,7 @@ export function SelectionAssistDialog({
   const [mode, setMode] = useState(request.mode);
   const [proposal, setProposal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stageLabel, watchStage] = useAiStage();
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
   const note = useEditorStore((state) => state.note);
@@ -54,6 +56,7 @@ export function SelectionAssistDialog({
     controller.current?.abort();
     const run = new AbortController();
     controller.current = run;
+    watchStage(run.signal);
     setBusy(true);
     setError('');
     setProposal(null);
@@ -87,13 +90,23 @@ export function SelectionAssistDialog({
       headerAction={<AiDialogStatus feature={feature} onLeave={close} />}
       footer={
         <div className="flex w-full items-center justify-end gap-2">
+          {busy && proposal === null && (
+            <GlassButton
+              onClick={() => {
+                controller.current?.abort();
+                setBusy(false);
+              }}
+            >
+              {t('ai.stopRun')}
+            </GlassButton>
+          )}
           {proposal === null ? (
             <GlassButton
               variant="accent"
               disabled={busy || !availability.available}
               onClick={() => void generate()}
             >
-              {t(busy ? 'contextMenu.generating' : 'contextMenu.generate')}
+              {busy ? stageLabel : t('contextMenu.generate')}
             </GlassButton>
           ) : (
             <>

@@ -21,6 +21,7 @@ import { DEFAULT_OUTPUT_TOKENS } from './budgets';
 import { docToMarkdown } from '@/editor/markdown';
 import type { DocNode, NoteDoc } from '@/lib/schema';
 import { fold } from '@/lib/search/fold';
+import { MARK_TOKENS } from './citations';
 import { estimateTokens, MAX_INPUT_TOKENS } from './client';
 import type { ProviderDefinition } from './providers';
 
@@ -153,12 +154,20 @@ const MIN_SOURCE_TOKENS = 600;
 /** Room for the system prompt's own scaffolding around the notes. */
 const PROMPT_OVERHEAD_TOKENS = 1_500;
 
+/** What a document costs once each of its blocks carries a number. */
+function docTokens(doc: NoteDoc, charsPerToken?: number): number {
+  return (
+    estimateTokens(docToMarkdown(doc), charsPerToken) + MARK_TOKENS * doc.content.length
+  );
+}
+
 const W_TEXT = 0.75;
 /**
  * A meaning match stands in for the text signal at this share of it, so the
- * best one ranks with a middling text hit rather than above the best. Chosen,
- * not tuned: provisional until the M4 corpus evaluation, like the reader's
- * cosine floors, and never on the `held` half.
+ * best one ranks with a middling text hit rather than above the best. Measured
+ * on the development half (2027-01-02): nothing changes between 0.4 and 1.
+ * Above 1 rephrased questions gain and questions in the note's own words lose
+ * their first place, which is the worse trade.
  */
 const MEANING_SHARE = 0.6;
 const W_LINK = 0.15;
@@ -304,7 +313,7 @@ export function packSources(
   ];
 
   // The anchor is not optional, so it is spent before the budget is consulted.
-  let remaining = budgetTokens - estimateTokens(docToMarkdown(anchor.doc), charsPerToken);
+  let remaining = budgetTokens - docTokens(anchor.doc, charsPerToken);
   let dropped = 0;
 
   for (const entry of ranked) {
@@ -313,7 +322,7 @@ export function packSources(
       continue;
     }
 
-    const whole = estimateTokens(docToMarkdown(entry.doc), charsPerToken);
+    const whole = docTokens(entry.doc, charsPerToken);
     if (whole <= remaining) {
       sources.push({
         noteId: entry.candidate.noteId,
@@ -359,7 +368,7 @@ export function packSources(
         endBlock: window.endBlock,
       }),
     });
-    remaining -= estimateTokens(docToMarkdown(window.doc), charsPerToken);
+    remaining -= docTokens(window.doc, charsPerToken);
   }
 
   return { sources, droppedCount: dropped };
@@ -474,9 +483,7 @@ function blockWindow(
 ): HeadingSectionWindow | null {
   const cost = (index: number) => {
     const block = doc.content[index];
-    return block
-      ? estimateTokens(docToMarkdown({ type: 'doc', content: [block] }), charsPerToken)
-      : Infinity;
+    return block ? docTokens({ type: 'doc', content: [block] }, charsPerToken) : Infinity;
   };
   let used = cost(focus);
   if (used > budgetTokens) return null;
@@ -518,7 +525,7 @@ function headingSections(doc: NoteDoc, charsPerToken?: number): HeadingSection[]
       startBlock,
       endBlock,
       markdown,
-      tokens: estimateTokens(markdown, charsPerToken),
+      tokens: estimateTokens(markdown, charsPerToken) + MARK_TOKENS * content.length,
     };
   });
 }

@@ -57,20 +57,23 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
   const job = useReviewStore();
   const { review, decisions, receipt } = job;
 
-  if (job.status === 'running') {
-    return (
-      <div className="flex items-center gap-2 text-[12px] text-nb-text-3" role="status">
-        <Loader2
-          size={13}
-          className="animate-spin motion-reduce:animate-none"
-          aria-hidden
-        />
-        {job.total
-          ? t('review.progress', { percent: Math.round((job.done / job.total) * 100) })
-          : t('review.starting')}
-      </div>
-    );
-  }
+  const running = job.status === 'running';
+  const progress = running && (
+    <div className="flex items-center gap-2 text-[12px] text-nb-text-3" role="status">
+      <Loader2
+        size={13}
+        className="animate-spin motion-reduce:animate-none"
+        aria-hidden
+      />
+      {job.total
+        ? t('review.progress', { percent: Math.round((job.done / job.total) * 100) })
+        : t('review.starting')}
+      <GlassButton size="sm" className="ml-auto" onClick={() => job.cancel()}>
+        {t('ai.stopRun')}
+      </GlassButton>
+    </div>
+  );
+  if (running && !review?.proposals.length) return progress;
   if (!review) {
     return (
       <p className="text-[12px] text-[var(--nb-danger)]" role="alert">
@@ -94,6 +97,12 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
 
   return (
     <div className="flex flex-col gap-4 text-[12px]">
+      {progress}
+      {!running && review.read < review.windows && (
+        <p className="text-nb-text-2">
+          {t('review.cutShort', { read: review.read, total: review.windows })}
+        </p>
+      )}
       {review.unreadable > 0 && (
         <p className="text-nb-text-2">
           {t('review.unreadable', { count: review.unreadable, total: review.windows })}
@@ -104,9 +113,12 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
           {t('review.slidesUnread', { count: review.slidesUnread })}
         </p>
       )}
+      {job.refused > 0 && (
+        <p className="text-nb-text-2">{t('review.refused', { count: job.refused })}</p>
+      )}
       {!review.proposals.length && (
         <p className="text-nb-text-3">
-          {receipt || job.undone ? t('review.allDone') : t('review.empty')}
+          {receipt || job.undone || job.refused ? t('review.allDone') : t('review.empty')}
         </p>
       )}
 
@@ -178,17 +190,19 @@ export function ReviewPanel({ readOnly }: { readOnly: boolean }) {
         <GlassButton
           size="sm"
           variant="accent"
-          disabled={!accepted || job.busy}
+          disabled={!accepted || job.busy || running}
           onClick={() => void job.apply()}
         >
-          {job.busy
-            ? t('review.applying')
-            : accepted
-              ? t('review.apply', { count: accepted })
-              : t('review.applyNone')}
+          {running
+            ? t('review.applyAfter')
+            : job.busy
+              ? t('review.applying')
+              : accepted
+                ? t('review.apply', { count: accepted })
+                : t('review.applyNone')}
         </GlassButton>
       )}
-      <div className="flex justify-between">
+      <div className="flex justify-between" hidden={running}>
         <GlassButton
           size="sm"
           variant="ghost"
@@ -240,6 +254,7 @@ function ReviewRow({
       data-decision={decision}
     >
       <p>{text}</p>
+      <p className="nb-why">{t(`why.${proposal.kind}`)}</p>
       {proposal.kind === 'task' && (
         <p className="text-[11px] text-nb-text-3">
           {proposal.reading && `${t('review.reading')} · `}

@@ -33,7 +33,7 @@ test('lists related notes with their reason, and opens one', async ({ page }) =>
   const panel = page.getByRole('complementary', { name: 'Details' });
   await expect(panel.getByRole('heading', { name: 'Related notes' })).toBeVisible();
   const row = panel.getByRole('button', { name: /^Chemiosmosis/ });
-  await expect(row).toContainText('Biochemistry · Shares:');
+  await expect(row).toContainText('Biochemistry · Shares ');
   await expect(row).toContainText('thylakoid');
   await expect(panel.getByText('Reading list')).toHaveCount(0);
   if (process.env.NB_SHOTS) {

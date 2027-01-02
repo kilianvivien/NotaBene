@@ -35,6 +35,7 @@ import {
 } from 'react';
 import { Check, ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
+import { rowFocusLost } from './rowFocus';
 
 export interface ContextPoint {
   x: number;
@@ -101,6 +102,7 @@ interface ParentMenu {
   back(): void;
   cancelHover(): void;
   closeAfterBlink(): void;
+  giveBackFocus(): void;
 }
 const TYPE_SELECT_RESET_MS = 700;
 
@@ -223,6 +225,13 @@ export function ContextMenu({
     dismissal.current = setTimeout(() => latest.current.onClose(), BLINK_MS);
   }, []);
 
+  const opener = useRef<HTMLElement | null>(null);
+  const giveBackFocus = useCallback(() => {
+    if (latest.current.parent) return latest.current.parent.giveBackFocus();
+    if (tree.current?.contains(document.activeElement) && opener.current?.isConnected)
+      opener.current.focus({ preventScroll: true });
+  }, []);
+
   const choose = useCallback(
     (row: Row, keyboard = false) => {
       cancelHover();
@@ -232,6 +241,9 @@ export function ContextMenu({
         return;
       }
       setBranch(null);
+      // A dialog the action opens returns focus to whatever had it: that must
+      // be the row, not a menu about to go.
+      giveBackFocus();
       // Run first: clipboard access needs the user's gesture, which a timer
       // would outlive. The blink is only the acknowledgement.
       row.item.onSelect();
@@ -239,23 +251,24 @@ export function ContextMenu({
       setBlinking(row.item.id);
       closeAfterBlink();
     },
-    [cancelHover, openBranch, closeAfterBlink],
+    [cancelHover, openBranch, closeAfterBlink, giveBackFocus],
   );
 
   useEffect(() => {
     const element = panel.current;
-    const opener =
+    const from =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    opener.current = from;
     if (openedByKeyboard) element?.focus({ preventScroll: true });
     return () => {
       // Hand focus back only if the menu still holds it — an item that opened
       // a dialog has already moved it somewhere that should keep it.
       const current = document.activeElement;
-      if (
-        (current === document.body || element?.contains(current)) &&
-        opener?.isConnected
-      )
-        opener.focus({ preventScroll: true });
+      if (current !== document.body && !element?.contains(current)) return;
+      if (from?.isConnected) from.focus({ preventScroll: true });
+      // The row went with the action. By the next task the menu is gone too,
+      // and its list can hand focus to the row that took its place.
+      else setTimeout(rowFocusLost);
     };
   }, [openedByKeyboard]);
 
@@ -662,6 +675,7 @@ export function ContextMenu({
             left: branch.left,
             cancelHover,
             closeAfterBlink,
+            giveBackFocus,
             back: () => {
               cancelHover();
               setBranch(null);

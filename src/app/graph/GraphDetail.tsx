@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAiStage } from '@/app/ai/useAiStage';
 import { aiErrorMessage } from '@/app/ai/aiErrorMessage';
 import {
   acceptSuggestedLinkCommand,
@@ -168,6 +169,7 @@ export function GraphDetail({
   const [summary, setSummary] = useState('');
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState('');
+  const [stageLabel, watchStage] = useAiStage();
   const summaryRun = useRef<AbortController | null>(null);
 
   // A summary belongs to the note it was written about: leaving the note
@@ -183,6 +185,7 @@ export function GraphDetail({
     summaryRun.current?.abort();
     const run = new AbortController();
     summaryRun.current = run;
+    watchStage(run.signal);
     setSummary('');
     setSummaryError('');
     setSummarizing(true);
@@ -307,10 +310,10 @@ export function GraphDetail({
                   <span className="nb-graph-detail-note-text">
                     <span>{other.title}</span>
                     {meaningRow && (
-                      <small>
+                      <small className="nb-why">
                         {shared && shared.length > 0
-                          ? t('graph.meaning.shares', { terms: shared.join(', ') })
-                          : t('graph.meaning.reason')}
+                          ? t('why.shares', { terms: shared.join(', ') })
+                          : t('why.meaning')}
                       </small>
                     )}
                   </span>
@@ -431,7 +434,7 @@ export function GraphDetail({
               <>
                 {(summary || summarizing) && (
                   <p className="nb-graph-detail-summary" aria-live="polite">
-                    {summary || t('graph.detail.summarizing')}
+                    {summary || stageLabel}
                   </p>
                 )}
                 {summaryError && (
@@ -449,7 +452,7 @@ export function GraphDetail({
                       }}
                     >
                       <Loader2 size={12} className="animate-spin" />
-                      {t('ai.cancel')}
+                      {t('ai.stopRun')}
                     </button>
                   ) : (
                     <button

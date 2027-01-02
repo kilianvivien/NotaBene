@@ -122,6 +122,45 @@ export function deriveTitle(doc: NoteDoc, fallback: string): string {
   return fallback;
 }
 
+/** One block's share of the count, and whether its text touches what stands
+ * beside it: an image's caption runs into the paragraph after it. */
+interface BlockWords {
+  words: number;
+  /** `null` when the block holds no text at all. */
+  open: boolean | null;
+  close: boolean;
+}
+
+/** Blocks are replaced, never changed in place, so a count holds for as long
+ * as its block exists. */
+const counted = new WeakMap<DocNode, BlockWords>();
+
+/** `docStats(doc).words`, for a count shown while the student types: only the
+ * block being written is read again, however long the note is. */
+export function docWords(doc: NoteDoc): number {
+  let words = 0;
+  let touching = false;
+  for (const node of doc.content) {
+    let block = counted.get(node);
+    if (!block) {
+      const out: string[] = [];
+      walk(node, out);
+      const text = out.join('');
+      block = {
+        words: text.split(/\s+/).filter(Boolean).length,
+        open: text ? /^\S/.test(text) : null,
+        close: /\S$/.test(text),
+      };
+      counted.set(node, block);
+    }
+    words += block.words;
+    if (touching && block.open) words -= 1;
+    // A block with no text at all leaves its neighbours side by side.
+    if (block.open !== null) touching = block.close;
+  }
+  return words;
+}
+
 export interface DocStats {
   words: number;
   characters: number;

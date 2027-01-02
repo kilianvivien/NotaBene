@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   asr,
   asrRegistry,
+  documentImporter,
   library,
   type AsrEngine,
   type AsrEngineCapabilities,
@@ -30,6 +31,7 @@ const JOB: AsrJob = {
 const HOSTED: AsrEngineCapabilities = {
   local: false,
   window: { seconds: 600, overlapSeconds: 3 },
+  parallel: 1,
   wordTimestamps: false,
   confidences: false,
   languageHint: false,
@@ -172,6 +174,93 @@ describe('transcribeAttachmentCommand', () => {
     expect((await library.queryNotes({ scope: 'live' })).length).toBe(1);
   });
 
+  const windows = (count: number): AsrJob => ({
+    jobId: 'job',
+    durationMs: count * 600_000,
+    windows: Array.from({ length: count }, (_, index) => ({
+      index,
+      startMs: index * 600_000,
+      endMs: (index + 1) * 600_000,
+    })),
+  });
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('sends a hosted engine three windows at once and keeps the lecture in order', async () => {
+    const { input } = await lecture();
+    vi.spyOn(asr, 'prepare').mockResolvedValue(windows(5));
+    let open = 0;
+    let most = 0;
+    vi.spyOn(asrRegistry, 'resolveConfiguredEngine').mockResolvedValue(
+      fakeEngine(
+        async (_job, { index }) => {
+          most = Math.max(most, ++open);
+          await wait(index === 0 ? 20 : 2); // The first answers last.
+          open -= 1;
+          return sentence(`Partie ${index}.`, 10);
+        },
+        { ...HOSTED, parallel: 3 },
+      ),
+    );
+    const progress: number[] = [];
+    const result = await transcribeAttachmentCommand(input, {
+      onProgress: ({ stage, done }) => {
+        if (stage === 'transcribing') progress.push(done);
+      },
+    });
+    expect(most).toBe(3);
+    expect(progress).toEqual([0, 1, 2, 3, 4, 5]);
+    const note = await library.getNote(result.ok ? result.value.noteId : '');
+    expect(note!.plainText.match(/Partie \d/g)).toEqual(
+      [0, 1, 2, 3, 4].map((index) => `Partie ${index}`),
+    );
+  });
+
+  it('waits its turn when the provider says too many at once', async () => {
+    const { input } = await lecture();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let refused = 0;
+      vi.spyOn(asrRegistry, 'resolveConfiguredEngine').mockResolvedValue(
+        fakeEngine(async (_job, { index }) => {
+          if (index === 1 && refused < 3) {
+            refused += 1;
+            throw new Error('ASR_API_ERROR: 429 Requests rate limit exceeded');
+          }
+          return sentence(`Partie ${index}.`, 10);
+        }),
+      );
+      const running = transcribeAttachmentCommand(input);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect((await running).ok).toBe(true);
+      expect(refused).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops the windows in flight when one fails for good, naming that one', async () => {
+    const { input } = await lecture();
+    vi.spyOn(asr, 'prepare').mockResolvedValue(windows(6));
+    const started = new Set<number>();
+    vi.spyOn(asrRegistry, 'resolveConfiguredEngine').mockResolvedValue(
+      fakeEngine(
+        async (_job, { index }, { signal }) => {
+          started.add(index);
+          if (index === 1) throw new Error('ASR_API_ERROR: 500 broken');
+          await new Promise((resolve) => signal!.addEventListener('abort', resolve));
+          throw new DOMException('cancelled', 'AbortError');
+        },
+        { ...HOSTED, parallel: 3 },
+      ),
+    );
+    const result = await transcribeAttachmentCommand(input);
+    expect(result).toMatchObject({
+      ok: false,
+      details: { asrCode: 'ASR_API_ERROR', window: { startMs: 600_000 } },
+    });
+    expect([...started]).toEqual([0, 1, 2]);
+  });
+
   it('stops between windows on cancel and writes nothing', async () => {
     const { input } = await lecture();
     const controller = new AbortController();
@@ -310,6 +399,56 @@ describe('the lecture vocabulary', () => {
     const text = (await library.getNote(input.noteId))!.plainText;
     expect(text).toContain('les thylakoïdes.');
     expect(text).not.toContain('thyloïdes');
+  });
+
+  it('takes the words of the slides this recording was typed beside', async () => {
+    const { input, attachment } = await lecture();
+    for (const id of ['deck', 'broken'])
+      await memoryLibraryAdapter.upsertAttachment({
+        ...attachment,
+        id,
+        assetId: id,
+        name: `${id}.pdf`,
+      });
+    const note = (await library.getNote(input.noteId))!;
+    const typed = (text: string, attachmentId: string, page: number, rec = 'rec-1') => ({
+      type: 'paragraph',
+      attrs: {
+        audioAnchor: { recordingId: rec, offsetMs: page * 1000 },
+        slideAnchor: { attachmentId, page },
+      },
+      content: [{ type: 'text', text }],
+    });
+    await memoryLibraryAdapter.upsertNote({
+      ...note,
+      doc: {
+        type: 'doc',
+        content: [
+          typed('a', 'deck', 2),
+          typed('b', 'broken', 1),
+          typed('c', 'deck', 9, 'another-recording'),
+        ],
+      },
+    });
+    const read = vi
+      .spyOn(documentImporter, 'pdfPageTexts')
+      .mockImplementation(async ({ assetId }) => {
+        if (assetId === 'broken') throw new Error('unreadable');
+        return new Map([[2, 'Le multiplicateur keynésien']]);
+      });
+    const hints: string[][] = [];
+    vi.spyOn(asrRegistry, 'resolveConfiguredEngine').mockResolvedValue(
+      fakeEngine(async (_job, _window, options) => {
+        hints.push(options.vocabulary);
+        return sentence('Bonjour.', 1);
+      }),
+    );
+    const result = await transcribeAttachmentCommand(input);
+    expect(hints[0]).toEqual(expect.arrayContaining(['multiplicateur', 'keynésien']));
+    expect(read.mock.calls.map(([, pages]) => [...pages!])).toEqual(
+      expect.arrayContaining([[2], [1]]),
+    );
+    expect(result.ok && result.value.slidesUnread).toBe(1);
   });
 
   it('is not used when the student turned course vocabulary off', async () => {

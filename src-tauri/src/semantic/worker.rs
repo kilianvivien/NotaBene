@@ -1,8 +1,8 @@
-//! One sequential pipe for background batches. Keep query inference separate
-//! so a search never queues behind a transcript. Killing the child unblocks
+//! One sequential pipe to a helper that stays open. Questions have a helper of
+//! their own, so a search never queues behind a transcript. Killing the child unblocks
 //! the I/O thread even if it is stuck writing a request.
 use super::Batch;
-use crate::asr::apple::helper_path;
+use serde::Serialize;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -22,9 +22,8 @@ impl Drop for Worker {
 }
 
 impl Worker {
-    fn start() -> Result<Self, String> {
-        let child = Command::new(helper_path()?)
-            .arg("embedding-worker")
+    fn start(mut command: Command) -> Result<Self, String> {
+        let child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -68,7 +67,7 @@ impl Worker {
         Ok(worker)
     }
 
-    fn request(&self, texts: &[&str]) -> Result<Batch, String> {
+    fn request<T: Serialize>(&self, texts: &[T], patience: Duration) -> Result<Batch, String> {
         let mut bytes = serde_json::to_vec(texts).map_err(|e| e.to_string())?;
         bytes.push(b'\n');
         self.send
@@ -76,7 +75,7 @@ impl Worker {
             .map_err(|_| "embedding worker stopped")?;
         let batch = self
             .receive
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(patience)
             .map_err(|_| "embedding worker unavailable")?;
         if batch.vectors.len() != texts.len() || batch.model.len() > 128 {
             return Err("invalid embedding batch".into());
@@ -85,17 +84,39 @@ impl Worker {
     }
 }
 
-#[derive(Default)]
-pub(super) struct Indexer(Option<Worker>);
+/// A helper that is started when it is first asked something.
+pub(super) struct Indexer {
+    worker: Option<Worker>,
+    command: fn() -> Result<Command, String>,
+    patience: Duration,
+}
 
 impl Indexer {
-    pub(super) fn embed(&mut self, texts: &[&str]) -> Result<Batch, String> {
-        if self.0.is_none() {
-            self.0 = Some(Worker::start()?);
+    pub(super) const fn new(command: fn() -> Result<Command, String>, patience: Duration) -> Self {
+        Self {
+            worker: None,
+            command,
+            patience,
         }
-        let result = self.0.as_ref().unwrap().request(texts);
+    }
+
+    /// End the process, which gives back the memory its models take.
+    pub(super) fn release(&mut self) {
+        self.worker = None;
+    }
+
+    pub(super) fn is_open(&self) -> bool {
+        self.worker.is_some()
+    }
+
+    pub(super) fn embed<T: Serialize>(&mut self, texts: &[T]) -> Result<Batch, String> {
+        if self.worker.is_none() {
+            self.worker = Some(Worker::start((self.command)()?)?);
+        }
+        let worker = self.worker.as_ref().unwrap();
+        let result = worker.request(texts, self.patience);
         if result.is_err() {
-            self.0 = None;
+            self.worker = None;
         }
         result
     }
@@ -104,19 +125,21 @@ impl Indexer {
 #[test]
 #[cfg(target_os = "macos")]
 fn reuses_the_helper_and_discards_a_broken_pipe() {
-    let mut indexer = Indexer::default();
-    let first = indexer.embed(&[]).unwrap();
-    let worker = indexer.0.as_ref().unwrap().child.id();
+    let mut indexer = super::apple_indexer();
+    let first = indexer.embed::<&str>(&[]).unwrap();
+    let worker = indexer.worker.as_ref().unwrap().child.id();
     let second = indexer
-        .embed(&["A brief study of the history of language."])
+        .embed(&[super::Passage::of(
+            "A brief study of the history of language.",
+        )])
         .unwrap();
     assert_eq!(first.model, second.model);
     assert_eq!(second.vectors.len(), 1);
-    let child = &mut indexer.0.as_mut().unwrap().child;
+    let child = &mut indexer.worker.as_mut().unwrap().child;
     assert_eq!(worker, child.id());
     child.kill().unwrap();
     child.wait().unwrap();
-    assert!(indexer.embed(&[]).is_err());
-    assert!(indexer.0.is_none());
-    assert_eq!(indexer.embed(&[]).unwrap().model, first.model);
+    assert!(indexer.embed::<&str>(&[]).is_err());
+    assert!(indexer.worker.is_none());
+    assert_eq!(indexer.embed::<&str>(&[]).unwrap().model, first.model);
 }

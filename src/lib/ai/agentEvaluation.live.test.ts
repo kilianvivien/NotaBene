@@ -23,6 +23,7 @@
  *   native calls exist, to compare the two
  * - NOTABENE_AGENT_EVAL_CASES — comma-separated ids; an unknown id is an error
  * - NOTABENE_AGENT_EVAL_SKILLS=1 — compare fixed plans with typed procedures.
+ *   NOTABENE_AGENT_EVAL_CASES then picks among those six.
  * - NOTABENE_AGENT_EVAL_MAX_TOKENS — stop at this many tokens in all. Each
  *   case runs with what is left as its own ceiling, so a case stops itself
  *   mid-way, and no case starts once it is spent
@@ -65,20 +66,15 @@ const trace = Boolean(process.env.NOTABENE_AGENT_EVAL_TRACE);
 const cap = process.env.NOTABENE_AGENT_EVAL_MAX_TOKENS
   ? Number(process.env.NOTABENE_AGENT_EVAL_MAX_TOKENS)
   : undefined;
-// Do not accidentally turn a filtered evaluation into six paid calls.
 const compareSkills = process.env.NOTABENE_AGENT_EVAL_SKILLS === '1';
-if (compareSkills && process.env.NOTABENE_AGENT_EVAL_CASES)
-  throw new Error('Choose skills or individual cases');
-const cases =
-  providerId && compareSkills
-    ? skillComparisonCases()
-    : providerId
-      ? selectAgentCases(
-          process.env.NOTABENE_AGENT_EVAL_CASES?.split(',')
-            .map((id) => id.trim())
-            .filter(Boolean),
-        )
-      : [];
+const cases = providerId
+  ? selectAgentCases(
+      process.env.NOTABENE_AGENT_EVAL_CASES?.split(',')
+        .map((id) => id.trim())
+        .filter(Boolean),
+      compareSkills ? skillComparisonCases() : undefined,
+    )
+  : [];
 const results: AgentCaseResult[] = [];
 let spent = 0;
 

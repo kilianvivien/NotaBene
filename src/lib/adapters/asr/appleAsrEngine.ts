@@ -26,6 +26,7 @@ export const APPLE_LOCALES: Record<AsrLanguage, string> = {
 const CAPABILITIES: AsrEngineCapabilities = {
   local: true,
   window: { seconds: 300, overlapSeconds: 3 },
+  parallel: 1,
   wordTimestamps: true,
   confidences: true,
   languageHint: true,

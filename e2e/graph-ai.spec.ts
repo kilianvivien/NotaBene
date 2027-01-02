@@ -314,7 +314,7 @@ test('cancels link suggestions and lets the student try again', async ({ page })
   await page.getByRole('button', { name: 'Graph', exact: true }).click();
   const graph = page.getByRole('dialog', { name: 'Graph' });
   await graph.getByRole('button', { name: 'Suggest links', exact: true }).click();
-  await graph.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await graph.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(
     graph.getByRole('button', { name: 'Suggest links', exact: true }),
   ).toBeEnabled();
@@ -328,7 +328,7 @@ test('cancels a quick summary and enables another run', async ({ page }) => {
   await seedUnlinkedNotes(page);
   const { detail } = await openGraphOn(page, 'Cyclone debrief');
   await detail.getByRole('button', { name: 'Quick summary' }).click();
-  await detail.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await detail.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(detail.getByRole('button', { name: 'Quick summary' })).toBeEnabled();
 });
 

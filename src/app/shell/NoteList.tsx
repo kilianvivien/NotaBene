@@ -1,9 +1,17 @@
 import { matchReason } from './matchReason';
+import { SearchReading } from './SearchReading';
+import { applyCorrections } from '@/lib/search/semantic';
 import { watchSearchPaint } from '@/lib/perf';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { GlassSelect, StateMessage, type ContextPoint } from '@/components/glass';
+import {
+  GlassButton,
+  GlassSelect,
+  StateMessage,
+  useRowFocus,
+  type ContextPoint,
+} from '@/components/glass';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { selectionFor, useUiStore } from '@/lib/state/uiStore';
 import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
@@ -28,6 +36,7 @@ function formatDate(iso: string, locale: string): string {
 export function NoteList() {
   const { t, i18n } = useTranslation();
   const notes = useLibraryStore((state) => state.notes);
+  const loading = useLibraryStore((state) => state.loading);
   const totalNotes = useLibraryStore((state) => state.totalNotes);
   const refreshNotes = useLibraryStore((state) => state.refreshNotes);
   const appendNotes = useLibraryStore((state) => state.appendNotes);
@@ -69,6 +78,7 @@ export function NoteList() {
    * being re-queried, re-sorted, or paged. */
   const rangeAnchor = useRef<string | null>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
+  const rowFocus = useRowFocus(scrollArea, 'data-note-id');
   const sentinel = useRef<HTMLLIElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -117,6 +127,16 @@ export function NoteList() {
   }, [notes, scrollTop, viewportHeight]);
 
   const lastQuery = useLibraryStore((state) => state.lastQuery);
+  const corrections = useLibraryStore((state) => state.searchCorrections);
+  const setSearchQuery = useUiStore((state) => state.setSearchQuery);
+  const corrected =
+    view.kind === 'search' ? applyCorrections(view.query, corrections) : null;
+  const suggestion =
+    view.kind === 'search' && corrected !== view.query ? corrected : null;
+  // Only the corrected words: a whole question does not fit the column.
+  const suggestionLabel = t('search.didYouMean', {
+    query: corrections.map(({ to }) => to).join(' '),
+  });
   useLayoutEffect(() => {
     if (view.kind === 'search') return watchSearchPaint(view, lastQuery);
   }, [view, lastQuery]);
@@ -238,16 +258,37 @@ export function NoteList() {
 
       <SelectionBar />
 
-      {!hasNotes ? (
+      {suggestion && hasNotes && (
+        <div className="px-3 pb-1">
+          <GlassButton
+            size="sm"
+            variant="ghost"
+            onClick={() => setSearchQuery(suggestion)}
+          >
+            {suggestionLabel}
+          </GlassButton>
+        </div>
+      )}
+
+      {!hasNotes && loading ? null : !hasNotes ? (
         <StateMessage
           state="empty"
           fill
-          message={t('noteList.empty')}
-          hint={t('noteList.emptyHint')}
+          message={t(view.kind === 'search' ? 'search.noResults' : 'noteList.empty')}
+          hint={view.kind === 'search' ? undefined : t('noteList.emptyHint')}
+          action={
+            suggestion
+              ? {
+                  label: suggestionLabel,
+                  run: () => setSearchQuery(suggestion),
+                }
+              : undefined
+          }
         />
       ) : (
         <div
           ref={scrollArea}
+          {...rowFocus}
           // `pt-1`: a row's highlight is a filled rounded rectangle, and butted
           // straight against the divider above it, it reads as part of the
           // chrome rather than as a row. The gap belongs to the scroll area so
@@ -421,6 +462,7 @@ export function NoteList() {
           </ul>
         </div>
       )}
+      {view.kind === 'search' && lastQuery.text && <SearchReading />}
       {contextMenu && (
         <NoteContextMenu
           key={contextMenu.note.id}

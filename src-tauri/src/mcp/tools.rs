@@ -12,6 +12,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use notabene_core::agent;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, InitializeResult, ServerCapabilities};
 use rmcp::service::{RequestContext, RoleServer};
@@ -636,13 +637,8 @@ pub struct NotaBeneMcpServer {
     bridge: Arc<McpBridge>,
     reader: super::native::Reader,
     can_write: bool,
-}
-
-fn client_of(ctx: &RequestContext<RoleServer>) -> Option<ClientInfo> {
-    ctx.peer.peer_info().map(|info| ClientInfo {
-        name: info.client_info.name.clone(),
-        version: Some(info.client_info.version.clone()),
-    })
+    /// Set for a call of the student's own agent: what to call it, and its turn.
+    chat: Option<ClientInfo>,
 }
 
 fn timeout_error() -> Value {
@@ -654,6 +650,29 @@ fn timeout_error() -> Value {
 }
 
 impl NotaBeneMcpServer {
+    fn client_of(&self, ctx: &RequestContext<RoleServer>) -> Option<ClientInfo> {
+        self.chat.clone().or_else(|| {
+            ctx.peer.peer_info().map(|info| ClientInfo {
+                name: info.client_info.name.clone(),
+                version: Some(info.client_info.version.clone()),
+                run_id: None,
+            })
+        })
+    }
+
+    /// The same server, for one call in a turn of a chat.
+    pub(crate) fn in_turn(&self, engine: &str, run_id: String) -> Self {
+        let chat = ClientInfo {
+            name: engine.into(),
+            version: None,
+            run_id: Some(run_id),
+        };
+        Self {
+            chat: Some(chat),
+            ..self.clone()
+        }
+    }
+
     async fn study_native(
         &self,
         study: super::native::Study,
@@ -679,7 +698,7 @@ impl NotaBeneMcpServer {
                     .run(
                         self.reader.store.clone(),
                         &self.bridge,
-                        client_of(&ctx),
+                        self.client_of(&ctx),
                         args,
                         timeout,
                     )
@@ -695,7 +714,7 @@ impl NotaBeneMcpServer {
             }
         });
         self.bridge
-            .report_native(method, client_of(&ctx), target, &result);
+            .report_native(method, self.client_of(&ctx), target, &result);
         to_tool_result(result.map_err(BridgeCallError::Tool))
     }
 
@@ -716,7 +735,8 @@ impl NotaBeneMcpServer {
         let arguments = write.arguments()?;
         let target = super::native::request_target(&arguments);
         let timeout = write.timeout();
-        let running = write.run_leased(self.reader.store.clone(), self.bridge.lease());
+        let run_id = self.chat.as_ref().and_then(|chat| chat.run_id.clone());
+        let running = write.commit(self.reader.store.clone(), self.bridge.lease(), run_id);
         let result = match tokio::time::timeout(timeout, running).await {
             Ok(Some(result)) => result,
             // The editor holds this note's text: the window applies the edit
@@ -724,7 +744,7 @@ impl NotaBeneMcpServer {
             Ok(None) => {
                 let forwarded = self
                     .bridge
-                    .call(method, arguments, client_of(&ctx), WRITE_TIMEOUT)
+                    .call(method, arguments, self.client_of(&ctx), WRITE_TIMEOUT)
                     .await;
                 return to_tool_result(forwarded.map_err(|error| match error {
                     BridgeCallError::Timeout => BridgeCallError::Tool(json!({
@@ -742,7 +762,7 @@ impl NotaBeneMcpServer {
             })),
         };
         self.bridge
-            .report_native(method, client_of(&ctx), target, &result);
+            .report_native(method, self.client_of(&ctx), target, &result);
         to_tool_result(result.map_err(BridgeCallError::Tool))
     }
 
@@ -763,20 +783,29 @@ impl NotaBeneMcpServer {
                 }))
             });
         self.bridge
-            .report_read(method, client_of(&ctx), note_id, &result);
+            .report_read(method, self.client_of(&ctx), note_id, &result);
         to_tool_result(result.map_err(BridgeCallError::Tool))
     }
 }
 
 /// Tool outcome → client-visible tool result.
-fn to_tool_result(outcome: Result<Value, BridgeCallError>) -> Result<CallToolResult, ErrorData> {
+pub(crate) fn to_tool_result(
+    outcome: Result<Value, BridgeCallError>,
+) -> Result<CallToolResult, ErrorData> {
     match outcome {
         Ok(value) => Ok(CallToolResult::success(vec![ContentBlock::text(
             value.to_string(),
         )])),
-        Err(BridgeCallError::Tool(payload)) => Ok(CallToolResult::error(vec![ContentBlock::text(
-            json!({ "error": payload }).to_string(),
-        )])),
+        Err(BridgeCallError::Tool(mut payload)) => {
+            let said = |key: &str| payload[key].as_str().unwrap_or_default();
+            let next = agent::advice(said("code"), said("message"), &payload["details"]);
+            if let (Some(next), Some(error)) = (next, payload.as_object_mut()) {
+                error.insert("next".into(), next.into());
+            }
+            Ok(CallToolResult::error(vec![ContentBlock::text(
+                json!({ "error": payload }).to_string(),
+            )]))
+        }
         Err(BridgeCallError::Timeout) => Ok(CallToolResult::error(vec![ContentBlock::text(
             json!({ "error": timeout_error() }).to_string(),
         )])),
@@ -803,6 +832,7 @@ impl NotaBeneMcpServer {
             bridge,
             reader,
             can_write,
+            chat: None,
         }
     }
 
@@ -837,12 +867,17 @@ impl NotaBeneMcpServer {
                 &self.bridge.app_version(),
             ));
             self.bridge
-                .report_read("get_app_state", client_of(&ctx), None, &result);
+                .report_read("get_app_state", self.client_of(&ctx), None, &result);
             return to_tool_result(result.map_err(BridgeCallError::Tool));
         }
         to_tool_result(
             self.bridge
-                .call("get_app_state", Value::Null, client_of(&ctx), READ_TIMEOUT)
+                .call(
+                    "get_app_state",
+                    Value::Null,
+                    self.client_of(&ctx),
+                    READ_TIMEOUT,
+                )
                 .await,
         )
     }
@@ -1177,7 +1212,7 @@ impl NotaBeneMcpServer {
 
     #[tool(
         name = "notabene_find_related",
-        description = "The notes related to one note, each with its reason: links_to and linked_from (wiki links), mentions and mentioned_by (the title named without a link), shares_terms (with the shared terms) or linked_via (with the note both are linked with). Archived, trashed and transcript notes are left out of the term matches. Read-only; no model is called."
+        description = "The notes related to one note, each with its reason: links_to and linked_from (wiki links), mentions and mentioned_by (the title named without a link), shares_terms (with the shared terms), close_in_meaning (by the local index) or linked_via (with the note both are linked with). Archived, trashed and transcript notes are left out of the term matches. Read-only; no model is called."
     )]
     pub async fn find_related(
         &self,
@@ -1253,7 +1288,9 @@ impl NotaBeneMcpServer {
             return refusal;
         }
         let args = to_args(&params)?;
-        let app = self.bridge.app.clone();
+        let Some(app) = self.bridge.app.clone() else {
+            return Err(ErrorData::internal_error("no window", None));
+        };
         let store = self.reader.store.clone();
         let running =
             tokio::task::spawn_blocking(move || super::native::exports::run(app, store, params));
@@ -1261,7 +1298,7 @@ impl NotaBeneMcpServer {
             Ok(Ok(Ok(None))) => {
                 return to_tool_result(
                     self.bridge
-                        .call("export_notes", args, client_of(&ctx), WRITE_TIMEOUT)
+                        .call("export_notes", args, self.client_of(&ctx), WRITE_TIMEOUT)
                         .await,
                 )
             }
@@ -1273,7 +1310,7 @@ impl NotaBeneMcpServer {
         };
         self.bridge.report_native(
             "export_notes",
-            client_of(&ctx),
+            self.client_of(&ctx),
             super::native::request_target(&args),
             &result,
         );
@@ -1329,5 +1366,26 @@ impl ServerHandler for NotaBeneMcpServer {
                 .into(),
         );
         info
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_says_what_to_do_next() {
+        let text = |payload| {
+            let result = to_tool_result(Err(BridgeCallError::Tool(payload))).unwrap();
+            let said = result.content[0].as_text().unwrap().text.clone();
+            serde_json::from_str::<Value>(&said).unwrap()
+        };
+        let missing = text(json!({"code":"not_found","message":"no note Lab safety"}));
+        assert!(missing["error"]["next"]
+            .as_str()
+            .unwrap()
+            .contains("search_notes"));
+        let plain = json!({"code":"invalid_input","message":"fileName is required"});
+        assert_eq!(text(plain.clone())["error"], plain);
     }
 }

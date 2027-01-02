@@ -26,4 +26,16 @@ describe('AiRichText', () => {
     expect(html).not.toContain('<a');
     expect(html).not.toContain('javascript:');
   });
+
+  it('says where links lead, and unfolds toggles, in what has to be approved', () => {
+    const markdown =
+      '[the syllabus](https://elsewhere.example/?q=1) https://plain.example/\n\n> [!TOGGLE More]\n> Hidden words';
+    const whole = renderToStaticMarkup(<AiRichText whole markdown={markdown} />);
+    expect(whole).toContain('(https://elsewhere.example/?q=1)');
+    expect(whole).toContain('<details open');
+    expect(whole.match(/plain\.example\/\)/)).toBeNull();
+    expect(renderToStaticMarkup(<AiRichText markdown={markdown} />)).not.toContain(
+      '(https://elsewhere',
+    );
+  });
 });

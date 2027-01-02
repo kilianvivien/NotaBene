@@ -1,4 +1,3 @@
-import { syncLibrary } from '@/lib/state/libraryChanges';
 /**
  * The agent half of the inspector's AI tab.
  *
@@ -15,11 +14,9 @@ import { syncLibrary } from '@/lib/state/libraryChanges';
  * Nothing here talks in tool names or JSON — see `agentLanguage.ts` for why the
  * audit record and the sentence a student reads are not the same string.
  */
-import { CornerDownRight, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GlassPopupButton } from '@/components/glass';
-import type { AskScope } from '@/lib/ai';
 import type { AgentSkillId } from '@/lib/ai/agentSkills';
 import {
   applyAgentChangesetCommand,
@@ -29,44 +26,49 @@ import {
   runAgentCommand,
   undoAgentRunCommand,
 } from '@/lib/commands';
-import type { AgentRunRecord, AgentScope } from '@/lib/schema';
+import type { AgentRunRecord } from '@/lib/schema';
+import { platformRuntime } from '@/lib/platform/runtime';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
-
+import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { cn } from '@/lib/utils/cn';
 import { aiErrorMessage } from './aiErrorMessage';
 import { useWebSearch } from './useWebSearch';
-import { AiComposer, AiModeTabs, Eyebrow, PanelIntro, WaitingLine } from './AiPanelParts';
-import { SkillCards, SkillSetup, type SkillStart } from './AgentSkills';
+import { AiComposer, AiModeTabs, WaitingLine } from './AiPanelParts';
+import { SkillSetup, type SkillStart } from './AgentSkills';
+import { AgentStart } from './AgentStart';
 import { agentErrorText } from './agentLanguage';
-import { SCOPE_ICONS } from './scopeIcons';
 import { useAiAvailability } from './useAiAvailability';
+import { useAgentScope } from './useAgentScope';
 import { RunView, RunActions } from './AgentRunView';
 
-/** What is worth offering, per view. A student looking at their to-do list is
- * not there to file notes into courses, and an example of work they did not
- * come to do reads as a feature that does not know where it is. The skills
- * (plan §5 item 6) took the place of the typed "tidy" starter. */
-const SKILLS = ['afterLecture', 'prepareExam', 'tidyCourse'] as const;
-const TASK_SKILLS = ['prepareExam'] as const;
-const SUGGESTIONS = ['recap', 'tag'] as const;
-const TASK_SUGGESTIONS = ['plan', 'catchUp', 'fromNotes'] as const;
+/** The student's own agent (plan §2.1). Loaded only when it is the one
+ * chosen: until then none of its code runs. */
+const OwnAgentPanel = lazy(() => import('./OwnAgentPanel'));
 
-export function AgentPanel({
-  noteId,
+interface AgentPanelProps {
+  noteId: string | null;
   /** Set where Ask is not an option — the Tasks view has no open note, so the
    * AI tab there *is* the agent and a switch out of it leads nowhere. */
-  agentOnly = false,
-}: {
-  noteId: string | null;
   agentOnly?: boolean;
-}) {
+}
+
+/** Agent mode, with whichever agent the student chose in Settings. */
+export function AgentPanel(props: AgentPanelProps) {
+  const engine = useSettingsStore((state) => state.settings.agentEngine);
+  if (engine === 'notabene' || !platformRuntime.capabilities.mcpServer)
+    return <NotaBeneAgentPanel {...props} />;
+  return (
+    <Suspense fallback={null}>
+      <OwnAgentPanel key={engine} engine={engine} {...props} />
+    </Suspense>
+  );
+}
+
+function NotaBeneAgentPanel({ noteId, agentOnly = false }: AgentPanelProps) {
   const { t } = useTranslation();
   const note = useEditorStore((state) => state.note);
-  const selection = useUiStore((state) => state.multiSelection);
-  const scope = useAiStore((state) => state.askScope);
   const setScope = useAiStore((state) => state.setAskScope);
   const setAgentMode = useAiStore((state) => state.setAgentMode);
   const busy = useAiStore((state) => state.running) === 'agent';
@@ -103,24 +105,14 @@ export function AgentPanel({
   const running = busy && run?.status === 'running';
 
   const courseId = note?.courseId ?? null;
-  const selected = selection.length > 1 ? selection : null;
-
-  /**
-   * What the run will *actually* be scoped to.
-   *
-   * The scope control is shared with Ask, where "this note" always means
-   * something because Ask cannot open without a note. The agent can — the
-   * shortcut works from an empty editor — and a popup reading "This note" over
-   * a run the executor would widen to the whole library is the one lie this
-   * surface must not tell. Both the control and the plan request read this.
-   */
-  // `linked` is Ask's alone — a reading scope. For a run that edits, it means
-  // the note it started from.
-  const asked: AskScope = scope === 'linked' ? 'note' : scope;
-  const effective: AskScope =
-    (asked === 'note' && !noteId && !selected) || (asked === 'course' && !courseId)
-      ? 'library'
-      : asked;
+  const { scope: runScope, control: scopeControl } = useAgentScope(noteId, {
+    disabled: busy,
+    onChange: (next) => {
+      if (next !== 'library') return;
+      setRequiredScope(null);
+      setError('');
+    },
+  });
 
   /**
    * Plan a new task, or continue one. A plan that needs no review — a small
@@ -138,7 +130,7 @@ export function AgentPanel({
       {
         instruction: asked,
         ...(web.consume() && { webSearch: true }),
-        scope: agentScope(effective, noteId, selected, courseId),
+        scope: runScope,
         followUpTo,
       },
       { signal },
@@ -221,9 +213,20 @@ export function AgentPanel({
     setError('');
     const response = await undoAgentRunCommand(run.id);
     setUndoing(false);
-    if (!response.ok) {
-      setError(agentErrorText(response.message) ?? t('agent.errorFallback'));
-    } else await syncLibrary('notes');
+    if (response.ok) return;
+    const refused = (
+      response.details as
+        { undo?: { why: 'changed' | 'noVersion'; notes: string[] } } | undefined
+    )?.undo;
+    setError(
+      refused
+        ? t(`agent.undoRefused.${refused.why}`, {
+            notes: refused.notes
+              .map((title) => title || t('noteList.untitled'))
+              .join(', '),
+          })
+        : (agentErrorText(response.message) ?? t('agent.errorFallback')),
+    );
   }
 
   async function applyChanges() {
@@ -260,42 +263,6 @@ export function AgentPanel({
     await useEditorStore.getState().openNote(touched.noteId);
     ui.setInspectorTab(touched.snapshotId ? 'versions' : 'info');
   }
-
-  // The scope belongs to the job being written, so it sits in the composer.
-  const scopeControl = (
-    <GlassPopupButton<AskScope>
-      label={t('agent.scope')}
-      value={effective}
-      onChange={(next) => {
-        setScope(next);
-        if (next === 'library') {
-          setRequiredScope(null);
-          setError('');
-        }
-      }}
-      disabled={running || planning}
-      icon={SCOPE_ICONS[effective]}
-      className="shrink"
-      options={[
-        {
-          value: 'note',
-          // "This note" widens to the bulk selection when there is one, the
-          // way every other action in the app already does.
-          label: selected
-            ? t('agent.scopeSelection', { count: selected.length })
-            : t('ai.askScopeNote'),
-          disabled: !noteId && !selected,
-        },
-        {
-          value: 'course',
-          label: t('ai.askScopeCourse'),
-          disabled: !courseId,
-          title: courseId ? undefined : t('ai.askScopeCourseDisabled'),
-        },
-        { value: 'library', label: t('ai.askScopeLibrary') },
-      ]}
-    />
-  );
 
   return (
     <div data-agent-panel className="flex min-h-0 flex-1 flex-col gap-2.5">
@@ -344,7 +311,7 @@ export function AgentPanel({
             onStart={(start) => void startSkill(start)}
           />
         ) : (
-          <EmptyState
+          <AgentStart
             disabled={!availability.available}
             taskContext={agentOnly}
             noteId={noteId}
@@ -442,86 +409,5 @@ function requiresLibrary(details: unknown): boolean {
     details !== null &&
     'requiredScope' in details &&
     details.requiredScope === 'library'
-  );
-}
-
-/** Which notes the run may touch. The three-way Ask scope maps onto the agent's
- * own scopes; a bulk selection takes over "this note" because that is what the
- * student has in front of them. */
-function agentScope(
-  scope: AskScope,
-  noteId: string | null,
-  selected: string[] | null,
-  courseId: string | null,
-): AgentScope {
-  if (scope === 'library') return { kind: 'library' };
-  if (scope === 'course' && courseId) return { kind: 'course', courseId };
-  const noteIds = selected ?? (noteId ? [noteId] : []);
-  return noteIds.length ? { kind: 'selection', noteIds } : { kind: 'library' };
-}
-
-function EmptyState({
-  disabled,
-  taskContext,
-  noteId,
-  onPickSkill,
-  onPick,
-}: {
-  disabled: boolean;
-  /** The Tasks view, where the work in front of the student is a deadline. */
-  taskContext: boolean;
-  noteId: string | null;
-  onPickSkill(skill: AgentSkillId): void;
-  onPick(instruction: string): void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col gap-3.5 px-0.5 pt-1">
-      <PanelIntro title={t('agent.emptyTitle')} />
-
-      <section>
-        <Eyebrow>{t('agent.skills.heading')}</Eyebrow>
-        <div className="mt-1.5">
-          <SkillCards
-            skills={taskContext ? TASK_SKILLS : SKILLS}
-            noteId={noteId}
-            disabled={disabled}
-            onPick={onPickSkill}
-          />
-        </div>
-      </section>
-
-      <section>
-        <Eyebrow>{t('agent.skills.orType')}</Eyebrow>
-        <ul className="mt-1 flex flex-col">
-          {(taskContext ? TASK_SUGGESTIONS : SUGGESTIONS).map((key) => {
-            const suggestion = t(`agent.suggestion_${key}`);
-            return (
-              <li key={key}>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onPick(suggestion)}
-                  className={cn(
-                    'flex w-full items-start gap-1.5 rounded-nb-xs px-1.5 py-1 text-left',
-                    'text-[11.5px] leading-snug text-nb-text-2',
-                    'transition-colors duration-[var(--nb-t-fast)]',
-                    'hover:bg-[var(--nb-hover)] hover:text-nb-text',
-                    'disabled:pointer-events-none disabled:opacity-50',
-                  )}
-                >
-                  <CornerDownRight
-                    size={11}
-                    aria-hidden
-                    className="mt-[2px] shrink-0 text-nb-text-3"
-                  />
-                  {suggestion}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    </div>
   );
 }

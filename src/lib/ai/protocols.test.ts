@@ -7,6 +7,7 @@ import {
   parseToolResponse,
   ProviderRefusalError,
   ProviderTruncationError,
+  readStreamUsage,
   readUsage,
 } from './protocols';
 import type { AiCall, ResolvedProvider } from './protocols';
@@ -549,6 +550,77 @@ describe('readUsage', () => {
 });
 
 /** A vision prompt must contain the image bytes, not just a caption or asset id. */
+describe('prompt caching', () => {
+  const body = (provider: ResolvedProvider, cacheKey?: string) =>
+    JSON.parse(
+      buildRequest({
+        ...{ provider, cacheKey, maxTokens: 256, temperature: 0 },
+        ...{ json: false, stream: false },
+        messages: [
+          { role: 'system', content: 'The guide, then the notes.' },
+          { role: 'user', content: 'hello' },
+        ],
+      }).body!,
+    );
+  const marked = { cache_control: { type: 'ephemeral' } };
+
+  it('asks each provider in its own documented way, and the others not at all', () => {
+    expect(body(resolved('mistral'), 'k').prompt_cache_key).toBe('k');
+    expect(body(resolved('openai'), 'k').prompt_cache_key).toBe('k');
+    expect(body(resolved('anthropic'), 'k').system).toEqual([
+      expect.objectContaining({ type: 'text', ...marked }),
+    ]);
+    const router = body(resolved('openrouter', 'anthropic/claude-sonnet-5.5'), 'k');
+    expect(router.prompt_cache_key).toBe('k');
+    expect(router.messages[0].content).toEqual([expect.objectContaining(marked)]);
+    for (const id of ['albert', 'ollama', 'lmstudio', 'custom', 'gemini'])
+      expect(JSON.stringify(body(resolved(id), 'k'))).not.toContain('cache');
+  });
+
+  it('changes nothing for a call that will not be repeated', () => {
+    for (const id of ['mistral', 'openai', 'anthropic', 'openrouter'])
+      expect(JSON.stringify(body(resolved(id)))).not.toContain('cache');
+  });
+
+  it('reads what was reused, and counts it in the input', () => {
+    expect(
+      readUsage({
+        usage: {
+          input_tokens: 10,
+          output_tokens: 5,
+          cache_read_input_tokens: 900,
+          cache_creation_input_tokens: 90,
+        },
+      }),
+    ).toEqual({ inputTokens: 1000, outputTokens: 5, cachedTokens: 900 });
+    expect(
+      readUsage({
+        usage: {
+          prompt_tokens: 1013,
+          completion_tokens: 30,
+          prompt_tokens_details: { cached_tokens: 1008 },
+        },
+      }),
+    ).toEqual({ inputTokens: 1013, outputTokens: 30, cachedTokens: 1008 });
+  });
+
+  it('reads the usage of a stream', () => {
+    const frames = [
+      {
+        type: 'message_start',
+        message: { usage: { input_tokens: 7, output_tokens: 1 } },
+      },
+      { type: 'content_block_delta', delta: { text: 'a "usage" of words' } },
+      { type: 'message_delta', usage: { output_tokens: 42 } },
+    ].map((frame) => JSON.stringify(frame));
+    const read = frames.reduce<ReturnType<typeof readStreamUsage>>(
+      (before, frame) => readStreamUsage(frame, before),
+      undefined,
+    );
+    expect(read).toEqual({ inputTokens: 7, outputTokens: 42 });
+  });
+});
+
 describe('vision transport', () => {
   const image = { mimeType: 'image/png' as const, data: 'aW1hZ2U=' };
   function visionBody(id: string, responses = false) {

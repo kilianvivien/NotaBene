@@ -23,6 +23,7 @@
  *   into it and Tab stays there; otherwise a keystroke meant for the graph
  *   lands in the note still focused underneath.
  */
+import { refusePair } from '@/lib/refusals/refusals';
 import {
   CalendarRange,
   FilterX,
@@ -45,6 +46,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useAiStage } from '@/app/ai/useAiStage';
 import {
   ContextMenu,
   type ContextMenuEntry,
@@ -81,6 +83,7 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
+import { platformRuntime } from '@/lib/platform/runtime';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { GraphDetail, type DetailNote } from './GraphDetail';
 import { GraphSuggestions, type SuggestionRow } from './GraphSuggestions';
@@ -697,11 +700,13 @@ export function GraphView() {
     links: LinkSuggestion[];
     considered: number;
     total: number;
+    refused: number;
   } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestBusy, setSuggestBusy] = useState<string | null>(null);
   const [suggestError, setSuggestError] = useState('');
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [stageLabel, watchStage] = useAiStage();
   const suggestRun = useRef<AbortController | null>(null);
   useEffect(() => () => suggestRun.current?.abort(), []);
 
@@ -709,6 +714,7 @@ export function GraphView() {
     suggestRun.current?.abort();
     const run = new AbortController();
     suggestRun.current = run;
+    watchStage(run.signal);
     setSuggesting(true);
     setSuggestError('');
     const result = await suggestLinksCommand({ signal: run.signal }, filters);
@@ -722,7 +728,13 @@ export function GraphView() {
       links: result.value.suggestions,
       considered: result.value.considered,
       total: result.value.total,
+      refused: result.value.refused,
     });
+  }
+
+  function ignoreSuggestion(link: LinkSuggestion) {
+    refusePair('link', link.sourceId, link.targetId);
+    dropSuggestion(link);
   }
 
   const dropSuggestion = (link: LinkSuggestion) =>
@@ -819,7 +831,9 @@ export function GraphView() {
   // selection as its input.
   const canSynthesize = useAiAvailability('synthesis').available;
   const canAsk = useAiAvailability('ask').available;
-  const canRunAgent = useAiAvailability('agent').available;
+  const ownAgent = useSettingsStore((state) => state.settings.agentEngine !== 'notabene');
+  const agentReady = useAiAvailability('agent').available;
+  const canRunAgent = agentReady || (ownAgent && platformRuntime.capabilities.mcpServer);
 
   /** Put the inspector's AI tab on screen, as the conversation or the agent. */
   const showAiTab = useCallback((agent: boolean) => {
@@ -1398,14 +1412,12 @@ export function GraphView() {
                 ) : (
                   <Sparkles size={13} aria-hidden />
                 )}
-                {suggesting
-                  ? t('graph.unlinked.suggesting')
-                  : t('graph.unlinked.suggest')}
+                {suggesting ? stageLabel : t('graph.unlinked.suggest')}
               </button>
             )}
             {suggesting && (
               <button type="button" onClick={cancelSuggestions}>
-                {t('ai.cancel')}
+                {t('ai.stopRun')}
               </button>
             )}
           </div>
@@ -1461,12 +1473,13 @@ export function GraphView() {
             hiddenCount={suggestions.links.length - suggestionRows.length}
             considered={suggestions.considered}
             total={suggestions.total}
+            refused={suggestions.refused}
             busy={suggestBusy}
             error={suggestError}
             readOnly={readOnly}
             onAccept={(row) => void acceptSuggestions([row], suggestionKey(row))}
             onAcceptAll={() => void acceptSuggestions(suggestionRows, 'all')}
-            onDismiss={dropSuggestion}
+            onDismiss={ignoreSuggestion}
             onPreview={(row) =>
               setHovered(
                 row && scene ? (scene.index.indexOf.get(row.sourceId) ?? null) : null,
@@ -1526,7 +1539,7 @@ export function GraphView() {
               ) : (
                 <Sparkles size={11} aria-hidden />
               )}
-              {suggesting ? t('ai.cancel') : t('graph.unlinked.suggest')}
+              {suggesting ? t('ai.stopRun') : t('graph.unlinked.suggest')}
             </button>
           )}
           {canRunAgent &&

@@ -38,6 +38,18 @@ fn sources(issues: &mut Issues, ids: &[String]) {
 }
 
 impl Study {
+    pub fn decode(method: &str, args: Value) -> Result<Self, String> {
+        let decoded = match method {
+            "define" => serde_json::from_value(args).map(Self::Define),
+            "generate_flashcards" => serde_json::from_value(args).map(Self::Cards),
+            "synthesize_notes" => serde_json::from_value(args).map(Self::Summary),
+            "visualize_note" => serde_json::from_value(args).map(Self::Visual),
+            "review_lecture" => serde_json::from_value(args).map(Self::Review),
+            _ => return Err("Expected a study tool".into()),
+        };
+        decoded.map_err(|error| error.to_string())
+    }
+
     pub fn method(&self) -> &'static str {
         match self {
             Self::Define(_) => "define",

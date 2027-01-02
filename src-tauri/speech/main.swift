@@ -385,77 +385,271 @@ func run(_ command: String, _ flags: [String: [String]]) async throws {
   }
 }
 
-func unit(_ model: NLEmbedding, _ text: String) -> [Double]? {
-  guard let vector = model.vector(for: text) else { return nil }
+func unit(_ vector: [Double]) -> [Double]? {
   let norm = sqrt(vector.reduce(0) { $0 + $1 * $1 })
   guard norm.isFinite, norm > 0 else { return nil }
   return vector.map { $0 / norm }
 }
 
-// Open each installed model once per helper process. Only comparable revisions
-// and languages may share a vector space. Never request an asset download.
-func installedEmbeddings() -> ([NLLanguage: NLEmbedding], String) {
-  var models: [NLLanguage: NLEmbedding] = [:]
-  var versions: [String] = []
-  for language in [NLLanguage.english, .french] {
-    if let model = NLEmbedding.sentenceEmbedding(for: language) {
-      models[language] = model
-      versions.append("\(language.rawValue)-\(model.revision)-\(model.dimension)")
-    }
-  }
-  return (models, versions.joined(separator: "/"))
+struct Passage: Decodable {
+  let text: String
+  /// What the rest of the note is written in, for a passage too short to tell.
+  let language: String?
 }
 
-func embeddings(_ texts: [String], _ models: [NLLanguage: NLEmbedding], _ version: String) {
-  let rows: [Any] = texts.map { text -> Any in
-    guard let language = NLLanguageRecognizer.dominantLanguage(for: text),
-      let model = models[language], let vector = unit(model, text)
+// Ordinary sentences about nothing in particular. Every vector of the
+// contextual model shares a large part with all others of its language. Its
+// average over these is taken away, which is what lets texts be compared.
+// A change here moves every vector: change `recipe` with it.
+let ordinary: [NLLanguage: [String]] = [
+  .english: [
+    "The train leaves the station at half past seven every morning.",
+    "She painted the kitchen walls a pale shade of green.",
+    "Heavy rain is expected along the coast this weekend.",
+    "The committee will publish its report in the autumn.",
+    "He tuned the guitar before walking on stage.",
+    "Most birds build their nests in early spring.",
+    "The museum is closed on Mondays and public holidays.",
+    "A good knife should be sharpened at least once a month.",
+    "The bridge was designed to withstand strong winds.",
+    "They walked through the forest until it grew dark.",
+    "The company hired twenty new engineers last year.",
+    "Water the plants twice a week during the summer.",
+    "The old lighthouse can be seen from ten miles away.",
+    "Her novel was translated into more than thirty languages.",
+    "The printer is out of paper again.",
+    "Farmers in the valley grow olives and grapes.",
+    "The patient should rest for two days after the operation.",
+    "Our team lost the final by a single point.",
+    "The recipe calls for butter, sugar and three eggs.",
+    "Astronomers discovered a small planet orbiting a distant star.",
+    "The city council voted to widen the main road.",
+    "This fabric is soft, light and easy to wash.",
+    "The dog slept beside the fireplace all evening.",
+    "Prices of fresh vegetables usually fall in June.",
+    "The orchestra rehearsed the second movement three times.",
+    "A map of the region hangs on the classroom wall.",
+    "The glacier has been retreating for several decades.",
+    "Please sign the form and return it by Friday.",
+    "The actor forgot his lines during the first act.",
+    "Ships once carried spices, silk and tea across the ocean.",
+    "The software update fixes a problem with the camera.",
+    "Children learn to read at different ages.",
+    "The cathedral took almost two centuries to complete.",
+    "An electric motor turns the wheel at constant speed.",
+    "The teacher wrote a long equation on the board.",
+    "Wolves were hunted until few remained in the country.",
+    "The theory explains only part of the observations.",
+    "Voters went to the polls in record numbers.",
+    "He keeps his passport in a drawer near the door.",
+    "The lake freezes over in January."
+  ],
+  .french: [
+    "Le train quitte la gare à sept heures et demie chaque matin.",
+    "Elle a peint les murs de la cuisine en vert pâle.",
+    "De fortes pluies sont attendues sur la côte ce week-end.",
+    "La commission publiera son rapport à l’automne.",
+    "Il a accordé sa guitare avant de monter sur scène.",
+    "La plupart des oiseaux construisent leur nid au début du printemps.",
+    "Le musée est fermé le lundi et les jours fériés.",
+    "Un bon couteau doit être aiguisé au moins une fois par mois.",
+    "Le pont a été conçu pour résister aux vents violents.",
+    "Ils ont marché dans la forêt jusqu’à la tombée de la nuit.",
+    "L’entreprise a embauché vingt ingénieurs l’année dernière.",
+    "Arrosez les plantes deux fois par semaine pendant l’été.",
+    "Le vieux phare se voit à quinze kilomètres.",
+    "Son livre a été traduit dans plus de trente langues.",
+    "Il n’y a plus de papier dans l’imprimante.",
+    "Les agriculteurs de la vallée cultivent des olives et du raisin.",
+    "Le patient doit se reposer deux jours après l’opération.",
+    "Notre équipe a perdu la finale d’un seul point.",
+    "La recette demande du beurre, du sucre et trois œufs.",
+    "Des astronomes ont découvert une petite planète autour d’une étoile lointaine.",
+    "Le conseil municipal a voté l’élargissement de la route principale.",
+    "Ce tissu est doux, léger et facile à laver.",
+    "Le chien a dormi près de la cheminée toute la soirée.",
+    "Le prix des légumes frais baisse souvent en juin.",
+    "L’orchestre a répété trois fois le deuxième mouvement.",
+    "Une carte de la région est accrochée au mur de la classe.",
+    "Le glacier recule depuis plusieurs décennies.",
+    "Merci de signer le formulaire et de le renvoyer avant vendredi.",
+    "L’acteur a oublié son texte pendant le premier acte.",
+    "Les navires transportaient autrefois des épices, de la soie et du thé.",
+    "La mise à jour du logiciel corrige un problème de caméra.",
+    "Les enfants apprennent à lire à des âges différents.",
+    "Il a fallu presque deux siècles pour achever la cathédrale.",
+    "Un moteur électrique fait tourner la roue à vitesse constante.",
+    "Le professeur a écrit une longue équation au tableau.",
+    "Les loups ont été chassés jusqu’à presque disparaître du pays.",
+    "La théorie n’explique qu’une partie des observations.",
+    "Les électeurs se sont déplacés en nombre record.",
+    "Il garde son passeport dans un tiroir près de la porte.",
+    "Le lac gèle en janvier."
+  ],
+]
+let recipe = "1"
+
+/// macOS's models, opened once per helper process. The contextual one reads
+/// both languages and is much the better. The older pair serves a Mac that
+/// does not have it yet. Nothing here asks macOS to download anything.
+final class Embedder {
+  private(set) var version = ""
+  private var contextual: NLContextualEmbedding?
+  private var usual: [NLLanguage: [Double]] = [:]
+  private var older: [NLLanguage: NLEmbedding] = [:]
+  private let ignored: Set<String>
+
+  init(ignoring words: Set<String>) {
+    ignored = words
+    if let model = NLContextualEmbedding(language: .french), model.languages.contains(.english),
+      model.hasAvailableAssets, (try? model.load()) != nil
+    {
+      contextual = model
+      version = "apple-contextual/\(model.modelIdentifier)-\(model.revision)/\(recipe)"
+      return
+    }
+    var versions: [String] = []
+    for language in [NLLanguage.english, .french] {
+      if let model = NLEmbedding.sentenceEmbedding(for: language) {
+        older[language] = model
+        versions.append("\(language.rawValue)-\(model.revision)-\(model.dimension)")
+      }
+    }
+    version = versions.joined(separator: "/")
+  }
+
+  /// The average of a language, worked out when it is first needed: a question
+  /// must not wait for the one it is not written in.
+  private func average(
+    _ model: NLContextualEmbedding, _ language: NLLanguage
+  ) -> [Double]? {
+    if let known = usual[language] { return known }
+    var sum = [Double](repeating: 0, count: model.dimension)
+    var count = 0.0
+    for sentence in ordinary[language] ?? [] {
+      for (_, vector) in tokens(model, sentence, language) {
+        for i in sum.indices { sum[i] += vector[i] }
+        count += 1
+      }
+    }
+    guard count > 0 else { return nil }
+    usual[language] = sum.map { $0 / count }
+    return usual[language]
+  }
+
+  private func tokens(
+    _ model: NLContextualEmbedding, _ text: String, _ language: NLLanguage
+  ) -> [(Substring, [Double])] {
+    guard let result = try? model.embeddingResult(for: text, language: language) else { return [] }
+    var found: [(Substring, [Double])] = []
+    result.enumerateTokenVectors(in: text.startIndex..<text.endIndex) { vector, range in
+      found.append((text[range], vector))
+      return true
+    }
+    return found
+  }
+
+  /// Words that say what a text is about, as `is_content_word` in the core.
+  private func telling(_ word: Substring) -> Bool {
+    let folded = word.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+      .lowercased()
+    return !ignored.contains(folded) && word.contains(where: \.isLetter)
+      && (folded.count >= 3 || word.contains(where: { $0.isNumber || $0.isUppercase }))
+  }
+
+  func vector(_ text: String, _ language: NLLanguage) -> [Double]? {
+    guard let model = contextual else {
+      return older[language]?.vector(for: text).flatMap(unit)
+    }
+    guard let usual = average(model, language) else { return nil }
+    var all = [Double](repeating: 0, count: model.dimension)
+    var kept = all
+    var some = false
+    // The model reads 256 tokens at most and would drop the rest.
+    for part in pieces(text) {
+      for (word, vector) in tokens(model, part, language) {
+        guard let vector = unit(zip(vector, usual).map { $0 - $1 }) else { continue }
+        for i in all.indices { all[i] += vector[i] }
+        if telling(word) {
+          some = true
+          for i in kept.indices { kept[i] += vector[i] }
+        }
+      }
+    }
+    return unit(some ? kept : all)
+  }
+
+  private func pieces(_ text: String) -> [String] {
+    var result: [String] = []
+    var rest = Substring(text)
+    while rest.count > 450 {
+      let limit = rest.index(rest.startIndex, offsetBy: 450)
+      let cut = rest[..<limit].lastIndex(of: " ") ?? limit
+      result.append(String(rest[..<cut]))
+      rest = rest[cut...].drop(while: { $0 == " " })
+    }
+    if !rest.isEmpty { result.append(String(rest)) }
+    return result
+  }
+
+  /// The language to read a passage in, or `nil` for one that is neither.
+  func language(of passage: Passage) -> NLLanguage? {
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(passage.text)
+    let best = recognizer.languageHypotheses(withMaximum: 1).first
+    let known: (NLLanguage?) -> NLLanguage? = { $0 == .english || $0 == .french ? $0 : nil }
+    if let hint = known(passage.language.map { NLLanguage($0) }),
+      passage.text.count < 40 || (best?.value ?? 0) < 0.75
+    {
+      return hint
+    }
+    return known(best?.key)
+  }
+}
+
+func embeddings(_ passages: [Passage], _ embedder: Embedder) {
+  let rows: [Any] = passages.map { passage -> Any in
+    guard let language = embedder.language(of: passage),
+      let vector = embedder.vector(passage.text, language)
     else { return NSNull() }
     return ["language": language.rawValue, "vector": vector] as [String: Any]
   }
-  emit(["model": version, "vectors": rows])
-}
-
-// Short excerpts only. No asset installation and no text in process arguments.
-// Use a single language space for every candidate compared to the same note.
-func similarities(_ texts: [String]) -> [Double] {
-  guard (2...6).contains(texts.count), let first = texts.first,
-    let language = NLLanguageRecognizer.dominantLanguage(for: first),
-    language == .english || language == .french,
-    let model = NLEmbedding.sentenceEmbedding(for: language)
-  else { return [] }
-  guard let source = unit(model, first) else { return [] }
-  var scores = [Double]()
-  for text in texts.dropFirst() {
-    guard let other = unit(model, text) else { return [] }
-    scores.append(zip(source, other).reduce(0) { $0 + $1.0 * $1.1 })
-  }
-  return scores
+  emit(["model": embedder.version, "vectors": rows])
 }
 
 let arguments = CommandLine.arguments.dropFirst()
 guard let command = arguments.first else {
   fail(Failure(code: "usage", message: "notabene-speech status|install|detect|transcribe|live"))
 }
-if command == "embeddings" || command == "embedding-worker" {
-  let (models, version) = installedEmbeddings()
+if command == "embedding-worker" {
+  let ignored = Set((arguments.dropFirst().first ?? "").split(separator: ",").map(String.init))
+  let embedder = Embedder(ignoring: ignored)
   while let line = readLine() {
     autoreleasepool {
       guard line.utf8.count <= 262144,
-        let texts = try? JSONDecoder().decode([String].self, from: Data(line.utf8)),
-        texts.count <= 32, texts.allSatisfy({ $0.utf8.count <= 4096 })
+        let passages = try? JSONDecoder().decode([Passage].self, from: Data(line.utf8)),
+        passages.count <= 32, passages.allSatisfy({ $0.text.utf8.count <= 4096 })
       else { fail(Failure(code: "usage", message: "invalid embedding batch")) }
-      embeddings(texts, models, version)
+      embeddings(passages, embedder)
     }
-    if command == "embeddings" { break }
   }
   exit(0)
 }
-if command == "similarity" {
-  guard let line = readLine(), line.utf8.count <= 65536,
-    let texts = try? JSONDecoder().decode([String].self, from: Data(line.utf8))
-  else { fail(Failure(code: "usage", message: "invalid excerpts")) }
-  emit(similarities(texts))
+if command == "embedding-assets" {
+  // Only after the student asks for it in Settings. The files are Apple's.
+  guard let model = NLContextualEmbedding(language: .french) else {
+    fail(Failure(code: "unavailable", message: "no contextual model"))
+  }
+  let done = DispatchSemaphore(value: 0)
+  var available = model.hasAvailableAssets
+  if !available {
+    model.requestAssets { result, _ in
+      available = result == .available
+      done.signal()
+    }
+    _ = done.wait(timeout: .now() + 600)
+  }
+  emit(["available": available])
   exit(0)
 }
 let flags = options(arguments.dropFirst())

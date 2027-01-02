@@ -75,7 +75,7 @@ describe('agent skills', () => {
     });
     expect(result.value.plan.steps.map((step) => step.expectedTools)).toEqual([
       ['read_note'],
-      ['list_courses', 'list_tags', 'organize', 'manage_tags'],
+      ['organize', 'manage_tags'],
       ['create_task'],
     ]);
     expect(result.value.plan.summary).toContain('Lecture 5 — Elasticity');

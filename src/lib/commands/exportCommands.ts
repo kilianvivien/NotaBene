@@ -2,6 +2,7 @@ import { textResultCount, useLibraryStore } from '@/lib/state/libraryStore';
 import { assets, dialog, exporter, library, type NoteExportFormat } from '@/lib/adapters';
 import { loadExportAssets } from '@/lib/export/assets';
 import type { ManuscriptExportOptions } from '@/lib/export/manuscript';
+import { renderPdf } from '@/lib/export/renderPdf';
 import i18n from '@/lib/i18n';
 import { measureSince } from '@/lib/perf';
 import { fail, ok, type CommandResult } from './types';
@@ -47,7 +48,6 @@ async function preparePdf(noteIds: string[], options: NoteExportOptions) {
   const assetBlobs = await loadExportAssets(notes, assets);
   options.signal?.throwIfAborted();
 
-  const { notesToPdf } = await import('@/lib/export/pdf');
   const urls = new Map<string, string>();
   for (const [id, blob] of assetBlobs) urls.set(id, await blobDataUrl(blob));
   const metadata = new Map(
@@ -62,11 +62,19 @@ async function preparePdf(noteIds: string[], options: NoteExportOptions) {
   const first = notes[0];
   const baseName = notes.length === 1 && first ? slug(first.title, first.id) : 'notes';
   const name = `${baseName}.pdf`;
-  const contents = await notesToPdf(notes, urls, metadata, {
-    includeToc: options.includeToc,
-    language: options.language,
-    manuscript: options.manuscript,
-  });
+  const contents = await renderPdf(
+    [
+      notes,
+      urls,
+      metadata,
+      {
+        includeToc: options.includeToc,
+        language: options.language,
+        manuscript: options.manuscript,
+      },
+    ],
+    options.signal,
+  );
   return {
     name,
     write: (destination: string) =>

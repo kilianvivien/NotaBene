@@ -8,8 +8,8 @@
  * They are used twice:
  *
  * 1. **Before**, as the engine's hints (Apple's contextual strings, Mistral's
- *    `context_bias`): curated terms first, then the lecture note's own words,
- *    then the course's.
+ *    `context_bias`): curated terms first, then in turn the words of the
+ *    slides and of the lecture note, then the course's.
  * 2. **After**, on the words the engine was unsure of — the highlighted ones.
  *    A doubtful word (or two adjacent ones) close enough to a term is given
  *    the term's spelling. It stays highlighted: the vocabulary is evidence,
@@ -33,29 +33,31 @@ export interface LectureTerm {
   /** `foldKey(term)` with everything but letters and digits removed, so
    * "photo santes" can meet "photosynthèse". */
   key: string;
-  source: 'curated' | 'note' | 'course';
+  source: 'curated' | 'slide' | 'note' | 'course';
 }
 
 /** Shorter than this, a near miss is as likely another word as a typo. */
-const MIN_TERM_LENGTH = 5;
+export const MIN_TERM_LENGTH = 5;
 
 /** How much of a term may differ and still be it: "thyloïdes" is two
  * letters from the eleven of "thylakoïdes". */
 const MAX_DISTANCE_RATIO = 0.25;
 
 /** Letters and digits only: "tous," and "photo santes" compare as words. */
-function compactKey(value: string): string {
+export function compactKey(value: string): string {
   return foldKey(value).replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 /**
  * The vocabulary for one lecture, best first: the course's accepted terms,
- * the words of the note the lecture was recorded in, then the course's
- * harvest. Rejected terms are never included — a term on that list is one
+ * the words of the slides shown and of the note the lecture was recorded in,
+ * then the course's harvest. Rejected terms are never included — a term on that list is one
  * the student said is wrong.
  */
 export function lectureVocabulary(input: {
   curated: CourseTerm[];
+  /** The text of each slide the note was typed beside. */
+  slides?: string[];
   note: { id: string; title: string; plainText: string };
   harvested: HarvestedTerm[];
 }): LectureTerm[] {
@@ -82,7 +84,20 @@ export function lectureVocabulary(input: {
   // lecture: no recurrence required, unlike the course harvest.
   const noteHarvest = createHarvester({ minNotes: 1, minCount: 1, limit: 500 });
   noteHarvest.add(input.note);
-  for (const term of noteHarvest.finish()) add(term.term, 'note');
+  const slideHarvest = createHarvester({ minNotes: 1, minCount: 1, limit: 500 });
+  (input.slides ?? []).forEach((plainText, page) =>
+    slideHarvest.add({ id: `slide-${page}`, title: '', plainText }),
+  );
+  const fromNote = noteHarvest.finish();
+  const fromSlides = slideHarvest.finish();
+  // One of each in turn: an engine takes a hundred hints at most, thirty for
+  // Albert, and a long note or a wordy deck must not take them all. The slide
+  // goes first, since its spelling was checked and the note was typed in haste.
+  for (let at = 0; at < Math.max(fromNote.length, fromSlides.length); at += 1) {
+    const [slide, typed] = [fromSlides[at], fromNote[at]];
+    if (slide) add(slide.term, 'slide');
+    if (typed) add(typed.term, 'note');
+  }
   for (const term of input.harvested) add(term.term, 'course');
   return terms;
 }
@@ -93,7 +108,7 @@ export function hintTerms(vocabulary: LectureTerm[], max: number): string[] {
 }
 
 /** Levenshtein distance, stopping early once it cannot come in under `limit`. */
-function distance(a: string, b: string, limit: number): number {
+export function distance(a: string, b: string, limit: number): number {
   const left = [...a];
   const right = [...b];
   if (Math.abs(left.length - right.length) > limit) return limit + 1;
@@ -116,9 +131,44 @@ function distance(a: string, b: string, limit: number): number {
   return previous[right.length]!;
 }
 
+/** What French and English put at the end of a word to agree or conjugate. */
+const ENDINGS = new Set(
+  ['', 's', 'e', 'es', 'd', 'ed', 'r', 'er', 'ing', 'ly', 'x', 'nt', 'ent', 'ez'].concat([
+    'ait',
+    'aient',
+    'ant',
+    'ants',
+    'ante',
+    'antes',
+    'ee',
+    'ees',
+  ]),
+);
+
+/** The same word with another ending: "doubled" beside "doubles". */
+export function inflected(a: string, b: string): boolean {
+  let same = 0;
+  while (same < a.length && a[same] === b[same]) same += 1;
+  // The shared part may hold the first letter of both endings.
+  return [same, same - 1].some(
+    (at) => at >= 4 && ENDINGS.has(a.slice(at)) && ENDINGS.has(b.slice(at)),
+  );
+}
+
+/** "l’", "d’", "qu’": a word of its own that a recogniser writes attached. */
+export const ELISION =
+  /^([^\p{L}\p{N}]*(?:[cdjlmnst]|qu|lorsqu|puisqu|jusqu)['’])(?=\p{L})/iu;
+
+/** Whether the student changed this respelling back before, by folded key. */
+export type RefusedSpelling = (heard: string, term: string) => boolean;
+
 /** The closest term to `key`, if one is close enough — and not merely the
  * same word inflected, which is a grammatical difference, not a mishearing. */
-function closestTerm(key: string, vocabulary: LectureTerm[]): LectureTerm | null {
+function closestTerm(
+  key: string,
+  vocabulary: LectureTerm[],
+  refused: RefusedSpelling,
+): LectureTerm | null {
   const length = codePointLength(key);
   if (length < MIN_TERM_LENGTH - 1) return null;
   let best: { term: LectureTerm; distance: number } | null = null;
@@ -128,9 +178,7 @@ function closestTerm(key: string, vocabulary: LectureTerm[]): LectureTerm | null
     if (!limit) continue;
     const found = distance(key, term.key, limit);
     if (found > limit) continue;
-    const inflection =
-      found === 1 && (term.key.startsWith(key) || key.startsWith(term.key));
-    if (inflection) continue;
+    if (inflected(key, term.key) || refused(key, term.key)) continue;
     if (!best || found < best.distance) best = { term, distance: found };
   }
   return best?.term ?? null;
@@ -139,8 +187,12 @@ function closestTerm(key: string, vocabulary: LectureTerm[]): LectureTerm | null
 /** "Thyloïdes," → "Thylakoïdes,": the term's letters, the heard word's
  * capital and punctuation. */
 function respell(heard: string, term: string): string {
-  const match = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(heard);
-  const [, before = '', core = heard, after = ''] = match ?? [];
+  const elided = ELISION.exec(heard)?.[1] ?? '';
+  const match = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(
+    heard.slice(elided.length),
+  );
+  const [, outside = '', core = heard, after = ''] = match ?? [];
+  const before = elided + outside;
   const capital = /^\p{Lu}/u.test(core) && /^\p{Ll}/u.test(term);
   const spelled = capital ? term[0]!.toUpperCase() + term.slice(1) : term;
   return `${before}${spelled}${after}`;
@@ -158,9 +210,17 @@ function doubtful(word: TranscriptWord): boolean {
 export function correctFromVocabulary(
   paragraphs: TranscriptParagraph[],
   vocabulary: LectureTerm[],
-): { paragraphs: TranscriptParagraph[]; corrected: number } {
-  if (!vocabulary.length) return { paragraphs, corrected: 0 };
-  let corrected = 0;
+  refused: RefusedSpelling = () => false,
+): {
+  paragraphs: TranscriptParagraph[];
+  corrected: number;
+  /** What was changed, folded, so that changing it back can be noticed. */
+  respelled: { heard: string; term: string }[];
+} {
+  if (!vocabulary.length) return { paragraphs, corrected: 0, respelled: [] };
+  const known = new Set(vocabulary.map((term) => term.key));
+  const keyOf = (text: string) => compactKey(text.replace(ELISION, ''));
+  const respelled: { heard: string; term: string }[] = [];
   const result = paragraphs.map((paragraph) => {
     const words: TranscriptWord[] = [];
     for (let index = 0; index < paragraph.words.length; index += 1) {
@@ -172,28 +232,38 @@ export function correctFromVocabulary(
       // Two doubtful words that are one term misheard as two.
       const next = paragraph.words[index + 1];
       if (next && doubtful(next)) {
-        const pair = closestTerm(compactKey(`${word.text}${next.text}`), vocabulary);
-        if (pair) {
+        const both = keyOf(`${word.text}${next.text}`);
+        const pair = closestTerm(both, vocabulary, refused);
+        // "la fonction" is two words, not "fonction" misheard: a term that is
+        // already there, or that is all of the pair but a word, is no merge.
+        const whole =
+          pair &&
+          !known.has(keyOf(word.text)) &&
+          !known.has(keyOf(next.text)) &&
+          !both.startsWith(pair.key) &&
+          !both.endsWith(pair.key);
+        if (pair && whole) {
           words.push({
             text: respell(`${word.text}${next.text}`, pair.term),
             start: word.start,
             end: next.end,
             confidence: Math.min(word.confidence!, next.confidence!),
           });
-          corrected += 1;
+          respelled.push({ heard: both, term: pair.key });
           index += 1;
           continue;
         }
       }
-      const single = closestTerm(compactKey(word.text), vocabulary);
+      const heard = keyOf(word.text);
+      const single = closestTerm(heard, vocabulary, refused);
       if (single) {
         words.push({ ...word, text: respell(word.text, single.term) });
-        corrected += 1;
+        respelled.push({ heard, term: single.key });
       } else {
         words.push(word);
       }
     }
     return { ...paragraph, words };
   });
-  return { paragraphs: result, corrected };
+  return { paragraphs: result, corrected: respelled.length, respelled };
 }

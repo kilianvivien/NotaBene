@@ -10,7 +10,7 @@
  * typed into their note instead of into the dialog, and React eventually
  * stopped it with "maximum update depth exceeded".
  */
-import { useState } from 'react';
+import { useState, useLayoutEffect } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ModalOverlay } from './ModalOverlay';
@@ -32,6 +32,26 @@ function Harness({ open, tick }: { open: boolean; tick: number }) {
 }
 
 describe('ModalOverlay', () => {
+  it('answers Escape before it is first drawn', () => {
+    const onClose = vi.fn();
+    // A layout effect after the dialog's own: the last moment before paint.
+    function Hurried() {
+      useLayoutEffect(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      }, []);
+      return null;
+    }
+    render(
+      <>
+        <ModalOverlay open onClose={onClose} label="Dialog">
+          <button type="button">One</button>
+        </ModalOverlay>
+        <Hurried />
+      </>,
+    );
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('portals outside the shell and only closes the uppermost modal on Escape', () => {
     const closeLower = vi.fn();
     const closeUpper = vi.fn();

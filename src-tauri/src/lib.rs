@@ -6,6 +6,7 @@
 //! editor and AI orchestration stay in TypeScript.
 
 mod accessibility;
+mod agents;
 mod ai;
 mod apple_fm;
 mod asr;
@@ -18,6 +19,7 @@ mod dictation;
 mod document_import;
 mod folder_import;
 mod grants;
+mod launch;
 #[cfg(test)]
 mod ipc_types;
 mod mcp;
@@ -49,6 +51,17 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The process's exit code, when it was started as one of NotaBene's helpers
+/// (messages for the Claude app, the local search model) and not as NotaBene.
+pub fn run_as_helper() -> Option<i32> {
+    let mut args = std::env::args().skip(1);
+    match args.next()?.as_str() {
+        mcp::stdio::FLAG => Some(mcp::stdio::main(args.next())),
+        semantic::e5::FLAG => Some(semantic::e5::main(args.next())),
+        _ => None,
+    }
+}
+
 pub fn run() {
     // Before anything can build an HTTPS client — see `tls`.
     tls::ensure_provider();
@@ -135,14 +148,22 @@ pub fn run() {
             let path = library_access.database_path();
             let events = handle.clone();
             let store = db::Store::open(&path, library_access.read_only_flag())?;
-            let index = semantic::start(store.clone());
+            let index = semantic::start(handle, store.clone());
             let store = store.with_changes(move |change| {
                 use notabene_store::db::LibraryChange;
                 if matches!(
                     change,
-                    LibraryChange::Notes | LibraryChange::PdfIndex | LibraryChange::Library
+                    LibraryChange::Notes
+                        | LibraryChange::NoteEdited(_)
+                        | LibraryChange::PdfIndex
+                        | LibraryChange::Library
                 ) {
                     let _ = index.try_send(());
+                }
+                // The window made this save and has its receipt. Announcing it
+                // again would cost it a second update in the middle of typing.
+                if matches!(change, LibraryChange::NoteEdited(_)) {
+                    return;
                 }
                 let _ = events.emit_to("main", "library-change", change);
             });
@@ -192,11 +213,13 @@ pub fn run() {
             app.manage(tts::VoxtralManager::new(handle).map_err(std::io::Error::other)?);
             app.manage(tts::KokoroManager::new(handle).map_err(std::io::Error::other)?);
             mcp::init(handle);
+            agents::init(handle);
             accessibility::watch(handle.clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             accessibility::reduce_transparency,
+            launch::launch_started_at,
             storage::storage_summary,
             storage::library_access_status,
             storage::library_relocate,
@@ -220,6 +243,7 @@ pub fn run() {
             commands::library_delete_section,
             commands::library_query_notes,
             commands::library_semantic_notes,
+            commands::library_search_corrections,
             commands::library_count_notes,
             commands::library_search_notes,
             commands::library_get_note,
@@ -229,6 +253,9 @@ pub fn run() {
             commands::library_list_imported_notes,
             commands::library_list_note_titles,
             commands::library_move_history,
+            commands::library_observe_run,
+            commands::library_record_run,
+            commands::library_undo_run,
             commands::library_save_steps,
             commands::journal_write_steps,
             commands::library_edit_note,
@@ -296,6 +323,13 @@ pub fn run() {
             document_import::document_import_cancel,
             document_import::document_pdf_page_text,
             commands::related_similarity,
+            commands::related_by_meaning,
+            semantic::search_model_choose,
+            semantic::search_model_status,
+            semantic::search_model_get_apple,
+            semantic::search_model_download,
+            semantic::search_model_cancel_download,
+            semantic::search_model_remove,
             commands::pdf_index_pending,
             commands::pdf_index_attachment,
             folder_import::folder_import_pick,
@@ -372,12 +406,31 @@ pub fn run() {
             mcp::mcp_stop_server,
             mcp::mcp_server_status,
             mcp::mcp_bridge_respond,
+            agents::acp_engines,
+            agents::acp_check,
+            agents::acp_chat_open,
+            agents::acp_chat_view,
+            agents::acp_chat_send,
+            agents::acp_read_only,
+            agents::acp_chat_stop,
+            agents::acp_chat_answer,
+            agents::acp_chat_sign_in,
+            agents::acp_chat_choose,
+            agents::acp_chat_journal,
+            agents::acp_chat_undone,
+            agents::acp_chat_close,
+            agents::acp_chats,
+            agents::acp_chat_read,
+            agents::acp_chat_delete,
+            agents::acp_chats_storage,
+            agents::acp_chats_clear,
             mcp::agent_write,
             mcp::agent_read,
             mcp::agent_step,
             mcp::mcp_editor_lease,
             mcp::mcp_set_untitled,
-            mcp::mcp_write_client_config,
+            mcp::mcp_connect_claude,
+            mcp::mcp_disconnect_claude,
         ])
         .build(tauri::generate_context!())
         .expect("error while building NotaBene")
@@ -387,6 +440,7 @@ pub fn run() {
                 apple_fm::shutdown(app);
                 document_import::shutdown(app);
                 asr::live::shutdown(app);
+                agents::shutdown(app);
             }
             // Clicking the Dock icon with the window hidden to the menu bar.
             #[cfg(target_os = "macos")]

@@ -25,6 +25,7 @@ import {
   checkSourceLimits,
   estimateTokens,
   loadProvider,
+  reportStage,
   requestAnswer,
   requestRewrite,
   requestSynthesis,
@@ -35,6 +36,7 @@ import {
   type AskMode,
   type AskScope,
   type AskTurn,
+  type Passage,
   type ResolvedProvider,
   type RewriteMode,
   type RewriteResult,
@@ -321,6 +323,8 @@ export interface AskInput {
   mode: AskMode;
   question: string;
   history: AskTurn[];
+  /** Let the answer refer to passages. For a surface that can open them. */
+  citations?: boolean;
 }
 
 /** What the panel needs to render a citation: never parsed out of the answer,
@@ -336,10 +340,27 @@ export interface AskSourceRef {
 
 export interface AskAnswer {
   webSources?: AskTurn['webSources'];
+  /** Without references. */
   answer: string;
+  /** With `[^1]`, `[^2]`… which `citations` holds in that order. Every one
+   * names a passage that was sent. */
+  cited: string;
+  citations: Passage[];
   sources: AskSourceRef[];
   /** Relevant notes that did not fit the budget. */
   droppedCount: number;
+}
+
+/** A name for each conversation whose notes stay the same from one question to
+ * the next, which is when a cached prompt is read again. A wider search picks
+ * other notes each time. Random, so that it says nothing about the note. */
+const cacheKeys = new Map<string, string>();
+function askCacheKey(input: AskInput, scope: AskScope): string | undefined {
+  if (scope !== 'note' && scope !== 'linked') return undefined;
+  const thread = [...input.noteIds, input.mode, scope].join('|');
+  const key = cacheKeys.get(thread) ?? crypto.randomUUID();
+  cacheKeys.set(thread, key);
+  return key;
 }
 
 /**
@@ -357,7 +378,7 @@ export async function askAboutNotesCommand(
   if (!lookup.ok) return fail('not_supported', lookup.reason);
 
   const scope = input.scope ?? 'note';
-  let sources: (AskSourceRef & Pick<Note, 'doc'>)[];
+  let sources: (AskSourceRef & Pick<Note, 'doc'> & { startBlock?: number })[];
   let droppedCount = 0;
 
   if (scope === 'note') {
@@ -377,6 +398,7 @@ export async function askAboutNotesCommand(
   } else {
     const anchorId = input.noteIds[0];
     if (!anchorId) return fail('not_found', 'open a note to ask about it');
+    reportStage(options.signal, scope === 'linked' ? 'reading' : 'searching');
     const gathered = await gatherAskSourcesCommand({
       anchorNoteId: anchorId,
       scope,
@@ -386,6 +408,7 @@ export async function askAboutNotesCommand(
         .map((turn) => turn.content),
       provider: lookup.provider.definition,
     });
+    if (options.signal?.aborted) return fail('cancelled', 'cancelled');
     if (!gathered.ok) return gathered;
     sources = gathered.value.sources.map((source) => ({
       noteId: source.noteId,
@@ -393,6 +416,7 @@ export async function askAboutNotesCommand(
       doc: source.doc,
       truncated: source.truncated,
       score: source.score,
+      startBlock: source.trace.section?.startBlock,
       ...(source.moment && { moment: source.moment }),
     }));
     droppedCount = gathered.value.droppedCount;
@@ -403,10 +427,13 @@ export async function askAboutNotesCommand(
       input.webSearch &&
       input.mode === 'knowledge' &&
       useSettingsStore.getState().settings.mistralWebSearch
-        ? await searchWeb(lookup.provider, input.question, options)
+        ? await searchWeb(lookup.provider, input.question, {
+            ...options,
+            stage: 'web',
+          })
         : undefined;
     if (web === null) return fail('invalid_input', i18n.t('ai.webNoSources'));
-    const answer = await requestAnswer(
+    const reply = await requestAnswer(
       {
         web,
         provider: lookup.provider,
@@ -415,12 +442,14 @@ export async function askAboutNotesCommand(
         sources,
         history: input.history,
         question: input.question,
+        citations: input.citations,
+        cacheKey: askCacheKey(input, scope),
         language: language(),
       },
       options,
     );
     return ok({
-      answer,
+      ...reply,
       ...(web && { webSources: web.sources }),
       sources: sources.map(({ noteId, title, truncated, score, moment }) => ({
         ...(moment && { moment }),

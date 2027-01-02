@@ -9,6 +9,7 @@ import { useUiStore } from '@/lib/state/uiStore';
 import { useAttachmentStore } from '@/lib/state/attachmentStore';
 import { useSlidesStore } from '@/lib/state/slidesStore';
 import { AgentEditNotice } from './AgentEditNotice';
+import { TermOfferNotice } from './TermOfferNotice';
 import { LecturePlayer } from '@/app/recording/LecturePlayer';
 
 export function EditorPane() {
@@ -150,6 +151,9 @@ export function EditorPane() {
           </div>
         </div>
       </div>
+      {!readOnly && !(change && change.after.id === note.id) && (
+        <TermOfferNotice key={`offer-${note.id}`} noteId={note.id} />
+      )}
       {change && change.after.id === note.id && (
         <AgentEditNotice
           key={change.after.updatedAt}

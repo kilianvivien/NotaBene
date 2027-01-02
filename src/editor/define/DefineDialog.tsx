@@ -25,6 +25,7 @@ import { useAiAvailability } from '@/app/ai/useAiAvailability';
 import { defineTermCommand } from '@/lib/commands';
 import type { AiDefinitionResponse } from '@/lib/schema';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 
 export function DefineDialog({
   request,
@@ -41,6 +42,7 @@ export function DefineDialog({
   onInsert(definition: AiDefinitionResponse): void;
 }) {
   const { t } = useTranslation();
+  const stageLabel = useStageLabel();
   const running = useAiStore((state) => state.running) === 'define';
 
   // Refreshed only while the dialog is open. It is mounted with the editor —
@@ -123,7 +125,7 @@ export function DefineDialog({
         <>
           {running && (
             <GlassButton size="sm" onClick={() => cancelRun('define')}>
-              {t('ai.cancel')}
+              {t('ai.stopRun')}
             </GlassButton>
           )}
           <GlassButton
@@ -137,11 +139,7 @@ export function DefineDialog({
             ) : (
               <Search size={12} />
             )}
-            {running
-              ? t('ai.running')
-              : result
-                ? t('define.lookUpAgain')
-                : t('define.lookUp')}
+            {running ? stageLabel : result ? t('define.lookUpAgain') : t('define.lookUp')}
           </GlassButton>
           {result && (
             <GlassButton

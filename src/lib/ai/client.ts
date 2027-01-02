@@ -18,11 +18,14 @@ import {
   parseResponse,
   parseStreamError,
   parseStreamFrame,
+  readStreamUsage,
+  readUsage,
   ProviderRefusalError,
   streamFrameTruncated,
   ProviderTruncationError,
 } from './protocols';
-import type { AiCall, ResolvedProvider } from './protocols';
+import type { AiCall, AiUsage, ResolvedProvider } from './protocols';
+import { reportStage, type AiStage } from './stage';
 
 /** Default ceiling for one call. Generous because a local model on a laptop is
  * genuinely slow, and a timeout that fires mid-answer is the worst outcome. */
@@ -48,6 +51,10 @@ export interface AiRunOptions {
   /** Each structured exchange's size, repairs included, in estimated tokens,
    * for a caller that owes someone an account of what a call cost. */
   onUsage?(tokens: number): void;
+  /** What the wait is for, when it is not a first answer. */
+  stage?: AiStage;
+  /** What the provider itself says a text answer cost, when it says so. */
+  onProviderUsage?(usage: AiUsage): void;
 }
 
 export class AiError extends Error {
@@ -122,7 +129,12 @@ export function preflight(
 }
 
 export async function runAi(call: AiCall, options: AiRunOptions = {}): Promise<string> {
-  return execute(call, options, (provider, body) => parseResponse(provider, body));
+  return execute(call, options, (provider, body) => {
+    const text = parseResponse(provider, body);
+    const usage = options.onProviderUsage && readUsage(JSON.parse(body));
+    if (usage) options.onProviderUsage?.(usage);
+    return text;
+  });
 }
 
 /**
@@ -179,6 +191,7 @@ async function execute<T>(
 
   let lastError: unknown;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    reportStage(options.signal, attempt > 1 ? 'retrying' : (options.stage ?? 'waiting'));
     try {
       return await attemptCall(prepared, options, parse);
     } catch (error) {
@@ -299,6 +312,7 @@ async function readStream(
   alive: () => void,
 ): Promise<string> {
   let text = '';
+  let usage: AiUsage | undefined;
   for await (const payload of aiTransport.stream(request)) {
     // Any frame is a sign of life, reasoning included: a thinking model can
     // send nothing visible for minutes and still be working.
@@ -313,6 +327,7 @@ async function readStream(
       );
     }
 
+    if (options.onProviderUsage) usage = readStreamUsage(payload, usage);
     const delta = parseStreamFrame(call.provider, payload);
     if (delta) {
       text += delta;
@@ -323,6 +338,7 @@ async function readStream(
     if (call.json && streamFrameTruncated(payload)) throw new ProviderTruncationError();
   }
   if (!text) throw new AiError('the model returned nothing');
+  if (usage) options.onProviderUsage?.(usage);
   return text;
 }
 

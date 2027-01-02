@@ -1,0 +1,1699 @@
+{
+  "_comment": "Accuracy sets for 2.1, in French and English (docs/plan.md §2.1 step 1). Frozen 2027-01-02, before any tuning. Tune on `development` only. `held` is scored as totals and never read case by case. Changing a case makes every earlier score void.",
+  "notes": [
+    {
+      "id": "en-tectonics",
+      "lang": "en",
+      "half": "development",
+      "courseId": "geology",
+      "title": "Plate boundaries",
+      "paragraphs": [
+        "The lithosphere is broken into plates that float on the asthenosphere. At divergent boundaries new crust forms along mid-ocean ridges.",
+        "At convergent boundaries the denser plate sinks in a subduction zone, which feeds volcanic arcs. Transform faults slide sideways, like the San Andreas."
+      ],
+      "related": ["en-quakes"]
+    },
+    {
+      "id": "en-quakes",
+      "lang": "en",
+      "half": "development",
+      "courseId": "geology",
+      "title": "Seismic waves",
+      "paragraphs": [
+        "Rupture along a fault releases stored strain. P waves compress the rock and arrive first, S waves shear it and cannot cross the liquid outer core.",
+        "Three stations are enough to locate the epicentre from the delay between both arrivals. Magnitude is logarithmic."
+      ],
+      "related": ["en-tectonics"]
+    },
+    {
+      "id": "en-pavlov",
+      "lang": "en",
+      "half": "development",
+      "courseId": "psychology",
+      "title": "Classical conditioning",
+      "paragraphs": [
+        "Pavlov paired a bell with food until the bell alone made the dog salivate. The neutral stimulus became a conditioned one.",
+        "Without the food the response fades: extinction. It can return after a rest, which is spontaneous recovery."
+      ],
+      "related": ["en-skinner"]
+    },
+    {
+      "id": "en-skinner",
+      "lang": "en",
+      "half": "development",
+      "courseId": "psychology",
+      "title": "Operant conditioning",
+      "paragraphs": [
+        "Skinner: behaviour depends on what follows it. Reinforcement makes an action more frequent, punishment makes it rarer.",
+        "Variable ratio schedules give the steadiest responding, as in slot machines."
+      ],
+      "related": ["en-pavlov"]
+    },
+    {
+      "id": "en-bayes",
+      "lang": "en",
+      "half": "development",
+      "courseId": "statistics",
+      "title": "Bayes’ theorem",
+      "paragraphs": [
+        "The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it.",
+        "Ignoring the base rate is the usual mistake: a rare event stays unlikely even after a positive sign."
+      ],
+      "related": ["en-screening"]
+    },
+    {
+      "id": "en-screening",
+      "lang": "en",
+      "half": "development",
+      "courseId": "medicine",
+      "title": "Screening tests",
+      "paragraphs": [
+        "Sensitivity is the share of ill patients the test catches. Specificity is the share of healthy people it clears.",
+        "When a disease is rare most positive results are false, so the predictive value depends on prevalence. Bayes gives the exact figure."
+      ],
+      "related": ["en-bayes"]
+    },
+    {
+      "id": "en-mill",
+      "lang": "en",
+      "half": "development",
+      "courseId": "philosophy",
+      "title": "Bentham and Mill",
+      "paragraphs": [
+        "Utilitarianism judges an act by its consequences: the greatest happiness of the greatest number. Bentham adds up pleasures as if they were equal.",
+        "Mill ranks them. Better to be Socrates dissatisfied than a fool satisfied."
+      ],
+      "related": ["en-kant"]
+    },
+    {
+      "id": "en-kant",
+      "lang": "en",
+      "half": "development",
+      "courseId": "philosophy",
+      "title": "The categorical imperative",
+      "paragraphs": [
+        "Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome.",
+        "Persons are ends in themselves and never merely means. Lying fails the test, whatever it achieves."
+      ],
+      "related": ["en-mill"]
+    },
+    {
+      "id": "en-tcp",
+      "lang": "en",
+      "half": "development",
+      "courseId": "networks",
+      "title": "TCP connections",
+      "paragraphs": [
+        "Three-way handshake: SYN, SYN-ACK, ACK. Sequence numbers let the receiver put segments in order and ask for lost ones.",
+        "Congestion control starts slowly, doubles its window, then backs off when packets are dropped."
+      ],
+      "related": []
+    },
+    {
+      "id": "en-weimar",
+      "lang": "en",
+      "half": "development",
+      "courseId": "history",
+      "title": "Hyperinflation in the Weimar Republic",
+      "paragraphs": [
+        "In 1923 the government printed marks to pay strikers in the occupied Ruhr. Prices doubled every few days and savings were wiped out.",
+        "Stresemann introduced the Rentenmark, and the Dawes Plan rescheduled reparations."
+      ],
+      "related": []
+    },
+    {
+      "id": "en-selection",
+      "lang": "en",
+      "half": "held",
+      "courseId": "biology",
+      "title": "Natural selection",
+      "paragraphs": [
+        "Individuals vary, some variation is inherited, and more are born than survive. Traits that help reproduction spread.",
+        "Darwin’s finches: beak depth on the Galápagos followed the size of the seeds left by the drought."
+      ],
+      "related": ["en-drift", "en-antibiotics"]
+    },
+    {
+      "id": "en-drift",
+      "lang": "en",
+      "half": "held",
+      "courseId": "biology",
+      "title": "Genetic drift",
+      "paragraphs": [
+        "In a small population allele frequencies change by chance alone. A bottleneck or a founder group can lose variants for good.",
+        "Drift needs no advantage, which is what sets it apart from selection."
+      ],
+      "related": ["en-selection"]
+    },
+    {
+      "id": "en-antibiotics",
+      "lang": "en",
+      "half": "held",
+      "courseId": "medicine",
+      "title": "Antibiotic resistance",
+      "paragraphs": [
+        "A course of penicillin kills the sensitive bacteria and leaves the resistant ones to multiply. That is selection, seen within days.",
+        "Plasmids carry resistance genes from one strain to another. Overuse in farming adds to it."
+      ],
+      "related": ["en-selection"]
+    },
+    {
+      "id": "en-memory",
+      "lang": "en",
+      "half": "held",
+      "courseId": "psychology",
+      "title": "Working memory",
+      "paragraphs": [
+        "Baddeley splits it into a phonological loop, a visuospatial sketchpad and a central executive. Capacity is about four chunks.",
+        "Grouping digits into chunks is why a phone number can be held at all."
+      ],
+      "related": ["en-forgetting"]
+    },
+    {
+      "id": "en-forgetting",
+      "lang": "en",
+      "half": "held",
+      "courseId": "psychology",
+      "title": "The forgetting curve",
+      "paragraphs": [
+        "Ebbinghaus learned nonsense syllables and lost most of them within a day. The loss slows afterwards.",
+        "Spaced repetition flattens the curve. Testing yourself works better than reading again."
+      ],
+      "related": ["en-memory"]
+    },
+    {
+      "id": "en-rates",
+      "lang": "en",
+      "half": "held",
+      "courseId": "economics",
+      "title": "Central banks and inflation",
+      "paragraphs": [
+        "The bank raises its policy rate when prices climb too fast. Borrowing costs more, spending cools, and inflation returns to the two per cent target.",
+        "Expectations matter: a credible bank has to move less."
+      ],
+      "related": ["en-bonds"]
+    },
+    {
+      "id": "en-bonds",
+      "lang": "en",
+      "half": "held",
+      "courseId": "finance",
+      "title": "Bond prices and yields",
+      "paragraphs": [
+        "A bond pays a fixed coupon. When market interest rates rise its price falls, because new bonds pay more.",
+        "Duration measures how sensitive the price is. Long maturities move most."
+      ],
+      "related": ["en-rates"]
+    },
+    {
+      "id": "en-sonnets",
+      "lang": "en",
+      "half": "held",
+      "courseId": "literature",
+      "title": "Shakespeare’s sonnets",
+      "paragraphs": [
+        "Three quatrains and a closing couplet in iambic pentameter. The volta often waits for the couplet.",
+        "Sonnet 18 promises that verse outlives beauty. Sonnet 130 mocks the usual praise of the beloved."
+      ],
+      "related": []
+    },
+    {
+      "id": "en-hash",
+      "lang": "en",
+      "half": "held",
+      "courseId": "computing",
+      "title": "Hash tables",
+      "paragraphs": [
+        "A hash function turns a key into an index, so lookup takes constant time on average. Collisions go into a chain or the next free slot.",
+        "Above a load factor of about 0.7 the table is resized and everything is hashed again."
+      ],
+      "related": ["en-trees"]
+    },
+    {
+      "id": "en-trees",
+      "lang": "en",
+      "half": "held",
+      "courseId": "computing",
+      "title": "Binary search trees",
+      "paragraphs": [
+        "Smaller keys go left, larger keys go right. Lookup follows one path, so it costs the height of the tree.",
+        "Inserting sorted data gives a long chain. Red-black trees rotate to stay balanced, and unlike a hash table they keep keys in order."
+      ],
+      "related": ["en-hash"]
+    },
+    {
+      "id": "fr-contrat",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "droit",
+      "title": "Formation du contrat",
+      "paragraphs": [
+        "Le contrat se forme par la rencontre d’une offre et d’une acceptation. L’offre doit être ferme et précise.",
+        "Article 1128 du Code civil : consentement des parties, capacité, contenu licite et certain."
+      ],
+      "related": ["fr-vices"]
+    },
+    {
+      "id": "fr-vices",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "droit",
+      "title": "Vices du consentement",
+      "paragraphs": [
+        "L’erreur, le dol et la violence rendent le contrat nul. Le dol suppose des manœuvres ou un silence volontaire.",
+        "La nullité est relative : seule la victime peut la demander, pendant cinq ans."
+      ],
+      "related": ["fr-contrat"]
+    },
+    {
+      "id": "fr-derivee",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "mathematiques",
+      "title": "Dérivée d’une fonction",
+      "paragraphs": [
+        "La dérivée est la limite du taux d’accroissement. C’est le coefficient directeur de la tangente.",
+        "Si elle est positive sur un intervalle, la fonction y est croissante. Elle s’annule en un extremum."
+      ],
+      "related": ["fr-integrale"]
+    },
+    {
+      "id": "fr-integrale",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "mathematiques",
+      "title": "Intégrale et primitives",
+      "paragraphs": [
+        "L’intégrale d’une fonction positive est l’aire sous sa courbe. Elle se calcule avec une primitive entre les deux bornes.",
+        "Une primitive a pour dérivée la fonction de départ. L’intégration par parties vient de la dérivée d’un produit."
+      ],
+      "related": ["fr-derivee"]
+    },
+    {
+      "id": "fr-etalement",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "geographie",
+      "title": "Étalement urbain",
+      "paragraphs": [
+        "La ville s’étend plus vite que sa population. Les ménages cherchent un pavillon et un terrain moins cher en périphérie.",
+        "Conséquences : terres agricoles perdues, réseaux coûteux, dépendance à la voiture."
+      ],
+      "related": ["fr-pendulaires"]
+    },
+    {
+      "id": "fr-pendulaires",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "geographie",
+      "title": "Mobilités pendulaires",
+      "paragraphs": [
+        "Trajets quotidiens entre le domicile et le travail. Ils s’allongent à mesure que l’emploi reste au centre et que l’habitat s’éloigne.",
+        "Heures de pointe saturées, transports collectifs peu rentables dans les zones peu denses."
+      ],
+      "related": ["fr-etalement"]
+    },
+    {
+      "id": "fr-acide",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "chimie",
+      "title": "Couples acide-base",
+      "paragraphs": [
+        "Selon Brønsted, un acide cède un proton et une base le capte. Chaque acide a sa base conjuguée.",
+        "Le pKa classe les couples : plus il est petit, plus l’acide est fort."
+      ],
+      "related": ["fr-tampon"]
+    },
+    {
+      "id": "fr-tampon",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "chimie",
+      "title": "Solutions tampons",
+      "paragraphs": [
+        "Un acide faible et sa base conjuguée en quantités voisines. Le pH varie peu si l’on ajoute un peu d’acide ou de base.",
+        "Le sang est tamponné par l’hydrogénocarbonate autour de 7,4."
+      ],
+      "related": ["fr-acide"]
+    },
+    {
+      "id": "fr-etranger",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "litterature",
+      "title": "L’Étranger de Camus",
+      "paragraphs": [
+        "Meursault raconte l’enterrement de sa mère au passé composé, sans dire ce qu’il ressent. La phrase courte tient le lecteur à distance.",
+        "Au procès on juge son indifférence plus que le meurtre sur la plage. Il refuse de mentir : c’est l’absurde."
+      ],
+      "related": []
+    },
+    {
+      "id": "fr-durkheim",
+      "lang": "fr",
+      "half": "development",
+      "courseId": "sociologie",
+      "title": "Durkheim et le suicide",
+      "paragraphs": [
+        "Un acte intime varie pourtant avec le groupe : les taux sont stables d’une année à l’autre et changent selon la religion ou la famille.",
+        "Quatre types, dont l’égoïste, par défaut d’intégration, et l’anomique, par défaut de règles."
+      ],
+      "related": []
+    },
+    {
+      "id": "fr-pouvoirs",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "droit",
+      "title": "Séparation des pouvoirs",
+      "paragraphs": [
+        "Montesquieu : pour qu’on ne puisse abuser du pouvoir, il faut que le pouvoir arrête le pouvoir. Législatif, exécutif, judiciaire.",
+        "Le régime parlementaire les fait collaborer : le gouvernement est responsable, l’assemblée peut être dissoute."
+      ],
+      "related": ["fr-qpc"]
+    },
+    {
+      "id": "fr-qpc",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "droit",
+      "title": "La question prioritaire de constitutionnalité",
+      "paragraphs": [
+        "Depuis 2010 un justiciable peut contester une loi déjà en vigueur devant le Conseil constitutionnel. Le Conseil d’État ou la Cour de cassation filtre.",
+        "La disposition contraire aux droits garantis est abrogée, parfois avec effet différé."
+      ],
+      "related": ["fr-pouvoirs"]
+    },
+    {
+      "id": "fr-newton",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "physique",
+      "title": "Deuxième loi de Newton",
+      "paragraphs": [
+        "Dans un référentiel galiléen, la somme des forces est égale à la masse multipliée par l’accélération.",
+        "En chute libre seul le poids agit : l’accélération vaut g, quelle que soit la masse."
+      ],
+      "related": ["fr-travail"]
+    },
+    {
+      "id": "fr-travail",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "physique",
+      "title": "Travail et énergie cinétique",
+      "paragraphs": [
+        "Le travail d’une force est le produit scalaire de la force et du déplacement. Sa somme donne la variation d’énergie cinétique.",
+        "L’énergie croît avec le carré de la vitesse : à vitesse double, distance de freinage quadruple."
+      ],
+      "related": ["fr-newton"]
+    },
+    {
+      "id": "fr-capital",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "sociologie",
+      "title": "Le capital culturel",
+      "paragraphs": [
+        "Bourdieu : l’école récompense une culture que certains enfants reçoivent à la maison. Langage, livres, aisance à l’oral.",
+        "Trois états : incorporé, objectivé, institutionnalisé par le diplôme. L’inégalité passe alors pour un don."
+      ],
+      "related": ["fr-massification"]
+    },
+    {
+      "id": "fr-massification",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "sociologie",
+      "title": "La massification scolaire",
+      "paragraphs": [
+        "La part d’une génération au baccalauréat passe de 5 % en 1950 à près de 80 %. L’accès s’ouvre sans que les écarts disparaissent.",
+        "Les différences se déplacent vers les filières et les options : démocratisation ségrégative."
+      ],
+      "related": ["fr-capital"]
+    },
+    {
+      "id": "fr-vichy",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "histoire",
+      "title": "Le régime de Vichy",
+      "paragraphs": [
+        "Le 10 juillet 1940 les parlementaires votent les pleins pouvoirs à Pétain. Révolution nationale : travail, famille, patrie.",
+        "Le statut des juifs d’octobre 1940 précède toute demande allemande. Montoire ouvre la collaboration."
+      ],
+      "related": ["fr-resistance"]
+    },
+    {
+      "id": "fr-resistance",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "histoire",
+      "title": "La Résistance intérieure",
+      "paragraphs": [
+        "Journaux clandestins, renseignement, sabotage, maquis. Les mouvements restent dispersés jusqu’en 1943.",
+        "Jean Moulin les unit dans le Conseil national de la Résistance, dont le programme prépare la Sécurité sociale."
+      ],
+      "related": ["fr-vichy"]
+    },
+    {
+      "id": "fr-action",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "neurosciences",
+      "title": "Le potentiel d’action",
+      "paragraphs": [
+        "Au repos la membrane est à −70 mV. Passé le seuil, les canaux sodium s’ouvrent et la dépolarisation se propage sans faiblir.",
+        "Loi du tout ou rien : l’intensité du stimulus est codée par la fréquence. La myéline accélère la conduction."
+      ],
+      "related": ["fr-synapse"]
+    },
+    {
+      "id": "fr-synapse",
+      "lang": "fr",
+      "half": "held",
+      "courseId": "neurosciences",
+      "title": "La synapse chimique",
+      "paragraphs": [
+        "L’arrivée du potentiel d’action fait entrer le calcium, et les vésicules libèrent le neurotransmetteur dans la fente.",
+        "Il se fixe sur les récepteurs, puis il est recapturé ou dégradé. Les antidépresseurs ISRS bloquent la recapture de la sérotonine."
+      ],
+      "related": ["fr-action"]
+    }
+  ],
+  "questions": [
+    {
+      "id": "en-tectonics-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Why are there so many volcanoes around the Pacific",
+      "relevantNoteIds": ["en-tectonics"]
+    },
+    {
+      "id": "en-tectonics-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "How does the ocean floor get wider over time",
+      "relevantNoteIds": ["en-tectonics"]
+    },
+    {
+      "id": "en-tectonics-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What happens at a convergent boundary",
+      "relevantNoteIds": ["en-tectonics"]
+    },
+    {
+      "id": "en-quakes-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "How do scientists find where the ground started shaking",
+      "relevantNoteIds": ["en-quakes"]
+    },
+    {
+      "id": "en-quakes-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "What tells us that part of the inside of the Earth is molten",
+      "relevantNoteIds": ["en-quakes"]
+    },
+    {
+      "id": "en-quakes-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What is the difference between P waves and S waves",
+      "relevantNoteIds": ["en-quakes"]
+    },
+    {
+      "id": "en-pavlov-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Why might a song make someone hungry",
+      "relevantNoteIds": ["en-pavlov"]
+    },
+    {
+      "id": "en-pavlov-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "How can a learned reflex disappear",
+      "relevantNoteIds": ["en-pavlov"]
+    },
+    {
+      "id": "en-pavlov-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What did Pavlov show with the bell",
+      "relevantNoteIds": ["en-pavlov"]
+    },
+    {
+      "id": "en-skinner-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Why is it so hard to stop gambling",
+      "relevantNoteIds": ["en-skinner"]
+    },
+    {
+      "id": "en-skinner-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Does rewarding children change how they act",
+      "relevantNoteIds": ["en-skinner"]
+    },
+    {
+      "id": "en-skinner-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What is a variable ratio schedule",
+      "relevantNoteIds": ["en-skinner"]
+    },
+    {
+      "id": "en-bayes-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "How should I change my opinion when I learn something new",
+      "relevantNoteIds": ["en-bayes"]
+    },
+    {
+      "id": "en-bayes-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Why do people overestimate the chance of rare things",
+      "relevantNoteIds": ["en-bayes"]
+    },
+    {
+      "id": "en-bayes-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What is the posterior in Bayes’ theorem",
+      "relevantNoteIds": ["en-bayes"]
+    },
+    {
+      "id": "en-screening-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Can a good medical exam still be wrong most of the time",
+      "relevantNoteIds": ["en-screening"]
+    },
+    {
+      "id": "en-screening-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "What does it mean if a healthy person is told they are sick",
+      "relevantNoteIds": ["en-screening"]
+    },
+    {
+      "id": "en-screening-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "How do sensitivity and specificity differ",
+      "relevantNoteIds": ["en-screening"]
+    },
+    {
+      "id": "en-mill-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Is it acceptable to harm one person to save many",
+      "relevantNoteIds": ["en-mill"]
+    },
+    {
+      "id": "en-mill-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Are some joys worth more than others",
+      "relevantNoteIds": ["en-mill"]
+    },
+    {
+      "id": "en-mill-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What does Mill change in utilitarianism",
+      "relevantNoteIds": ["en-mill"]
+    },
+    {
+      "id": "en-kant-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Is telling a lie always wrong",
+      "relevantNoteIds": ["en-kant"]
+    },
+    {
+      "id": "en-kant-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Why should we not use other people for our own goals",
+      "relevantNoteIds": ["en-kant"]
+    },
+    {
+      "id": "en-kant-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What is a maxim for Kant",
+      "relevantNoteIds": ["en-kant"]
+    },
+    {
+      "id": "en-tcp-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "How does a computer know that part of a download went missing",
+      "relevantNoteIds": ["en-tcp"]
+    },
+    {
+      "id": "en-tcp-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Why does a file transfer speed up after it begins",
+      "relevantNoteIds": ["en-tcp"]
+    },
+    {
+      "id": "en-tcp-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What is the three-way handshake",
+      "relevantNoteIds": ["en-tcp"]
+    },
+    {
+      "id": "en-weimar-m1",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "When did banknotes become worthless in Germany",
+      "relevantNoteIds": ["en-weimar"]
+    },
+    {
+      "id": "en-weimar-m2",
+      "lang": "en",
+      "half": "development",
+      "kind": "meaning",
+      "question": "How did ordinary families lose all they had put aside after the First World War",
+      "relevantNoteIds": ["en-weimar"]
+    },
+    {
+      "id": "en-weimar-w",
+      "lang": "en",
+      "half": "development",
+      "kind": "words",
+      "question": "What was the Rentenmark",
+      "relevantNoteIds": ["en-weimar"]
+    },
+    {
+      "id": "en-selection-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why do animals end up suited to where they live",
+      "relevantNoteIds": ["en-selection"]
+    },
+    {
+      "id": "en-selection-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "How did birds on remote islands come to look different from each other",
+      "relevantNoteIds": ["en-selection"]
+    },
+    {
+      "id": "en-selection-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "What did Darwin’s finches show",
+      "relevantNoteIds": ["en-selection"]
+    },
+    {
+      "id": "en-drift-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why are cheetahs all so alike",
+      "relevantNoteIds": ["en-drift"]
+    },
+    {
+      "id": "en-drift-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Can a species change through luck",
+      "relevantNoteIds": ["en-drift"]
+    },
+    {
+      "id": "en-drift-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "What is a population bottleneck",
+      "relevantNoteIds": ["en-drift"]
+    },
+    {
+      "id": "en-antibiotics-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why do some infections no longer respond to drugs",
+      "relevantNoteIds": ["en-antibiotics"]
+    },
+    {
+      "id": "en-antibiotics-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "What is the danger of giving medicine to healthy cattle",
+      "relevantNoteIds": ["en-antibiotics"]
+    },
+    {
+      "id": "en-antibiotics-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "How do plasmids spread resistance",
+      "relevantNoteIds": ["en-antibiotics"]
+    },
+    {
+      "id": "en-memory-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "How many things can we keep in mind at once",
+      "relevantNoteIds": ["en-memory"]
+    },
+    {
+      "id": "en-memory-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why is it difficult to listen to two people speaking",
+      "relevantNoteIds": ["en-memory"]
+    },
+    {
+      "id": "en-memory-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "What is the phonological loop",
+      "relevantNoteIds": ["en-memory"]
+    },
+    {
+      "id": "en-forgetting-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "What is the best way to revise for an exam",
+      "relevantNoteIds": ["en-forgetting"]
+    },
+    {
+      "id": "en-forgetting-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why do I remember so little of yesterday’s lecture",
+      "relevantNoteIds": ["en-forgetting"]
+    },
+    {
+      "id": "en-forgetting-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "What did Ebbinghaus measure",
+      "relevantNoteIds": ["en-forgetting"]
+    },
+    {
+      "id": "en-rates-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why do mortgages get more expensive when the cost of living goes up",
+      "relevantNoteIds": ["en-rates"]
+    },
+    {
+      "id": "en-rates-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Who decides how dear it is to borrow money",
+      "relevantNoteIds": ["en-rates"]
+    },
+    {
+      "id": "en-rates-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "What is the policy rate",
+      "relevantNoteIds": ["en-rates"]
+    },
+    {
+      "id": "en-bonds-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "How can a safe government investment lose value",
+      "relevantNoteIds": ["en-bonds"]
+    },
+    {
+      "id": "en-bonds-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why would an older loan be sold at a discount",
+      "relevantNoteIds": ["en-bonds"]
+    },
+    {
+      "id": "en-bonds-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "What does duration measure for a bond",
+      "relevantNoteIds": ["en-bonds"]
+    },
+    {
+      "id": "en-sonnets-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Which poem makes fun of flattering descriptions of a lover",
+      "relevantNoteIds": ["en-sonnets"]
+    },
+    {
+      "id": "en-sonnets-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Can writing make someone live for ever",
+      "relevantNoteIds": ["en-sonnets"]
+    },
+    {
+      "id": "en-sonnets-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "Where is the volta in these sonnets",
+      "relevantNoteIds": ["en-sonnets"]
+    },
+    {
+      "id": "en-hash-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "How can a program find a name among millions almost instantly",
+      "relevantNoteIds": ["en-hash"]
+    },
+    {
+      "id": "en-hash-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "What happens when two entries want the same place",
+      "relevantNoteIds": ["en-hash"]
+    },
+    {
+      "id": "en-hash-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "What is the load factor",
+      "relevantNoteIds": ["en-hash"]
+    },
+    {
+      "id": "en-trees-m1",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Which structure lets me list everything alphabetically and still search quickly",
+      "relevantNoteIds": ["en-trees"]
+    },
+    {
+      "id": "en-trees-m2",
+      "lang": "en",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Why can adding items that are already in order slow a program down",
+      "relevantNoteIds": ["en-trees"]
+    },
+    {
+      "id": "en-trees-w",
+      "lang": "en",
+      "half": "held",
+      "kind": "words",
+      "question": "How do red-black trees stay balanced",
+      "relevantNoteIds": ["en-trees"]
+    },
+    {
+      "id": "fr-contrat-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "À partir de quand deux personnes sont-elles engagées l’une envers l’autre",
+      "relevantNoteIds": ["fr-contrat"]
+    },
+    {
+      "id": "fr-contrat-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Un mineur peut-il signer un engagement valable",
+      "relevantNoteIds": ["fr-contrat"]
+    },
+    {
+      "id": "fr-contrat-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Que dit l’article 1128 du Code civil",
+      "relevantNoteIds": ["fr-contrat"]
+    },
+    {
+      "id": "fr-vices-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Que faire si le vendeur m’a menti",
+      "relevantNoteIds": ["fr-vices"]
+    },
+    {
+      "id": "fr-vices-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Peut-on revenir sur une signature obtenue sous la menace",
+      "relevantNoteIds": ["fr-vices"]
+    },
+    {
+      "id": "fr-vices-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Qu’est-ce que le dol",
+      "relevantNoteIds": ["fr-vices"]
+    },
+    {
+      "id": "fr-derivee-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Comment mesurer la pente d’une courbe en un point",
+      "relevantNoteIds": ["fr-derivee"]
+    },
+    {
+      "id": "fr-derivee-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Comment trouver le sommet d’une courbe",
+      "relevantNoteIds": ["fr-derivee"]
+    },
+    {
+      "id": "fr-derivee-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Que signifie une dérivée positive",
+      "relevantNoteIds": ["fr-derivee"]
+    },
+    {
+      "id": "fr-integrale-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Comment calculer une surface délimitée par une courbe",
+      "relevantNoteIds": ["fr-integrale"]
+    },
+    {
+      "id": "fr-integrale-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Quelle opération défait la dérivation",
+      "relevantNoteIds": ["fr-integrale"]
+    },
+    {
+      "id": "fr-integrale-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Comment fonctionne l’intégration par parties",
+      "relevantNoteIds": ["fr-integrale"]
+    },
+    {
+      "id": "fr-etalement-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Pourquoi les champs disparaissent-ils autour des grandes agglomérations",
+      "relevantNoteIds": ["fr-etalement"]
+    },
+    {
+      "id": "fr-etalement-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Pourquoi les familles quittent-elles le centre",
+      "relevantNoteIds": ["fr-etalement"]
+    },
+    {
+      "id": "fr-etalement-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Quelles sont les conséquences de l’étalement urbain",
+      "relevantNoteIds": ["fr-etalement"]
+    },
+    {
+      "id": "fr-pendulaires-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Pourquoi y a-t-il des embouteillages chaque matin",
+      "relevantNoteIds": ["fr-pendulaires"]
+    },
+    {
+      "id": "fr-pendulaires-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Pourquoi les trains de banlieue sont-ils bondés le soir",
+      "relevantNoteIds": ["fr-pendulaires"]
+    },
+    {
+      "id": "fr-pendulaires-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Que sont les mobilités pendulaires",
+      "relevantNoteIds": ["fr-pendulaires"]
+    },
+    {
+      "id": "fr-acide-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Pourquoi le vinaigre pique-t-il moins que l’acide de batterie",
+      "relevantNoteIds": ["fr-acide"]
+    },
+    {
+      "id": "fr-acide-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Que devient une molécule après avoir perdu un ion hydrogène",
+      "relevantNoteIds": ["fr-acide"]
+    },
+    {
+      "id": "fr-acide-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Que mesure le pKa",
+      "relevantNoteIds": ["fr-acide"]
+    },
+    {
+      "id": "fr-tampon-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Comment le corps évite-t-il que le sang devienne trop acide",
+      "relevantNoteIds": ["fr-tampon"]
+    },
+    {
+      "id": "fr-tampon-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Existe-t-il un liquide dont l’acidité reste stable",
+      "relevantNoteIds": ["fr-tampon"]
+    },
+    {
+      "id": "fr-tampon-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Comment préparer une solution tampon",
+      "relevantNoteIds": ["fr-tampon"]
+    },
+    {
+      "id": "fr-etranger-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Quel personnage est condamné parce qu’il n’a pas pleuré",
+      "relevantNoteIds": ["fr-etranger"]
+    },
+    {
+      "id": "fr-etranger-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Quel roman montre un homme qui ne joue pas le jeu de la société",
+      "relevantNoteIds": ["fr-etranger"]
+    },
+    {
+      "id": "fr-etranger-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Pourquoi Meursault est-il condamné",
+      "relevantNoteIds": ["fr-etranger"]
+    },
+    {
+      "id": "fr-durkheim-m1",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Un geste personnel peut-il s’expliquer par la société",
+      "relevantNoteIds": ["fr-durkheim"]
+    },
+    {
+      "id": "fr-durkheim-m2",
+      "lang": "fr",
+      "half": "development",
+      "kind": "meaning",
+      "question": "Quel est l’effet de la solitude sur la mort volontaire",
+      "relevantNoteIds": ["fr-durkheim"]
+    },
+    {
+      "id": "fr-durkheim-w",
+      "lang": "fr",
+      "half": "development",
+      "kind": "words",
+      "question": "Qu’est-ce que le suicide anomique",
+      "relevantNoteIds": ["fr-durkheim"]
+    },
+    {
+      "id": "fr-pouvoirs-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Comment empêcher un dirigeant de tout décider seul",
+      "relevantNoteIds": ["fr-pouvoirs"]
+    },
+    {
+      "id": "fr-pouvoirs-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Pourquoi les juges doivent-ils être indépendants des ministres",
+      "relevantNoteIds": ["fr-pouvoirs"]
+    },
+    {
+      "id": "fr-pouvoirs-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Que dit Montesquieu du pouvoir",
+      "relevantNoteIds": ["fr-pouvoirs"]
+    },
+    {
+      "id": "fr-qpc-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Un simple citoyen peut-il faire annuler un texte voté par le Parlement",
+      "relevantNoteIds": ["fr-qpc"]
+    },
+    {
+      "id": "fr-qpc-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Qui vérifie que les textes respectent nos libertés",
+      "relevantNoteIds": ["fr-qpc"]
+    },
+    {
+      "id": "fr-qpc-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Quel est le rôle du filtre dans la QPC",
+      "relevantNoteIds": ["fr-qpc"]
+    },
+    {
+      "id": "fr-newton-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Pourquoi une plume et un marteau tombent-ils ensemble sur la Lune",
+      "relevantNoteIds": ["fr-newton"]
+    },
+    {
+      "id": "fr-newton-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Pourquoi un camion chargé démarre-t-il plus lentement",
+      "relevantNoteIds": ["fr-newton"]
+    },
+    {
+      "id": "fr-newton-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Que dit la deuxième loi de Newton",
+      "relevantNoteIds": ["fr-newton"]
+    },
+    {
+      "id": "fr-travail-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Pourquoi faut-il bien plus de place pour s’arrêter quand on roule vite",
+      "relevantNoteIds": ["fr-travail"]
+    },
+    {
+      "id": "fr-travail-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Que gagne un objet que l’on pousse",
+      "relevantNoteIds": ["fr-travail"]
+    },
+    {
+      "id": "fr-travail-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Comment calculer le travail d’une force",
+      "relevantNoteIds": ["fr-travail"]
+    },
+    {
+      "id": "fr-capital-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Pourquoi les enfants de professeurs réussissent-ils mieux en classe",
+      "relevantNoteIds": ["fr-capital"]
+    },
+    {
+      "id": "fr-capital-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Le mérite est-il vraiment le fruit de l’effort",
+      "relevantNoteIds": ["fr-capital"]
+    },
+    {
+      "id": "fr-capital-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Quels sont les trois états du capital culturel",
+      "relevantNoteIds": ["fr-capital"]
+    },
+    {
+      "id": "fr-massification-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Les études sont-elles devenues plus justes depuis l’après-guerre",
+      "relevantNoteIds": ["fr-massification"]
+    },
+    {
+      "id": "fr-massification-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Pourquoi un diplôme ne suffit-il plus à se distinguer",
+      "relevantNoteIds": ["fr-massification"]
+    },
+    {
+      "id": "fr-massification-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Qu’est-ce que la démocratisation ségrégative",
+      "relevantNoteIds": ["fr-massification"]
+    },
+    {
+      "id": "fr-vichy-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Comment la démocratie a-t-elle pris fin en France pendant la guerre",
+      "relevantNoteIds": ["fr-vichy"]
+    },
+    {
+      "id": "fr-vichy-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "L’État français a-t-il persécuté de sa propre initiative",
+      "relevantNoteIds": ["fr-vichy"]
+    },
+    {
+      "id": "fr-vichy-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Que se passe-t-il le 10 juillet 1940",
+      "relevantNoteIds": ["fr-vichy"]
+    },
+    {
+      "id": "fr-resistance-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Qui a rassemblé ceux qui luttaient en secret contre l’occupant",
+      "relevantNoteIds": ["fr-resistance"]
+    },
+    {
+      "id": "fr-resistance-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Comment s’opposait-on aux Allemands sans armée",
+      "relevantNoteIds": ["fr-resistance"]
+    },
+    {
+      "id": "fr-resistance-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Quel est le rôle de Jean Moulin",
+      "relevantNoteIds": ["fr-resistance"]
+    },
+    {
+      "id": "fr-action-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Comment un message voyage-t-il le long d’un nerf",
+      "relevantNoteIds": ["fr-action"]
+    },
+    {
+      "id": "fr-action-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Comment le cerveau distingue-t-il une douleur faible d’une douleur forte",
+      "relevantNoteIds": ["fr-action"]
+    },
+    {
+      "id": "fr-action-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "Quel est le rôle de la myéline",
+      "relevantNoteIds": ["fr-action"]
+    },
+    {
+      "id": "fr-synapse-m1",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Comment agissent les médicaments contre la dépression",
+      "relevantNoteIds": ["fr-synapse"]
+    },
+    {
+      "id": "fr-synapse-m2",
+      "lang": "fr",
+      "half": "held",
+      "kind": "meaning",
+      "question": "Comment deux cellules nerveuses communiquent-elles sans se toucher",
+      "relevantNoteIds": ["fr-synapse"]
+    },
+    {
+      "id": "fr-synapse-w",
+      "lang": "fr",
+      "half": "held",
+      "kind": "words",
+      "question": "À quoi servent les vésicules",
+      "relevantNoteIds": ["fr-synapse"]
+    }
+  ],
+  "followUps": [
+    {
+      "id": "en-skinner-f",
+      "lang": "en",
+      "half": "development",
+      "prior": ["What did Pavlov show with the bell"],
+      "question": "And the one with rewards instead?",
+      "relevantNoteIds": ["en-skinner"]
+    },
+    {
+      "id": "en-kant-f",
+      "lang": "en",
+      "half": "development",
+      "prior": ["What does Mill say about happiness"],
+      "question": "Who says the opposite, that outcomes do not count?",
+      "relevantNoteIds": ["en-kant"]
+    },
+    {
+      "id": "en-quakes-f",
+      "lang": "en",
+      "half": "development",
+      "prior": ["What happens at plate boundaries"],
+      "question": "And how do we locate the shaking it causes?",
+      "relevantNoteIds": ["en-quakes"]
+    },
+    {
+      "id": "en-bayes-f",
+      "lang": "en",
+      "half": "development",
+      "prior": ["How do sensitivity and specificity differ"],
+      "question": "Which theorem gives the exact figure?",
+      "relevantNoteIds": ["en-bayes"]
+    },
+    {
+      "id": "fr-vices-f",
+      "lang": "fr",
+      "half": "development",
+      "prior": ["Comment se forme un contrat"],
+      "question": "Et s’il y a eu tromperie ?",
+      "relevantNoteIds": ["fr-vices"]
+    },
+    {
+      "id": "fr-integrale-f",
+      "lang": "fr",
+      "half": "development",
+      "prior": ["Que mesure la dérivée"],
+      "question": "Et l’opération inverse ?",
+      "relevantNoteIds": ["fr-integrale"]
+    },
+    {
+      "id": "fr-tampon-f",
+      "lang": "fr",
+      "half": "development",
+      "prior": ["Qu’est-ce qu’un couple acide-base"],
+      "question": "Et pour garder le pH stable ?",
+      "relevantNoteIds": ["fr-tampon"]
+    },
+    {
+      "id": "fr-pendulaires-f",
+      "lang": "fr",
+      "half": "development",
+      "prior": ["Pourquoi la ville s’étale-t-elle"],
+      "question": "Et l’effet sur les trajets de tous les jours ?",
+      "relevantNoteIds": ["fr-pendulaires"]
+    },
+    {
+      "id": "en-drift-f",
+      "lang": "en",
+      "half": "held",
+      "prior": ["What is natural selection"],
+      "question": "And when it is only chance?",
+      "relevantNoteIds": ["en-drift"]
+    },
+    {
+      "id": "en-memory-f",
+      "lang": "en",
+      "half": "held",
+      "prior": ["What did Ebbinghaus measure"],
+      "question": "And how much can we hold for a few seconds?",
+      "relevantNoteIds": ["en-memory"]
+    },
+    {
+      "id": "en-trees-f",
+      "lang": "en",
+      "half": "held",
+      "prior": ["How do hash tables work"],
+      "question": "What if I need the keys in order?",
+      "relevantNoteIds": ["en-trees"]
+    },
+    {
+      "id": "en-bonds-f",
+      "lang": "en",
+      "half": "held",
+      "prior": ["Why does a central bank raise its rate"],
+      "question": "What does that do to existing bonds?",
+      "relevantNoteIds": ["en-bonds"]
+    },
+    {
+      "id": "fr-travail-f",
+      "lang": "fr",
+      "half": "held",
+      "prior": ["Que dit la deuxième loi de Newton"],
+      "question": "Et quand on parle d’énergie ?",
+      "relevantNoteIds": ["fr-travail"]
+    },
+    {
+      "id": "fr-massification-f",
+      "lang": "fr",
+      "half": "held",
+      "prior": ["Qu’est-ce que le capital culturel"],
+      "question": "Et l’ouverture du bac à tous ?",
+      "relevantNoteIds": ["fr-massification"]
+    },
+    {
+      "id": "fr-resistance-f",
+      "lang": "fr",
+      "half": "held",
+      "prior": ["Qu’est-ce que le régime de Vichy"],
+      "question": "Et ceux qui s’y opposaient ?",
+      "relevantNoteIds": ["fr-resistance"]
+    },
+    {
+      "id": "fr-synapse-f",
+      "lang": "fr",
+      "half": "held",
+      "prior": ["Comment se propage le potentiel d’action"],
+      "question": "Et entre deux neurones ?",
+      "relevantNoteIds": ["fr-synapse"]
+    }
+  ],
+  "controls": [
+    {
+      "id": "d-en-1",
+      "lang": "en",
+      "half": "development",
+      "question": "How do I bake sourdough bread at home"
+    },
+    {
+      "id": "d-en-2",
+      "lang": "en",
+      "half": "development",
+      "question": "Which team won the football world cup in Brazil"
+    },
+    {
+      "id": "d-en-3",
+      "lang": "en",
+      "half": "development",
+      "question": "How does a diesel engine ignite its fuel"
+    },
+    {
+      "id": "d-en-4",
+      "lang": "en",
+      "half": "development",
+      "question": "What are the rules of chess castling"
+    },
+    {
+      "id": "d-en-5",
+      "lang": "en",
+      "half": "development",
+      "question": "How were the pyramids of Giza built"
+    },
+    {
+      "id": "h-en-1",
+      "lang": "en",
+      "half": "held",
+      "question": "How do I prune an apple tree in winter"
+    },
+    {
+      "id": "h-en-2",
+      "lang": "en",
+      "half": "held",
+      "question": "What makes a violin sound different from a flute"
+    },
+    {
+      "id": "h-en-3",
+      "lang": "en",
+      "half": "held",
+      "question": "Which spices go into a good curry"
+    },
+    {
+      "id": "h-en-4",
+      "lang": "en",
+      "half": "held",
+      "question": "How do submarines stay under water"
+    },
+    {
+      "id": "h-en-5",
+      "lang": "en",
+      "half": "held",
+      "question": "What is the history of the Eiffel Tower"
+    },
+    {
+      "id": "d-fr-1",
+      "lang": "fr",
+      "half": "development",
+      "question": "Comment faire lever une pâte à pain"
+    },
+    {
+      "id": "d-fr-2",
+      "lang": "fr",
+      "half": "development",
+      "question": "Qui a gagné le Tour de France cette année"
+    },
+    {
+      "id": "d-fr-3",
+      "lang": "fr",
+      "half": "development",
+      "question": "Comment fonctionne un moteur diesel"
+    },
+    {
+      "id": "d-fr-4",
+      "lang": "fr",
+      "half": "development",
+      "question": "Quelles sont les règles du rugby"
+    },
+    {
+      "id": "d-fr-5",
+      "lang": "fr",
+      "half": "development",
+      "question": "Comment les pyramides ont-elles été construites"
+    },
+    {
+      "id": "h-fr-1",
+      "lang": "fr",
+      "half": "held",
+      "question": "Comment tailler un pommier en hiver"
+    },
+    {
+      "id": "h-fr-2",
+      "lang": "fr",
+      "half": "held",
+      "question": "Comment accorder une guitare"
+    },
+    {
+      "id": "h-fr-3",
+      "lang": "fr",
+      "half": "held",
+      "question": "Quelle est la recette de la ratatouille"
+    },
+    {
+      "id": "h-fr-4",
+      "lang": "fr",
+      "half": "held",
+      "question": "Comment un sous-marin plonge-t-il"
+    },
+    {
+      "id": "h-fr-5",
+      "lang": "fr",
+      "half": "held",
+      "question": "Quand les dinosaures ont-ils disparu"
+    }
+  ]
+}

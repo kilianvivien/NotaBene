@@ -52,7 +52,7 @@ beforeEach(() => {
     activeRequests: 0,
     activities: [],
     error: null,
-    setupResult: null,
+    claude: null,
   });
   vi.restoreAllMocks();
 });
@@ -144,6 +144,7 @@ describe('Phase F MCP tool contracts', () => {
       });
       expect(semantic).toHaveBeenCalledWith(
         expect.objectContaining({ courseId: course.id, text: 'velocity', limit: 1 }),
+        false,
       );
     } finally {
       delete library.semanticNotes;

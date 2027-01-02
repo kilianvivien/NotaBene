@@ -5,6 +5,7 @@ import type { WindowAdapter } from './WindowAdapter';
 
 export const tauriWindowAdapter: WindowAdapter = {
   windowMaterial: true,
+  launchedAt: () => invoke('launch_started_at'),
   setFullscreen: (on) => getCurrentWindow().setFullscreen(on),
   isFullscreen: () => getCurrentWindow().isFullscreen(),
   setTheme: (theme) => getCurrentWindow().setTheme(theme),

@@ -45,6 +45,9 @@ import {
 import {
   recordPlanJson,
   taskBatchPlanJson,
+  runReadsJson,
+  runRecordJson,
+  runWatchJson,
   taskRemindersJson,
   editTaskLinksJson,
   buildNotesJson,
@@ -98,6 +101,10 @@ import type {
   NoteText,
   NoteTextExpression,
   NoteTitle,
+  RunJournal,
+  RunMade,
+  RunSeen,
+  RunUndoResult,
   SnapshotRetentionPolicy,
   TaskQuery,
 } from './LibraryAdapter';
@@ -533,6 +540,162 @@ class MemoryLibraryAdapter implements LibraryAdapter {
         );
     }
     return results;
+  }
+
+  private manualLinks(taskId: string) {
+    return {
+      taskId,
+      noteIds: this.library.taskNoteLinks
+        .filter((link) => link.taskId === taskId && link.origin === 'manual')
+        .map((link) => link.noteId),
+    };
+  }
+
+  async observeRun(
+    runId: string,
+    tool: string,
+    args: Record<string, unknown>,
+  ): Promise<RunSeen> {
+    const watch: {
+      notes: string[];
+      task: string | null;
+      links: boolean;
+      tags: boolean;
+      courses: boolean;
+      sections: string | null;
+    } = JSON.parse(runWatchJson(tool, JSON.stringify(args)));
+    return clone({
+      notes: watch.notes.flatMap((id) => {
+        const note = this.library.notes.find((n) => n.id === id);
+        if (!note) return [];
+        const [first] = this.library.snapshots
+          .filter((s) => s.noteId === id && s.runId === runId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        const { doc: _doc, plainText: _text, ...rest } = note;
+        return [{ ...rest, noteId: id, snapshotId: first?.id ?? null }];
+      }),
+      tasks: watch.task
+        ? this.library.tasks.filter(
+            (t) => t.id === watch.task || t.parentId === watch.task,
+          )
+        : [],
+      links: watch.task && watch.links ? [this.manualLinks(watch.task)] : [],
+      tags: watch.tags ? this.library.tags : [],
+      courses: watch.courses ? this.library.courses : [],
+      sections: this.library.sections.filter((s) => s.courseId === watch.sections),
+    }) as RunSeen;
+  }
+
+  async recordRun(
+    runId: string,
+    tool: string,
+    args: Record<string, unknown>,
+    before: RunSeen,
+    made: RunMade | null,
+    journal: RunJournal,
+  ): Promise<RunJournal> {
+    return JSON.parse(
+      runRecordJson(
+        JSON.stringify(journal),
+        tool,
+        JSON.stringify(before),
+        JSON.stringify(await this.observeRun(runId, tool, args)),
+        JSON.stringify(made),
+      ),
+    );
+  }
+
+  async undoRun(
+    runId: string,
+    journal: RunJournal,
+    held: Record<string, string>,
+  ): Promise<RunUndoResult> {
+    const reads: Record<'notes' | 'versions' | 'tasks' | 'linkedNotes', string[]> =
+      JSON.parse(runReadsJson(JSON.stringify(journal)));
+    const lib = this.library;
+    const now = new Date().toISOString();
+    const state = {
+      notes: lib.notes.filter((n) => reads.notes.includes(n.id)),
+      versions: lib.snapshots
+        .filter((s) => reads.versions.includes(s.id))
+        .map((s) => ({
+          ...s,
+          last: lib.snapshots
+            .filter((o) => o.noteId === s.noteId && o.runId === runId)
+            .map((o) => o.createdAt)
+            .sort()
+            .at(-1),
+        })),
+      tasks: lib.tasks.filter((t) => reads.tasks.includes(t.id)),
+      links: reads.tasks.map((id) => this.manualLinks(id)),
+      linkedNotes: reads.linkedNotes.filter((id) => lib.notes.some((n) => n.id === id)),
+      courses: lib.courses,
+      sections: lib.sections,
+      tags: lib.tags,
+      uses: [...lib.notes, ...lib.tasks].flatMap((row) =>
+        [row.courseId, 'sectionId' in row ? row.sectionId : null, ...row.tagIds]
+          .filter((id) => id !== null)
+          .map((container) => ({ container, by: row.id })),
+      ),
+    };
+    const decision:
+      | { Refused: { why: 'changed' | 'noVersion'; notes: string[] } }
+      | {
+          Undo: Record<'notes' | 'archived', Note[]> &
+            Record<
+              | 'trash'
+              | 'untrash'
+              | 'trashTasks'
+              | 'deleteTags'
+              | 'deleteSections'
+              | 'deleteCourses',
+              string[]
+            > & {
+              tasks: Task[];
+              links: { taskId: string; noteIds: string[] }[];
+              tags: Tag[];
+              restored: Extract<RunUndoResult, { kind: 'undone' }>['restored'];
+              kept: Extract<RunUndoResult, { kind: 'undone' }>['kept'];
+            };
+        } = JSON.parse(
+      this.history.undoRun(
+        runId,
+        JSON.stringify(journal),
+        JSON.stringify(held),
+        JSON.stringify(state),
+        now,
+      ),
+    );
+    if ('Refused' in decision) return { kind: 'refused', ...decision.Refused };
+    const plan = decision.Undo;
+    const tasks = new Map(plan.tasks.map((row) => [row.id, TaskSchema.parse(row)]));
+    // No await from here: the change is published whole.
+    for (const note of plan.notes)
+      this.commitEdit(
+        lib.notes.find((n) => n.id === note.id)!,
+        { note, cause: 'restore', runId: null },
+        false,
+      );
+    for (const note of plan.archived) this.storeNote(note);
+    for (const note of lib.notes) {
+      if (plan.trash.includes(note.id)) note.trashedAt = now;
+      if (plan.untrash.includes(note.id)) note.trashedAt = null;
+    }
+    lib.tasks = lib.tasks.map((task) => tasks.get(task.id) ?? task);
+    for (const link of plan.links) this.setManualLinks(link.taskId, link.noteIds);
+    this.trashTaskRows(plan.trashTasks, now);
+    for (const id of plan.deleteTags) void this.deleteTag(id);
+    lib.tags = lib.tags.map((tag) => plan.tags.find((row) => row.id === tag.id) ?? tag);
+    for (const id of plan.deleteSections) void this.deleteSection(id);
+    for (const id of plan.deleteCourses) void this.deleteCourse(id);
+    return {
+      kind: 'undone',
+      notes: clone([...plan.notes, ...plan.archived].filter((n) => n.id in held)),
+      moved: plan.notes.map((n) => n.id),
+      trashed: plan.trash,
+      restored: plan.restored,
+      kept: plan.kept,
+    };
   }
 
   async saveSteps(
@@ -1204,12 +1367,6 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       taskBatchPlanJson(JSON.stringify(command), JSON.stringify(this.library.tasks), now),
     );
     const tasks = plan.tasks.map((row) => TaskSchema.parse(row));
-    const ids = new Set([...this.library.tasks, ...tasks].map((t) => t.id));
-    const notes = new Set(this.library.notes.map((n) => n.id));
-    for (const link of plan.links) {
-      if (!ids.has(link.taskId) || link.noteIds.some((id) => !notes.has(id)))
-        throw new Error('unknown task link');
-    }
     // Validate before applying any rows, then publish without an await.
     const changed = new Map(tasks.map((t) => [t.id, t]));
     this.library.tasks = this.library.tasks.map((task) => {
@@ -1218,8 +1375,6 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       return row ?? task;
     });
     this.library.tasks.push(...changed.values());
-    for (const link of plan.links) this.setManualLinks(link.taskId, link.noteIds);
-    this.trashTaskRows(plan.trash, now);
     return plan.summary;
   }
 

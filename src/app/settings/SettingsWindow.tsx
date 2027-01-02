@@ -54,6 +54,7 @@ import {
   type FocusSettings,
 } from '@/lib/adapters';
 import { forgetLearnedCompletions } from '@/lib/vocabulary/learned';
+import { forgetRefusedCompletions } from '@/lib/refusals/refusals';
 import { EDITOR_FONT_SIZES, EDITOR_MEASURES } from '@/app/shell/readingScale';
 import { AbbreviationSettings } from './AbbreviationSettings';
 import { BackupSettings } from './BackupSettings';
@@ -62,6 +63,8 @@ import { AiProviderSettings } from './AiProviderSettings';
 import { AgentSettings } from './AgentSettings';
 import { AboutSettings } from './AboutSettings';
 import { ToolbarSettings } from './ToolbarSettings';
+import { RefusalSettings } from './RefusalSettings';
+import { SearchModelSettings } from './SearchModelSettings';
 import { SpeechSettings } from './SpeechSettings';
 import { RecordingSettings } from './RecordingSettings';
 import { ensureReminderPermission } from '@/lib/tasks/reminderScheduler';
@@ -284,69 +287,73 @@ export function SettingsWindow() {
           <FieldRevealContext.Provider value={reveal}>
             <GlassScrollArea resetKey={tab} className="px-6 pb-6 pt-5">
               {tab === 'general' && (
-                <FieldSection>
-                  <FieldRow label={t('settings.language')}>
-                    <GlassSegmentedControl<Locale>
-                      fill
-                      label={t('settings.language')}
-                      value={settings.locale}
-                      onChange={(locale) => set('locale', locale)}
-                      options={SUPPORTED_LOCALES.map((locale) => ({
-                        value: locale,
-                        label: t(`settings.locale_${locale}`),
-                      }))}
-                    />
-                  </FieldRow>
-                  {!isDemo && (
-                    <FieldRow
-                      label={t('settings.checkForUpdates')}
-                      hint={t('settings.checkForUpdatesHint')}
-                      align="end"
-                    >
-                      <FieldToggle
+                <div className="space-y-6">
+                  <FieldSection>
+                    <FieldRow label={t('settings.language')}>
+                      <GlassSegmentedControl<Locale>
+                        fill
+                        label={t('settings.language')}
+                        value={settings.locale}
+                        onChange={(locale) => set('locale', locale)}
+                        options={SUPPORTED_LOCALES.map((locale) => ({
+                          value: locale,
+                          label: t(`settings.locale_${locale}`),
+                        }))}
+                      />
+                    </FieldRow>
+                    {!isDemo && (
+                      <FieldRow
                         label={t('settings.checkForUpdates')}
-                        checked={settings.checkForUpdates}
-                        onChange={(checked) => set('checkForUpdates', checked)}
-                      />
-                    </FieldRow>
-                  )}
-                  {/* Only the desktop app has a menu bar to sit in. The hint says
+                        hint={t('settings.checkForUpdatesHint')}
+                        align="end"
+                      >
+                        <FieldToggle
+                          label={t('settings.checkForUpdates')}
+                          checked={settings.checkForUpdates}
+                          onChange={(checked) => set('checkForUpdates', checked)}
+                        />
+                      </FieldRow>
+                    )}
+                    {/* Only the desktop app has a menu bar to sit in. The hint says
                     what the switch also changes: closing the window. */}
-                  {platformRuntime.capabilities.nativeMenus && (
-                    <FieldRow
-                      label={t('settings.menuBarIcon')}
-                      hint={t('settings.menuBarIconHint')}
-                      align="end"
-                    >
-                      <FieldToggle
+                    {platformRuntime.capabilities.nativeMenus && (
+                      <FieldRow
                         label={t('settings.menuBarIcon')}
-                        checked={settings.menuBarIcon}
-                        onChange={(checked) => set('menuBarIcon', checked)}
-                      />
-                    </FieldRow>
-                  )}
-                  {/* The hint is not decoration: reminders cannot fire while the
+                        hint={t('settings.menuBarIconHint')}
+                        align="end"
+                      >
+                        <FieldToggle
+                          label={t('settings.menuBarIcon')}
+                          checked={settings.menuBarIcon}
+                          onChange={(checked) => set('menuBarIcon', checked)}
+                        />
+                      </FieldRow>
+                    )}
+                    {/* The hint is not decoration: reminders cannot fire while the
                     app is closed, and a student should read that here rather
                     than discover it the morning an essay is due. */}
-                  {!isDemo && (
-                    <FieldRow
-                      label={t('tasks.reminderSetting')}
-                      hint={t('tasks.reminderSettingHint')}
-                      align="end"
-                    >
-                      <FieldToggle
+                    {!isDemo && (
+                      <FieldRow
                         label={t('tasks.reminderSetting')}
-                        checked={settings.taskRemindersEnabled}
-                        onChange={(checked) => {
-                          set('taskRemindersEnabled', checked);
-                          // Ask only when they turn it on, and only if macOS has
-                          // not already been asked.
-                          if (checked) void ensureReminderPermission();
-                        }}
-                      />
-                    </FieldRow>
-                  )}
-                </FieldSection>
+                        hint={t('tasks.reminderSettingHint')}
+                        align="end"
+                      >
+                        <FieldToggle
+                          label={t('tasks.reminderSetting')}
+                          checked={settings.taskRemindersEnabled}
+                          onChange={(checked) => {
+                            set('taskRemindersEnabled', checked);
+                            // Ask only when they turn it on, and only if macOS has
+                            // not already been asked.
+                            if (checked) void ensureReminderPermission();
+                          }}
+                        />
+                      </FieldRow>
+                    )}
+                  </FieldSection>
+                  <SearchModelSettings />
+                  <RefusalSettings />
+                </div>
               )}
 
               {tab === 'appearance' && (
@@ -629,6 +636,7 @@ export function SettingsWindow() {
                           variant="ghost"
                           onClick={() => {
                             forgetLearnedCompletions();
+                            forgetRefusedCompletions();
                             setLearnedForgotten(true);
                           }}
                           disabled={learnedForgotten}

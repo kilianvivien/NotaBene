@@ -46,6 +46,7 @@ export function TaskRow({
   return (
     <div
       onContextMenu={onContextMenu}
+      data-task-id={task.id}
       data-selected={selected}
       data-depth={depth}
       className={cn(
@@ -70,6 +71,7 @@ export function TaskRow({
           event.currentTarget.focus();
           onOpen();
         }}
+        data-task-open
         aria-current={selected}
         className="min-w-0 flex-1 text-left"
       >

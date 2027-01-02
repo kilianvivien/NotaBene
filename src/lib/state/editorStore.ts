@@ -35,6 +35,7 @@ import {
   type BodyEdit,
 } from '@/lib/notes/coedit';
 import { fail, ok, type CommandContext, type CommandResult } from '@/lib/commands/types';
+import { noteTyping } from '@/lib/utils/typing';
 import { withNoteWrite } from '@/lib/notes/writeQueue';
 import { finishDictationBeforeNavigation } from '@/lib/recording/dictationLifecycle';
 import type { Note, NoteDoc } from '@/lib/schema';
@@ -66,7 +67,12 @@ interface EditorState {
 
   openNote(
     noteId: string,
-    options?: { keepCurrent?: boolean; restoring?: boolean },
+    options?: {
+      keepCurrent?: boolean;
+      /** Launch is opening the note left last time. Called instead of opening
+       * it when it is gone or in Trash. */
+      restoring?: () => void;
+    },
   ): Promise<void>;
   closeNote(): Promise<void>;
   /** Called by the editor on every transaction. Cheap: it only marks dirty and
@@ -197,6 +203,10 @@ export const useEditorStore = create<EditorState>()(
       const note = await library.getNote(noteId);
       const keep = () => holdLease(get().note?.id ?? null);
       if (request !== navigation) return;
+      if (options?.restoring && (!note || note.trashedAt)) {
+        options.restoring();
+        return void keep();
+      }
       // A slow read or save may have overlapped the next edit. Do not
       // replace that buffer or its base with a stale navigation result.
       if (get().saveState === 'dirty' || get().saveState === 'saving') {
@@ -209,7 +219,7 @@ export const useEditorStore = create<EditorState>()(
       checkpoints = [];
       pendingOpen =
         note && get().note?.id !== noteId
-          ? { id: noteId, started, restoring: options?.restoring === true }
+          ? { id: noteId, started, restoring: options?.restoring !== undefined }
           : null;
       set((state) => {
         state.lastAgentChange = null;
@@ -248,6 +258,7 @@ export const useEditorStore = create<EditorState>()(
     },
 
     applyDoc(doc) {
+      noteTyping();
       beginInput(get(), 'body');
       set((state) => {
         if (!state.note) return;
@@ -258,6 +269,7 @@ export const useEditorStore = create<EditorState>()(
     },
 
     setTitle(title) {
+      noteTyping();
       beginInput(get(), 'title');
       set((state) => {
         if (!state.note) return;
@@ -335,7 +347,7 @@ export const useEditorStore = create<EditorState>()(
             }
             throw new Error(saved.message);
           }
-          const updated = saved.value;
+          const { note: updated, moved } = saved.value;
           setDurable(updated);
           if (snapshotCause) {
             set((state) => {
@@ -352,9 +364,9 @@ export const useEditorStore = create<EditorState>()(
             state.error = null;
           });
 
-          // The list renders titles and snippets from summaries, so it goes
-          // stale the moment a save lands unless it is told to re-read.
-          await syncLibrary('notes');
+          // Nothing else in the library moved, so the note's own row is
+          // brought up to date and the list is not read again.
+          await useLibraryStore.getState().applyEditorSave(updated, moved);
           measureSince('notabene-editor-autosave', started);
         } catch (error) {
           set((state) => {

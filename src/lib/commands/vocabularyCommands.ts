@@ -40,6 +40,7 @@ import {
   MAX_TRIGGER_LENGTH,
   normalizeAbbreviations,
 } from '@/lib/notes/abbreviations';
+import { allowCompletion } from '@/lib/refusals/refusals';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import {
   foldKey,
@@ -116,6 +117,8 @@ export async function setCourseTermCommand(
     if (!(await requireCourse(courseId))) return fail('not_found', 'course not found');
     const row = await writeTerm(courseId, term, status, context);
     invalidateVocabulary(courseId);
+    // Added after being waved away: the later decision counts.
+    if (status === 'accepted') allowCompletion(courseId, foldKey(row.term));
     return ok(row);
   } catch (error) {
     return fail('storage_failed', 'could not save the term', error);

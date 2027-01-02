@@ -264,10 +264,6 @@ pub fn execute_batch(
         for task in &plan.tasks {
             upsert_in(tx, task)?;
         }
-        for links in &plan.links {
-            set_manual_note_links_in(tx, &links.task_id, &links.note_ids)?;
-        }
-        trash_in(tx, &plan.trash, now)?;
         Ok(plan.summary)
     })
 }
@@ -636,7 +632,7 @@ pub(crate) fn rebuild_mentions_in(
         "DELETE FROM task_notes WHERE note_id = ? AND origin = 'mention'",
         [note_id],
     )?;
-    for task_id in mentioned_task_ids(doc) {
+    for task_id in notabene_core::note::derived::mentioned_task_ids(doc) {
         connection.execute(
             "INSERT OR IGNORE INTO task_notes (task_id, note_id, origin)
              SELECT ?1, ?2, 'mention' WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?1)",
@@ -644,33 +640,6 @@ pub(crate) fn rebuild_mentions_in(
         )?;
     }
     Ok(())
-}
-
-fn mentioned_task_ids(doc: &serde_json::Value) -> Vec<String> {
-    fn walk(node: &serde_json::Value, found: &mut Vec<String>) {
-        if node.get("type").and_then(|value| value.as_str()) == Some("taskRef") {
-            if let Some(task_id) = node
-                .get("attrs")
-                .and_then(|attrs| attrs.get("taskId"))
-                .and_then(|value| value.as_str())
-                .filter(|value| !value.is_empty())
-            {
-                let task_id = task_id.to_owned();
-                if !found.contains(&task_id) {
-                    found.push(task_id);
-                }
-            }
-        }
-        if let Some(children) = node.get("content").and_then(|value| value.as_array()) {
-            for child in children {
-                walk(child, found);
-            }
-        }
-    }
-
-    let mut found = Vec::new();
-    walk(doc, &mut found);
-    found
 }
 
 #[cfg(test)]
@@ -755,38 +724,6 @@ mod tests {
         assert_eq!(updated.priority, "high");
         assert!(updated.reminded_at.is_none());
         assert_eq!(updated.import_key.as_deref(), Some("ics:old"));
-    }
-
-    #[test]
-    fn agent_rollback_includes_links_and_created_tasks() {
-        let store = store();
-        let now = "2026-09-10T12:00:00.000Z";
-        upsert(&store, &task("existing", "After")).unwrap();
-        upsert(&store, &task("created", "New")).unwrap();
-        let undo = |links: Vec<&str>| {
-            serde_json::from_value(json!({
-                "kind":"undoRun","before":[task("existing","Before")],"created":["created"],
-                "links":[{"taskId":"existing","noteIds":links}]
-            }))
-            .unwrap()
-        };
-        assert!(execute_batch(&store, undo(vec!["missing"]), now).is_err());
-        assert_eq!(get(&store, "existing").unwrap().unwrap().title, "After");
-        assert!(get(&store, "created")
-            .unwrap()
-            .unwrap()
-            .trashed_at
-            .is_none());
-        execute_batch(&store, undo(vec![]), now).unwrap();
-        assert_eq!(get(&store, "existing").unwrap().unwrap().title, "Before");
-        assert_eq!(
-            get(&store, "created")
-                .unwrap()
-                .unwrap()
-                .trashed_at
-                .as_deref(),
-            Some(now)
-        );
     }
 
     #[test]

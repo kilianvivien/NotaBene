@@ -15,8 +15,9 @@ import {
   configuredProviderIds,
   detectLocalModels,
   supportsModelDetection,
+  watchStage,
 } from '@/lib/ai';
-import type { AskMode, AskScope, AskTurn, DetectedModels } from '@/lib/ai';
+import type { AiStage, AskMode, AskScope, AskTurn, DetectedModels } from '@/lib/ai';
 import type { AppSettings } from '@/lib/adapters';
 import { useAppleFmStore } from './appleFmStore';
 import { useSettingsStore } from './settingsStore';
@@ -69,6 +70,8 @@ interface AiState {
   /** What each local runtime reported it was running, last time we asked. */
   localModels: DetectedModels;
   running: AiActivity | null;
+  /** What the run is waiting for, for the line beside its Stop button. */
+  stage: AiStage;
   error: string | null;
   askMode: AskMode;
   askScope: AskScope;
@@ -120,8 +123,10 @@ export function beginRun(activity: AiActivity): AbortSignal {
   cancelRun(activity);
   const controller = new AbortController();
   controllers.set(activity, controller);
-  useAiStore.getState().setRunning(activity);
-  useAiStore.getState().setError(null);
+  useAiStore.setState({ running: activity, stage: 'reading', error: null });
+  watchStage(controller.signal, (stage) => {
+    if (useAiStore.getState().running === activity) useAiStore.setState({ stage });
+  });
   return controller.signal;
 }
 
@@ -155,6 +160,7 @@ export const useAiStore = create<AiState>()(
     configuredProviderIds: [],
     localModels: {},
     running: null,
+    stage: 'reading',
     error: null,
     askMode: 'knowledge',
     askScope: 'note',

@@ -257,7 +257,7 @@ export async function mergeNotesCommand(
 
 /** Close the editor if it is showing a note that just left the view, and drop
  * the selection that is now pointing at notes nobody can see. */
-async function closeAndDeselect(noteIds: string[]): Promise<void> {
+export async function closeAndDeselect(noteIds: string[]): Promise<void> {
   const editor = useEditorStore.getState();
   if (editor.note && noteIds.includes(editor.note.id)) await editor.closeNote();
   const ui = useUiStore.getState();

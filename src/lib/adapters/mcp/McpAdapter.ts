@@ -10,73 +10,8 @@ export interface McpStatus {
   error: string | null;
 }
 
-/** Which MCP clients we can write a config file for, one click. */
-export type McpClientId =
-  | 'claude-code'
-  | 'claude-desktop'
-  | 'codex'
-  | 'antigravity'
-  | 'opencode'
-  | 'vibe'
-  | 'custom';
-
-/**
- * What the settings pane shows for each of them, and where the write lands.
- *
- * The path is here rather than only in Rust because the point of the pane is to
- * tell the student *what is about to be edited on their machine* before they
- * press the button. Writing to a config file unannounced is the kind of thing a
- * privacy-first app does not get to do, even helpfully. The shapes themselves
- * live in `src-tauri/src/mcp/setup.rs`; this is the label.
- */
-export interface McpClientDefinition {
-  id: Exclude<McpClientId, 'custom'>;
-  label: string;
-  /** Shown verbatim, with `~` unexpanded — it is a description, not a path the
-   * app resolves. */
-  path: string;
-  /** i18n key for the one-line note under the row. */
-  hintKey: string;
-}
-
-export const MCP_CLIENTS: McpClientDefinition[] = [
-  {
-    id: 'claude-code',
-    label: 'Claude Code',
-    path: '~/.claude.json',
-    hintKey: 'mcp.clientHint_claudeCode',
-  },
-  {
-    id: 'claude-desktop',
-    label: 'Claude Desktop',
-    path: '~/Library/Application Support/Claude/claude_desktop_config.json',
-    hintKey: 'mcp.clientHint_claudeDesktop',
-  },
-  {
-    id: 'codex',
-    label: 'Codex',
-    path: '~/.codex/config.toml',
-    hintKey: 'mcp.clientHint_codex',
-  },
-  {
-    id: 'antigravity',
-    label: 'Antigravity',
-    path: '~/.gemini/antigravity/mcp_config.json',
-    hintKey: 'mcp.clientHint_antigravity',
-  },
-  {
-    id: 'opencode',
-    label: 'OpenCode',
-    path: '~/.config/opencode/opencode.json',
-    hintKey: 'mcp.clientHint_opencode',
-  },
-  {
-    id: 'vibe',
-    label: 'Mistral Vibe',
-    path: '~/.vibe/config.toml',
-    hintKey: 'mcp.clientHint_vibe',
-  },
-];
+/** Which of Claude's two apps has NotaBene in its settings file. */
+export type ClaudeApps = import('../ipc.generated').ClaudeApps;
 
 /** A native outcome is for the activity log only. */
 export type McpBridgeRequest = import('../ipc.generated').BridgeRequestPayload;
@@ -103,6 +38,11 @@ export interface McpAdapter {
     id: string,
     response: { ok: boolean; result?: unknown; error?: unknown },
   ): Promise<void>;
-  /** Write (or preview) the client's MCP config entry. */
-  writeClientConfig(client: McpClientId, port: number, token: string): Promise<string>;
+  /**
+   * Add NotaBene to Claude Code and the Claude app, those that are on this
+   * Mac. With `refresh`, only entries that are already there are corrected.
+   */
+  connectClaude(port: number, token: string, refresh: boolean): Promise<ClaudeApps>;
+  /** Take NotaBene out of both again. */
+  disconnectClaude(): Promise<void>;
 }

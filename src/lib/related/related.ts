@@ -32,6 +32,8 @@ export interface RelatedNote {
   terms: string[];
   /** The note both are linked with, where that is the reason. */
   via: string | null;
+  /** The reason is the meaning, as the search model reads both notes. */
+  close?: boolean;
 }
 
 export const MAX_RELATED = maxRelated;

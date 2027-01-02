@@ -219,26 +219,24 @@ fn text<'v>(parsed: &'v Value, field: &str) -> Option<&'v str> {
     parsed.get(field).and_then(Value::as_str)
 }
 
-/// `update_note` on a note the editor does not hold.
-pub(super) fn update(store: &Store, run_id: Option<&str>, parsed: Value) -> Result<Value, Value> {
-    let note_id = text(&parsed, "noteId").unwrap_or_default();
-    let base = text(&parsed, "baseUpdatedAt").unwrap_or_default();
-    let current = read(store, note_id)?;
+/// The document a parsed `update_note` would leave, or `None` when it keeps
+/// the text. Shared with the card that shows the change before it is made.
+pub(crate) fn next_doc(current: &Value, parsed: &Value) -> Result<Option<Value>, Value> {
     let delta = ["prependMarkdown", "appendMarkdown", "patches"]
         .iter()
         .any(|field| parsed.get(*field).is_some());
-    let doc = if delta {
+    Ok(if delta {
         let patches: Option<Vec<BlockPatch>> = parsed
             .get("patches")
             .map(|patches| serde_json::from_value(patches.clone()))
             .transpose()
             .map_err(|error| invalid(error.to_string()))?;
-        let original = NoteDoc::from_value(current.doc.clone())
+        let original = NoteDoc::from_value(current.clone())
             .map_err(|error| super::failure("storage_failed", &error.to_string()))?;
         let content = apply_delta(
             &original.content,
-            text(&parsed, "prependMarkdown"),
-            text(&parsed, "appendMarkdown"),
+            text(parsed, "prependMarkdown"),
+            text(parsed, "appendMarkdown"),
             patches.as_deref(),
         )
         .map_err(invalid)?;
@@ -246,8 +244,16 @@ pub(super) fn update(store: &Store, run_id: Option<&str>, parsed: Value) -> Resu
     } else if let Some(doc) = parsed.get("doc") {
         Some(doc.clone())
     } else {
-        text(&parsed, "markdown").map(markdown)
-    };
+        text(parsed, "markdown").map(markdown)
+    })
+}
+
+/// `update_note` on a note the editor does not hold.
+pub(super) fn update(store: &Store, run_id: Option<&str>, parsed: Value) -> Result<Value, Value> {
+    let note_id = text(&parsed, "noteId").unwrap_or_default();
+    let base = text(&parsed, "baseUpdatedAt").unwrap_or_default();
+    let current = read(store, note_id)?;
+    let doc = next_doc(&current.doc, &parsed)?;
     let mut patch = Map::new();
     for field in ["title", "courseId", "sectionId", "archived"] {
         if let Some(value) = parsed.get(field) {

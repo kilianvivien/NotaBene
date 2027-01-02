@@ -9,8 +9,10 @@
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { VISUALIZATION_OUTPUT_TOKENS, IMAGE_INPUT_TOKENS } from '@/lib/ai/budgets';
 import { library, mcp } from '@/lib/adapters';
+import type { RunMade, RunSeen } from '@/lib/adapters/library/LibraryAdapter';
 import { z } from 'zod';
-import { agentPlanFlags } from '@/lib/core';
+import { agentAdvice, agentPlanFlags } from '@/lib/core';
+import { toolkitFor } from '@/lib/ai/agentToolkit';
 import {
   AGENT_READ_TOOLS,
   AgentBudgetError,
@@ -46,9 +48,7 @@ import {
   type AgentScope,
   type AgentToolCallRecord,
   type AgentToolName,
-  type Course,
   type Note,
-  type Section,
   type Tag,
   overBounds,
   TOOL_CALL_BOUNDS,
@@ -56,6 +56,7 @@ import {
 import {
   examDayLabel,
   skillInstruction,
+  skillOpening,
   skillMissing,
   skillPlan,
   skillScope,
@@ -72,16 +73,8 @@ import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { aiFailure, language, providerFor } from './aiCommands';
-import { restoreNotesCommand, trashNotesCommand } from './bulkCommands';
-import {
-  deleteCourseCommand,
-  deleteSectionCommand,
-  deleteTagCommand,
-  refersToNewSection,
-  updateTagCommand,
-} from './organizationCommands';
-import { undoRunNotes } from './historyCommands';
-import { updateNoteCommand } from './noteCommands';
+import { refersToNewSection } from './organizationCommands';
+import { undoRunCommand } from './historyCommands';
 import { estimateReviewForToolCommand } from './reviewCommands';
 import {
   CHANGESET_REVIEW_THRESHOLD,
@@ -336,6 +329,31 @@ export interface PlanAgentSkillInput {
   examDate?: string;
 }
 
+/** What a skill is about, looked up and checked. Both agents start from it. */
+export async function skillContextCommand(
+  input: PlanAgentSkillInput,
+): Promise<CommandResult<SkillContext>> {
+  const note = input.noteId ? await library.getNote(input.noteId) : null;
+  if (input.noteId && (!note || note.trashedAt))
+    return fail('not_found', `no note ${input.noteId}`);
+  const course = input.courseId
+    ? (await library.listCourses()).find((entry) => entry.id === input.courseId)
+    : undefined;
+  if (input.courseId && !course) return fail('not_found', `no course ${input.courseId}`);
+  const context: SkillContext = {
+    note: note
+      ? { id: note.id, title: note.title || i18n.t('editor.untitled') }
+      : undefined,
+    course: course ? { id: course.id, name: course.name } : undefined,
+    examDate: input.examDate,
+    examLabel: input.examDate ? examDayLabel(input.examDate, language()) : undefined,
+    today: localDay(new Date()),
+  };
+  const missing = skillMissing(input.skill, context);
+  if (missing) return fail('invalid_input', i18n.t(`agent.skills.missing.${missing}`));
+  return ok(context);
+}
+
 /**
  * Start a built-in skill (plan §5 item 6). Its plan is fixed, so no planning
  * call is made: the run is ready at once, and waits for review exactly when a
@@ -355,25 +373,9 @@ export async function planAgentSkillCommand(
   const lookup = await providerFor('agent');
   if (!lookup.ok) return fail('not_supported', lookup.reason);
 
-  const note = input.noteId ? await library.getNote(input.noteId) : null;
-  if (input.noteId && (!note || note.trashedAt))
-    return fail('not_found', `no note ${input.noteId}`);
-  const course = input.courseId
-    ? (await library.listCourses()).find((entry) => entry.id === input.courseId)
-    : undefined;
-  if (input.courseId && !course) return fail('not_found', `no course ${input.courseId}`);
-  const context: SkillContext = {
-    note: note
-      ? { id: note.id, title: note.title || i18n.t('editor.untitled') }
-      : undefined,
-    course: course ? { id: course.id, name: course.name } : undefined,
-    examDate: input.examDate,
-    examLabel: input.examDate ? examDayLabel(input.examDate, language()) : undefined,
-    today: localDay(new Date()),
-  };
-  const missing = skillMissing(input.skill, context);
-  if (missing) return fail('invalid_input', i18n.t(`agent.skills.missing.${missing}`));
-
+  const found = await skillContextCommand(input);
+  if (!found.ok) return found;
+  const context = found.value;
   const scope = skillScope(input.skill, context);
   const scopeDescription = await describeScope(scope);
   const plan = finalizeAgentPlan(
@@ -473,6 +475,14 @@ export async function runAgentCommand(
         standingInstructions: record.standingInstructions,
         reasoning: useSettingsStore.getState().settings.agentReasoning,
         toolDefinitions,
+        toolkit: toolkitFor(
+          record.plan,
+          record.scope,
+          (tool) => !record.web || AGENT_READ_TOOLS.has(tool) || isPlanned(record, tool),
+        ),
+        opening: record.skill
+          ? skillOpening(record.skill, record.scope, (key) => i18n.t(key))
+          : undefined,
         cacheKey: record.id,
         executeTool: (tool, args, signal) => executeAgentTool(record, tool, args, signal),
         askStudent: (question, signal) => askStudent(record, question, signal),
@@ -735,85 +745,13 @@ export async function undoAgentRunCommand(
   // deciding against them.
   if (record.changeset?.state === 'pending') record.changeset.state = 'discarded';
 
-  const moved = await undoRunNotes(record);
-  if (!moved.ok) return moved;
-  // Created notes are archived, never purged. Trash and task changes
-  // have separate lifecycles from the note revision.
-  for (const touched of [...record.touchedNotes].reverse()) {
-    if (touched.created) {
-      const note = await library.getNote(touched.noteId);
-      if (note && !note.archived) {
-        const archived = await updateNoteCommand(
-          { noteId: note.id, baseUpdatedAt: note.updatedAt, archived: true },
-          { source: 'user', snapshotCause: 'restore' },
-        );
-        if (!archived.ok) return archived;
-      }
-      continue;
-    }
-    const metadata = record.undoJournal.notesBefore.find(
-      (entry) => entry.noteId === touched.noteId,
-    );
-    const current = await library.getNote(touched.noteId);
-    if (!current) continue;
-
-    if (metadata?.trashedAt === null && current.trashedAt !== null) {
-      const restoredFromTrash = await restoreNotesCommand([current.id]);
-      if (!restoredFromTrash.ok) return restoredFromTrash;
-    }
-    if (metadata?.trashedAt && current.trashedAt === null) {
-      const returnedToTrash = await trashNotesCommand([current.id]);
-      if (!returnedToTrash.ok) return returnedToTrash;
-    }
-  }
-
-  // Journal rows, manual links and created tasks move in one transaction.
-  const before = record.undoJournal.tasksBefore ?? [];
-  const links = record.undoJournal.taskLinksBefore ?? [];
-  const created = record.undoJournal.createdTaskIds ?? [];
-  if (before.length || links.length || created.length) {
-    try {
-      await library.taskBatch({ kind: 'undoRun', before, links, created });
-      await syncLibrary('tasks');
-    } catch (error) {
-      return fail('storage_failed', String(error));
-    }
-  }
-
-  for (const tag of record.undoJournal.tagsBeforeRename) {
-    const restored = await updateTagCommand(tag);
-    if (!restored.ok) return restored;
-  }
-  for (const tagId of [...record.undoJournal.createdTagIds].reverse()) {
-    if (await hasExternalNotes({ tagIds: [tagId] }, record.undoJournal.createdNoteIds)) {
-      continue;
-    }
-    const removed = await deleteTagCommand(tagId);
-    if (!removed.ok) return removed;
-  }
-  for (const section of [...record.undoJournal.createdSections].reverse()) {
-    if (
-      await hasExternalNotes({ sectionId: section.id }, record.undoJournal.createdNoteIds)
-    ) {
-      continue;
-    }
-    const removed = await deleteSectionCommand(section);
-    if (!removed.ok) return removed;
-  }
-  for (const course of [...record.undoJournal.createdCourses].reverse()) {
-    const [hasNotes, remainingSections] = await Promise.all([
-      hasExternalNotes({ courseId: course.id }, record.undoJournal.createdNoteIds),
-      library.listSections(course.id),
-    ]);
-    if (hasNotes || remainingSections.length > 0) continue;
-    const removed = await deleteCourseCommand(course.id);
-    if (!removed.ok) return removed;
-  }
-
+  const undone = await undoRunCommand(record);
+  if (!undone.ok) return undone;
+  record.undoRestored = undone.value.restored;
+  if (undone.value.kept.length) record.undoKept = undone.value.kept;
   record.status = 'undone';
   record.completedAt = new Date().toISOString();
   put(record);
-  await syncLibrary('notes');
   return ok(record);
 }
 
@@ -825,12 +763,23 @@ export async function executeAgentTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
+  const outcome = await executeUnadvised(record, tool, args, signal);
+  if (outcome.ok) return outcome;
+  const next = agentAdvice(outcome.code, outcome.message, outcome.details);
+  return next ? { ...outcome, next } : outcome;
+}
+
+const isPlanned = (record: AgentRunRecord, tool: AgentToolName) =>
+  record.plan.steps.some((step) => step.expectedTools.includes(tool));
+
+async function executeUnadvised(
+  record: AgentRunRecord,
+  tool: AgentToolName,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<AgentToolOutcome> {
   if (signal.aborted) return fail('cancelled', 'cancelled');
-  if (
-    record.web &&
-    !AGENT_READ_TOOLS.has(tool) &&
-    !record.plan.steps.some((step) => step.expectedTools.includes(tool))
-  ) {
+  if (record.web && !AGENT_READ_TOOLS.has(tool) && !isPlanned(record, tool)) {
     return fail('scope_denied', 'This action was not in the reviewed web-assisted plan.');
   }
   // Staging parses without reaching the handler, so the size check is here too.
@@ -1200,11 +1149,11 @@ async function performTool(
   if (reserved === null) {
     return { ok: false, code: BUDGET_EXHAUSTED, message: budgetError('tokens') };
   }
-  let before: BeforeTool | undefined;
+  let before: RunSeen | undefined;
   let result: AgentToolOutcome | undefined;
   let modelTokens = 0;
   try {
-    const pending = await captureBefore(record.undoJournal, tool, args);
+    const pending = await library.observeRun(record.id, tool, args);
     const native = signal.aborted ? null : await storeTool(record.id, tool, args, signal);
     // A null receipt leaves dispatch to the editor. Stop may have arrived
     // during the lease check. A committed receipt must still reach Undo.
@@ -1235,34 +1184,38 @@ async function performTool(
     // (for example, creating a tag before updating its note). Journal the
     // observed delta even on that path so whole-run undo remains whole.
     if (before) {
-      await journalAfter(
+      const { touchedNotes, undoJournal } = record;
+      Object.assign(
         record,
-        tool,
-        args,
-        result?.ok ? result.value : undefined,
-        before,
+        await library.recordRun(
+          record.id,
+          tool,
+          args,
+          before,
+          result?.ok ? madeBy(result.value) : null,
+          { touchedNotes, undoJournal },
+        ),
       );
-      if (record.changeset && result?.ok)
-        await recordVersions(record, tool, args, result.value);
+      // A staged change to a note still applies once the run has moved it on.
+      if (record.changeset) {
+        for (const note of record.touchedNotes) {
+          if (note.updatedAt) record.changeset.noteVersions[note.noteId] = note.updatedAt;
+        }
+      }
       put(record);
     }
   }
 }
 
-/** Remember the version each note is at after the run's own write, so a
- * staged change to it still applies once the run has moved it on. */
-async function recordVersions(
-  record: AgentRunRecord,
-  tool: AgentToolName,
-  args: Record<string, unknown>,
-  value: unknown,
-): Promise<void> {
-  const noteIds = writeNoteIds(tool, args);
-  if (isNote(value)) noteIds.push(value.id);
-  for (const noteId of noteIds) {
-    const note = await library.getNote(noteId);
-    if (note) record.changeset!.noteVersions[noteId] = note.updatedAt;
-  }
+/** The note or task a call answered with. The journal knows which tools make one. */
+function madeBy(value: unknown): RunMade | null {
+  if (!isRecord(value)) return null;
+  const { id, title, updatedAt } = value;
+  return typeof id === 'string' &&
+    typeof title === 'string' &&
+    typeof updatedAt === 'string'
+    ? { id, title, updatedAt }
+    : null;
 }
 
 /** Tools that make a model call of their own (plan §3.2 item 7). */
@@ -1347,173 +1300,6 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
-type UndoJournal = AgentRunRecord['undoJournal'];
-
-interface BeforeTool {
-  notes: UndoJournal['notesBefore'];
-  tasks: NonNullable<UndoJournal['tasksBefore']>;
-  links: NonNullable<UndoJournal['taskLinksBefore']>;
-  tags: Tag[];
-  courses: Course[];
-  sections: Section[];
-}
-
-async function captureBefore(
-  journal: UndoJournal,
-  tool: AgentToolName,
-  args: Record<string, unknown>,
-): Promise<BeforeTool> {
-  const notes: BeforeTool['notes'] = [];
-  const tasks: BeforeTool['tasks'] = [];
-  const links: BeforeTool['links'] = [];
-  for (const noteId of new Set(writeNoteIds(tool, args))) {
-    if (
-      journal.createdNoteIds.includes(noteId) ||
-      journal.notesBefore.some((entry) => entry.noteId === noteId)
-    ) {
-      continue;
-    }
-    const note = await library.getNote(noteId);
-    if (note) {
-      notes.push({
-        noteId: note.id,
-        courseId: note.courseId,
-        sectionId: note.sectionId,
-        tagIds: [...note.tagIds],
-        pinned: note.pinned,
-        archived: note.archived,
-        trashedAt: note.trashedAt,
-      });
-    }
-  }
-  const tags = TAG_CREATING_TOOLS.has(tool) ? await library.listTags() : [];
-  const courses = tool === 'create_course' ? await library.listCourses() : [];
-  const sectionCourseId =
-    tool === 'organize' && isObject(args.createSection)
-      ? args.createSection.courseId
-      : undefined;
-  const sections =
-    typeof sectionCourseId === 'string'
-      ? await library.listSections(sectionCourseId)
-      : [];
-
-  // Tasks are journalled whole rather than field by field: a task is small, and
-  // "put it back exactly as it was" is the only undo worth offering for one.
-  const taskId = referencedTaskId(tool, args);
-  if (taskId !== null) {
-    if (
-      !journal.createdTaskIds?.includes(taskId) &&
-      !journal.tasksBefore?.some((entry) => entry.id === taskId)
-    ) {
-      const task = await library.getTask(taskId);
-      if (task) tasks.push(task);
-    }
-    if (
-      tool === 'link_task_note' &&
-      !journal.taskLinksBefore?.some((entry) => entry.taskId === taskId)
-    ) {
-      const current = await library.listTaskNoteLinks();
-      links.push({
-        taskId,
-        noteIds: current
-          .filter((link) => link.taskId === taskId && link.origin === 'manual')
-          .map((link) => link.noteId),
-      });
-    }
-  }
-
-  return { tags, courses, sections, notes, tasks, links };
-}
-
-async function journalAfter(
-  record: AgentRunRecord,
-  tool: AgentToolName,
-  args: Record<string, unknown>,
-  value: unknown,
-  before: BeforeTool,
-): Promise<void> {
-  const journal = record.undoJournal;
-  for (const note of before.notes) journal.notesBefore.push(note);
-  for (const task of before.tasks) (journal.tasksBefore ??= []).push(task);
-  for (const link of before.links) (journal.taskLinksBefore ??= []).push(link);
-  if (tool === 'create_task' && isObject(value) && typeof value.id === 'string') {
-    record.undoJournal.createdTaskIds ??= [];
-    addUnique(record.undoJournal.createdTaskIds, value.id);
-  }
-  if (
-    (tool === 'create_note' || tool === 'merge_notes' || tool === 'synthesize_notes') &&
-    isNote(value)
-  ) {
-    addUnique(record.undoJournal.createdNoteIds, value.id);
-    upsertTouched(record, value.id, value.title, null, true, value.updatedAt);
-  }
-  if (tool === 'create_course') {
-    const beforeIds = new Set(before.courses.map((course) => course.id));
-    for (const course of await library.listCourses()) {
-      if (
-        !beforeIds.has(course.id) &&
-        !record.undoJournal.createdCourses.some((entry) => entry.id === course.id)
-      ) {
-        record.undoJournal.createdCourses.push(course);
-      }
-    }
-  }
-  if (tool === 'organize' && isObject(args.createSection)) {
-    const courseId = args.createSection.courseId;
-    if (typeof courseId === 'string') {
-      const beforeIds = new Set(before.sections.map((section) => section.id));
-      for (const section of await library.listSections(courseId)) {
-        if (
-          !beforeIds.has(section.id) &&
-          !record.undoJournal.createdSections.some((entry) => entry.id === section.id)
-        ) {
-          record.undoJournal.createdSections.push(section);
-        }
-      }
-    }
-  }
-  if (TAG_CREATING_TOOLS.has(tool)) {
-    const after = await library.listTags();
-    const beforeById = new Map(before.tags.map((tag) => [tag.id, tag]));
-    for (const tag of after) {
-      const previous = beforeById.get(tag.id);
-      if (!previous) addUnique(record.undoJournal.createdTagIds, tag.id);
-      else if (
-        !record.undoJournal.createdTagIds.includes(tag.id) &&
-        (previous.name !== tag.name || previous.namespace !== tag.namespace) &&
-        !record.undoJournal.tagsBeforeRename.some((entry) => entry.id === tag.id)
-      ) {
-        record.undoJournal.tagsBeforeRename.push(previous);
-      }
-    }
-  }
-
-  for (const noteId of writeNoteIds(tool, args)) {
-    const note = await library.getNote(noteId);
-    if (!note) continue;
-    const snapshots = await library.listSnapshots(noteId);
-    const firstInRun = snapshots
-      .filter((snapshot) => snapshot.runId === record.id)
-      .at(-1);
-    upsertTouched(
-      record,
-      note.id,
-      note.title,
-      firstInRun?.id ?? null,
-      false,
-      note.updatedAt,
-    );
-  }
-}
-
-/** Tools that may create a tag as a side effect, so the tag list is compared
- * before and after them. Synthesis files its note under `type:summary`. */
-const TAG_CREATING_TOOLS = new Set<AgentToolName>([
-  'manage_tags',
-  'create_note',
-  'synthesize_notes',
-]);
-
 async function enforceScope(
   record: AgentRunRecord,
   tool: AgentToolName,
@@ -1566,6 +1352,9 @@ async function enforceScope(
   const ids = referencedNoteIds(tool, scoped);
   for (const noteId of ids) {
     if (!(await noteAllowed(record, noteId))) {
+      // A mistyped id is the model's to correct. Ending the run over it told
+      // the student to widen a scope that was never the problem.
+      if (!(await library.getNote(noteId))) return fail('not_found', `no note ${noteId}`);
       return scopeDenied();
     }
   }
@@ -1776,29 +1565,6 @@ function flashcardTarget(args: Record<string, unknown>): string[] {
     : [];
 }
 
-function writeNoteIds(tool: AgentToolName, args: Record<string, unknown>): string[] {
-  if (tool === 'generate_flashcards') return flashcardTarget(args);
-  if (
-    tool === 'merge_notes' &&
-    (args.sourceFate === undefined || args.sourceFate === 'keep')
-  ) {
-    return [];
-  }
-  return [
-    'update_note',
-    'manage_tags',
-    'organize',
-    'merge_notes',
-    'trash_notes',
-    'restore_notes',
-    'archive_notes',
-    'visualize_note',
-    'link_mentions',
-  ].includes(tool)
-    ? referencedNoteIds(tool, args)
-    : [];
-}
-
 function versionedNoteIds(args: Record<string, unknown>): string[] {
   return Array.isArray(args.notes)
     ? args.notes
@@ -1939,25 +1705,6 @@ function noteReference(
   return { noteId: note.id, title: note.title || 'Untitled' };
 }
 
-function upsertTouched(
-  record: AgentRunRecord,
-  noteId: string,
-  title: string,
-  snapshotId: string | null,
-  created: boolean,
-  updatedAt: string,
-): void {
-  const existing = record.touchedNotes.find((entry) => entry.noteId === noteId);
-  if (existing) {
-    existing.title = title;
-    existing.updatedAt = updatedAt;
-    existing.created ||= created;
-    existing.snapshotId ??= snapshotId;
-    return;
-  }
-  record.touchedNotes.push({ noteId, title, snapshotId, created, updatedAt });
-}
-
 function put(record: AgentRunRecord): void {
   useAgentStore.getState().putRun(structuredClone(record));
 }
@@ -1998,30 +1745,6 @@ function budgetError(limit: AgentBudgetError['limit']): string {
       : i18n.t('agent.timeLimitReached');
 }
 
-function addUnique(values: string[], value: string): void {
-  if (!values.includes(value)) values.push(value);
-}
-
-/** Preserve work another writer added to a run-created container while the
- * agent was active. Agent-created notes do not count: undo archives them and
- * the database can detach those archived rows when their container goes. */
-async function hasExternalNotes(
-  filter: { courseId?: string; sectionId?: string; tagIds?: string[] },
-  createdNoteIds: string[],
-): Promise<boolean> {
-  const notes = await library.queryNotes({
-    ...filter,
-    scope: 'all',
-    sort: 'updated',
-    limit: createdNoteIds.length + 1,
-  });
-  return notes.some((note) => !createdNoteIds.includes(note.id));
-}
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-function isNote(value: unknown): value is Note {
-  return isObject(value) && typeof value.id === 'string' && 'doc' in value;
 }

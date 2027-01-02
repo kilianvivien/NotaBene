@@ -10,8 +10,13 @@
  * synchronously, so swapping in a slower backend is never a signature change.
  */
 import type {
+  Correction,
+  Related,
   UndoRequest,
   UndoOutcome,
+  RunMade,
+  RunSeen,
+  RunUndo,
   EditorChange,
   EditorReceipt,
   NoteEdit,
@@ -36,6 +41,7 @@ import type {
   OrganizationPlan,
 } from './wire.generated';
 import type {
+  AgentRunRecord,
   Attachment,
   Asset,
   Backlink,
@@ -60,7 +66,7 @@ import type {
   TaskNoteLink,
 } from '@/lib/schema';
 
-export type { NoteMatch };
+export type { Correction, NoteMatch };
 
 export interface NoteSearchTerm {
   text: string;
@@ -162,6 +168,13 @@ export type HistoryResult =
   | Exclude<UndoOutcome, { kind: 'applied' }>
   | { kind: 'applied'; note: Note; runId: string | null };
 
+/** What an agent's run touched and how it was, as its record keeps it. */
+export type RunJournal = Pick<AgentRunRecord, 'touchedNotes' | 'undoJournal'>;
+export type { RunMade, RunSeen };
+export type RunUndoResult =
+  | Exclude<RunUndo, { kind: 'undone' }>
+  | (Omit<Extract<RunUndo, { kind: 'undone' }>, 'notes'> & { notes: Note[] });
+
 export type LectureReviewReceipt = Omit<ReviewReceipt, 'notes'> & {
   notes: { noteId: string; updatedAt: string; before: NoteDoc }[];
 };
@@ -188,6 +201,8 @@ export interface LibraryAdapter {
   /** Open the store and run pending migrations. Safe to call more than once. */
   init(): Promise<void>;
   relatedSimilarity?(texts: string[]): Promise<number[]>;
+  /** Notes close in meaning to this one, by what the local index holds. */
+  relatedByMeaning?(noteId: string): Promise<Related[]>;
   pendingPdfs?(): Promise<[string, string][]>;
   indexPdf?(attachmentId: string, assetId: string): Promise<void>;
 
@@ -199,8 +214,12 @@ export interface LibraryAdapter {
 
   /** Summaries only — the note list must never pay for full documents. */
   queryNotes(query: NoteQuery): Promise<NoteSummary[]>;
-  /** Optional on-device matches excluding every text hit for this query. */
-  semanticNotes?(query: NoteQuery): Promise<NoteSummary[]>;
+  /** Optional matches beside every text hit: notes with most of the words
+   * when none has them all, then notes close in meaning. `typed` is a field
+   * still being typed in, where a later query drops this one. */
+  semanticNotes?(query: NoteQuery, typed: boolean): Promise<NoteSummary[]>;
+  /** Words of the library that a search finding nothing may have meant. */
+  searchCorrections?(query: NoteQuery): Promise<Correction[]>;
   /** Count the same filtered query without its limit or offset. */
   countNotes(query: NoteQuery): Promise<number>;
   /**
@@ -233,6 +252,28 @@ export interface LibraryAdapter {
   listNoteTitles(): Promise<NoteTitle[]>;
   /** Atomic optimistic write for interactive/editor and MCP updates. */
   moveHistory(requests: UndoRequest[]): Promise<HistoryResult[]>;
+  /** Read what an agent's call can change, before it runs. */
+  observeRun(
+    runId: string,
+    tool: string,
+    args: Record<string, unknown>,
+  ): Promise<RunSeen>;
+  /** Read it again and add what changed to the run's journal. */
+  recordRun(
+    runId: string,
+    tool: string,
+    args: Record<string, unknown>,
+    before: RunSeen,
+    made: RunMade | null,
+    journal: RunJournal,
+  ): Promise<RunJournal>;
+  /** Take a whole run back in one transaction. `held` is the revision of the
+   * note the editor is showing. */
+  undoRun(
+    runId: string,
+    journal: RunJournal,
+    held: Record<string, string>,
+  ): Promise<RunUndoResult>;
   editNote(edit: NoteEdit): Promise<Note | null>;
   saveSteps(
     change: EditorChange,

@@ -19,6 +19,7 @@ import { Dialog, FieldNote, GlassButton } from '@/components/glass';
 import { MAX_AI_SOURCES, type SubtaskDraft } from '@/lib/ai';
 import { createSubtasksCommand, proposeSubtasksCommand } from '@/lib/commands';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useLibraryStore } from '@/lib/state/libraryStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
@@ -26,6 +27,7 @@ import { formatTaskDate } from './taskLabels';
 
 export function TaskBreakdownDialog() {
   const { t, i18n } = useTranslation();
+  const stageLabel = useStageLabel();
   const taskId = useUiStore((state) => state.taskBreakdownFor);
   const close = useUiStore((state) => state.closeTaskBreakdown);
   const tasks = useLibraryStore((state) => state.tasks);
@@ -126,7 +128,7 @@ export function TaskBreakdownDialog() {
         <>
           {running && (
             <GlassButton size="sm" onClick={() => cancelRun('taskPlan')}>
-              {t('ai.cancel')}
+              {t('ai.stopRun')}
             </GlassButton>
           )}
           <GlassButton
@@ -140,11 +142,7 @@ export function TaskBreakdownDialog() {
             ) : (
               drafts.length > 0 && <RefreshCw size={12} />
             )}
-            {running
-              ? t('ai.running')
-              : drafts.length
-                ? t('ai.regenerate')
-                : t('ai.generate')}
+            {running ? stageLabel : drafts.length ? t('ai.regenerate') : t('ai.generate')}
           </GlassButton>
           {drafts.length > 0 && (
             <GlassButton

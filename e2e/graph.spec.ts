@@ -137,6 +137,6 @@ test('says when meaning lines are unavailable, and lists a close note with a rea
   await expect(close).toBeVisible();
   const row = close.locator('xpath=..').getByRole('listitem');
   await expect(row).toHaveCount(1);
-  await expect(row.getByText(/Shares|Similar subject/)).toBeVisible();
+  await expect(row.getByText(/Shares|Close in meaning/)).toBeVisible();
   await expect(row.getByRole('button', { name: 'Link' })).toBeVisible();
 });

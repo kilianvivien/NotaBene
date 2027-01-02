@@ -37,6 +37,9 @@ async function linkedIds(note: Note): Promise<Set<string>> {
 
 export async function findRelatedCommand(
   noteId: string,
+  /** Notes the student said are not related. The Links tab passes them; an
+   * agent's `find_related` does not, and reads the library as it is. */
+  refused: ReadonlySet<string> = new Set(),
 ): Promise<CommandResult<RelatedNote[]>> {
   try {
     const note = await library.getNote(noteId);
@@ -50,6 +53,7 @@ export async function findRelatedCommand(
       note.id,
       ...linked,
       ...mentions.map((mention) => mention.sourceId),
+      ...refused,
     ]);
 
     const terms = keyTerms(note.title, note.doc);
@@ -88,6 +92,15 @@ export async function findRelatedCommand(
       related = pruneRelated(related, scores);
     }
 
+    // Two notes can say the same thing and share no telling word.
+    const close = (await library.relatedByMeaning?.(note.id).catch(() => [])) ?? [];
+    for (const row of close) {
+      if (related.length >= MAX_RELATED) break;
+      if (shown.has(row.noteId) || related.some((known) => known.noteId === row.noteId))
+        continue;
+      related.push(row);
+    }
+
     // One link away from something this note is linked with.
     const listed = new Set([...shown, ...related.map((row) => row.noteId)]);
     for (const id of [...linked].slice(0, NEIGHBOUR_LIMIT)) {
@@ -121,6 +134,7 @@ export type RelatedReason =
   | 'mentions'
   | 'mentioned_by'
   | 'shares_terms'
+  | 'close_in_meaning'
   | 'linked_via';
 
 export interface RelatedToolRow {
@@ -204,21 +218,28 @@ export async function findRelatedForToolCommand(input: RelatedToolInput): Promis
       if (seen.has(row.noteId)) continue;
       seen.add(row.noteId);
       rows.push(
-        row.via
+        row.close
           ? {
               noteId: row.noteId,
               title: row.title,
               courseId: row.courseId,
-              reason: 'linked_via',
-              via: row.via,
+              reason: 'close_in_meaning',
             }
-          : {
-              noteId: row.noteId,
-              title: row.title,
-              courseId: row.courseId,
-              reason: 'shares_terms',
-              terms: row.terms,
-            },
+          : row.via
+            ? {
+                noteId: row.noteId,
+                title: row.title,
+                courseId: row.courseId,
+                reason: 'linked_via',
+                via: row.via,
+              }
+            : {
+                noteId: row.noteId,
+                title: row.title,
+                courseId: row.courseId,
+                reason: 'shares_terms',
+                terms: row.terms,
+              },
       );
     }
 

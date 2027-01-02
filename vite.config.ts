@@ -24,6 +24,13 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    rolldownOptions: {
+      output: {
+        // Dialogs load on first use, which would otherwise leave every icon
+        // they share with the shell in a file of its own at launch.
+        codeSplitting: { groups: [{ name: 'icons', test: /lucide-react/ }] },
+      },
+    },
   },
   resolve: {
     alias: {

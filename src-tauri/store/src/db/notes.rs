@@ -31,6 +31,7 @@ fn row_to_summary(row: &Row<'_>) -> rusqlite::Result<NoteSummary> {
         order: row.get("order")?,
         snippet: row.get("snippet_text")?,
         semantic_block: None,
+        most_words: None,
         pdf_hit: match row.get::<_, Option<String>>("pdf_id")? {
             Some(attachment_id) => Some(super::model::PdfHit {
                 attachment_id,
@@ -140,11 +141,7 @@ fn query_resolved<'a>(
         // Hybrid queries own a separate read snapshot. Avoid starting the
         // helper when the names failed resolution or text filled the page.
         if room > 0 {
-            if let Some((model, embedding)) = embed(&query) {
-                rows.extend(super::semantic::search_in(
-                    &tx, &query, model, &embedding, room,
-                )?);
-            }
+            rows.extend(super::semantic::supplements_in(&tx, &query, room, embed)?);
         }
         tx.commit()?;
         Ok(rows)
@@ -434,6 +431,13 @@ pub(super) fn semantic_candidates(query: &NoteQuery) -> DbResult<(String, Vec<Sq
     let (lexical, args) = build_note_query(query, Projection::Ids)?;
     binds.extend(args);
     Ok((format!("{scope} EXCEPT {lexical}"), binds))
+}
+
+/// Whether the words alone find anything.
+pub(super) fn any_match(db: &Connection, query: &NoteQuery) -> DbResult<bool> {
+    let (sql, binds) = build_note_query(query, Projection::Ids)?;
+    let sql = format!("SELECT EXISTS({sql})");
+    Ok(db.query_row(&sql, params_from_iter(binds.iter()), |row| row.get(0))?)
 }
 
 pub(super) fn summaries_by_id(db: &Connection, ids: &[String]) -> DbResult<Vec<NoteSummary>> {
@@ -788,7 +792,8 @@ pub fn save_steps(
     snapshot_id: &str,
     now: &str,
 ) -> DbResult<Option<notabene_core::note::steps::EditorReceipt>> {
-    store.tracked(crate::db::LibraryChange::Notes, |tx, history| {
+    let edited = crate::db::LibraryChange::NoteEdited(change.note_id.clone());
+    store.tracked(edited, |tx, history| {
         let Some(current) = get_in(tx, &change.note_id)? else {
             return Ok(None);
         };
@@ -871,7 +876,7 @@ pub(super) fn commit_edit(
     Ok(Some(plan.note))
 }
 
-fn snapshot_in(
+pub(super) fn snapshot_in(
     tx: &Connection,
     id: &str,
     note_id: &str,
@@ -1049,7 +1054,7 @@ pub fn review(
     })
 }
 
-fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> DbResult<bool> {
+pub(super) fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> DbResult<bool> {
     // Editing formatting or a note's other non-searchable metadata need
     // not tokenize the whole note again. Recheck the tags after a match.
     let Some(search_text_matches) = transaction
@@ -1071,7 +1076,7 @@ fn replace_in(transaction: &Connection, note: &Note, base_updated_at: &str) -> D
     };
     let search_unchanged = search_text_matches && same_note_tags(transaction, note)?;
     let doc_json = serde_json::to_string(&note.doc)?;
-    let (has_image, has_drawing, has_table) = doc_features(&note.doc);
+    let (has_image, has_drawing, has_table) = notabene_core::note::derived::doc_features(&note.doc);
     let changed = transaction.execute(
         "UPDATE notes SET course_id = ?1, section_id = ?2, title = ?3,
              doc_json = ?4, plain_text = ?5, pinned = ?6, archived = ?7,
@@ -1145,7 +1150,7 @@ fn same_note_tags(connection: &Connection, note: &Note) -> DbResult<bool> {
 
 pub(crate) fn upsert_in(transaction: &Connection, note: &Note) -> DbResult<()> {
     let doc_json = serde_json::to_string(&note.doc)?;
-    let (has_image, has_drawing, has_table) = doc_features(&note.doc);
+    let (has_image, has_drawing, has_table) = notabene_core::note::derived::doc_features(&note.doc);
 
     transaction.execute(
         "INSERT INTO notes (id, course_id, section_id, title, doc_json, plain_text, \
@@ -1432,29 +1437,6 @@ pub(crate) fn list_backlinks_in(connection: &Connection, note_id: &str) -> DbRes
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
-}
-
-/// Walk the document once for the denormalised `has_*` flags.
-fn doc_features(doc: &serde_json::Value) -> (bool, bool, bool) {
-    fn walk(node: &serde_json::Value, flags: &mut (bool, bool, bool)) {
-        if let Some(kind) = node.get("type").and_then(|value| value.as_str()) {
-            match kind {
-                "image" => flags.0 = true,
-                "drawing" | "excalidraw" => flags.1 = true,
-                "table" => flags.2 = true,
-                _ => {}
-            }
-        }
-        if let Some(children) = node.get("content").and_then(|value| value.as_array()) {
-            for child in children {
-                walk(child, flags);
-            }
-        }
-    }
-
-    let mut flags = (false, false, false);
-    walk(doc, &mut flags);
-    flags
 }
 
 /// Creation must never overwrite a durable note, even when an importer
@@ -2813,10 +2795,10 @@ mod tests {
             limit: Some(1),
             ..Default::default()
         };
-        let hits = crate::db::semantic::search(store, &query, "local", &vector()).unwrap();
+        let hits = crate::db::semantic::supplements(store, &query, |_| Some(("local", vector()))).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, "other");
-        assert!(crate::db::semantic::search(store, &query, "old", &vector())
+        assert!(crate::db::semantic::supplements(store, &query, |_| Some(("old", vector())))
             .unwrap()
             .is_empty());
         for input in [
@@ -2910,7 +2892,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(crate::db::semantic::query_text(&query), Some(question));
-        let hits = crate::db::semantic::search(store, &query, "local", &vector()).unwrap();
+        let hits = crate::db::semantic::supplements(store, &query, |_| Some(("local", vector()))).unwrap();
         assert_eq!(
             hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
             ["demand"]
@@ -2920,7 +2902,7 @@ mod tests {
             text_match: Some("any".into()),
             ..query
         };
-        assert!(crate::db::semantic::search(store, &any, "local", &vector())
+        assert!(crate::db::semantic::supplements(store, &any, |_| Some(("local", vector())))
             .unwrap()
             .is_empty());
     }

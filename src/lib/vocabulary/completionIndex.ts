@@ -105,6 +105,8 @@ export interface RankSources {
   note?: CompletionIndex | null;
   /** How many times a folded key was accepted before. */
   learned?: (key: string) => number;
+  /** A word dismissed often enough to stop offering. */
+  refused?: (key: string) => boolean;
 }
 
 /**
@@ -132,6 +134,9 @@ export function rankCompletions(
     const known = byKey.get(entry.key);
     if (known) known.weight += NOTE_WEIGHT * entry.weight;
     else byKey.set(entry.key, { ...entry, weight: NOTE_WEIGHT * entry.weight });
+  }
+  if (sources.refused) {
+    for (const key of [...byKey.keys()]) if (sources.refused(key)) byKey.delete(key);
   }
   if (sources.learned) {
     for (const entry of byKey.values()) {

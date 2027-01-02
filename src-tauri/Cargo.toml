@@ -40,7 +40,6 @@ tempfile = "3"
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 dirs = "6"
 rand = "0.9"
-toml_edit = "0.25"
 chrono = { version = "0.4", features = ["serde"] }
 
 notabene-store = { path = "store" }
@@ -62,8 +61,15 @@ tokio = { version = "1.54.1", features = [
     "rt",
     "fs",
     "io-util",
+    "io-std",
+    "process",
 ] }
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["codec"] }
+# The student's own agent (src/agents): the Agent Client Protocol, as a client.
+# No `process` feature: NotaBene starts the engine itself, to clear its
+# environment and give it a process group.
+agent-client-protocol = "5.10"
+libc = "0.2"
 fs2 = "0.4"
 
 # AI provider traffic leaves through Rust rather than the webview's `fetch`, so
@@ -78,6 +84,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 futures-util = { version = "0.3", features = ["sink"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 regex = "1"
+# The optional local search model (src/semantic/e5.rs), run in pure Rust so
+# that it works on both kinds of Mac without another library to sign.
+tract-onnx = "0.23.12"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 notabene-docparse-client = { path = "docparse/client" }
 # The shared rules (plan §7): built natively here and to WASM for the webview.
 notabene-core = { path = "core" }
@@ -127,6 +137,18 @@ objc2-vision = { version = "0.3", default-features = false, features = [
     "objc2-core-foundation",
 ] }
 
+# The arithmetic of the local search model is unusably slow unoptimised.
+[profile.dev.package."tract-linalg"]
+opt-level = 3
+[profile.dev.package."tract-core"]
+opt-level = 3
+[profile.dev.package."tract-data"]
+opt-level = 3
+[profile.dev.package."tract-onnx"]
+opt-level = 3
+[profile.dev.package."tokenizers"]
+opt-level = 3
+
 [profile.release.build-override]
 # macOS 27 rejects proc-macro dylibs whose LINKEDIT string pool is misaligned
 # after Rust strips debug info. Build-time crates are not shipped in the app.
@@ -136,6 +158,8 @@ strip = "none"
 ts-rs = { version = "12", features = ["no-serde-warnings", "serde-json-impl"] }
 syn = { version = "2", features = ["full"] }
 heck = "0.5"
+# Lets a test of a time limit run without waiting for it.
+tokio = { version = "1.54.1", features = ["test-util"] }
 notabene-core = { path = "core", features = ["bindings"] }
 notabene-store = { path = "store", features = ["bindings"] }
 notabene-docparse-client = { path = "docparse/client", features = ["bindings"] }

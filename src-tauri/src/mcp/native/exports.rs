@@ -36,7 +36,7 @@ pub(crate) fn parse(p: &ExportNotesParams) -> Result<Value, Value> {
     Ok(parsed)
 }
 
-fn filename(p: &ExportNotesParams) -> Result<&str, Value> {
+pub(crate) fn filename(p: &ExportNotesParams) -> Result<&str, Value> {
     if p.destination.is_some() {
         return Err(invalid("destination is no longer accepted; pass fileName to write inside Downloads/NotaBene exports".into()));
     }

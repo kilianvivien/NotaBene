@@ -29,14 +29,17 @@ function sseBody(text: string): string {
 const ANSWER = 'An eigenvector keeps its direction under the transformation.';
 
 /** Capture every prompt the panel sends, and answer with a fixed sentence. */
-async function stubProvider(page: Page): Promise<{ prompts: string[] }> {
+async function stubProvider(
+  page: Page,
+  answer: (prompt: string) => string = () => ANSWER,
+): Promise<{ prompts: string[] }> {
   const prompts: string[] = [];
   await page.route('**/chat/completions', async (route) => {
     prompts.push(route.request().postData() ?? '');
     await route.fulfill({
       status: 200,
       headers: { 'content-type': 'text/event-stream' },
-      body: sseBody(ANSWER),
+      body: sseBody(answer(prompts.at(-1)!)),
     });
   });
   return { prompts };
@@ -155,6 +158,41 @@ test('a citation opens the note it names', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue(
     'Lecture 4 — Eigenvectors',
   );
+});
+
+test('a number in the answer opens the exact passage, and an invented one is dropped', async ({
+  page,
+}) => {
+  // Cites the passage whose text it recognises, as a model would.
+  const stub = await stubProvider(page, (prompt) => {
+    const system = JSON.parse(prompt).messages[0].content as string;
+    const number = /\[\^(\d+)\]\nThe last paragraph/.exec(system)?.[1];
+    return `It settles.[^${number}] It was invented.[^99]`;
+  });
+  await openApp(page);
+  await enableStubbedProvider(page);
+  const filler = Array.from({ length: 40 }, (_, i) => `Filler paragraph ${i}.`);
+  await createNote(page, 'Long lecture', '');
+  const body = page.getByLabel('Start typing, or press / for blocks');
+  await body.click();
+  await page.keyboard.insertText(
+    [...filler, 'The last paragraph settles it.'].join('\n'),
+  );
+  await page.evaluate(() => document.querySelector('.ProseMirror')!.scrollIntoView());
+  const target = body.getByText('The last paragraph settles it.');
+
+  await page.getByRole('button', { name: 'Show inspector' }).click();
+  await page.getByRole('radio', { name: 'Ask', exact: true }).click();
+  await ask(page, 'what settles it?');
+
+  const reference = page.getByRole('button', { name: 'Passage 1, in “Long lecture”' });
+  await expect(reference).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /^Passage/ })).toHaveCount(1);
+  expect(stub.prompts).toHaveLength(1);
+  await expect(page.getByText('[^')).toHaveCount(0);
+  await expect(target).not.toBeInViewport();
+  await reference.click();
+  await expect(target).toBeInViewport();
 });
 
 test('sends only the open note, and no hedge, at note scope', async ({ page }) => {

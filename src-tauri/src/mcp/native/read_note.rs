@@ -38,7 +38,7 @@ pub(super) fn read(store: &Store, params: ReadNoteParams) -> Result<Value, Value
 
 /// Patch indexes refer to the original top-level nodes, even empty
 /// paragraphs. Each block has its own footnote numbering and definitions.
-pub(super) fn blocks(doc: NoteDoc) -> Value {
+pub(crate) fn blocks(doc: NoteDoc) -> Value {
     Value::Array(
         doc.content
             .into_iter()

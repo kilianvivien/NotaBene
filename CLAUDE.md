@@ -136,6 +136,17 @@ The platform-independent `notabene-core` still builds for WASM.
   It coalesces native events and refreshes the same caches in memory. Guard
   lazy reads against late replies. Course, section and tag cascades can
   change an open note without changing its revision.
+- The editor's autosave does not go through `syncLibrary`. `save_steps`
+  reports `LibraryChange::NoteEdited`, for native listeners only, and its
+  receipt says what moved (`taskLinks`, `features`). `applyEditorSave` in
+  `libraryStore` then updates the one row, in the place a query would give it.
+  A new sort or filter needs a look there (`editorSave.test.ts`).
+- Launch opens the last note before the lists, because native reads are
+  answered in order. Put nothing in front of it in `App.tsx`. A dialog goes
+  through `onDemand`, which loads it at first use (never React's `lazy`, which
+  adds 300 ms). Background work that can
+  wait calls `typingRests()` first. Measure with `pnpm bench:open-type`, which
+  does not stand for desktop timings.
 - AI dialogs ask their question with `ChoiceGroup` (cards that each say what
   they do) rather than segmented controls or dropdowns, and show the sources
   with `Sources`. Check & correct and Visualize are the reference.
@@ -400,6 +411,22 @@ Agent review notes (1.5, plan §3.3) worth knowing before touching it:
 - `markdownToDoc` reads any `> [!kind]` callout, with text on the marker line;
   `docToMarkdown` still writes only NotaBene's canonical form.
 
+Run undo notes (2.1, plan §2.1 second track) worth knowing before touching it:
+
+- `Restored` counts what an undo put back, and `UndoReport` says it for both
+  agents. It is absent on runs undone before 2.1.
+- What a run changed and how it goes back is decided in
+  `core/src/note/undo/run.rs`, for the in-app agent and the student's own.
+  `store/src/db/runs.rs` and the memory adapter only read rows and commit.
+  A new writing tool must be in `Watch::new`, or its changes are not undone.
+- `observeRun` before a call, `recordRun` after it, also when it failed.
+  `undoRunCommand` takes the run back in one transaction and keeps the editor
+  in step.
+- A note changed since refuses the whole undo. A task, tag, section or course
+  that moved on is left alone and listed in `undoKept`, with the reason.
+- The journal's JSON is `AgentUndoJournalSchema`. Runs saved by 2.0 lack the
+  `*After` rows and must stay undoable: keep new fields optional.
+
 Agent tier 2 notes (1.3, plan §3.2 items 5–9) worth knowing before touching it:
 
 - The study-feature tools (`generate_flashcards`, `synthesize_notes`,
@@ -469,15 +496,18 @@ Transcription notes (phase N, plan §10.3) worth knowing before touching it:
   the surface (`transcription.error.*`); it is never swapped for another.
   Nothing downloads except Apple's own language assets, on a click in
   Settings.
-- The pipeline is `transcribeAttachmentCommand` for every engine; one retry
-  per window, cancel kills the helper (`asr_cancel`), release in `finally`.
+- The pipeline is `transcribeAttachmentCommand` for every engine. A hosted one
+  gets `capabilities().parallel` windows at once through `lib/utils/pool.ts`,
+  which aborts the others on a failure and waits for them. One retry per
+  window, longer waits on a 429, cancel kills the helper (`asr_cancel`), release in `finally`.
   `confidence` is `null` where an engine has none, and only real numbers
   under 0.5 become review highlights.
 - The lecture's vocabulary (`src/lib/transcript/vocabulary.ts`: accepted
-  course terms, the lecture note's own words, the course harvest; never a
-  rejected term) goes to the engine as hints, then respells *doubtful* words
+  course terms, in turn the words of the slides it was typed beside and the
+  lecture note's own, the course harvest; never a rejected term) goes to the engine as hints, then respells *doubtful* words
   that are near misses (≤ 25 % edits, not an inflection, two words may merge
-  into one term). Corrected words stay highlighted. Confident words are
+  into one term, never a small word and the term itself). An elided "l’" is
+  kept. Corrected words stay highlighted. Confident words are
   never touched. Both are behind *Use course vocabulary*.
 - Recording level: automatic level is NotaBene's leveller in the capture
   graph (`mediaRecorderAdapter.ts`), never `autoGainControl`, which ramped
@@ -597,11 +627,26 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   `reviewCommands.test.ts` runs the real transcriber to hold that.
 - A missed point's `audioAnchor` is on the paragraph inside the callout, and
   names the lecture note's own recording, never the transcript copy's.
+- Two windows at once on a hosted model (`lectureReview.ts`). Rows land through
+  `onFindings`, and one on screen is never taken back. *Stop* or a failure
+  keeps them, with `read` under `windows`. Apply waits for the last window.
+- Do not filter missed points by closeness to the note: measured in 2.1, a new
+  point on the same subject scores like a repeat (plan §2.1 step 5).
 - Accept only stages; `applyReviewCommand` writes everything at once (one
   version per note) and `undoReviewCommand` takes it all back or refuses.
+- *Refusals* (2.1, `src/lib/refusals/refusals.ts`) hold what the student turned
+  down: ids and folded words in `localStorage`, like `learned.ts`. Never put them
+  in a backup, a prompt or a tool's answer. Filter a list after it is made, and
+  only in what the student sees: `find_related` and `review_lecture` ignore them.
+  Each kind stops its own suggestion and no other. Say how many were left out
+  wherever a model was asked.
+- `TranscriptEdits.ts` reports a transcript paragraph when the caret leaves it.
+  `transcript/fixes.ts` reads the change: a respelling put back is refused, and
+  the third same fix offers the term. An agent's edit must never reach it.
 - The review has no `AI_FEATURE_MIN_CONTEXT`: `reviewBudget` sizes its windows
   for an 8k model and reserves the answer's room. Measure prompt changes with
-  `pnpm eval:review`.
+  `pnpm eval:review`, and flashcards and synthesis with `pnpm eval:study` on a
+  folder of exported notes.
 
 - A missed point's `missed`/`stressed` overlap is asked for in the prompt; the
   numbers behind it, per model, are in plan §4 item 4. Mistral's schemas go
@@ -650,6 +695,70 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   Cite only retained blocks. No PDF text is sent. Without a named passage,
   an unheaded note is never sliced. `note` and `linked` never ask the
   reader.
+- *References in Ask* (2.1, `lib/ai/citations.ts`): with `citations: true`,
+  each block sent carries `[^n]` above it and packing counts it. Web sources
+  keep `[1]`. `resolveCitations` drops what names nothing sent and renumbers.
+  Keep `cited` for the screen: history, copies and saved notes take `content`.
+  While streaming, `streamedText` hides unchecked numbers. `findBlock` finds
+  the block again after an edit, or nothing. The reminder beside the question
+  is measured: without it, models drop references from their second answer on.
+- A follow-up's subject comes from `turnQuestion` for search by meaning and
+  `deriveTurnKeywords` for words. Their rules differ on purpose.
+  `accuracy.rs` builds the same joined question for `meaning-hits.json`.
+- Keep guide and sources before the question in every prompt, and nothing that
+  varies above them. Set `cacheKey` only where the same prefix is sent again:
+  `protocols.ts` turns it into each provider's documented field, or nothing.
+- An AI wait shows its stage (`reportStage` on the run's signal, `useAiStage`
+  or `useStageLabel`) and a *Stop* (`ai.stopRun`) that answers at the click.
+- The 2.1 accuracy sets are `src/lib/eval/accuracy.json`, frozen. Tune on
+  `development` only, and never print a `held` case. `meaning-hits.json` is
+  written by `accuracy_baseline` (`mcp/native/accuracy.rs`) with the Mac's
+  sentence models. Rewrite it when search by meaning changes.
+- *The search model* (2.1, `settings.searchModel`, Settings → General) is
+  Apple's by default, multilingual-e5-small (`semantic/e5.rs`) or Mistral
+  Embed (`semantic/mistral.rs`). `src-tauri/src/semantic.rs` owns the choice,
+  the one indexing thread and the status. Rust reads the setting at launch, and
+  `search_model_choose` changes it. No model stands in for another: with a
+  `problem`, search finds words only and Settings says why.
+  - Apple's is macOS's *contextual* model (`NLContextualEmbedding`, one model
+    for both languages), pooled over the telling words in `speech/main.swift`
+    after taking away each language's average over ordinary sentences. A
+    change there moves every vector: change `recipe` with it. A Mac without
+    that model uses the older pair of sentence models until the student asks
+    macOS for it in Settings (`search_model_get_apple`). Nothing asks unasked.
+  - Each model has its own rule in `db/semantic/cutoff.rs`. A match is judged
+    by its lift over the median of the notes in the question's language, not
+    by a fixed score. Only Apple's older pair keeps fixed ones. Apple's lift
+    grows with the library. Tune on `development` (`NB_SEARCH_MODEL`, see
+    `accuracy.rs`).
+  - e5's vectors carry the language `mul` and are stored as `en`, because
+    the column's CHECK predates them and a schema bump would lock 2.0 out.
+    Mistral's carry a language guessed from small words (`related::language`),
+    for the median only: both models compare across languages
+    (`cutoff::multilingual`).
+  - Questions have a warm process of their own (`ANSWERS`), closed after 30
+    idle seconds. The last 32 question vectors are kept. `typed` on
+    `semanticNotes` marks a field being typed in, where a question no longer in
+    the field is dropped before the model. Ask and MCP never set it.
+  - What follows the text rows is `semantic::supplements`: first notes with
+    most of the words (`semantic/words.rs`, `mostWords` on the summary, only
+    when no note has them all, no model needed), then notes close in meaning.
+    Ask drops the first kind, since it searches words itself.
+  - *Did you mean* (`db/spelling.rs`) proposes words of the library when a
+    search finds nothing. It is offered, never applied, and leaves quoted
+    phrases, exclusions and filters as typed (`applyCorrections`).
+  - e5 is never bundled. `download.rs` fetches pinned, hash-checked files on a
+    click. The NotaBene binary runs it as a helper (`--search-model`, like
+    `--mcp-stdio`), about 600 MB while open, closed after 30 idle seconds. A
+    question goes before waiting passages.
+  - Mistral receives the library: nothing may select it but the student's
+    button. The address is fixed, the key is read from the Keychain in Rust,
+    the Trash is never sent, and edits wait for a 30-second pause.
+  - *Related notes* asks Apple's helper on a miss only when Apple's is the
+    chosen model. Otherwise the lexical list stands. After the shared-word
+    rows come those `close` in meaning (`neighbours::close_to`, reason
+    `close_in_meaning` for agents): one rule for every model, in standard
+    deviations of the note's own scores.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
   sentence embeddings (bounded excerpts over stdin, no downloads).
@@ -657,8 +766,8 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   the backup envelope. Source generations invalidate stale jobs, including
   after restore or PDF replacement. `src-tauri/src/semantic.rs` runs the
   worker outside the save path. The Swift embedding worker stays warm for
-  30 seconds of idle time. Queries use independent processes. Reuse complete same-model, same-language
-  shortlists by excerpt digest. Keep the existing helper for misses.
+  30 seconds of idle time. Reuse complete same-model, same-language
+  shortlists by excerpt digest. Ask the warm question helper for misses.
   Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
   carries its reason. If three candidates share an identical body, only
@@ -715,6 +824,15 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   `pnpm test:agent:parity` for both offline suites. Stop before editor
   dispatch discards provisional Undo entries. Keep committed receipts
   even when Stop arrives while a native write is in flight.
+- `lib/ai/agentToolkit.ts` picks the definitions a run is sent: its plan's tools,
+  their companions and three reads. `more_tools` brings in another during the
+  same turn. It is not a permission: scope and handlers still decide. A new tool
+  needs a line in `PURPOSES`, the planner's guide.
+- A refusal's way out (`next`) is written once, in `core/src/agent/advice.rs`, for
+  both agents and the external server. Keep the message itself as it is: the
+  parity corpus holds it.
+- `skillOpening` names the reads a skill's run makes before the model is asked.
+  The procedure must also work without them, for the student's own agent.
 - A skill (`lib/ai/agentSkills.ts`) is a fixed plan plus a procedure sent
   only when picked — never in the tool guide or a definition. It makes no
   planning call; `planNeedsReview` still decides the gate. `run.skill` names
@@ -809,6 +927,99 @@ microphone checks and battery spike) worth knowing before touching it:
   platform by patching adapters in the page; `pnpm eval:asr` measures live
   against batch on the Mac.
 
+Your-own-agent notes (2.1, plan §2.1 second track, **experimental**) worth
+knowing before touching it:
+
+- The student's own Mistral Vibe, Codex or Antigravity, spoken to over ACP from
+  `src-tauri/src/agents/`. `settings.agentEngine` says who works in Agent mode
+  (`notabene` by default), and `AgentPanel` loads `OwnAgentPanel` only for
+  another engine. Neither agent ever steps in for the other.
+- Claude Code has no engine here because of Anthropic's terms (owner). It
+  reaches the library over external MCP, with the Claude app. `mcp/setup.rs`
+  writes both entries and removes them. The Claude app skips servers given by
+  address, so `mcp/stdio.rs` is the program it starts: the NotaBene binary with
+  `--mcp-stdio`, which passes messages to the open NotaBene and opens nothing.
+- An engine with `tried: false` (Antigravity) is built from its documentation
+  and the interface says so. Set it to true only after a conversation with the
+  program itself, and teach `is_ours` how it names our tools.
+- Every message carries its scope (`useAgentScope`, shared by both panels). A
+  chat starts with an empty one, so a message without a scope reaches nothing.
+- Model and effort are the engine's own options, found by category
+  (`options.rs`), chosen between turns and remembered in `ownAgentPicks`. The
+  asking mode is checked after each choice.
+- There is no plan review, so the card is the review. `acpChange.ts` puts a
+  call into words, and an argument it does not say makes it `complete: false`,
+  which opens the call itself on the card. Give a new tool or argument words
+  there.
+- `e2e/own-agent.ts` fakes the adapter in the page.
+- Nothing runs before a click. `acp_engines` only looks at files; `acp_check`
+  opens an empty session, sends no prompt and deletes the session. The webview
+  names an engine, never a program or a path.
+- `process.rs` owns every engine: cleared environment (the allow-list is in
+  `discover.rs`), a 0700 folder outside the library, its own process group,
+  killed on drop and on quit. Its error output is discarded, because it can
+  quote a note.
+- Every engine opens in a permissive mode. Set `ask_mode` from `registry.rs`
+  and refuse an engine that lacks it. Codex still reads any file unasked
+  (`reads_without_asking`), and the interface must say so.
+- A chat reaches the library through `access.rs`: the external server's own
+  handler on a private port and token, behind `Desk` (`permission.rs`). Every
+  call passes there. A new MCP tool is refused in chats until `group()` sorts
+  it, and a new id argument needs a look at `scope.rs`; tests fail until both.
+- `session.rs` owns the connection in one task and hears everything in order.
+  Rust keeps the chat, and the window merges `acp-chat` updates by version
+  (`acpStore.ts`), so a turn goes on while the window is closed.
+- Chats are kept by `history.rs`: one file each in `agent-chats/` in app data,
+  by library folder, never in `LibrarySchema`, a backup or an export. No token
+  is in them. The file name comes from the window, so it goes through `is_id`.
+- A kept chat is a view with `state: 'saved'` and no engine. Sending starts one
+  with `session/resume`, then `session/load`, then a new session that is given
+  the end of the conversation (`Notice::Forgotten`). Vibe finds a session only
+  from the same working folder and the tools under the same alias, so both stay
+  with the chat. The port, the token and *Allow for this chat* never do.
+- `Chat::leave` ends a chat and gives up its file. Go through `Agents::end`
+  before reading, resuming or deleting, or two writers meet.
+- The external server refuses a session to any program an engine started
+  (`Groups::holds`), because 2.0 wrote NotaBene into Codex's and Vibe's own
+  settings. Keep that check when touching `mcp/server.rs`.
+- Scope and *Allow note changes* count in the middle of a chat: a wider scope
+  ends *Allow for this chat*, and `acp_read_only` locks the open `Desk`.
+- Text the student approves, or that an engine wrote, goes through
+  `AiRichText` with `whole`: link addresses written out, toggles open.
+- Each turn has a run id. `Desk` journals every change under the turn that
+  asked for it, also when its card is answered later, and holds one write at a
+  time so the journal is exact. A write that goes through the window carries
+  the id in `client.runId`. The study tools do not yet, so they stay off.
+- A call counts as ours only by the fields the engine's program writes
+  (`is_ours` in `transcript.rs`), never by a title. Ours are answered *once* and
+  decided on our card. Codex may ask in a question that stands alone, with
+  `rawInput.serverName`. A question with several *allow once* answers is
+  declined, never answered with the first. The engine's own tools get a card each time, without
+  *Allow for this chat*.
+- An engine that leaves the asking mode, or does not stop within ten seconds,
+  is ended. What it changed can still be undone.
+- What the agent is told is in `context.rs` and the `chat` prompt of
+  `core/src/agent/prompts.rs`. The open note is named only if the chat may
+  reach it.
+- `get_app_state` has its own description and notice in a chat (`access.rs`,
+  `scope.rs`). The external server's told a real model that no window was open.
+- A turn may end with a card still open: Codex's models write programs, and a
+  slow one ends the turn. `Desk::end_turn` marks such cards late, so that the
+  agent is told. A no to an engine's own tool may end its turn
+  (`Notice::Refused`).
+- A card (`preview.rs`) is built from the call that will run, and a call that
+  cannot succeed is refused before asking. Past `Patience` the agent is told to
+  end its turn, the card stays, and a late answer still runs the call
+  (`Event::Settled { late: true }`). Never raise `Patience` past what the engine
+  was measured to wait.
+- `cargo test --lib real_vibe -- --ignored --nocapture` drives the installed
+  Vibe against it with a scripted model and no account, and `real_codex` the
+  installed Codex. `paid_codex` is one real turn on the developer's account: it
+  needs `NB_PAID_CODEX=<model>,low`, and the owner's OK.
+- Errors are `ACP_*` codes, in `schema/acp.ts` and both locales.
+- `cargo test --lib real_engines -- --ignored --nocapture` starts the installed
+  engines on the developer's account, without a prompt.
+
 Web demo notes (`VITE_DEMO=1`, deployed by `vercel.json`) worth knowing before touching it:
 
 - It is the browser build on the memory adapters, with AI and desktop-only
@@ -857,6 +1068,14 @@ Year-library notes (1.7, plan §6) worth knowing before touching it:
   asset, repoints every attachment on the old one, then collects garbage;
   it refuses a re-encode whose duration differs by over a second.
 - Empty, loading and error states are `StateMessage` from the glass kit.
+- `pnpm bench:library` times the graph, an import and a PDF in a browser. A
+  change to `layout.ts` for speed must give the same positions bit for bit.
+- A restore shares one drive flush per batch (`RestoreBatch` in `backup.rs`):
+  bytes first, then names. Never name a file before its batch is flushed.
+- Notes go to PDF through `renderPdf`, in a worker. Do not call `notesToPdf`
+  on the page.
+- Why something is suggested is a string under `why`, drawn as `.nb-why`. A
+  list whose rows can leave through a menu uses `useRowFocus`.
 
 Core notes (1.8, plan §7) worth knowing before touching it:
 

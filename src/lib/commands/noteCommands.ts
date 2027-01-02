@@ -7,7 +7,7 @@
  * caches. Callers — the editor, the AI diff panel, the MCP bridge — get a
  * `CommandResult` and never touch `library` directly.
  */
-import { semanticSupplements } from '@/lib/search/semantic';
+import { semanticSupplements, suggestedQuery } from '@/lib/search/semantic';
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { z } from 'zod';
 import i18n from '@/lib/i18n';
@@ -98,6 +98,7 @@ export async function searchNotesCommand(
   text: string,
   limit = 8,
   onTextResults?: (notes: NoteSummary[], hasText: boolean) => void,
+  onSuggestion?: (query: string | null) => void,
 ): Promise<CommandResult<NoteSummary[]>> {
   const raw = text.trim();
   if (!raw) return ok([]);
@@ -114,7 +115,15 @@ export async function searchNotesCommand(
     } as const;
     const lexical = await library.queryNotes(resolved);
     onTextResults?.(lexical, !!query.text);
-    const extra = await semanticSupplements(resolved, lexical, limit - lexical.length);
+    if (!lexical.length && onSuggestion) {
+      void suggestedQuery(raw, resolved).then(onSuggestion);
+    }
+    const extra = await semanticSupplements(
+      resolved,
+      lexical,
+      limit - lexical.length,
+      true,
+    );
     return ok([...lexical, ...extra]);
   } catch (error) {
     return fail('storage_failed', error instanceof Error ? error.message : String(error));

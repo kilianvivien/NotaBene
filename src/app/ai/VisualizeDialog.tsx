@@ -38,6 +38,7 @@ import {
 } from '@/lib/commands';
 import { svgDataUri } from '@/lib/mindmap/svg';
 import { beginRun, cancelRun, endRun, useAiStore } from '@/lib/state/aiStore';
+import { useStageLabel } from '@/app/ai/useAiStage';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
 import { AiDialogStatus } from './AiDisclosure';
@@ -48,6 +49,7 @@ type Kind = 'mindMap' | 'diagram';
 
 export function VisualizeDialog() {
   const { t } = useTranslation();
+  const stageLabel = useStageLabel();
   const open = useUiStore((state) => state.aiVisualizeOpen);
   const setOpen = useUiStore((state) => state.setAiVisualizeOpen);
   const noteId = useEditorStore((state) => state.note?.id ?? null);
@@ -150,6 +152,11 @@ export function VisualizeDialog() {
                 {t('check.back')}
               </GlassButton>
             </span>
+            {busy && (
+              <GlassButton size="sm" onClick={() => cancelRun(kind)}>
+                {t('ai.stopRun')}
+              </GlassButton>
+            )}
             <GlassButton
               size="sm"
               variant="ghost"
@@ -161,7 +168,7 @@ export function VisualizeDialog() {
               ) : (
                 <RefreshCw size={12} aria-hidden />
               )}
-              {busy ? t('ai.running') : t('ai.regenerate')}
+              {busy ? stageLabel : t('ai.regenerate')}
             </GlassButton>
             <GlassButton
               size="sm"
@@ -176,7 +183,7 @@ export function VisualizeDialog() {
           <>
             {busy && (
               <GlassButton size="sm" onClick={() => cancelRun(kind)}>
-                {t('ai.cancel')}
+                {t('ai.stopRun')}
               </GlassButton>
             )}
             <GlassButton
@@ -191,7 +198,7 @@ export function VisualizeDialog() {
                 <Sparkles size={12} aria-hidden />
               )}
               {busy
-                ? t('ai.running')
+                ? stageLabel
                 : t(
                     kind === 'mindMap'
                       ? 'visualize.makeMindMap'

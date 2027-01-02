@@ -66,6 +66,7 @@ async function lecture(transcribed = true): Promise<Note> {
     capabilities: () => ({
       local: false,
       window: { seconds: 600, overlapSeconds: 3 },
+      parallel: 1,
       wordTimestamps: false,
       confidences: false,
       languageHint: false,

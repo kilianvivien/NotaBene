@@ -21,7 +21,7 @@
   },
   "settings": {
     "desc_general": "Langue de l’interface.",
-    "completionLearnHint": "Les mots pris avec Tab remontent la fois suivante. Oubliés à la fermeture de cette démo.",
+    "completionLearnHint": "Les mots pris avec Tab remontent la fois suivante. Un mot écarté trois fois avec Échap n’est plus proposé. Oubliés à la fermeture de cette démo.",
     "aboutPrivacyLocal": "Vos notes restent dans cet onglet et disparaissent quand vous le rechargez ou le fermez.",
     "aboutPrivacyNetwork": "Cette page n’envoie vos notes nulle part. Le site qui l’héberge ne fait que livrer les fichiers de l’app.",
     "aboutPrivacyKeys": "L’IA est désactivée ici : cette démo ne demande jamais de clé d’API.",
@@ -74,5 +74,8 @@
   },
   "tasks": {
     "reminderPermissionDenied": "Les rappels s’affichent uniquement dans l’app Mac."
+  },
+  "refusals": {
+    "counts": "NotaBene compte aussi les mots que vous corrigez dans les transcriptions, les orthographes qu’il a changées et les complétions écartées avec Échap. Tout est oublié à la fermeture de cette démo."
   }
 }

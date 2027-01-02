@@ -44,38 +44,13 @@ pub type RunningHelper = Arc<Mutex<Option<Child>>>;
 /// `{"error": code, "message"}` on stderr and become `ASR_APPLE_{CODE}: …`,
 /// which the webview translates.
 pub fn run(arguments: &[String], running: Option<&RunningHelper>) -> Result<Value, String> {
-    run_with_input(arguments, running, None)
-}
-
-pub(crate) fn run_with_input(
-    arguments: &[String],
-    running: Option<&RunningHelper>,
-    input: Option<Vec<u8>>,
-) -> Result<Value, String> {
-    let poll_ms = if input.is_some() { 5 } else { 50 };
-    let timeout = if input.is_some() {
-        Duration::from_secs(5)
-    } else {
-        CALL_TIMEOUT
-    };
     let mut child = Command::new(helper_path()?)
         .args(arguments)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("ASR_UNSUPPORTED: {error}"))?;
-    if let Some(bytes) = input {
-        let mut stdin = child.stdin.take().ok_or("no helper input")?;
-        std::thread::spawn(move || {
-            use std::io::Write;
-            let _ = stdin.write_all(&bytes);
-        });
-    }
     let mut stdout = child.stdout.take().ok_or("no helper output")?;
     let mut stderr = child.stderr.take().ok_or("no helper output")?;
 
@@ -108,7 +83,7 @@ pub(crate) fn run_with_input(
                 guard.take();
                 break status;
             }
-            if started.elapsed() > timeout {
+            if started.elapsed() > CALL_TIMEOUT {
                 if let Some(mut child) = guard.take() {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -116,7 +91,7 @@ pub(crate) fn run_with_input(
                 return Err("ASR_TIMEOUT: speech recognition stopped responding".into());
             }
         }
-        std::thread::sleep(Duration::from_millis(poll_ms));
+        std::thread::sleep(Duration::from_millis(50));
     };
 
     let stdout = out.join().unwrap_or_default();

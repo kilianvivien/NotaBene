@@ -10,6 +10,8 @@ export * from './rewrite';
 export * from './reformat';
 export * from './synthesis';
 export * from './ask';
+export * from './citations';
+export * from './stage';
 export * from './mindmap';
 export * from './diagram';
 export * from './define';

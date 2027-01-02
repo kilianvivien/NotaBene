@@ -1,4 +1,4 @@
-import { library, type NoteQuery } from '@/lib/adapters';
+import { library, type Correction, type NoteQuery } from '@/lib/adapters';
 import { inlineText } from '@/lib/review/lecture';
 import type { NoteDoc, NoteSummary } from '@/lib/schema';
 
@@ -7,11 +7,12 @@ export async function semanticSupplements(
   query: NoteQuery,
   lexical: NoteSummary[],
   room = 8,
+  typed = false,
 ): Promise<NoteSummary[]> {
   if (!library.semanticNotes || !query.text || room <= 0) return [];
   try {
     const limit = Math.min(room, 8);
-    const matches = await library.semanticNotes({ ...query, offset: 0, limit });
+    const matches = await library.semanticNotes({ ...query, offset: 0, limit }, typed);
     const seen = new Set(lexical.map((note) => note.id));
     return matches
       .filter((note) => {
@@ -23,6 +24,28 @@ export async function semanticSupplements(
   } catch {
     return [];
   }
+}
+
+/** The query with its typing mistakes corrected, or nothing to suggest. Only
+ * ever offered: the field keeps what was typed until the student takes it. */
+export async function suggestedQuery(
+  raw: string,
+  query: NoteQuery,
+): Promise<string | null> {
+  if (!library.searchCorrections || !query.text) return null;
+  const corrections = await library.searchCorrections(query).catch(() => []);
+  const suggested = applyCorrections(raw, corrections);
+  return suggested === raw ? null : suggested;
+}
+
+/** Quoted phrases, excluded words and `key:value` filters stay as typed. */
+export function applyCorrections(raw: string, corrections: Correction[]): string {
+  const words = new Map(corrections.map(({ from, to }) => [from, to]));
+  return raw.replace(/-?(?:[^\s":]+:)?"[^"]*"?|\S+/gu, (token) =>
+    /^-|"|^[^\s:]+:\S/u.test(token)
+      ? token
+      : token.replace(/[\p{L}\p{N}]+/gu, (word) => words.get(word) ?? word),
+  );
 }
 
 // Prose excerpts can start in a paragraph and run across block boundaries.

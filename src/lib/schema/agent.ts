@@ -212,8 +212,39 @@ export const AgentUndoJournalSchema = z.object({
   taskLinksBefore: z
     .array(z.object({ taskId: z.string().min(1), noteIds: z.array(z.string()) }))
     .optional(),
+  /** The same rows as the run left them, so undo can tell that something moved
+   * on since. Runs from before 2.1 have none and are undone without the check. */
+  tagsAfterRename: z.array(TagSchema).optional(),
+  tasksAfter: z.array(TaskSchema).optional(),
+  taskLinksAfter: z
+    .array(z.object({ taskId: z.string().min(1), noteIds: z.array(z.string()) }))
+    .optional(),
 });
 export type AgentUndoJournal = z.infer<typeof AgentUndoJournalSchema>;
+
+/** Something a run's undo left as it is, and why. */
+export const AgentKeptSchema = z.object({
+  kind: z.enum(['note', 'task', 'tag', 'section', 'course']),
+  id: z.string().min(1),
+  name: z.string(),
+  why: z.enum(['changed', 'gone', 'inUse', 'nameTaken']),
+});
+export type AgentKept = z.infer<typeof AgentKeptSchema>;
+
+const Count = z.number().int().nonnegative();
+
+/** What a run's undo did, in numbers. */
+export const AgentRestoredSchema = z.object({
+  notes: Count,
+  tasks: Count,
+  tags: Count,
+  archivedNotes: Count,
+  trashedTasks: Count,
+  deletedTags: Count,
+  deletedSections: Count,
+  deletedCourses: Count,
+});
+export type AgentRestored = z.infer<typeof AgentRestoredSchema>;
 
 /**
  * Metadata writes a run recorded instead of making (plan §3.2 item 8), shown
@@ -259,6 +290,10 @@ export const AgentRunRecordSchema = z.object({
   calls: z.array(AgentToolCallRecordSchema),
   touchedNotes: z.array(AgentTouchedNoteSchema),
   undoJournal: AgentUndoJournalSchema,
+  /** Set by the undo, when it could not put everything back. */
+  undoKept: z.array(AgentKeptSchema).optional(),
+  /** Absent on runs undone before 2.1. */
+  undoRestored: AgentRestoredSchema.optional(),
   tokensUsed: z.number().int().nonnegative(),
   startedAt: z.string().datetime().nullable(),
   completedAt: z.string().datetime().nullable(),

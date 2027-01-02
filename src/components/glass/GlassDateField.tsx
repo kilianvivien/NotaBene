@@ -164,9 +164,10 @@ export function GlassDateField({
         createPortal(
           <>
             {/* Catches the click that dismisses, so the popover does not have
-                to guess at what counts as "outside". */}
+                to guess at what counts as "outside". Above the dialogs, which
+                are at 300 (`ModalOverlay`): a date is asked for in them. */}
             <div
-              className="fixed inset-0 z-[60]"
+              className="fixed inset-0 z-[310]"
               onMouseDown={() => setOpen(false)}
               aria-hidden
             />
@@ -174,7 +175,7 @@ export function GlassDateField({
               role="dialog"
               aria-label={label}
               style={{ top: anchor.top, left: anchor.left, width: POPOVER_WIDTH }}
-              className="nb-popover fixed z-[61] p-2"
+              className="nb-popover fixed z-[311] p-2"
             >
               <div className="mb-1 flex items-center justify-between gap-1">
                 <button

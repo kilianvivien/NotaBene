@@ -163,14 +163,29 @@ describe('Ask prompt scope rules', () => {
       expect(content).toContain(
         'Do not conclude that the user has no notes on the topic',
       );
-      expect(content).toContain('Cite notes by their title, never by index number');
+      expect(content).toContain('use its title, never its position');
     });
   }
 
-  it('explains a truncated note only when one was sent', () => {
-    const whole = askPrompt({ ...base, scope: 'library' });
-    expect(whole[0]?.content).not.toContain('marked truncated');
+  it('keeps everything above the notes the same from one question to the next', () => {
+    const start = (truncated: boolean, question: string) =>
+      askPrompt({
+        ...base,
+        scope: 'library',
+        question,
+        sources: [{ title: 'Long', markdown: 'part of it', truncated }],
+      })[0]!.content.split('<note ')[0];
+    expect(start(true, 'One?')).toBe(start(false, 'Another?'));
+  });
 
+  it('asks for passage numbers only when the passages have them', () => {
+    const prompt = (numbered: boolean) =>
+      askPrompt({ ...base, scope: 'note', numbered })[0]!.content;
+    expect(prompt(true)).toContain('Use only numbers that stand above a passage');
+    expect(prompt(false)).not.toContain('[^');
+  });
+
+  it('marks a truncated note', () => {
     const windowed = askPrompt({
       ...base,
       scope: 'library',

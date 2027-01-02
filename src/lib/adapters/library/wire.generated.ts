@@ -21,7 +21,15 @@ export type NoteEdit = { noteId: string, baseUpdatedAt: string, patch: NotePatch
 export type DocumentStep = { "kind": "text", path: Array<number>, from: number, to: number, insert: string, } | { "kind": "content", path: Array<number>, from: number, to: number, insert: unknown[], } | { "kind": "attrs", path: Array<number>, attrs: Record<string, unknown> | null, };
 export type EditorCheckpoint = { title: string | null, steps: Array<DocumentStep>, };
 export type EditorChange = { noteId: string, baseUpdatedAt: string, title: string | null, steps: Array<DocumentStep>, checkpoints?: Array<EditorCheckpoint>, };
-export type EditorReceipt = { updatedAt: string, from: number, to: number, insert: string, };
+export type EditorReceipt = { updatedAt: string, from: number, to: number, insert: string,
+/**
+ * The tasks this note mentions changed.
+ */
+taskLinks: boolean,
+/**
+ * The note gained or lost its first image, drawing or table.
+ */
+features: boolean, };
 export type UndoRequest = { noteId: string, baseUpdatedAt: string, redo: boolean,
 /**
  * Whole-run undo may consume only that run's own entry.
@@ -31,8 +39,59 @@ runId: string | null,
  * Supplied only when the run outlived its in-memory cursor.
  */
 fallback?: NotePatch, };
-export type UndoOutcome = { "kind": "empty" } | { "kind": "conflict" } | { "kind": "alreadyUndone" } | { "kind": "needsSnapshots", noteIds: Array<string>, } | { "kind": "applied", note: Note, runId: string | null, } | { "kind": "agentChange" };
-export type LibraryChange = "notes" | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
+export type UndoOutcome = { "kind": "empty" } | { "kind": "conflict" } | { "kind": "alreadyUndone" } | { "kind": "applied", note: Note, runId: string | null, } | { "kind": "agentChange" };
+export type ManualLinks = { taskId: string, noteIds: Array<string>, };
+export type NoteBefore = { noteId: string, courseId: string | null, sectionId: string | null, tagIds: Array<string>, pinned: boolean, archived: boolean,
+/**
+ * Absent from runs recorded before the Trash tools.
+ */
+trashedAt?: string | null, };
+export type UndoJournal = { notesBefore: Array<NoteBefore>, createdNoteIds: Array<string>, createdCourses: Array<Course>, createdSections: Array<Section>, createdTagIds: Array<string>, tagsBeforeRename: Array<Tag>,
+/**
+ * The `*After` rows are how an undo knows that something moved on since.
+ * Runs recorded without them are put back without that check.
+ */
+tagsAfterRename?: Array<Tag>, tasksBefore?: Array<Task>, tasksAfter?: Array<Task>, createdTaskIds?: Array<string>, taskLinksBefore?: Array<ManualLinks>, taskLinksAfter?: Array<ManualLinks>, };
+export type TouchedNote = { noteId: string, title: string, snapshotId: string | null, created: boolean, updatedAt?: string, };
+export type RunJournal = { touchedNotes: Array<TouchedNote>, undoJournal: UndoJournal, };
+export type NoteSeen = { title: string, updatedAt: string,
+/**
+ * The first version this run saved of it: the note before the run.
+ */
+snapshotId: string | null, noteId: string, courseId: string | null, sectionId: string | null, tagIds: Array<string>, pinned: boolean, archived: boolean,
+/**
+ * Absent from runs recorded before the Trash tools.
+ */
+trashedAt?: string | null, };
+export type RunSeen = { notes: Array<NoteSeen>, tasks: Array<Task>, links: Array<ManualLinks>, tags: Array<Tag>, courses: Array<Course>, sections: Array<Section>, };
+export type RunMade = { id: string, title: string, updatedAt: string, };
+export type KeptKind = "note" | "task" | "tag" | "section" | "course";
+export type KeptWhy = "changed" | "gone" | "inUse" | "nameTaken";
+export type Kept = { kind: KeptKind, id: string, name: string, why: KeptWhy, };
+export type Restored = {
+/**
+ * As they were before the run.
+ */
+notes: number, tasks: number,
+/**
+ * Old names of tags.
+ */
+tags: number,
+/**
+ * Made by the run: notes now archived, tasks now in the Trash.
+ */
+archivedNotes: number, trashedTasks: number,
+/**
+ * Made by the run, and deleted.
+ */
+deletedTags: number, deletedSections: number, deletedCourses: number, };
+export type Refusal = "changed" | "noVersion";
+export type RunUndo = { "kind": "undone",
+/**
+ * Only those the caller holds a revision of.
+ */
+notes: Array<Note>, moved: Array<string>, trashed: Array<string>, restored: Restored, kept: Array<Kept>, } | { "kind": "refused", why: Refusal, notes: Array<string>, };
+export type LibraryChange = "notes" | { "noteEdited": string } | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
 export type MeetingChange = { courseId: string | null, meetingId: string | null, status: string, meeting: CourseMeeting, };
 export type MeetingGroup = { target: string | null, create: Course | null, sessions: Array<MeetingChange>, };
 export type TimetableSummary = { added: number, updated: number, removed: number, coursesCreated: number, };
@@ -99,9 +158,32 @@ export type NoteSummary = { id: string, courseId: string | null, sectionId: stri
  * Present only on supplementary meaning matches. Zero for note or
  * PDF excerpts, otherwise the first transcript block (one-based).
  */
-semanticBlock?: number, };
+semanticBlock?: number,
+/**
+ * A supplementary match that holds most of the words, rather than one
+ * that is close in meaning.
+ */
+mostWords?: boolean, };
 export type PdfHit = { attachmentId: string, page: number, };
 export type NoteMatch = { note: NoteSummary, score: number, };
+export type Related = { noteId: string, title: string, courseId: string | null,
+/**
+ * The shared words, the most telling first.
+ */
+terms: Array<string>,
+/**
+ * The note both are linked with, where that is the reason.
+ */
+via: string | null,
+/**
+ * The reason is the meaning, as the search model reads both notes.
+ */
+close?: boolean, };
+export type Correction = {
+/**
+ * The word as it was typed, and as the library writes it.
+ */
+from: string, to: string, };
 export type Snapshot = { id: string, noteId: string, doc: unknown, title: string, cause: string, runId: string | null, createdAt: string, };
 export type SnapshotMeta = { id: string, noteId: string, title: string, cause: string, runId: string | null, createdAt: string, };
 export type Asset = { id: string, mime: string, bytes: number, width?: number, height?: number, createdAt: string, };
@@ -171,10 +253,9 @@ export type Task = { id: string, title: string, details: string, status: string,
 importKey: string | null, };
 export type TaskPatch = { title?: string, details?: string, priority?: string, status?: string, tagIds?: Array<string>, order?: number, courseId?: string | null, parentId?: string | null, dueAt?: string | null, remindAt?: string | null, remindedAt?: string | null, recurrence?: Recurrence | null, };
 export type CalendarRow = { id: string, existingId: string | null, unchanged: boolean, completed: boolean, importKey: string, title: string, details: string, dueAt: string, remindAt: string | null, recurrence: Recurrence | null, };
-export type ManualLinks = { taskId: string, noteIds: Array<string>, };
-export type TaskBatch = { "kind": "calendar", rows: Array<CalendarRow>, courseId: string | null, } | { "kind": "undoRun", before: Array<Task>, links: Array<ManualLinks>, created: Array<string>, };
+export type TaskBatch = { "kind": "calendar", rows: Array<CalendarRow>, courseId: string | null, };
 export type CalendarSummary = { created: number, updated: number, unchanged: number, };
-export type TaskBatchPlan = { tasks: Array<Task>, links: Array<ManualLinks>, trash: Array<string>, summary: CalendarSummary, };
+export type TaskBatchPlan = { tasks: Array<Task>, summary: CalendarSummary, };
 export type RecordCommand = { "kind": "saveSearch", id: string, name: string, query: string, } | { "kind": "saveTemplate", id: string, name: string, courseId: string | null, titlePattern: string | null, doc: unknown, tagIds: Array<string> | null, } | { "kind": "setTerm", id: string, courseId: string, term: string, status: string, source: string, } | { "kind": "attach", id: string, noteId: string, assetId: string, name: string, source: Attachment | null, url: string | null, fetched: boolean, } | { "kind": "refreshLink", id: string, previousAsset: string, assetId: string, name: string, url: string, };
 export type RecordResult = { "kind": "search", "value": SavedSearch } | { "kind": "template", "value": NoteTemplate } | { "kind": "term", "value": CourseTerm } | { "kind": "unchanged", "value": CourseTerm } | { "kind": "attachment", "value": Attachment };
 export type Filing = { "kind": "file", courseId: string | null, sectionId?: string | null, } | { "kind": "tag", tagId: string, add: boolean, } | { "kind": "archive", archived: boolean, };

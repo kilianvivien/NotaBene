@@ -102,7 +102,7 @@ export async function runStructured<S extends z.ZodTypeAny>(
         // temperature drop it in `protocols.ts`.
         temperature: 0,
       },
-      options,
+      { ...options, stage: 'repairing' },
     );
 
     try {

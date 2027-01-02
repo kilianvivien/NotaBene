@@ -12,6 +12,7 @@ export {
   type ContextPoint,
   type ContextToolbarItem,
 } from './ContextMenu';
+export { useRowFocus } from './rowFocus';
 export { GlassScrollArea } from './GlassScrollArea';
 export { useScrollEdges } from './useScrollEdges';
 export { ModalOverlay } from './ModalOverlay';

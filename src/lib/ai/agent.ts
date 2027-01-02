@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { AgentPolicy } from './agentPolicy';
 import { agentCandidates, agentPrompt, agentReads } from '@/lib/core';
 /**
@@ -38,6 +39,7 @@ import {
   runAiParsed,
   type AiRunOptions,
 } from './client';
+import { AGENT_PLAN_GUIDE, bringIn, MORE_TOOLS, type AgentToolkit } from './agentToolkit';
 import { MAX_AI_SOURCES } from './synthesis';
 import { AiParseError } from './json';
 import {
@@ -163,7 +165,7 @@ const AGENT_PLAN_JSON_SCHEMA = {
   },
 };
 
-const AGENT_DECISION_JSON_SCHEMA = {
+const decisionJsonSchema = (toolkit: AgentToolkit | undefined) => ({
   name: 'notabene_agent_decision',
   schema: {
     oneOf: [
@@ -173,7 +175,12 @@ const AGENT_DECISION_JSON_SCHEMA = {
         required: ['action', 'tool', 'arguments', 'rationale'],
         properties: {
           action: { const: 'tool' },
-          tool: { type: 'string', enum: [...AGENT_TOOL_NAMES] },
+          tool: {
+            type: 'string',
+            enum: toolkit
+              ? [...toolkit.offered, ...(toolkit.others.size ? [MORE_TOOLS] : [])]
+              : [...AGENT_TOOL_NAMES],
+          },
           arguments: { type: 'object', additionalProperties: true },
           rationale: { type: 'string' },
         },
@@ -204,7 +211,7 @@ const AGENT_DECISION_JSON_SCHEMA = {
       },
     ],
   },
-};
+});
 
 /**
  * One description per tool, read from the guide both prompts already carry,
@@ -218,6 +225,58 @@ export function agentToolDescriptions(): Record<AgentToolName, string> {
     if (match && name.success) out[name.data] = match[2]!;
   }
   return out;
+}
+
+/** The guide for the tools a run is shown, with the others by name. */
+export function guideFor(toolkit: AgentToolkit | undefined): string {
+  if (!toolkit) return AGENT_TOOL_GUIDE;
+  const lines = AGENT_TOOL_GUIDE.split('\n').filter((line) => {
+    const name = AgentToolNameSchema.safeParse(/^- (\w+) /.exec(line)?.[1]);
+    return name.success && toolkit.offered.has(name.data);
+  });
+  if (toolkit.others.size) {
+    lines.push(
+      `- ${MORE_TOOLS} { names: [] } — the description of a tool not listed here, if the work needs one: ${[...toolkit.others].join(', ')}`,
+    );
+  }
+  return lines.join('\n');
+}
+
+/** The definitions for the tools a run is shown. `finish` may only report
+ * planned changes as not needed, so it names only tools the run has. */
+export function definitionsFor(
+  request: Pick<AgentLoopRequest, 'toolDefinitions' | 'toolkit'>,
+): AiToolDefinition[] {
+  const all = request.toolDefinitions ?? [];
+  const { toolkit } = request;
+  if (!toolkit) return all;
+  const shown = all.flatMap((definition) => {
+    if (definition.name === FINISH_TOOL) {
+      const changes = [...toolkit.offered].filter((name) => !AGENT_READ_TOOLS.has(name));
+      return [finishDefinition(changes)];
+    }
+    const name = AgentToolNameSchema.safeParse(definition.name);
+    return !name.success || toolkit.offered.has(name.data) ? [definition] : [];
+  });
+  if (!toolkit.others.size) return shown;
+  return [
+    ...shown,
+    {
+      name: MORE_TOOLS,
+      description:
+        'Other tools exist. Only if the work needs one you were not given, name it here; you can call it straight after.',
+      parameters: {
+        type: 'object',
+        properties: {
+          names: {
+            type: 'array',
+            items: { type: 'string', enum: [...toolkit.others] },
+          },
+        },
+        required: ['names'],
+      },
+    },
+  ];
 }
 
 /** Undescribed: what it is for is in the system prompt once, where it used to
@@ -267,29 +326,7 @@ export function agentToolDefinitions(
   });
   return [
     ...tools,
-    {
-      name: FINISH_TOOL,
-      description:
-        'End the run. Call it alone, after comparing the successful results with the instruction. outcomeAchieved is true only if the requested outcome — not a weaker substitute — was achieved.',
-      parameters: {
-        type: 'object',
-        properties: {
-          outcomeAchieved: { type: 'boolean' },
-          summary: {
-            type: 'string',
-            description: 'Shown to the student, in their language.',
-          },
-          // Required, though usually empty: GLM leaves optional arrays out.
-          notNeeded: {
-            type: 'array',
-            items: { type: 'string', enum: [...AGENT_TOOL_NAMES] },
-            description:
-              'Planned changes you did not make because they turned out unnecessary — already in place, or nothing matched. Say why in summary. Empty when every planned change was made.',
-          },
-        },
-        required: ['outcomeAchieved', 'summary', 'notNeeded'],
-      },
-    },
+    finishDefinition(AGENT_TOOL_NAMES),
     {
       name: ASK_TOOL,
       description: `Pause and ask the student one question you cannot answer from the library — which of two courses, whether to archive or trash. Offer up to four short answers. At most ${MAX_AGENT_QUESTIONS} per run; never ask what the instruction already says.`,
@@ -303,6 +340,33 @@ export function agentToolDefinitions(
       },
     },
   ];
+}
+
+function finishDefinition(changes: readonly AgentToolName[]): AiToolDefinition {
+  return {
+    name: FINISH_TOOL,
+    description:
+      'End the run. Call it alone, after comparing the successful results with the instruction. outcomeAchieved is true only if the requested outcome — not a weaker substitute — was achieved.',
+    parameters: {
+      type: 'object',
+      properties: {
+        outcomeAchieved: { type: 'boolean' },
+        summary: {
+          type: 'string',
+          description: 'Shown to the student, in their language.',
+        },
+        // Required, though usually empty: GLM leaves optional arrays out.
+        notNeeded: {
+          type: 'array',
+          // An empty list of choices is not a valid schema.
+          items: { type: 'string', ...(changes.length ? { enum: [...changes] } : {}) },
+          description:
+            'Planned changes you did not make because they turned out unnecessary — already in place, or nothing matched. Say why in summary. Empty when every planned change was made.',
+        },
+      },
+      required: ['outcomeAchieved', 'summary', 'notNeeded'],
+    },
+  };
 }
 
 function localToolFormatGuard(provider: ResolvedProvider): string {
@@ -346,7 +410,7 @@ export const AGENT_TOOL_GUIDE = `
 - visualize_note { noteId, baseUpdatedAt, kind?: "mindmap"|"diagram", imageAssetId?, imageOccurrence?: number, placement?: "after"|"replace" } — without imageAssetId, appends a mind map or diagram of the note text. With an imageAssetId from read_note.images, sends that inline image to the student's configured vision LLM and reconstructs its graphic as editable Excalidraw shapes and text, preserving layout and language. imageOccurrence selects the zero-based occurrence of that asset (read_note.images provides it); placement defaults to after, use replace only when the student requested replacement. This is the tool for reproducing photographed charts, matrices and diagrams; do not read them with read_attachment or try to reproduce them from captions. Report imageDrawingWarnings to the student; do not promise an identical copy.
 - find_mentions { noteIds?, courseId?, limit? } — unlinked mentions: notes that name another note by its exact title without linking to it. Each comes with sourceId, sourceTitle, sourceUpdatedAt, targetId and targetTitle; total says how many exist beyond the limit
 - link_mentions { links: [{ sourceId, targetId, baseUpdatedAt }] } — turn unlinked mentions into wiki links, in place, in the source note; pass sourceUpdatedAt from find_mentions as baseUpdatedAt and send every link in one call. This is the only correct way to link a mention — never rewrite a note with update_note to add one. Mentions it cannot place are returned in skipped, not as an error
-- find_related { noteId, limit? } — the notes related to one note, each with its reason: links_to, linked_from, mentions, mentioned_by (an unlinked mention), shares_terms (with the shared terms) or linked_via (with the note both link to). It reads; it calls no model and changes nothing
+- find_related { noteId, limit? } — the notes related to one note, each with its reason: links_to, linked_from, mentions, mentioned_by (an unlinked mention), shares_terms (with the shared terms), close_in_meaning (by the local index) or linked_via (with the note both link to). It reads; it calls no model and changes nothing
 - review_lecture { noteId, attachmentId?, kinds?: ["missed"|"stressed"|"task"] } — the lecture review: points said but missing from a lecture note, what was stressed, and tasks announced, each at its time in the recording. Calls a model at the student's expense and writes nothing; only the student can apply it. Needs a transcribed recording
 `.trim();
 
@@ -390,7 +454,7 @@ export async function requestAgentPlan(
               clock: clockPrompt(),
               language: request.language,
               guard: localToolFormatGuard(request.provider),
-              guide: AGENT_TOOL_GUIDE,
+              guide: AGENT_PLAN_GUIDE,
             }),
           },
           {
@@ -415,7 +479,14 @@ export async function requestAgentPlan(
 
 export type AgentToolOutcome = (
   | { ok: true; value: unknown }
-  | { ok: false; code: string; message: string; details?: unknown }
+  | {
+      ok: false;
+      code: string;
+      message: string;
+      details?: unknown;
+      /** What to do about it, where the message does not say (`agentAdvice`). */
+      next?: string;
+    }
 ) & {
   /** Tokens a tool spent on a model call of its own (a study feature). They
    * count against the run's ceiling like the loop's own turns. */
@@ -454,6 +525,11 @@ export interface AgentLoopRequest {
   /** Native tool definitions. Used only when the provider declares
    * `nativeTools`; otherwise the run speaks the JSON decision document. */
   toolDefinitions?: AiToolDefinition[];
+  /** The tools this run is shown. Absent means all of them. */
+  toolkit?: AgentToolkit;
+  /** Reads a skill always starts with. They run before the model is first
+   * asked, which saves the turn it would have spent asking for them. */
+  opening?: AgentToolCall[];
   /** Stable across one run's turns, which share everything up to "Calls so
    * far". A provider that caches prompts by key bills that prefix once. */
   cacheKey?: string;
@@ -553,11 +629,32 @@ const defaultRuntime: AgentLoopRuntime = {
   newId: () => crypto.randomUUID(),
 };
 
+/** The opening reads as the run's first decision, which no model made and
+ * which therefore cost nothing. Everything after it is an ordinary turn. */
+function withOpening(
+  request: AgentLoopRequest,
+  runtime: AgentLoopRuntime,
+): AgentLoopRuntime {
+  let opening = request.opening;
+  if (!opening?.length) return runtime;
+  return {
+    ...runtime,
+    decide: async (current, transcript, options) => {
+      if (!opening) return runtime.decide(current, transcript, options);
+      const calls = opening;
+      opening = undefined;
+      options.onModelTokens?.(0);
+      return { action: 'batch', calls };
+    },
+  };
+}
+
 export async function runAgentLoop(
   request: AgentLoopRequest,
   options: AiRunOptions = {},
-  runtime: AgentLoopRuntime = defaultRuntime,
+  given: AgentLoopRuntime = defaultRuntime,
 ): Promise<AgentLoopResult> {
+  const runtime = withOpening(request, given);
   if (import.meta.env.VITE_AGENT_LOOP === 'typescript')
     return runAgentLoopLegacy(request, options, runtime);
   const controller = new AbortController();
@@ -1127,7 +1224,7 @@ function ownChangeNote(
     : null;
 }
 
-type AgentToolCall = Extract<AgentDecision, { action: 'batch' }>['calls'][number];
+export type AgentToolCall = Extract<AgentDecision, { action: 'batch' }>['calls'][number];
 
 /**
  * Condense the calls so far, by the model when the runtime can ask one and
@@ -1266,7 +1363,7 @@ function decisionSystemPrompt(request: AgentLoopRequest, native: boolean): strin
     clock: clockPrompt(),
     language: request.language,
     guard: localToolFormatGuard(request.provider),
-    guide: native ? '' : AGENT_TOOL_GUIDE,
+    guide: native ? '' : guideFor(request.toolkit),
   });
 }
 
@@ -1347,7 +1444,6 @@ export async function requestNativeDecision(
   transcript: readonly unknown[],
   options: AgentTurnOptions,
 ): Promise<AgentDecision> {
-  const definitions = request.toolDefinitions ?? [];
   const { onModelTokens, ...runOptions } = options;
   // Reported once, at the end, and only if every attempt was measured: half
   // a measurement would undercount the turn against the estimate it replaces.
@@ -1380,7 +1476,7 @@ export async function requestNativeDecision(
         temperature: 0,
         json: false,
         stream: false,
-        tools: { definitions, required: true },
+        tools: { definitions: definitionsFor(request), required: true },
         responses: true,
         reasoningEffort,
         cacheKey: request.cacheKey,
@@ -1393,23 +1489,38 @@ export async function requestNativeDecision(
     );
     return response;
   };
-  const first = await lighterOnTruncation(request, options.signal, (effort, room) =>
-    call(false, effort, room),
-  );
+  const ask = (nudge: boolean) =>
+    lighterOnTruncation(request, options.signal, (effort, room) =>
+      call(nudge, effort, room),
+    );
+  let first = await ask(false);
+  // Work asked for beside `more_tools` runs now, and the tools it named are
+  // there on the next turn. Alone, it is answered by asking again at once.
+  for (let again = 0; again < 2; again += 1) {
+    if (!broughtIn(request, first) || toolResponseDecision(first)) break;
+    if (options.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
+    first = await ask(false);
+  }
   const decision = toolResponseDecision(first);
   if (decision) {
     report();
     return decision;
   }
   if (options.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
-  const second = toolResponseDecision(
-    await lighterOnTruncation(request, options.signal, (effort, room) =>
-      call(true, effort, room),
-    ),
-  );
+  const second = toolResponseDecision(await ask(true));
   report();
   if (second) return second;
   throw new AiParseError('the model answered without calling a tool', first.text);
+}
+
+/** Whether the response asked for tools it had not been given, and got some. */
+function broughtIn(request: AgentLoopRequest, response: AiToolResponse): boolean {
+  const { toolkit } = request;
+  if (!toolkit || overBounds(response.calls, MODEL_JSON_BOUNDS)) return false;
+  return response.calls
+    .filter((call) => call.name === MORE_TOOLS && isRecord(call.arguments))
+    .map((call) => bringIn(toolkit, (call.arguments as { names?: unknown }).names))
+    .some(Boolean);
 }
 
 /** A native response as a decision, or `null` when it holds nothing usable. */
@@ -1428,30 +1539,47 @@ async function requestDecision(
   request: AgentLoopRequest,
   transcript: readonly unknown[],
   options: AiRunOptions,
+  again = 0,
 ): Promise<AgentDecision> {
-  return lighterOnTruncation(request, options.signal, (reasoningEffort, room) =>
-    runStructured(
-      {
-        provider: request.provider,
-        messages: [
-          { role: 'system', content: decisionSystemPrompt(request, false) },
-          {
-            role: 'user',
-            content: `${decisionUserPrompt(request, transcript)}\n\nReturn either {"action":"tool","tool":"...","arguments":{},"rationale":"..."}, {"action":"ask","question":"...","options":["..."]} or {"action":"done","outcomeAchieved":true|false,"summary":"..."}.`,
-          },
-        ],
-        maxTokens: DECISION_MAX_TOKENS * room,
-        temperature: 0,
-        jsonSchema: AGENT_DECISION_JSON_SCHEMA,
-        responses: true,
-        reasoningEffort,
-        cacheKey: request.cacheKey,
-      },
-      AgentDecisionSchema,
-      options,
-    ),
+  const answer = await lighterOnTruncation(
+    request,
+    options.signal,
+    (reasoningEffort, room) =>
+      runStructured(
+        {
+          provider: request.provider,
+          messages: [
+            { role: 'system', content: decisionSystemPrompt(request, false) },
+            {
+              role: 'user',
+              content: `${decisionUserPrompt(request, transcript)}\n\nReturn either {"action":"tool","tool":"...","arguments":{},"rationale":"..."}, {"action":"ask","question":"...","options":["..."]} or {"action":"done","outcomeAchieved":true|false,"summary":"..."}.`,
+            },
+          ],
+          maxTokens: DECISION_MAX_TOKENS * room,
+          temperature: 0,
+          jsonSchema: decisionJsonSchema(request.toolkit),
+          responses: true,
+          reasoningEffort,
+          cacheKey: request.cacheKey,
+        },
+        request.toolkit
+          ? z.union([MoreToolsDecisionSchema, AgentDecisionSchema])
+          : AgentDecisionSchema,
+        options,
+      ),
   );
+  if (answer.action !== 'tool' || answer.tool !== MORE_TOOLS)
+    return answer as AgentDecision;
+  if (!bringIn(request.toolkit!, answer.arguments.names) || again >= 2)
+    throw new AiParseError('the model asked for tools that do not exist', '');
+  return requestDecision(request, transcript, options, again + 1);
 }
+
+const MoreToolsDecisionSchema = z.object({
+  action: z.literal('tool'),
+  tool: z.literal(MORE_TOOLS),
+  arguments: z.object({ names: z.array(z.string().max(100)).max(40) }),
+});
 
 function decisionInputTokens(
   request: AgentLoopRequest,
@@ -1459,7 +1587,7 @@ function decisionInputTokens(
   native: boolean,
 ): number {
   return estimateTokens(
-    `${JSON.stringify(request.followUpContext)}\n${request.standingInstructions ?? ''}\n${request.instruction}\n${request.scopeContext}\n${JSON.stringify(request.plan)}\n${JSON.stringify(transcript)}\n${native ? JSON.stringify(request.toolDefinitions) : AGENT_TOOL_GUIDE}`,
+    `${JSON.stringify(request.followUpContext)}\n${request.standingInstructions ?? ''}\n${request.instruction}\n${request.scopeContext}\n${JSON.stringify(request.plan)}\n${JSON.stringify(transcript)}\n${native ? JSON.stringify(definitionsFor(request)) : guideFor(request.toolkit)}`,
   );
 }
 
@@ -1501,7 +1629,9 @@ function compactOutcome(
         }
       : outcome.ok && !AGENT_READ_TOOLS.has(tool) && isWrittenNote(outcome.value)
         ? { ...outcome, value: noteReceipt(outcome.value) }
-        : outcome;
+        : outcome.ok && LIST_TOOLS.has(tool) && Array.isArray(outcome.value)
+          ? { ...outcome, value: outcome.value.map(slimRow) }
+          : outcome;
   const json = JSON.stringify(modelOutcome);
   const limit = SOURCE_READ_TOOLS.has(tool)
     ? MAX_READ_NOTE_RESULT_CHARS
@@ -1572,6 +1702,35 @@ function noteReceipt(
         }),
     note: 'Saved. This is the note as it now stands; use updatedAt for the next change to it. No need to read it again to check.',
   };
+}
+
+/** Of no use to a model, and sent again on every later turn. */
+const ROW_BOOKKEEPING = new Set([
+  'order',
+  'importKey',
+  'importedAt',
+  'lectureKey',
+  'remindedAt',
+]);
+
+/** A row without its bookkeeping and without what it does not have: no tags,
+ * not archived, no due date. Where a note is filed is always said. */
+function slimRow(row: unknown): unknown {
+  if (!isRecord(row)) return row;
+  return Object.fromEntries(
+    Object.entries(row).filter(
+      ([key, value]) =>
+        !ROW_BOOKKEEPING.has(key) &&
+        (key === 'courseId' ||
+          key === 'sectionId' ||
+          !(
+            value === null ||
+            value === false ||
+            value === '' ||
+            (Array.isArray(value) && !value.length)
+          )),
+    ),
+  );
 }
 
 function dropRows(rows: unknown[], limit: number): unknown {

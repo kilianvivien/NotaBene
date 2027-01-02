@@ -125,7 +125,7 @@ describe('editor synchronization with note commands', () => {
     vi.spyOn(perf, 'afterPaint').mockImplementation((callback) => callback());
     const measure = vi.spyOn(perf, 'measureSince');
     const note = memoryLibraryAdapter.seedNote({ title: 'Remembered' });
-    await useEditorStore.getState().openNote(note.id, { restoring: true });
+    await useEditorStore.getState().openNote(note.id, { restoring: () => undefined });
     measure.mockClear();
     watchNotePaint(note.id);
     expect(measure).toHaveBeenCalledExactlyOnceWith('notabene-restore-paint', 0);

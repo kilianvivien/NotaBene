@@ -8,8 +8,7 @@
  * At `scope: 'note'` it is grounded by construction. The whole note goes into
  * the system message, so there is no retrieval step to get wrong on a corpus
  * that size; a lecture note is a few thousand tokens and chunking it would only
- * introduce a way to miss the paragraph the student was asking about. That path
- * is unchanged, and must stay unchanged.
+ * introduce a way to miss the paragraph the student was asking about.
  *
  * The wider scopes cannot have that guarantee — a course does not fit in a
  * prompt — so they trade it for a weaker, honest one: the notes here were
@@ -22,7 +21,13 @@ import { webContext } from './webSearch';
 import { docToMarkdown } from '@/editor/markdown';
 import type { Note } from '@/lib/schema';
 import { quickReasoningEffort } from './budgets';
-import { runAi, type AiRunOptions } from './client';
+import {
+  numberPassages,
+  resolveCitations,
+  type CitedAnswer,
+  type Passage,
+} from './citations';
+import { preflight, runAi, type AiRunOptions } from './client';
 import { askPrompt, type AskMode } from './prompts';
 import {
   ASK_RESPONSE_BUDGET_TOKENS,
@@ -36,7 +41,11 @@ import type { AiMessage, ResolvedProvider } from './protocols';
 export interface AskTurn {
   webSources?: WebEvidence['sources'];
   role: 'user' | 'assistant';
+  /** Without references: what travels as history, is copied and is saved. */
   content: string;
+  /** The same answer with its checked references, when it has any. */
+  cited?: string;
+  citations?: Passage[];
   /** The notes this answer was given, on assistant turns at a wider scope.
    * Taken from what was sent, never parsed out of the answer. */
   sources?: {
@@ -56,7 +65,16 @@ export interface AskRequest {
   mode: AskMode;
   /** How wide the search that produced `sources` was allowed to go. */
   scope: AskScope;
-  sources: (Pick<Note, 'title' | 'doc'> & { truncated?: boolean })[];
+  sources: (Pick<Note, 'title' | 'doc'> & {
+    noteId: string;
+    truncated?: boolean;
+    /** Where `doc` starts in the note, when only a part of it is sent. */
+    startBlock?: number;
+  })[];
+  /** Let the answer refer to passages. For a surface that can open them. */
+  citations?: boolean;
+  /** Names this conversation to a provider that caches prompts. */
+  cacheKey?: string;
   history: AskTurn[];
   question: string;
   language: string;
@@ -65,41 +83,51 @@ export interface AskRequest {
 export async function requestAnswer(
   request: AskRequest,
   options: AiRunOptions = {},
-): Promise<string> {
+): Promise<CitedAnswer> {
   const question = request.question.trim();
   if (!question) throw new Error('ask a question first');
   if (!request.sources.length) throw new Error('open a note to ask about it');
 
-  return runAi(
-    {
-      provider: request.provider,
-      messages: askPrompt({
-        externalEvidence: webContext(request.web),
-        mode: request.mode,
-        scope: request.scope,
-        sources: request.sources.map((note) => ({
-          title: note.title,
-          markdown: docToMarkdown(note.doc),
-          truncated: note.truncated,
-        })),
-        // Only the last few turns travel. A side-panel conversation that
-        // silently grew its own bill with every question would be the exact
-        // cost surprise the plan warns about.
-        history: trimHistory(request.history),
-        question,
-        language: request.language,
-      }),
-      maxTokens: ASK_RESPONSE_BUDGET_TOKENS,
-      reasoningEffort:
-        request.scope === 'note' && request.mode === 'note'
-          ? quickReasoningEffort(request.provider)
-          : undefined,
-      temperature: 0.2,
-      json: false,
-      stream: true,
-    },
-    options,
-  );
+  const call = (numbered: string[] | null) => ({
+    provider: request.provider,
+    messages: askPrompt({
+      externalEvidence: webContext(request.web),
+      mode: request.mode,
+      scope: request.scope,
+      numbered: numbered !== null,
+      sources: request.sources.map((note, at) => ({
+        title: note.title,
+        markdown: numbered?.[at] ?? docToMarkdown(note.doc),
+        truncated: note.truncated,
+      })),
+      // Only the last few turns travel. A side-panel conversation that
+      // silently grew its own bill with every question would be the exact
+      // cost surprise the plan warns about.
+      history: trimHistory(request.history),
+      question,
+      language: request.language,
+    }),
+    maxTokens: ASK_RESPONSE_BUDGET_TOKENS,
+    reasoningEffort:
+      request.scope === 'note' && request.mode === 'note'
+        ? quickReasoningEffort(request.provider)
+        : undefined,
+    temperature: 0.2,
+    json: false,
+    stream: true,
+    cacheKey: request.cacheKey,
+  });
+
+  const numbered = request.citations ? numberPassages(request.sources) : null;
+  let prompt = call(numbered?.markdown ?? null);
+  let passages = numbered?.passages ?? [];
+  // On a small model a long note may fit only without its numbers. The answer
+  // matters more than where it points.
+  if (numbered && !preflight(prompt).withinLimit) {
+    prompt = call(null);
+    passages = [];
+  }
+  return resolveCitations(await runAi(prompt, options), passages);
 }
 
 const MAX_HISTORY_TURNS = 8;

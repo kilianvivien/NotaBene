@@ -1,4 +1,4 @@
-import { openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
+import { findBlock, openSearchHitCommand } from '@/lib/commands/pdfIndexCommands';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { followLectureSlides } from '@/lib/slides/follow';
 import { useLecturePlaybackStore } from './lecturePlaybackStore';
@@ -202,4 +202,32 @@ it('follows nested cues across decks and seeks, respecting manual turns until pl
     stop();
     player.setState({ playing: false, currentId: null, noteId: null });
   }
+});
+
+describe('the passage an answer referred to', () => {
+  const block = (text: string, attrs?: Record<string, unknown>) => ({
+    type: 'paragraph',
+    ...(attrs && { attrs }),
+    content: [{ type: 'text', text }],
+  });
+  const doc = (...content: ReturnType<typeof block>[]) => ({
+    type: 'doc' as const,
+    content,
+  });
+  const node = block('Demand barely moves when the price of insulin rises.');
+
+  it('is found again after the note was edited around it, and in it', () => {
+    expect(findBlock(doc(block('New'), block('Other'), node), { index: 1, node })).toBe(
+      2,
+    );
+    expect(findBlock(doc(node, block('x'), node), { index: 2, node })).toBe(2);
+    const edited = block('Demand barely moves when the price of insulin goes up.');
+    expect(findBlock(doc(block('New'), edited), { index: 0, node })).toBe(1);
+  });
+
+  it('is not guessed once it is gone', () => {
+    expect(findBlock(doc(block('Another subject altogether.')), { index: 0, node })).toBe(
+      undefined,
+    );
+  });
 });

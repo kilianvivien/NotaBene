@@ -27,6 +27,7 @@ import {
 } from '@/lib/review/windows';
 import { formatOffset } from '@/lib/recording/anchors';
 import { localDay } from '@/lib/utils/calendar';
+import { pool } from '@/lib/utils/pool';
 import { DEFAULT_OUTPUT_TOKENS, structuredReasoningEffort } from './budgets';
 import { AiError, estimateTokens, type AiRunOptions } from './client';
 import { AiParseError } from './json';
@@ -75,11 +76,16 @@ export interface LectureReviewRequest {
 
 export interface LectureReviewOptions extends AiRunOptions {
   onWindow?(done: number, total: number): void;
+  /** Everything found so far, each time a stretch of the lecture is read. */
+  onFindings?(result: LectureReviewResult): void;
 }
 
 export interface LectureReviewResult {
   proposals: ReviewProposal[];
   windows: number;
+  /** Stretches answered for, the unreadable ones included. Fewer than
+   * `windows` when the review was stopped or failed on the way. */
+  read: number;
   /** Stretches whose answer could not be read. */
   unreadable: number;
 }
@@ -299,58 +305,78 @@ export function estimateLectureReview(request: LectureReviewRequest): number {
   );
 }
 
+/** Calls at once. A model on this Mac answers one at a time anyway. */
+function lanes(provider: ResolvedProvider): number {
+  return provider.definition.requiresKey ? 2 : 1;
+}
+
 export async function requestLectureReview(
   request: LectureReviewRequest,
   options: LectureReviewOptions = {},
 ): Promise<LectureReviewResult> {
   const windows = windowsOf(request);
-  const { onWindow, ...run } = options;
+  const { onWindow, onFindings, ...run } = options;
   const seen = new Set(request.existingTasks.map((title) => `task:${key(title)}`));
   const proposals: ReviewProposal[] = [];
+  let read = 0;
   let unreadable = 0;
   let lastError: unknown;
+  const result = (): LectureReviewResult => ({
+    proposals: [...proposals].sort((left, right) => left.offsetMs - right.offsetMs),
+    windows: windows.length,
+    read,
+    unreadable,
+  });
   onWindow?.(0, windows.length);
 
-  for (const [index, window] of windows.entries()) {
-    if (run.signal?.aborted) throw new DOMException('aborted', 'AbortError');
-    try {
-      const answer = await runStructured(
-        {
-          provider: request.provider,
-          messages: promptFor(request, window),
-          jsonSchema: REVIEW_JSON_SCHEMA,
-          maxTokens: DEFAULT_OUTPUT_TOKENS,
-          reasoningEffort: structuredReasoningEffort(request.provider),
-          temperature: 0.1,
-        },
-        AiLectureReviewResponseSchema,
-        run,
-      );
-      for (const proposal of readReviewAnswer(answer, window, request)) {
-        const text =
-          proposal.kind === 'missed'
-            ? proposal.text
-            : proposal.kind === 'stressed'
-              ? proposal.quote
-              : proposal.title;
-        const identity = `${proposal.kind}:${key(text)}`;
-        if (seen.has(identity)) continue;
-        seen.add(identity);
-        proposals.push(proposal);
+  await pool(
+    windows,
+    lanes(request.provider),
+    async (window, signal) => {
+      try {
+        const answer = await runStructured(
+          {
+            provider: request.provider,
+            messages: promptFor(request, window),
+            jsonSchema: REVIEW_JSON_SCHEMA,
+            maxTokens: DEFAULT_OUTPUT_TOKENS,
+            reasoningEffort: structuredReasoningEffort(request.provider),
+            temperature: 0.1,
+          },
+          AiLectureReviewResponseSchema,
+          { ...run, signal },
+        );
+        if (signal.aborted) return;
+        // Of two windows that say the same thing, the first to answer keeps
+        // it: a row the student may have accepted must not be taken back.
+        for (const proposal of readReviewAnswer(answer, window, request)) {
+          const text =
+            proposal.kind === 'missed'
+              ? proposal.text
+              : proposal.kind === 'stressed'
+                ? proposal.quote
+                : proposal.title;
+          const identity = `${proposal.kind}:${key(text)}`;
+          if (seen.has(identity)) continue;
+          seen.add(identity);
+          proposals.push(proposal);
+        }
+      } catch (error) {
+        // One garbled answer must not cost the student the other nine. A
+        // refused key or a lost connection would fail all ten the same way.
+        const garbled =
+          error instanceof AiParseError ||
+          (error instanceof AiError && error.code === 'output_truncated');
+        if (!garbled || signal.aborted) throw error;
+        unreadable += 1;
+        lastError = error;
       }
-    } catch (error) {
-      // One garbled answer must not cost the student the other nine. A refused
-      // key or a lost connection would fail all ten the same way.
-      const garbled =
-        error instanceof AiParseError ||
-        (error instanceof AiError && error.code === 'output_truncated');
-      if (!garbled || run.signal?.aborted) throw error;
-      unreadable += 1;
-      lastError = error;
-    }
-    onWindow?.(index + 1, windows.length);
-  }
+      read += 1;
+      onWindow?.(read, windows.length);
+      onFindings?.(result());
+    },
+    run.signal,
+  );
   if (windows.length && unreadable === windows.length) throw lastError;
-  proposals.sort((left, right) => left.offsetMs - right.offsetMs);
-  return { proposals, windows: windows.length, unreadable };
+  return result();
 }

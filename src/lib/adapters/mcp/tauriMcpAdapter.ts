@@ -2,7 +2,7 @@ import i18n from '@/lib/i18n';
 import type { BridgeRequestPayload, McpServerStatus } from '../ipc.generated';
 import { invoke } from '../ipc';
 import { listen } from '@tauri-apps/api/event';
-import type { McpAdapter, McpClientId, McpStatus } from './McpAdapter';
+import type { McpAdapter, McpStatus } from './McpAdapter';
 
 export const tauriMcpAdapter: McpAdapter = {
   writeForAgent: (method, args, runId) => invoke('agent_write', { method, args, runId }),
@@ -30,8 +30,9 @@ export const tauriMcpAdapter: McpAdapter = {
 
   respond: (id, response) => invoke('mcp_bridge_respond', { id, response }),
   setEditorLease: (noteId) => invoke('mcp_editor_lease', { noteId }),
-  writeClientConfig: (client: McpClientId, port: number, token: string) =>
-    invoke('mcp_write_client_config', { client, port, token }),
+  connectClaude: (port, token, refresh) =>
+    invoke('mcp_connect_claude', { port, token, refresh }),
+  disconnectClaude: () => invoke('mcp_disconnect_claude'),
 };
 
 /** The browser build has no loopback server to control. */
@@ -51,7 +52,8 @@ export const unavailableMcpAdapter: McpAdapter = {
   },
   async respond() {},
   async setEditorLease() {},
-  async writeClientConfig() {
+  async connectClaude() {
     throw new Error('the MCP server requires the desktop app');
   },
+  async disconnectClaude() {},
 };

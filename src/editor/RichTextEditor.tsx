@@ -11,6 +11,7 @@ import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
+import { registerSelectedText } from '@/lib/notes/selectedText';
 import type { DocNode, NoteDoc } from '@/lib/schema';
 import {
   releaseImageDrawingJobsCommand,
@@ -86,6 +87,13 @@ import {
   learnedScope,
   recordAcceptedCompletion,
 } from '@/lib/vocabulary/learned';
+import {
+  allowCompletion,
+  isCompletionRefused,
+  refuseCompletion,
+} from '@/lib/refusals/refusals';
+import { transcriptEditedCommand } from '@/lib/commands/transcriptEditCommands';
+import type { TranscriptEditsOptions } from './extensions/TranscriptEdits';
 
 /** Accepted completions after which the `auto` Tab hint retires. */
 const HINT_LESSONS = 5;
@@ -188,6 +196,12 @@ export function RichTextEditor({
       onAccept: (key) => {
         const learn = useSettingsStore.getState().settings.completion.learn;
         recordAcceptedCompletion(scope(), learn && key ? key : null);
+        if (key) allowCompletion(scope(), key);
+      },
+      refused: (key) => isCompletionRefused(scope(), key),
+      onRefuse: (key) => {
+        const learn = useSettingsStore.getState().settings.completion.learn;
+        if (learn && key) refuseCompletion(scope(), key);
       },
       hintWanted: () => acceptedCompletions() < HINT_LESSONS,
     };
@@ -229,6 +243,26 @@ export function RichTextEditor({
     }),
     [t],
   );
+  // The note pane only: elsewhere there is no open note to speak of.
+  const transcriptEdits = useMemo(
+    (): TranscriptEditsOptions =>
+      sharedHistory
+        ? {
+            onEdited: ({ doc, before, after }) => {
+              const note = useEditorStore.getState().note;
+              if (!note) return;
+              void transcriptEditedCommand({
+                noteId: note.id,
+                courseId: note.courseId,
+                doc: doc.toJSON() as NoteDoc,
+                before,
+                after,
+              });
+            },
+          }
+        : {},
+    [sharedHistory],
+  );
   const extensions = useMemo(
     () =>
       editorExtensions(
@@ -238,6 +272,7 @@ export function RichTextEditor({
         completion,
         lectureAnchors,
         sharedHistory,
+        transcriptEdits,
       ),
     [
       resolveAbbreviations,
@@ -245,6 +280,7 @@ export function RichTextEditor({
       completion,
       lectureAnchors,
       sharedHistory,
+      transcriptEdits,
       t,
     ],
   );
@@ -557,6 +593,14 @@ export function RichTextEditor({
       useUiStore.setState({ passage: null });
       const element = editor.view.dom.children.item(passage.index);
       element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // An animation and not a class: the editor watches its DOM for changes.
+      element?.animate?.(
+        [
+          { backgroundColor: 'var(--nb-accent-soft)' },
+          { backgroundColor: 'transparent' },
+        ],
+        { duration: 2200, easing: 'ease-in' },
+      );
     });
     return () => cancelAnimationFrame(frame);
   }, [editor, editable, noteId, passage, doc]);
@@ -856,6 +900,17 @@ export function RichTextEditor({
   );
 
   useEffect(() => registerEditorCommandRunner(run), [run]);
+
+  useEffect(
+    () =>
+      registerSelectedText(() => {
+        const state = editorRef.current?.state;
+        if (!state || state.selection.empty) return null;
+        const { from, to } = state.selection;
+        return state.doc.textBetween(from, to, '\n\n', '\n').trim() || null;
+      }),
+    [],
+  );
   // Image → drawing jobs outlive the editor: pick up this note's (the student
   // left and came back mid-request), and be the place a finished one lands.
   useEffect(() => {

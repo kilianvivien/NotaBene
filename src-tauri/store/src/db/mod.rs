@@ -20,7 +20,9 @@ pub mod notes;
 pub mod organization;
 pub mod pdf_index;
 pub mod related;
+pub mod runs;
 pub mod semantic;
+pub mod spelling;
 pub mod tasks;
 pub mod transfer;
 pub mod vocabulary;
@@ -62,6 +64,9 @@ pub type DbResult<T> = Result<T, DbError>;
 #[serde(rename_all = "camelCase")]
 pub enum LibraryChange {
     Notes,
+    /// The editor saved the title or text of this note and nothing else. Its
+    /// receipt already tells the window, so this is for native listeners.
+    NoteEdited(String),
     Review,
     Tasks,
     TaskUpdated(String),

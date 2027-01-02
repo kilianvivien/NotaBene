@@ -12,8 +12,6 @@ import './lib/i18n';
 import './styles/globals.css';
 import { appWindow } from './lib/adapters';
 
-performance.mark('notabene-start');
-
 // Before the first paint, so a see-through surface never flashes opaque (or
 // the reverse) while React mounts.
 document.documentElement.dataset.windowMaterial = String(appWindow.windowMaterial);

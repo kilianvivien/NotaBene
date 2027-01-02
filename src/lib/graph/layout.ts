@@ -181,6 +181,9 @@ export function createLayout(
   const cellOf = new Int32Array(count);
   const order = new Uint32Array(count);
   let starts = new Uint32Array(1);
+  // Positions in cell order, so a cell's notes are read side by side.
+  const nearX = new Float32Array(count);
+  const nearY = new Float32Array(count);
 
   function repel(alpha: number): void {
     let minX = Infinity;
@@ -209,14 +212,29 @@ export function createLayout(
     const cursor = starts.slice(0, cells);
     for (let node = 0; node < count; node += 1) {
       const cell = cellOf[node]!;
-      order[cursor[cell]!] = node;
-      cursor[cell]! += 1;
+      const slot = cursor[cell]!;
+      order[slot] = node;
+      nearX[slot] = x[node]!;
+      nearY[slot] = y[node]!;
+      cursor[cell] = slot + 1;
     }
+    // From here `cursor` is where each cell's unvisited notes begin. A cell
+    // holds its notes in index order and they are visited in index order, so
+    // the ones a pair was already counted for are always at its front.
+    cursor.set(starts.subarray(0, cells));
 
     const range2 = REPEL_RANGE * REPEL_RANGE;
     const strength = REPULSION * alpha;
+    const nearest = 16 * spread * spread;
     for (let node = 0; node < count; node += 1) {
       const cell = cellOf[node]!;
+      cursor[cell]! += 1;
+      const nodeX = x[node]!;
+      const nodeY = y[node]!;
+      // Rounded at each step as the array would: the picture is the same to
+      // the last bit as it was before this loop kept its sums in variables.
+      let speedX = vx[node]!;
+      let speedY = vy[node]!;
       const column = cell % columns;
       const row = (cell - column) / columns;
       for (let dy = -1; dy <= 1; dy += 1) {
@@ -226,14 +244,14 @@ export function createLayout(
           const otherColumn = column + dx;
           if (otherColumn < 0 || otherColumn >= columns) continue;
           const other = otherRow * columns + otherColumn;
-          for (let slot = starts[other]!; slot < starts[other + 1]!; slot += 1) {
-            const peer = order[slot]!;
-            // Each pair once, from the lower index.
-            if (peer <= node) continue;
-            let offsetX = x[peer]! - x[node]!;
-            let offsetY = y[peer]! - y[node]!;
+          // Each pair once, from the lower index.
+          const end = starts[other + 1]!;
+          for (let slot = cursor[other]!; slot < end; slot += 1) {
+            let offsetX = nearX[slot]! - nodeX;
+            let offsetY = nearY[slot]! - nodeY;
             let distance2 = offsetX * offsetX + offsetY * offsetY;
             if (distance2 >= range2) continue;
+            const peer = order[slot]!;
             if (distance2 < 1e-6) {
               // Two notes on the same spot have no direction to part in. Give
               // them one from their indices — arbitrary, but the same one
@@ -244,14 +262,16 @@ export function createLayout(
             }
             // Floored so two notes that start almost touching are pushed
             // apart firmly instead of fired across the canvas.
-            const push = strength / Math.max(distance2, 16 * spread * spread);
-            vx[node]! -= offsetX * push;
-            vy[node]! -= offsetY * push;
+            const push = strength / (distance2 > nearest ? distance2 : nearest);
+            speedX = Math.fround(speedX - offsetX * push);
+            speedY = Math.fround(speedY - offsetY * push);
             vx[peer]! += offsetX * push;
             vy[peer]! += offsetY * push;
           }
         }
       }
+      vx[node] = speedX;
+      vy[node] = speedY;
     }
   }
 

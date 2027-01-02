@@ -6,7 +6,6 @@
  * webview's storage beside the other UI state: it is where the window was
  * left, not library data, and a backup has no business carrying it.
  */
-import { library } from '@/lib/adapters';
 import { useEditorStore } from './editorStore';
 import { useUiStore } from './uiStore';
 
@@ -48,15 +47,15 @@ export function rememberOpenNote(): () => void {
 export async function restoreLastOpenNote(): Promise<boolean> {
   const noteId = read();
   if (!noteId || useEditorStore.getState().note) return false;
-  const note = await library.getNote(noteId).catch(() => null);
-  if (!note || note.trashedAt) {
-    write(null);
-    return false;
-  }
-  // The student may have clicked a note while this was being read.
-  if (useEditorStore.getState().note || useUiStore.getState().selectedNoteId)
-    return false;
-  useUiStore.getState().selectNote(noteId);
-  await useEditorStore.getState().openNote(noteId, { restoring: true });
+  // One read, not one to look and one to open. A note the student clicked
+  // meanwhile wins inside `openNote`, as any later navigation does.
+  let missing = false;
+  await useEditorStore
+    .getState()
+    .openNote(noteId, { restoring: () => (missing = true) })
+    .catch(() => undefined);
+  if (missing) write(null);
+  if (useEditorStore.getState().note?.id !== noteId) return false;
+  if (!useUiStore.getState().selectedNoteId) useUiStore.getState().selectNote(noteId);
   return true;
 }

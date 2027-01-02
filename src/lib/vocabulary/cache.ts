@@ -17,6 +17,7 @@
  */
 import { measureSince } from '@/lib/perf';
 import { library } from '@/lib/adapters';
+import { typingRests } from '@/lib/utils/typing';
 import type { CourseTerm } from '@/lib/schema';
 import { buildCompletionIndex, type CompletionIndex } from './completionIndex';
 import type { CompletionPresence } from '@/lib/adapters';
@@ -136,8 +137,15 @@ function whenIdle(): Promise<void> {
   });
 }
 
-async function build(courseId: string | null): Promise<CompletionIndex> {
+async function build(
+  courseId: string | null,
+  routine: boolean,
+): Promise<CompletionIndex> {
   const started = generation;
+  // A harvest reads every note of the course. Bringing an index up to date can
+  // wait for a pause; a first one, or a term just added, cannot, because a
+  // student who keeps typing would be offered nothing.
+  if (routine) await typingRests();
   await whenIdle();
   const { harvested, curated } = await loadCourseVocabulary(courseId);
   const index = buildCompletionIndex(harvested, curated);
@@ -169,8 +177,9 @@ export function ensureCompletionIndex(
   if (entry.index && fresh) return Promise.resolve(entry.index);
   if (entry.building) return entry.building;
 
+  const routine = entry.index !== null && !entry.stale;
   entry.stale = false;
-  const building = build(courseId).finally(() => {
+  const building = build(courseId, routine).finally(() => {
     if (entryFor(courseId).building === building) entryFor(courseId).building = null;
   });
   entry.building = building;

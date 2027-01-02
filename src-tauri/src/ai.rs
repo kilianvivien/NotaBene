@@ -350,7 +350,7 @@ async fn permit(app: &AppHandle, state: &AiShared, url: &reqwest::Url) -> Result
 /// pool connections *across providers*, and the user may well have configured
 /// one they trust less than another. A fresh client per call keeps them
 /// separate, and next to model latency the handshake is noise.
-fn client(streaming: bool) -> Result<reqwest::Client, String> {
+pub(crate) fn client(streaming: bool) -> Result<reqwest::Client, String> {
     crate::tls::ensure_provider();
 
     let builder = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT);

@@ -4,11 +4,10 @@ import { Sidebar } from './shell/Sidebar';
 import { NoteList } from './shell/NoteList';
 import { EditorPane } from './shell/EditorPane';
 import { Inspector } from './shell/Inspector';
-import { SlidePane } from './slides/SlidePane';
 import { StatusBar } from './shell/StatusBar';
 import { CommandPalette } from './shell/CommandPalette';
-import { SettingsWindow } from './settings/SettingsWindow';
 import { RecoveryPrompt } from './recovery/RecoveryPrompt';
+import { loadable, onDemand } from './onDemand';
 import { useAppCommands } from './useAppCommands';
 import { watchLibraryChanges } from '@/lib/state/libraryChanges';
 import { useLibraryStore } from '@/lib/state/libraryStore';
@@ -24,15 +23,6 @@ import { useWindowWidth } from './shell/useWindowWidth';
 import { useFullscreenAttribute } from './shell/useFullscreen';
 import { useReduceTransparencyAttribute } from './shell/useReduceTransparency';
 import { ReadingControls } from './shell/ReadingControls';
-import { TemplatePicker } from './organization/TemplatePicker';
-import { ExportDialog } from './export/ExportDialog';
-import { MergeNotesDialog } from './shell/MergeNotesDialog';
-import { CheckDialog } from './ai/CheckDialog';
-import { CourseVocabularyDialog } from './vocabulary/CourseVocabularyDialog';
-import { SynthesisDialog } from './ai/SynthesisDialog';
-import { VisualizeDialog } from './ai/VisualizeDialog';
-import { FlashcardsDialog } from './ai/FlashcardsDialog';
-import { PodcastDialog } from './ai/PodcastDialog';
 import {
   collectAssetGarbageCommand,
   firstRunPendingCommand,
@@ -41,27 +31,101 @@ import {
 } from '@/lib/commands';
 import { startAgentBridge } from '@/lib/mcp/agentBridge';
 import { startReminderScheduler } from '@/lib/tasks/reminderScheduler';
+import { typingRests } from '@/lib/utils/typing';
+import { measureLaunch } from '@/lib/perf';
+import { appWindow } from '@/lib/adapters';
 import { startUpdateChecks } from '@/lib/updates/updateScheduler';
 import { useMcpStore, watchMcpStatus } from '@/lib/state/mcpStore';
 import { EditorConflictDialog } from './editor/EditorConflictDialog';
-import { ImportDocumentDialog } from './import/ImportDocumentDialog';
-import { ImportSourceDialog } from './import/ImportSourceDialog';
-import { WelcomeScreen } from './onboarding/WelcomeScreen';
-import { HelpDialog } from './help/HelpDialog';
 import { followLectureSlides } from '@/lib/slides/follow';
 import { indexPdfsCommand } from '@/lib/commands/pdfIndexCommands';
 import { useAttachmentStore } from '@/lib/state/attachmentStore';
-import { CalendarExportDialog, CalendarImportDialog } from './tasks/CalendarDialogs';
 import { useLibraryAccessStore } from '@/lib/state/libraryAccessStore';
-import { PdfReader } from '@/editor/attachments/PdfReader';
-import { GraphView } from './graph/GraphView';
 import { TaskList } from './tasks/TaskList';
 import { TrashedTaskList } from './tasks/TrashedTaskList';
 import { TaskDetail } from './tasks/TaskDetail';
 import { TaskDialog } from './tasks/TaskDialog';
-import { TaskCalendarDialog } from './tasks/TaskCalendarDialog';
-import { TaskBreakdownDialog } from './tasks/TaskBreakdownDialog';
-import { useAppleFmStore } from '@/lib/state/appleFmStore';
+
+// Opened now and then, so their code waits until the first time
+// (plan §2.1 step 2). What a student meets in the first second stays above.
+const SettingsWindow = onDemand(
+  () => import('./settings/SettingsWindow').then((m) => m.SettingsWindow),
+  (ui) => ui.settingsOpen,
+);
+const TemplatePicker = onDemand(
+  () => import('./organization/TemplatePicker').then((m) => m.TemplatePicker),
+  (ui) => ui.templatePickerOpen,
+);
+const ExportDialog = onDemand(
+  () => import('./export/ExportDialog').then((m) => m.ExportDialog),
+  (ui) => ui.exportOpen,
+);
+const MergeNotesDialog = onDemand(
+  () => import('./shell/MergeNotesDialog').then((m) => m.MergeNotesDialog),
+  (ui) => ui.mergeOpen,
+);
+const ImportDocumentDialog = onDemand(
+  () => import('./import/ImportDocumentDialog').then((m) => m.ImportDocumentDialog),
+  (ui) => ui.documentImportSource !== null,
+);
+const ImportSourceDialog = onDemand(
+  () => import('./import/ImportSourceDialog').then((m) => m.ImportSourceDialog),
+  (ui) => ui.sourceImportOpen,
+);
+const WelcomeScreen = onDemand(
+  () => import('./onboarding/WelcomeScreen').then((m) => m.WelcomeScreen),
+  (ui) => ui.welcome !== null,
+);
+const HelpDialog = onDemand(
+  () => import('./help/HelpDialog').then((m) => m.HelpDialog),
+  (ui) => ui.helpOpen,
+);
+const CalendarExportDialog = onDemand(
+  () => import('./tasks/CalendarDialogs').then((m) => m.CalendarExportDialog),
+  (ui) => ui.calendarExportOpen,
+);
+const CalendarImportDialog = onDemand(
+  () => import('./tasks/CalendarDialogs').then((m) => m.CalendarImportDialog),
+  (ui) => ui.calendarImportOpen,
+);
+const CheckDialog = onDemand(
+  () => import('./ai/CheckDialog').then((m) => m.CheckDialog),
+  (ui) => ui.aiRewriteOpen,
+);
+const SynthesisDialog = onDemand(
+  () => import('./ai/SynthesisDialog').then((m) => m.SynthesisDialog),
+  (ui) => ui.aiSynthesisOpen,
+);
+const VisualizeDialog = onDemand(
+  () => import('./ai/VisualizeDialog').then((m) => m.VisualizeDialog),
+  (ui) => ui.aiVisualizeOpen,
+);
+const FlashcardsDialog = onDemand(
+  () => import('./ai/FlashcardsDialog').then((m) => m.FlashcardsDialog),
+  (ui) => ui.aiFlashcardsOpen,
+);
+const PodcastDialog = onDemand(
+  () => import('./ai/PodcastDialog').then((m) => m.PodcastDialog),
+  (ui) => ui.aiPodcastOpen,
+);
+const TaskCalendarDialog = onDemand(
+  () => import('./tasks/TaskCalendarDialog').then((m) => m.TaskCalendarDialog),
+  (ui) => ui.taskCalendarOpen,
+);
+const TaskBreakdownDialog = onDemand(
+  () => import('./tasks/TaskBreakdownDialog').then((m) => m.TaskBreakdownDialog),
+  (ui) => ui.taskBreakdownFor !== null,
+);
+const CourseVocabularyDialog = onDemand(
+  () =>
+    import('./vocabulary/CourseVocabularyDialog').then((m) => m.CourseVocabularyDialog),
+  (ui) => ui.vocabularyRequest !== null,
+);
+const SlidePane = loadable(() => import('./slides/SlidePane').then((m) => m.SlidePane));
+const PdfReader = loadable(() =>
+  import('@/editor/attachments/PdfReader').then((m) => m.PdfReader),
+);
+const GraphView = loadable(() => import('./graph/GraphView').then((m) => m.GraphView));
 
 /** Pane widths live here rather than in each pane's class list, because the
  * collapse animation has to know them. Each pane still owns everything else
@@ -147,7 +211,7 @@ export function App() {
     // machine left open for a fortnight backed up exactly once. The command is
     // already gated on when the last one ran, so an extra tick is free.
     const backupHeartbeat = window.setInterval(
-      () => void runScheduledBackupCommand(),
+      () => void typingRests().then(runScheduledBackupCommand),
       BACKUP_HEARTBEAT_MS,
     );
     const accessPoll = window.setInterval(
@@ -160,35 +224,35 @@ export function App() {
     const maintenanceIdle = window.setTimeout(() => {
       if (!useLibraryAccessStore.getState().status?.readOnly) {
         void indexPdfsCommand();
-        void collectAssetGarbageCommand();
+        void typingRests().then(collectAssetGarbageCommand);
       }
     }, LAUNCH_MAINTENANCE_IDLE_MS);
     void (async () => {
-      await Promise.all([loadSettings(), refreshLibraryAccess()]);
-      setLocale(useSettingsStore.getState().settings.locale);
-      await useAppleFmStore.getState().initialize();
-      if (!active) return;
-      stopLibrary = await watchLibraryChanges().catch(() => () => {});
+      // Together, because none of them needs another. Listening comes before
+      // the first read, so a change made in between is not missed.
+      [stopLibrary] = await Promise.all([
+        watchLibraryChanges().catch(() => () => {}),
+        loadSettings(),
+        refreshLibraryAccess(),
+      ]);
       if (!active) {
         stopLibrary();
         return;
       }
+      setLocale(useSettingsStore.getState().settings.locale);
+      // The note the student left comes before the lists around it: it is
+      // what they came back for, and native reads are answered in order.
+      await restoreLastOpenNote();
+      if (!active) return;
       await bootstrap();
       const readOnly = useLibraryAccessStore.getState().status?.readOnly === true;
-      let firstRun = false;
       if (!readOnly) {
         const pending = await firstRunPendingCommand();
-        firstRun = pending.ok && pending.value;
-        if (firstRun) useUiStore.getState().setWelcome('firstRun');
+        if (pending.ok && pending.value) useUiStore.getState().setWelcome('firstRun');
       }
       if (!active) return;
-      // Before "ready": the first picture is the note the student left, not
-      // an empty editor they then have to fill.
-      if (!firstRun) await restoreLastOpenNote();
-      if (!active) return;
-      performance.mark('notabene-ready');
-      performance.measure('notabene-startup', 'notabene-start', 'notabene-ready');
       document.documentElement.dataset.ready = 'true';
+      void measureLaunch(appWindow.launchedAt);
       stopAgentBridge = await startAgentBridge();
       stopStatusWatch = await watchMcpStatus();
       if (!active) {
@@ -209,6 +273,7 @@ export function App() {
           })
           .catch(() => useUiStore.getState().showStatusNotice(i18n.t('feeds.error')));
       await useMcpStore.getState().initialize();
+      await typingRests();
       if (!readOnly) await purgeExpiredTrashCommand();
       await runScheduledBackupCommand();
     })();

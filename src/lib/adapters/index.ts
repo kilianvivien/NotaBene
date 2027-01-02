@@ -33,6 +33,7 @@ import { createGeminiTtsEngine } from './tts/geminiTtsEngine';
 import { createTtsEngineRegistry } from './tts/ttsEngineRegistry';
 import { createLocalTtsEngine, unavailableLocalTtsEngine } from './tts/localTtsEngines';
 import { tauriMcpAdapter, unavailableMcpAdapter } from './mcp/tauriMcpAdapter';
+import { tauriAcpAdapter, unavailableAcpAdapter } from './acp/tauriAcpAdapter';
 import { tauriWebAdapter, unavailableWebAdapter } from './web/tauriWebAdapter';
 import {
   tauriNotificationAdapter,
@@ -46,6 +47,10 @@ import {
   tauriStorageAdapter,
   unavailableStorageAdapter,
 } from './storage/tauriStorageAdapter';
+import {
+  tauriSearchModelAdapter,
+  type SearchModelAdapter,
+} from './searchModel/searchModelAdapter';
 import { tauriOcrAdapter } from './ocr/tauriOcrAdapter';
 import { unavailableOcrAdapter } from './ocr/memoryOcrAdapter';
 import { tauriAppleFmAdapter } from './appleFm/tauriAppleFmAdapter';
@@ -89,6 +94,7 @@ import type { ExportAdapter } from './export/ExportAdapter';
 import type { MenuAdapter } from './menu/MenuAdapter';
 import type { AiTransport } from './ai/AiTransport';
 import type { McpAdapter } from './mcp/McpAdapter';
+import type { AcpAdapter } from './acp/AcpAdapter';
 import type { NotificationAdapter } from './notification/NotificationAdapter';
 import type { WebAdapter } from './web/WebAdapter';
 import type { ExternalLinkAdapter } from './external/ExternalLinkAdapter';
@@ -125,6 +131,7 @@ export const exporter: ExportAdapter = isTauri
   ? tauriExportAdapter
   : browserExportAdapter;
 export const mcp: McpAdapter = isTauri ? tauriMcpAdapter : unavailableMcpAdapter;
+export const acp: AcpAdapter = isTauri ? tauriAcpAdapter : unavailableAcpAdapter;
 export const web: WebAdapter = isTauri ? tauriWebAdapter : unavailableWebAdapter;
 export const notifications: NotificationAdapter = isTauri
   ? tauriNotificationAdapter
@@ -148,6 +155,10 @@ export const folderImporter: FolderImportAdapter = isTauri
 export const notionArchive: NotionArchiveAdapter = isTauri
   ? tauriNotionArchiveAdapter
   : createMemoryNotionArchiveAdapter((path) => dialog.readFile(path));
+/** `null` in a browser, which has no search by meaning to choose for. */
+export const searchModels: SearchModelAdapter | null = isTauri
+  ? tauriSearchModelAdapter
+  : null;
 export const ocr: OcrAdapter = isTauri ? tauriOcrAdapter : unavailableOcrAdapter;
 export const appleFm: AppleFmAdapter = isTauri
   ? tauriAppleFmAdapter
@@ -201,6 +212,7 @@ export const asrRegistry = createAsrEngineRegistry(
 );
 
 export type {
+  Correction,
   ImportedNoteRef,
   LibraryAdapter,
   NoteMatch,
@@ -221,6 +233,8 @@ export type { FetchedPage, WebAdapter } from './web/WebAdapter';
 export type {
   Abbreviation,
   AccentColor,
+  AgentEngine,
+  SearchModel,
   AiProviderSettings,
   AppSettings,
   CompletionHint,
@@ -237,6 +251,8 @@ export type {
   ToolbarToolId,
 } from './settings/SettingsAdapter';
 export {
+  AGENT_ENGINES,
+  SEARCH_MODELS,
   COMPLETION_MIN_PREFIX,
   DEFAULT_SETTINGS,
   DEFAULT_TOOLBAR,
@@ -312,10 +328,9 @@ export type {
   TtsVoice,
 } from './tts/TtsEngine';
 export type {
+  ClaudeApps,
   McpAdapter,
   McpBridgeRequest,
-  McpClientDefinition,
-  McpClientId,
   McpStatus,
 } from './mcp/McpAdapter';
 export type {
@@ -328,6 +343,10 @@ export type {
   FolderManifest,
   FolderSkip,
 } from './folderImport/FolderImportAdapter';
+export type {
+  SearchModelAdapter,
+  SearchModelStatus,
+} from './searchModel/searchModelAdapter';
 export type { OcrAdapter } from './ocr/OcrAdapter';
 export type {
   AppleFmAdapter,
@@ -345,4 +364,3 @@ export type {
   RecorderUnavailableReason,
 } from './recorder/RecorderAdapter';
 export { RecorderUnavailableError } from './recorder/RecorderAdapter';
-export { MCP_CLIENTS } from './mcp/McpAdapter';

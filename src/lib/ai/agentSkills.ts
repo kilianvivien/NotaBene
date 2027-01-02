@@ -14,7 +14,12 @@ import { agentSkill, agentSkillSteps } from '@/lib/core';
  * The procedure is in English, like the rest of the agent's prompts; the plan
  * the student reads is translated, and the run answers in their language.
  */
-import { AgentToolNameSchema, type AgentPlanDraft, type AgentScope } from '@/lib/schema';
+import {
+  AgentToolNameSchema,
+  type AgentPlanDraft,
+  type AgentScope,
+  type AgentToolName,
+} from '@/lib/schema';
 
 export const AGENT_SKILL_IDS = ['afterLecture', 'prepareExam', 'tidyCourse'] as const;
 export type AgentSkillId = (typeof AGENT_SKILL_IDS)[number];
@@ -39,6 +44,33 @@ export interface SkillContext {
   examLabel?: string;
   /** `YYYY-MM-DD`: the study plan starts tomorrow. */
   today: string;
+}
+
+/** The reads every run of a skill starts with. The run makes them itself, so
+ * the model's first turn already has what it decides from. */
+export function skillOpening(
+  id: AgentSkillId,
+  scope: AgentScope,
+  t: Translate,
+): { tool: AgentToolName; arguments: Record<string, unknown>; rationale: string }[] {
+  const step = (key: string) => t(`agent.skills.${id}.steps.${key}`);
+  if (id === 'afterLecture') {
+    const noteId = scope.kind === 'selection' ? scope.noteIds[0] : undefined;
+    const args = { noteId, format: 'markdown' };
+    return noteId
+      ? [{ tool: 'read_note', arguments: args, rationale: step('read') }]
+      : [];
+  }
+  const list = (key: string) => ({
+    tool: 'list_notes' as const,
+    arguments: { limit: 200 },
+    rationale: step(key),
+  });
+  if (id === 'prepareExam') return [list('gather')];
+  return [
+    list('survey'),
+    { tool: 'find_mentions', arguments: {}, rationale: step('link') },
+  ];
 }
 
 type Translate = (key: string, values?: Record<string, unknown>) => string;

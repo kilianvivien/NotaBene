@@ -25,7 +25,7 @@ import {
 } from '@/lib/ai/retrieval';
 import type { ProviderDefinition } from '@/lib/ai/providers';
 import type { DocNode, Note, NoteDoc } from '@/lib/schema';
-import { deriveTurnKeywords } from '@/lib/search/keywords';
+import { deriveTurnKeywords, turnQuestion } from '@/lib/search/keywords';
 import { semanticSupplements, prosePassage } from '@/lib/search/semantic';
 import { queryNotesCommand, rankNotesCommand, readNoteCommand } from './readCommands';
 import { fail, ok, type CommandResult } from './types';
@@ -111,7 +111,10 @@ export async function gatherAskSourcesCommand(
   // a question with no content words has no meaning to match either.
   const meaning =
     input.scope !== 'linked' && keywords.length
-      ? await meaningCandidates(input.question, courseId)
+      ? await meaningCandidates(
+          turnQuestion(input.question, input.priorQuestions ?? []),
+          courseId,
+        )
       : [];
 
   const linked = await linkedCandidates(anchor);
@@ -217,7 +220,7 @@ async function meaningCandidates(
   question: string,
   courseId: string | null | undefined,
 ): Promise<(Candidate & { passageText?: string })[]> {
-  const matches = await semanticSupplements(
+  const found = await semanticSupplements(
     {
       scope: 'live',
       text: question,
@@ -225,6 +228,8 @@ async function meaningCandidates(
     },
     [],
   );
+  // The words were searched already, with a score that says how well they fit.
+  const matches = found.filter((note) => !note.mostWords);
   return matches.map((note, rank) => ({
     noteId: note.id,
     title: note.title,

@@ -27,7 +27,7 @@ import { runAppCommand } from '@/lib/commands';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
-import { docStats } from '@/lib/notes/docText';
+import { docWords } from '@/lib/notes/docText';
 import { writingProgress } from '@/lib/longForm/outline';
 import type { AppSettings } from '@/lib/adapters';
 import { EDITOR_FONT_SIZES, EDITOR_MEASURES, MEASURE_STEP } from './readingScale';
@@ -51,7 +51,7 @@ export function ReadingControls() {
 
   const { editorFontSize: fontSize, editorMeasure: measure, focus } = settings;
   const set = (patch: Partial<AppSettings>) => void update(patch);
-  const stats = session && note ? docStats(note.doc) : null;
+  const stats = session && note ? { words: docWords(note.doc) } : null;
   const target = note ? writingProgress(note.doc) : null;
   const lineFocus = focus.lineFocus === 'paragraph';
 
