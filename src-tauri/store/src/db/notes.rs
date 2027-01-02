@@ -788,7 +788,8 @@ pub fn save_steps(
     snapshot_id: &str,
     now: &str,
 ) -> DbResult<Option<notabene_core::note::steps::EditorReceipt>> {
-    store.tracked(crate::db::LibraryChange::Notes, |tx, history| {
+    let edited = crate::db::LibraryChange::NoteEdited(change.note_id.clone());
+    store.tracked(edited, |tx, history| {
         let Some(current) = get_in(tx, &change.note_id)? else {
             return Ok(None);
         };
@@ -1071,7 +1072,7 @@ pub(super) fn replace_in(transaction: &Connection, note: &Note, base_updated_at:
     };
     let search_unchanged = search_text_matches && same_note_tags(transaction, note)?;
     let doc_json = serde_json::to_string(&note.doc)?;
-    let (has_image, has_drawing, has_table) = doc_features(&note.doc);
+    let (has_image, has_drawing, has_table) = notabene_core::note::derived::doc_features(&note.doc);
     let changed = transaction.execute(
         "UPDATE notes SET course_id = ?1, section_id = ?2, title = ?3,
              doc_json = ?4, plain_text = ?5, pinned = ?6, archived = ?7,
@@ -1145,7 +1146,7 @@ fn same_note_tags(connection: &Connection, note: &Note) -> DbResult<bool> {
 
 pub(crate) fn upsert_in(transaction: &Connection, note: &Note) -> DbResult<()> {
     let doc_json = serde_json::to_string(&note.doc)?;
-    let (has_image, has_drawing, has_table) = doc_features(&note.doc);
+    let (has_image, has_drawing, has_table) = notabene_core::note::derived::doc_features(&note.doc);
 
     transaction.execute(
         "INSERT INTO notes (id, course_id, section_id, title, doc_json, plain_text, \
@@ -1432,29 +1433,6 @@ pub(crate) fn list_backlinks_in(connection: &Connection, note_id: &str) -> DbRes
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
-}
-
-/// Walk the document once for the denormalised `has_*` flags.
-fn doc_features(doc: &serde_json::Value) -> (bool, bool, bool) {
-    fn walk(node: &serde_json::Value, flags: &mut (bool, bool, bool)) {
-        if let Some(kind) = node.get("type").and_then(|value| value.as_str()) {
-            match kind {
-                "image" => flags.0 = true,
-                "drawing" | "excalidraw" => flags.1 = true,
-                "table" => flags.2 = true,
-                _ => {}
-            }
-        }
-        if let Some(children) = node.get("content").and_then(|value| value.as_array()) {
-            for child in children {
-                walk(child, flags);
-            }
-        }
-    }
-
-    let mut flags = (false, false, false);
-    walk(doc, &mut flags);
-    flags
 }
 
 /// Creation must never overwrite a durable note, even when an importer

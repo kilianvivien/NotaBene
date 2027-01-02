@@ -1,6 +1,7 @@
 import { prosePassage } from '@/lib/search/semantic';
 import { parseAudioAnchor } from '@/lib/recording/anchors';
 import { library } from '@/lib/adapters';
+import { typingRests } from '@/lib/utils/typing';
 import { PdfBackfill } from '@/lib/core';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useUiStore } from '@/lib/state/uiStore';
@@ -28,6 +29,7 @@ export async function indexPdfsCommand() {
         continue;
       }
       await new Promise((resolve) => setTimeout(resolve, step.delay));
+      await typingRests();
       try {
         await library.indexPdf(step.id, step.asset);
       } catch {

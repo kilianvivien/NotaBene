@@ -34,7 +34,7 @@ async function reconcile(changes: Set<LibraryChange>) {
   for (const change of changes) {
     if (typeof change === 'string') continue;
     if ('sections' in change) sections.add(change.sections);
-    else edits.add(change.taskUpdated);
+    else if ('taskUpdated' in change) edits.add(change.taskUpdated);
   }
   if (changed('courseDeleted', 'sectionDeleted')) {
     for (const id of loadedSectionCourses()) sections.add(id);
@@ -104,6 +104,8 @@ function flush(): Promise<void> {
  * affected cache. A journal or snapshot write has no list to invalidate. */
 function receive(change: LibraryChange) {
   if (change === 'journal' || change === 'snapshots' || change === 'assets') return;
+  // The editor's own save: it updates its row itself (`applyEditorSave`).
+  if (typeof change === 'object' && 'noteEdited' in change) return;
   // The slower PDF backfill timer must not hold up an interactive edit.
   if (change !== 'pdfIndex' && pending.size === 1 && pending.has('pdfIndex')) {
     clearTimeout(timer);

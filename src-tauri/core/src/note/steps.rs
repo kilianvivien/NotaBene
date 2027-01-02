@@ -1,5 +1,6 @@
 //! Editor batches address the saved tree, never the last journal entry.
 //! Paths are child indexes and text ranges use JavaScript UTF-16 offsets.
+use super::derived::{doc_features, mentioned_task_ids};
 use super::{recovery::JournalEntry, EditPlan, History, NoteEdit, NotePatch};
 use crate::{doc::NoteDoc, library::Note, unicode::utf16_len};
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,10 @@ pub struct EditorReceipt {
     pub from: usize,
     pub to: usize,
     pub insert: String,
+    /// The tasks this note mentions changed.
+    pub task_links: bool,
+    /// The note gained or lost its first image, drawing or table.
+    pub features: bool,
 }
 
 impl EditorReceipt {
@@ -82,6 +87,8 @@ impl EditorReceipt {
             from,
             to: from + utf16_len(&before[prefix..before.len() - suffix]),
             insert: after[prefix..after.len() - suffix].into(),
+            task_links: false,
+            features: false,
         }
     }
 }
@@ -198,6 +205,11 @@ impl EditorChange {
         now: &str,
     ) -> Result<Option<(EditPlan, EditorReceipt)>, String> {
         let checkpoints = self.checkpoints.take().unwrap_or_default();
+        // Typing inside a paragraph cannot move what is derived from nodes.
+        let structural = !self
+            .steps
+            .iter()
+            .all(|s| matches!(s, DocumentStep::Text { .. }));
         let Some(mut note) = self.apply(current.clone())? else {
             return Ok(None);
         };
@@ -218,8 +230,13 @@ impl EditorChange {
         let Some(plan) = edit.plan(note, now)? else {
             return Ok(None);
         };
-        let receipt =
+        let mut receipt =
             EditorReceipt::new(&before, &plan.note.plain_text, plan.note.updated_at.clone());
+        if structural {
+            let (old, new) = (&current.doc, &plan.note.doc);
+            receipt.task_links = mentioned_task_ids(old) != mentioned_task_ids(new);
+            receipt.features = doc_features(old) != doc_features(new);
+        }
         // Validate the entire batch before publishing any history. Only the
         // final state is persisted, indexed and acknowledged to the editor.
         if checkpoints.is_empty() {
@@ -265,5 +282,52 @@ mod tests {
         assert_eq!(doc["content"][0]["text"], "🦊éfin");
         let delta = EditorReceipt::new("🦊🙂fin", "🦊éfin", "now".into());
         assert_eq!((delta.from, delta.to, delta.insert.as_str()), (2, 4, "é"));
+    }
+
+    #[test]
+    fn a_receipt_says_what_moved_beside_the_text() {
+        let note = |content: Value| -> Note {
+            serde_json::from_value(json!({
+                "id": "n", "courseId": null, "sectionId": null, "title": "T",
+                "doc": {"type": "doc", "content": content}, "plainText": "", "tagIds": [],
+                "pinned": false, "archived": false, "trashedAt": null,
+                "createdAt": "2027-01-01T00:00:00.000Z",
+                "updatedAt": "2027-01-01T00:00:00.000Z", "order": 0,
+                "importKey": null, "importedAt": null, "lectureKey": null
+            }))
+            .unwrap()
+        };
+        let save = |content: Value, steps: Value| {
+            let change = serde_json::from_value(json!({
+                "noteId": "n", "baseUpdatedAt": "2027-01-01T00:00:00.000Z",
+                "title": null, "steps": steps
+            }))
+            .unwrap();
+            let change: EditorChange = change;
+            let (_, receipt) = change
+                .save(
+                    &mut Default::default(),
+                    note(content),
+                    None,
+                    "2027-01-02T00:00:00.000Z",
+                )
+                .unwrap()
+                .unwrap();
+            (receipt.task_links, receipt.features)
+        };
+        let paragraph = json!({"type": "paragraph", "content": [{"type": "text", "text": "a"}]});
+        let chip = json!({"type": "paragraph", "content": [
+            {"type": "taskRef", "attrs": {"taskId": "t", "label": "Read"}}]});
+        let table = json!({"type": "table", "content": []});
+        let insert = |node: &Value| json!([{"kind": "content", "path": [], "from": 1, "to": 1, "insert": [node]}]);
+
+        let typed = json!([{"kind": "text", "path": [0, 0], "from": 1, "to": 1, "insert": "b"}]);
+        assert_eq!(save(json!([paragraph]), typed), (false, false));
+        assert_eq!(save(json!([paragraph]), insert(&paragraph)), (false, false));
+        assert_eq!(save(json!([paragraph]), insert(&chip)), (true, false));
+        assert_eq!(save(json!([chip]), insert(&chip)), (false, false));
+        assert_eq!(save(json!([paragraph]), insert(&table)), (false, true));
+        let gone = json!([{"kind": "content", "path": [], "from": 1, "to": 2, "insert": []}]);
+        assert_eq!(save(json!([paragraph, chip]), gone), (true, false));
     }
 }

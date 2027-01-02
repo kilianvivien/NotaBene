@@ -1,5 +1,5 @@
 import type { DocNode, NoteDoc } from '@/lib/schema';
-import { docStats } from '@/lib/notes/docText';
+import { docWords } from '@/lib/notes/docText';
 
 export interface OutlineEntry {
   /** Top-level document index of the heading. */
@@ -50,7 +50,7 @@ export function documentOutline(doc: NoteDoc): OutlineEntry[] {
     return {
       ...heading,
       end,
-      words: docStats({ type: 'doc', content: body }).words,
+      words: docWords({ type: 'doc', content: body }),
       target: positiveTarget(doc.content[heading.index]?.attrs?.writingTarget),
     };
   });
@@ -63,8 +63,10 @@ export function noteWritingTarget(doc: NoteDoc): number | null {
 export function writingProgress(doc: NoteDoc): WritingProgress | null {
   const noteTarget = noteWritingTarget(doc);
   if (noteTarget) {
-    return { words: docStats(doc).words, target: noteTarget, source: 'note' };
+    return { words: docWords(doc), target: noteTarget, source: 'note' };
   }
+  // No heading has a target in most notes, and this is asked on every key.
+  if (!doc.content.some((node) => positiveTarget(node.attrs?.writingTarget))) return null;
   const targeted = documentOutline(doc)
     .filter((entry): entry is OutlineEntry & { target: number } => entry.target !== null)
     .filter(

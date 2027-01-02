@@ -16,12 +16,10 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassButton, GlassSelect } from '@/components/glass';
-import { AgentPanel } from '@/app/ai/AgentPanel';
 import { useAttachmentStore } from '@/lib/state/attachmentStore';
-import { AskPanel } from '@/app/ai/AskPanel';
 import { AttachmentPanel } from '@/editor/attachments/AttachmentPanel';
 import { library } from '@/lib/adapters';
 import {
@@ -34,7 +32,7 @@ import {
 } from '@/lib/commands';
 import type { RelatedNote } from '@/lib/related/related';
 import { compareDocuments } from '@/lib/history/comparison';
-import { docStats } from '@/lib/notes/docText';
+import { docWords } from '@/lib/notes/docText';
 import { tagLabel, tagQuery } from '@/lib/notes/tagLabel';
 import {
   TAG_NAMESPACES,
@@ -52,11 +50,21 @@ import { formatTimestamp } from '@/lib/utils/timestamp';
 import { parseImportKey } from '@/lib/import/provenance';
 import { NoteTasksPanel } from '@/app/tasks/NoteTasksPanel';
 import { TaskInspector } from '@/app/tasks/TaskInspector';
-import { ReviewPanel } from '@/app/recording/ReviewPanel';
 import { useReviewStore } from '@/lib/state/reviewStore';
 import { isDemo } from '@/lib/platform/demo';
 
 type VisibleTab = 'info' | 'versions' | 'links' | 'tasks' | 'ai' | 'review';
+
+// The assistant and the review: their code waits until the tab is opened.
+const AskPanel = lazy(() =>
+  import('@/app/ai/AskPanel').then((m) => ({ default: m.AskPanel })),
+);
+const AgentPanel = lazy(() =>
+  import('@/app/ai/AgentPanel').then((m) => ({ default: m.AgentPanel })),
+);
+const ReviewPanel = lazy(() =>
+  import('@/app/recording/ReviewPanel').then((m) => ({ default: m.ReviewPanel })),
+);
 
 /**
  * The pane on the right, about whatever the window is currently about.
@@ -71,7 +79,9 @@ type VisibleTab = 'info' | 'versions' | 'links' | 'tasks' | 'ai' | 'review';
  */
 export function Inspector() {
   const { t } = useTranslation();
-  const note = useEditorStore((state) => state.note);
+  // The id alone: each tab reads what it shows, and this frame has nothing to
+  // redraw while the student types.
+  const noteId = useEditorStore((state) => state.note?.id ?? null);
   // Trash's task half puts a task in the centre column, so the inspector beside
   // it must be the task's, not an empty note's.
   const showingTasks = useUiStore(
@@ -93,7 +103,7 @@ export function Inspector() {
   const agentMode = useAiStore((state) => state.agentMode);
   // The Review tab exists only while the open note has a review to answer.
   const reviewing = useReviewStore(
-    (state) => state.status !== 'idle' && note !== null && state.noteId === note.id,
+    (state) => state.status !== 'idle' && noteId !== null && state.noteId === noteId,
   );
   const readOnly = useLibraryAccessStore((state) => state.status?.readOnly === true);
   const allTabs: { value: VisibleTab; label: string; icon: LucideIcon }[] = showingTasks
@@ -162,35 +172,37 @@ export function Inspector() {
         {shownTab !== 'ai' && (
           <h2 className="mb-2.5 px-1 text-[15px] font-semibold">{active.label}</h2>
         )}
-        {showingTasks ? (
-          // The AI tab in this view *is* the agent, whatever mode the note side
-          // was left in: Ask is about the note you are reading, and there is
-          // none here. An explanation of what is unavailable is not a panel.
-          shownTab === 'ai' ? (
-            <AgentPanel noteId={null} agentOnly />
-          ) : (
-            <TaskInspector />
-          )
-        ) : /* The agent is the one panel that works without an open note: its
+        <Suspense fallback={<ReadSkeleton />}>
+          {showingTasks ? (
+            // The AI tab in this view *is* the agent, whatever mode the note side
+            // was left in: Ask is about the note you are reading, and there is
+            // none here. An explanation of what is unavailable is not a panel.
+            shownTab === 'ai' ? (
+              <AgentPanel noteId={null} agentOnly />
+            ) : (
+              <TaskInspector />
+            )
+          ) : /* The agent is the one panel that works without an open note: its
              scope can be the whole library, and the shortcut that opens this
              tab is reachable from an empty editor. */
-        shownTab === 'ai' && agentMode ? (
-          <AgentPanel noteId={note?.id ?? null} />
-        ) : !note ? (
-          <PaneEmpty icon={FileText}>{t('editor.noSelection')}</PaneEmpty>
-        ) : shownTab === 'ai' ? (
-          <AskPanel noteId={note.id} />
-        ) : shownTab === 'review' ? (
-          <ReviewPanel readOnly={readOnly} />
-        ) : shownTab === 'tasks' ? (
-          <NoteTasksPanel noteId={note.id} />
-        ) : shownTab === 'links' ? (
-          <LinksPanel noteId={note.id} linksFirst={linksFirst} />
-        ) : shownTab === 'versions' ? (
-          <VersionsPanel key={note.id} noteId={note.id} />
-        ) : (
-          <InfoPanel key={note.id} navigate={navigate} />
-        )}
+          shownTab === 'ai' && agentMode ? (
+            <AgentPanel noteId={noteId} />
+          ) : !noteId ? (
+            <PaneEmpty icon={FileText}>{t('editor.noSelection')}</PaneEmpty>
+          ) : shownTab === 'ai' ? (
+            <AskPanel noteId={noteId} />
+          ) : shownTab === 'review' ? (
+            <ReviewPanel readOnly={readOnly} />
+          ) : shownTab === 'tasks' ? (
+            <NoteTasksPanel noteId={noteId} />
+          ) : shownTab === 'links' ? (
+            <LinksPanel noteId={noteId} linksFirst={linksFirst} />
+          ) : shownTab === 'versions' ? (
+            <VersionsPanel key={noteId} noteId={noteId} />
+          ) : (
+            <InfoPanel key={noteId} navigate={navigate} />
+          )}
+        </Suspense>
       </div>
     </aside>
   );
@@ -468,6 +480,13 @@ function InfoPanel({
   // CollapsiblePane stays mounted even when the inspector is hidden.
   const visible = useUiStore((state) => state.inspectorVisible);
   const revision = useAttachmentStore((state) => state.revision);
+  // An autosave moves the note's date every few seconds but keeps a version
+  // only now and then, so it does not by itself ask for the list again.
+  const versions = useEditorStore((state) =>
+    state.note?.updatedAt === state.lastSavedAt
+      ? `${state.lastSnapshotAt} ${state.lastAgentChange?.after.updatedAt}`
+      : state.note?.updatedAt,
+  );
   const [versionCount, setVersionCount] = useState<number>();
   const [attachmentCount, setAttachmentCount] = useState<number>();
   const [backlinkCount, setBacklinkCount] = useState<number>();
@@ -500,11 +519,14 @@ function InfoPanel({
     void library.listSnapshots(note.id).then((snapshots) => {
       if (active) setVersionCount(snapshots.length);
     });
-    if (note.courseId) void refreshSections(note.courseId);
     return () => {
       active = false;
     };
-  }, [visible, note.id, note.courseId, note.updatedAt, refreshSections]);
+  }, [visible, note.id, versions]);
+
+  useEffect(() => {
+    if (visible && note.courseId) void refreshSections(note.courseId);
+  }, [visible, note.courseId, refreshSections]);
 
   const origin = parseImportKey(note.importKey);
   const importedOn = note.importedAt
@@ -593,7 +615,7 @@ function InfoPanel({
         </div>
         <div>
           <dt>{t('inspector.wordCount')}</dt>
-          <dd className="tabular-nums">{docStats(note.doc).words}</dd>
+          <dd className="tabular-nums">{docWords(note.doc)}</dd>
         </div>
         {provenance && (
           <div>

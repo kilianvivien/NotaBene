@@ -12,6 +12,7 @@
 const MAX_ENTRIES_PER_NAME = 500;
 
 export type PerfName =
+  | 'notabene-startup'
   | 'notabene-restore-paint'
   | 'notabene-search-paint'
   | 'notabene-pdf-first-page'
@@ -51,6 +52,28 @@ export function measureSince(
   } catch {
     // A timeline that refuses an entry is no reason to fail the work measured.
   }
+}
+
+/**
+ * Launch, once its reads are done. The duration runs from the webview's
+ * navigation; `detail` adds what came before it, from the moment macOS
+ * started the program, and is empty where the system does not say.
+ */
+export async function measureLaunch(
+  launchedAt: () => Promise<number | null>,
+): Promise<void> {
+  const ready = performance.now();
+  const started = await launchedAt().catch(() => null);
+  if (typeof performance?.measure !== 'function') return;
+  const beforeWebviewMs = started === null ? null : performance.timeOrigin - started;
+  performance.measure('notabene-startup', {
+    start: 0,
+    end: ready,
+    detail:
+      beforeWebviewMs === null
+        ? {}
+        : { beforeWebviewMs, totalMs: beforeWebviewMs + ready },
+  });
 }
 
 /** Measure an async operation from now until it settles, success or not. */

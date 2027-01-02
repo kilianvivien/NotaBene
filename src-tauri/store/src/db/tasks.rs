@@ -632,7 +632,7 @@ pub(crate) fn rebuild_mentions_in(
         "DELETE FROM task_notes WHERE note_id = ? AND origin = 'mention'",
         [note_id],
     )?;
-    for task_id in mentioned_task_ids(doc) {
+    for task_id in notabene_core::note::derived::mentioned_task_ids(doc) {
         connection.execute(
             "INSERT OR IGNORE INTO task_notes (task_id, note_id, origin)
              SELECT ?1, ?2, 'mention' WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?1)",
@@ -640,33 +640,6 @@ pub(crate) fn rebuild_mentions_in(
         )?;
     }
     Ok(())
-}
-
-fn mentioned_task_ids(doc: &serde_json::Value) -> Vec<String> {
-    fn walk(node: &serde_json::Value, found: &mut Vec<String>) {
-        if node.get("type").and_then(|value| value.as_str()) == Some("taskRef") {
-            if let Some(task_id) = node
-                .get("attrs")
-                .and_then(|attrs| attrs.get("taskId"))
-                .and_then(|value| value.as_str())
-                .filter(|value| !value.is_empty())
-            {
-                let task_id = task_id.to_owned();
-                if !found.contains(&task_id) {
-                    found.push(task_id);
-                }
-            }
-        }
-        if let Some(children) = node.get("content").and_then(|value| value.as_array()) {
-            for child in children {
-                walk(child, found);
-            }
-        }
-    }
-
-    let mut found = Vec::new();
-    walk(doc, &mut found);
-    found
 }
 
 #[cfg(test)]

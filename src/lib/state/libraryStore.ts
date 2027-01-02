@@ -37,6 +37,8 @@ interface LibraryState {
   loadingMore: boolean;
   /** Unsaved editor state a crash left behind, waiting to be offered back. */
   pendingRecoveries: PendingRecovery[];
+  /** Nothing has been read yet. An empty list then says nothing, rather than
+   * that the library is empty. */
   loading: boolean;
   error: string | null;
   /** The query behind `notes`, remembered so anything that mutates a note can
@@ -77,11 +79,39 @@ interface LibraryState {
     searchView?: object,
   ): Promise<void>;
   previewNote(note: Note): void;
+  /** Bring one row up to date after an autosave. Queries again only where the
+   * edit could change which notes are listed, or the excerpts they show. */
+  applyEditorSave(note: Note, moved: EditorMoves): Promise<void>;
   appendNotes(): Promise<void>;
   /** Re-run the last query. Used after any write, so the list never shows a
    * stale title or snippet. */
   refreshCurrentView(): Promise<void>;
 }
+
+/** What an autosave changed beside the note's title and text. */
+export interface EditorMoves {
+  /** The tasks it mentions. */
+  taskLinks: boolean;
+  /** Its first image, drawing or table came or went (the `has:` filters). */
+  features: boolean;
+}
+
+/** As SQLite cuts it: the first 200 characters, counted in code points. */
+function excerpt(plainText: string): string {
+  return [...plainText.slice(0, 400)].slice(0, 200).join('');
+}
+
+/** Whether `other` is listed before `row`, as `build_note_query` orders a
+ * view without search text. Titles and creation dates never move here. */
+function listedBefore(other: NoteSummary, row: NoteSummary, sort: NoteQuery['sort']) {
+  if (other.pinned !== row.pinned) return other.pinned;
+  if (sort === 'manual' && other.order !== row.order) return other.order < row.order;
+  return other.updatedAt > row.updatedAt;
+}
+
+/** An edited note the last query did not list. Its next saves cannot bring it
+ * in either, so they do not ask again. */
+let unlisted: { query: NoteQuery; id: string; title: string } | null = null;
 
 const DEFAULT_QUERY: NoteQuery = { scope: 'live', sort: 'updated', limit: 200 };
 const DEFAULT_TASK_QUERY: TaskQuery = { scope: 'live', sort: 'due' };
@@ -153,7 +183,7 @@ export const useLibraryStore = create<LibraryState>()(
     totalNotes: 0,
     loadingMore: false,
     pendingRecoveries: [],
-    loading: false,
+    loading: true,
     error: null,
     lastQuery: DEFAULT_QUERY,
     tasks: [],
@@ -331,6 +361,59 @@ export const useLibraryStore = create<LibraryState>()(
       });
     },
 
+    async applyEditorSave(note, moved) {
+      const reads: Promise<void>[] = [];
+      if (moved.taskLinks) reads.push(get().refreshTaskLinks());
+      const { lastQuery: query, notes } = get();
+      const index = notes.findIndex((row) => row.id === note.id);
+      const old = notes[index];
+      const again =
+        // A query on its way was asked before this save.
+        pendingView !== null ||
+        !!query.text ||
+        !!query.textExpression ||
+        (moved.features && !!query.has?.length) ||
+        (query.sort === 'title' && !!old && old.title !== note.title) ||
+        (!old &&
+          !(
+            unlisted?.query === query &&
+            unlisted.id === note.id &&
+            unlisted.title === note.title
+          ));
+      if (again) {
+        reads.push(
+          get()
+            .refreshCurrentView()
+            .then(() => {
+              const now = get();
+              unlisted = now.notes.some((row) => row.id === note.id)
+                ? null
+                : { query: now.lastQuery, id: note.id, title: note.title };
+            }),
+        );
+      } else if (old) {
+        const row: NoteSummary = {
+          ...old,
+          title: note.title,
+          updatedAt: note.updatedAt,
+          snippet: excerpt(note.plainText),
+        };
+        set((state) => {
+          if (query.sort === 'title' || query.sort === 'created') {
+            state.notes[index] = row;
+            return;
+          }
+          // The list is loaded from the top without gaps, and an edit only
+          // moves a note up, so its new place is always among the loaded rows.
+          let place = index;
+          while (place > 0 && !listedBefore(notes[place - 1]!, row, query.sort)) place--;
+          state.notes.splice(index, 1);
+          state.notes.splice(place, 0, row);
+        });
+      }
+      await Promise.all(reads);
+    },
+
     async refreshNotes(query, preservePages = false, searchView) {
       const generation = ++noteQueryGeneration;
       const normalized = { ...query, offset: 0 };
@@ -350,6 +433,7 @@ export const useLibraryStore = create<LibraryState>()(
         if (generation !== noteQueryGeneration) return;
         if (searchView) linkSearchResult(searchView, normalized);
         set((state) => {
+          state.loading = false;
           state.loadingMore = false;
           state.notes = notes;
           state.totalNotes = totalNotes;

@@ -8,6 +8,7 @@ import type { WindowAdapter } from './WindowAdapter';
  */
 export const browserWindowAdapter: WindowAdapter = {
   windowMaterial: false,
+  launchedAt: async () => null,
 
   async setFullscreen(on) {
     try {

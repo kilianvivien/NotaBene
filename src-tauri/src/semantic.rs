@@ -363,9 +363,11 @@ fn read_all(
 }
 
 const IDLE: Duration = Duration::from_secs(30);
-/// Autosave stores a note every few seconds while it is written. A hosted
-/// model is not sent each of those versions: it waits for a pause, but not
-/// for ever.
+/// Autosave stores a note at least every five seconds while it is written, so
+/// a longer silence is a pause. Nothing is read for the index before one: the
+/// processor belongs to the typing. A hosted model waits longer, so that it is
+/// not sent each version. Neither waits for ever.
+const PAUSE: Duration = Duration::from_secs(6);
 const LONGEST_WAIT: Duration = Duration::from_secs(300);
 /// A network or a busy server may come back by itself. A missing key or a
 /// refused one does not, and is not tried again until something changes.
@@ -395,11 +397,13 @@ fn wait(events: &mpsc::Receiver<()>, engine: SearchModel, apple: &mut Indexer) -
         }
     }
     let changed = Instant::now();
-    while engine == SearchModel::Mistral
-        && !std::mem::take(&mut lock(&CONTROL).now)
-        && changed.elapsed() < LONGEST_WAIT
-    {
-        match events.recv_timeout(IDLE) {
+    let pause = if engine == SearchModel::Mistral {
+        IDLE
+    } else {
+        PAUSE
+    };
+    while !std::mem::take(&mut lock(&CONTROL).now) && changed.elapsed() < LONGEST_WAIT {
+        match events.recv_timeout(pause) {
             Ok(()) => (),
             Err(mpsc::RecvTimeoutError::Timeout) => break,
             Err(mpsc::RecvTimeoutError::Disconnected) => return false,

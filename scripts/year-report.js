@@ -21,6 +21,17 @@
     });
   }
 
+  for (const entry of entries.filter((e) => e.name === 'notabene-startup')) {
+    // One per launch. The total counts from the program's own start.
+    const total = entry.detail?.totalMs;
+    rows.push({
+      measurement: 'Launch, program start to lists read',
+      samples: total === undefined ? 0 : 1,
+      medianMs: total === undefined ? null : Number(total.toFixed(2)),
+      p95Ms: null,
+    });
+  }
+  row('startup', 'Launch, webview navigation to lists read');
   row('restore-paint', 'Webview navigation to restored editor');
   row('note-paint', 'Switch to 4,000 words', (d) => d?.noteId === 'year-1');
   row('note-images', 'Load 20 images', (d) => d?.images === 20);

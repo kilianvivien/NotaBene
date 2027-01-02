@@ -10,6 +10,8 @@
  */
 import { secrets } from '@/lib/adapters';
 import type { AppSettings } from '@/lib/adapters';
+import { useAppleFmStore } from '@/lib/state/appleFmStore';
+import { useSettingsStore } from '@/lib/state/settingsStore';
 import type { LocalModels } from './localModels';
 import type { ResolvedProvider } from './protocols';
 import {
@@ -205,6 +207,13 @@ export function resolveFeature(
 export async function loadProvider(
   availability: Extract<AiAvailability, { available: true }>,
 ): Promise<ResolvedProvider> {
+  let { baseUrl } = availability;
+  if (availability.definition.id === 'apple') {
+    // Apple's server starts on first use, never at launch, and may come up on
+    // another port than the one saved.
+    await useAppleFmStore.getState().ensureRunning();
+    baseUrl = baseUrlFor(availability.definition, useSettingsStore.getState().settings);
+  }
   const apiKey = availability.definition.requiresKey
     ? await secrets.get(secretKeyFor(availability.definition.id))
     : null;
@@ -215,7 +224,7 @@ export async function loadProvider(
 
   return {
     definition: availability.definition,
-    baseUrl: availability.baseUrl,
+    baseUrl,
     apiKey,
     model: availability.model,
   };

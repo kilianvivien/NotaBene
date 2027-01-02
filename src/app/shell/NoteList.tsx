@@ -28,6 +28,7 @@ function formatDate(iso: string, locale: string): string {
 export function NoteList() {
   const { t, i18n } = useTranslation();
   const notes = useLibraryStore((state) => state.notes);
+  const loading = useLibraryStore((state) => state.loading);
   const totalNotes = useLibraryStore((state) => state.totalNotes);
   const refreshNotes = useLibraryStore((state) => state.refreshNotes);
   const appendNotes = useLibraryStore((state) => state.appendNotes);
@@ -238,7 +239,7 @@ export function NoteList() {
 
       <SelectionBar />
 
-      {!hasNotes ? (
+      {!hasNotes && loading ? null : !hasNotes ? (
         <StateMessage
           state="empty"
           fill

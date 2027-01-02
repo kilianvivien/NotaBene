@@ -14,6 +14,9 @@ export interface WindowAdapter {
    * nothing behind the page, so every surface there stays opaque.
    */
   readonly windowMaterial: boolean;
+  /** When the program started, in milliseconds since the epoch, for the
+   * launch measurement. `null` where there is no program but a page. */
+  launchedAt(): Promise<number | null>;
   setFullscreen(on: boolean): Promise<void>;
   isFullscreen(): Promise<boolean>;
   /**

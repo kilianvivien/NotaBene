@@ -3,6 +3,7 @@
 pub mod batch;
 pub mod blocks;
 pub mod recovery;
+pub mod derived;
 pub mod steps;
 pub mod undo;
 use crate::{doc::NoteDoc, doc_text::flatten_doc, library::Note, present};

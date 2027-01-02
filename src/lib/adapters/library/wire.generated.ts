@@ -21,7 +21,15 @@ export type NoteEdit = { noteId: string, baseUpdatedAt: string, patch: NotePatch
 export type DocumentStep = { "kind": "text", path: Array<number>, from: number, to: number, insert: string, } | { "kind": "content", path: Array<number>, from: number, to: number, insert: unknown[], } | { "kind": "attrs", path: Array<number>, attrs: Record<string, unknown> | null, };
 export type EditorCheckpoint = { title: string | null, steps: Array<DocumentStep>, };
 export type EditorChange = { noteId: string, baseUpdatedAt: string, title: string | null, steps: Array<DocumentStep>, checkpoints?: Array<EditorCheckpoint>, };
-export type EditorReceipt = { updatedAt: string, from: number, to: number, insert: string, };
+export type EditorReceipt = { updatedAt: string, from: number, to: number, insert: string,
+/**
+ * The tasks this note mentions changed.
+ */
+taskLinks: boolean,
+/**
+ * The note gained or lost its first image, drawing or table.
+ */
+features: boolean, };
 export type UndoRequest = { noteId: string, baseUpdatedAt: string, redo: boolean,
 /**
  * Whole-run undo may consume only that run's own entry.
@@ -83,7 +91,7 @@ export type RunUndo = { "kind": "undone",
  * Only those the caller holds a revision of.
  */
 notes: Array<Note>, moved: Array<string>, trashed: Array<string>, restored: Restored, kept: Array<Kept>, } | { "kind": "refused", why: Refusal, notes: Array<string>, };
-export type LibraryChange = "notes" | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
+export type LibraryChange = "notes" | { "noteEdited": string } | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
 export type MeetingChange = { courseId: string | null, meetingId: string | null, status: string, meeting: CourseMeeting, };
 export type MeetingGroup = { target: string | null, create: Course | null, sessions: Array<MeetingChange>, };
 export type TimetableSummary = { added: number, updated: number, removed: number, coursesCreated: number, };

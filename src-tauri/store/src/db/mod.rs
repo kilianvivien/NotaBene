@@ -63,6 +63,9 @@ pub type DbResult<T> = Result<T, DbError>;
 #[serde(rename_all = "camelCase")]
 pub enum LibraryChange {
     Notes,
+    /// The editor saved the title or text of this note and nothing else. Its
+    /// receipt already tells the window, so this is for native listeners.
+    NoteEdited(String),
     Review,
     Tasks,
     TaskUpdated(String),

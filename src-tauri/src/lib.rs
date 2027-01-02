@@ -19,6 +19,7 @@ mod dictation;
 mod document_import;
 mod folder_import;
 mod grants;
+mod launch;
 #[cfg(test)]
 mod ipc_types;
 mod mcp;
@@ -152,9 +153,17 @@ pub fn run() {
                 use notabene_store::db::LibraryChange;
                 if matches!(
                     change,
-                    LibraryChange::Notes | LibraryChange::PdfIndex | LibraryChange::Library
+                    LibraryChange::Notes
+                        | LibraryChange::NoteEdited(_)
+                        | LibraryChange::PdfIndex
+                        | LibraryChange::Library
                 ) {
                     let _ = index.try_send(());
+                }
+                // The window made this save and has its receipt. Announcing it
+                // again would cost it a second update in the middle of typing.
+                if matches!(change, LibraryChange::NoteEdited(_)) {
+                    return;
                 }
                 let _ = events.emit_to("main", "library-change", change);
             });
@@ -210,6 +219,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             accessibility::reduce_transparency,
+            launch::launch_started_at,
             storage::storage_summary,
             storage::library_access_status,
             storage::library_relocate,

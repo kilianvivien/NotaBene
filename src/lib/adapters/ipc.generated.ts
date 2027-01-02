@@ -473,6 +473,7 @@ export interface Ipc {
   journal_pending: {args: void, result: Array<PendingRecovery>};
   journal_recover: {args: { offer: PendingRecovery }, result: Note | null};
   journal_write_steps: {args: { change: EditorChange }, result: boolean};
+  launch_started_at: {args: void, result: number | null};
   library_access_status: {args: void, result: LibraryAccessStatus};
   library_apply_note_batch: {args: { command: NoteBatch, runId?: string | null, editorId?: string | null }, result: {Ok: Note | null} | {Err: NoteBatchError}};
   library_apply_note_selection: {args: { command: NoteSelection }, result: SelectionPlan};

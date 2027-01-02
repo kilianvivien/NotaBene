@@ -21,10 +21,13 @@ interface AppleFmState {
   pending: boolean;
   error: string | null;
 
-  initialize(): Promise<void>;
   refresh(): Promise<void>;
   setEnabled(enabled: boolean): Promise<void>;
+  /** Start the server if it is not running. Nothing does this at launch: the
+   * first AI surface or call that needs the model asks. */
   ensureRunning(): Promise<void>;
+  /** The start itself. Call `ensureRunning`, which shares one. */
+  start(): Promise<void>;
 }
 
 function configuredPort(settings: AppSettings): number | undefined {
@@ -52,18 +55,14 @@ function appleConfig(settings: AppSettings, enabled: boolean, port?: number) {
   };
 }
 
+let starting: Promise<void> | null = null;
+
 export const useAppleFmStore = create<AppleFmState>()(
   immer((set, get) => ({
     preflight: null,
     status: STOPPED,
     pending: false,
     error: null,
-
-    async initialize() {
-      if (useSettingsStore.getState().settings.aiProviders.apple?.enabled === true) {
-        await get().ensureRunning();
-      }
-    },
 
     async refresh() {
       try {
@@ -105,8 +104,17 @@ export const useAppleFmStore = create<AppleFmState>()(
       await get().ensureRunning();
     },
 
-    async ensureRunning() {
-      if (get().pending) return;
+    ensureRunning() {
+      // Two callers on first use wait for one start. The second would
+      // otherwise call a server that is not listening yet.
+      return (starting ??= get()
+        .start()
+        .finally(() => {
+          starting = null;
+        }));
+    },
+
+    async start() {
       set((state) => {
         state.pending = true;
         state.error = null;
@@ -124,7 +132,8 @@ export const useAppleFmStore = create<AppleFmState>()(
         set((state) => {
           state.preflight = preflight;
         });
-        if (!preflight.installed || !preflight.osOk) throw new Error('apple_fm_not_installed');
+        if (!preflight.installed || !preflight.osOk)
+          throw new Error('apple_fm_not_installed');
         if (!preflight.licensed) throw new Error('apple_fm_not_licensed');
         if (preflight.model !== 'available') {
           throw new Error(`apple_fm_${preflight.model}`);

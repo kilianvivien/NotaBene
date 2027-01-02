@@ -136,6 +136,16 @@ The platform-independent `notabene-core` still builds for WASM.
   It coalesces native events and refreshes the same caches in memory. Guard
   lazy reads against late replies. Course, section and tag cascades can
   change an open note without changing its revision.
+- The editor's autosave does not go through `syncLibrary`. `save_steps`
+  reports `LibraryChange::NoteEdited`, for native listeners only, and its
+  receipt says what moved (`taskLinks`, `features`). `applyEditorSave` in
+  `libraryStore` then updates the one row, in the place a query would give it.
+  A new sort or filter needs a look there (`editorSave.test.ts`).
+- Launch opens the last note before the lists, because native reads are
+  answered in order. Put nothing in front of it in `App.tsx`. A dialog goes
+  through `onDemand`, which loads it at first use. Background work that can
+  wait calls `typingRests()` first. Measure with `pnpm bench:open-type`, which
+  does not stand for desktop timings.
 - AI dialogs ask their question with `ChoiceGroup` (cards that each say what
   they do) rather than segmented controls or dropdowns, and show the sources
   with `Sources`. Check & correct and Visualize are the reference.
