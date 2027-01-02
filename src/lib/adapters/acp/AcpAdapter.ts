@@ -1,8 +1,18 @@
-import type { AcpChat, AcpCheck, AcpEngine, AcpPick, AcpScope } from '@/lib/schema/acp';
+import type {
+  AcpChat,
+  AcpChatStorage,
+  AcpCheck,
+  AcpEngine,
+  AcpPick,
+  AcpSavedChat,
+  AcpScope,
+} from '@/lib/schema/acp';
 import type { AgentKept, AgentRunRecord } from '@/lib/schema';
 
 export interface AcpChatRequest {
   engine: string;
+  /** One kept on this Mac, to go on with. */
+  chat: string | null;
   /** The model and effort of the last chat with it. */
   picks: AcpPick[];
   /** Agents may only read: the student's global setting. */
@@ -51,5 +61,17 @@ export interface AcpAdapter {
   /** What one turn changed, for `library.undoRun`. */
   journal(chat: string, runId: string): Promise<AcpJournal>;
   undone(chat: string, runId: string, kept: AgentKept[]): Promise<void>;
+  /** End it. It stays on this Mac, and can be gone on with. */
   closeChat(chat: string): Promise<void>;
+
+  /** The chats of this library kept on this Mac, newest first. */
+  chats(): Promise<AcpSavedChat[]>;
+  /** One of them, to be read. Starts nothing. */
+  readChat(chat: string): Promise<AcpChat>;
+  /** For good, with the folder its engine worked in. */
+  deleteChat(chat: string): Promise<void>;
+  /** What the chats of every library take up. */
+  chatStorage(): Promise<AcpChatStorage>;
+  /** Delete them all, the open one too. */
+  clearChats(): Promise<void>;
 }

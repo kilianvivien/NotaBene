@@ -1,5 +1,6 @@
 //! What the agent is told with each message, beside the student's words.
 use notabene_core::agent::prompts;
+use notabene_core::note::undo::run::Kept;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -28,7 +29,7 @@ pub struct About {
 /// field for what was not needed.
 pub const SKILL: &str = "(The student picked this from NotaBene's list. Where it names a tool you do not have, do that step yourself and write the result with the tools you do have. Where it speaks of notNeeded or of the summary, say it in your answer.)";
 
-fn short(text: &str, most: usize) -> String {
+pub(super) fn short(text: &str, most: usize) -> String {
     let mut short: String = text.chars().take(most).collect();
     if short.len() < text.len() {
         short.push('…');
@@ -54,6 +55,30 @@ pub fn guide(language: &str, today: &str, standing: &str) -> String {
     let fields = json!({"language":language,"clock":clock,"standing":standing});
     let guide = prompts::prompt("chat", &fields).expect("a prompt that exists");
     guide.trim_end().into()
+}
+
+/// Said with the next message after the student undid a turn.
+pub fn undone(kept: &[Kept]) -> String {
+    let left: Vec<&str> = kept.iter().map(|kept| kept.name.as_str()).collect();
+    let left = if left.is_empty() {
+        String::new()
+    } else {
+        format!(" Left as they are: {}.", json!(left))
+    };
+    format!("The student undid what you changed in an earlier turn.{left} Read a note again before you change it, and do not make those changes again unless they ask.")
+}
+
+/// Said when a conversation goes on that had been left.
+pub fn back(today: &str) -> String {
+    format!("The student came back to this conversation. Today is {today}. Notes may have changed meanwhile: read one again before you change it. They are asked about each change again.")
+}
+
+/// For an engine that no longer has the conversation.
+pub fn recall(said: &str) -> String {
+    format!(
+        "You no longer have the earlier part of this conversation. It ended like this: {}",
+        json!(said)
+    )
 }
 
 /// What the chat may reach, in words and with the id to use.

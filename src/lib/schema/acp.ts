@@ -1,6 +1,6 @@
 /**
  * What Rust says about the student's own agents (plan §2.1). Not library data:
- * it crosses IPC and is never stored.
+ * it crosses IPC, and Rust alone keeps it, outside every backup and export.
  */
 import { z } from 'zod';
 import { AgentKeptSchema, type AgentScope } from './agent';
@@ -15,8 +15,8 @@ export const AcpEngineSchema = z.object({
   docs: z.string().url(),
   /** Even when told to ask, it reads files anywhere on the Mac unasked. */
   readsWithoutAsking: z.boolean(),
-  /** Conversations with it have been tried. Until then it cannot be chosen. */
-  chats: z.boolean(),
+  /** A conversation with it has been held, not only read about. */
+  tried: z.boolean(),
 });
 export type AcpEngine = z.infer<typeof AcpEngineSchema>;
 
@@ -44,6 +44,7 @@ export const ACP_ERRORS = [
   'ACP_UNRESPONSIVE',
   'ACP_SIGN_IN',
   'ACP_OPTION',
+  'ACP_UNREADABLE',
 ] as const;
 export type AcpErrorCode = (typeof ACP_ERRORS)[number];
 
@@ -116,7 +117,15 @@ const Body = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('notice'),
-    notice: z.enum(['stopped', 'limit', 'declined', 'failed', 'told']),
+    notice: z.enum([
+      'stopped',
+      'limit',
+      'declined',
+      'failed',
+      'told',
+      'forgotten',
+      'refused',
+    ]),
     detail: z.string(),
   }),
   z.object({
@@ -155,11 +164,30 @@ export const AcpChatSchema = z.object({
   engine: z.string().min(1),
   name: z.string().min(1),
   version: z.number().int(),
-  state: z.enum(['starting', 'signedOut', 'ready', 'working', 'ended']),
+  /** `saved`: read from this Mac, with no engine until something is said. */
+  state: z.enum(['starting', 'signedOut', 'ready', 'working', 'ended', 'saved']),
   error: z.string().nullable(),
+  /** It could not be written down, and is gone when the app quits. */
+  unsaved: z.boolean(),
   signIn: z.array(z.object({ id: z.string(), name: z.string() })),
   options: z.array(AcpOptionSchema),
   waiting: z.array(z.string()),
   lines: z.array(AcpLineSchema),
 });
 export type AcpChat = z.infer<typeof AcpChatSchema>;
+
+/** A chat kept on this Mac, for the list. */
+export const AcpSavedChatSchema = z.object({
+  id: z.string().min(1),
+  engine: z.string().min(1),
+  title: z.string(),
+  updatedAt: z.string(),
+});
+export type AcpSavedChat = z.infer<typeof AcpSavedChatSchema>;
+
+/** What the chats of every library take up on this Mac. */
+export const AcpChatStorageSchema = z.object({
+  count: z.number().int().nonnegative(),
+  bytes: z.number().nonnegative(),
+});
+export type AcpChatStorage = z.infer<typeof AcpChatStorageSchema>;

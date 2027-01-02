@@ -6,7 +6,7 @@
  * back shows it. The engine starts on a click or with the first message, never
  * because a panel was opened.
  */
-import { Brain, Cpu, ExternalLink, Info, Plus } from 'lucide-react';
+import { Brain, Cpu, ExternalLink, History, Info, Plus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GlassButton, GlassPopupButton } from '@/components/glass';
@@ -16,10 +16,12 @@ import {
   answerAcpCardCommand,
   chooseAcpOptionCommand,
   closeAcpChatCommand,
+  isAcpChatBusy,
   listAcpEnginesCommand,
   listenToAcpChat,
   openAcpChatCommand,
   openCards,
+  readAcpChatCommand,
   sendAcpMessageCommand,
   sendAcpSkillCommand,
   signInAcpCommand,
@@ -39,9 +41,11 @@ import { useAiStore } from '@/lib/state/aiStore';
 import { useEditorStore } from '@/lib/state/editorStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { useUiStore } from '@/lib/state/uiStore';
+import { cn } from '@/lib/utils/cn';
 import { SkillSetup, type SkillStart } from './AgentSkills';
 import { AgentStart } from './AgentStart';
 import { AiComposer, AiModeTabs, WaitingLine } from './AiPanelParts';
+import { OwnAgentChats } from './OwnAgentChats';
 import { OwnAgentLines } from './OwnAgentLines';
 import { useAgentScope } from './useAgentScope';
 
@@ -69,7 +73,10 @@ export default function OwnAgentPanel({
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [skill, setSkill] = useState<AgentSkillId | null>(null);
-  const [startingOver, setStartingOver] = useState(false);
+  /** The list of kept conversations is shown. */
+  const [listing, setListing] = useState(false);
+  /** Where to go once it is sure: a kept conversation, or `null` for a new one. */
+  const [leaving, setLeaving] = useState<{ to: string | null } | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
@@ -122,10 +129,10 @@ export default function OwnAgentPanel({
 
   /** The chat there is, or a new one. */
   async function ready(): Promise<AcpChat | null> {
-    if (chat) return chat;
+    if (chat && chat.state !== 'saved' && chat.state !== 'ended') return chat;
     setOpening(true);
     const opened = await attempt(
-      openAcpChatCommand(engine, i18n.language.startsWith('fr') ? 'fr' : 'en'),
+      openAcpChatCommand(engine, i18n.language.startsWith('fr') ? 'fr' : 'en', chat?.id),
     );
     setOpening(false);
     return opened.ok ? useAcpStore.getState().chat : null;
@@ -180,9 +187,16 @@ export default function OwnAgentPanel({
     );
   }
 
-  async function startOver() {
-    setStartingOver(false);
-    if (chat) await attempt(closeAcpChatCommand(chat.id));
+  /** To another conversation. The one there is stays on this Mac. */
+  async function leave(to: string | null, sure = false) {
+    if (isAcpChatBusy(chat) && to !== chat?.id && !sure) return setLeaving({ to });
+    setLeaving(null);
+    if (to) {
+      const read = await attempt(readAcpChatCommand(to));
+      if (!read.ok) return;
+      setAtEnd(true);
+    } else if (chat) await attempt(closeAcpChatCommand(chat.id));
+    setListing(false);
     setSkill(null);
     window.setTimeout(() => composerRef.current?.focus(), 0);
   }
@@ -192,7 +206,8 @@ export default function OwnAgentPanel({
     await useEditorStore.getState().openNote(id);
   }
 
-  const missing = !chat && found && found.presence !== 'installed';
+  const missing =
+    (!chat || chat.state === 'saved') && !!found && found.presence !== 'installed';
   const working = chat?.state === 'working';
   const starting = opening || chat?.state === 'starting';
   const blocked = missing || chat?.state === 'signedOut' || chat?.state === 'ended';
@@ -212,12 +227,25 @@ export default function OwnAgentPanel({
         <span className="min-w-0 flex-1 truncate text-right text-[11.5px] text-nb-text-3">
           {name}
         </span>
+        <button
+          type="button"
+          aria-label={t('ownAgent.chats.title')}
+          title={t('ownAgent.chats.title')}
+          aria-pressed={listing}
+          onClick={() => setListing(!listing)}
+          className={cn(
+            'grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2',
+            listing ? 'bg-[var(--nb-hover)] text-nb-text-2' : 'text-nb-text-3',
+          )}
+        >
+          <History size={13} aria-hidden />
+        </button>
         {chat && (
           <button
             type="button"
             aria-label={t('ownAgent.chat.new')}
             title={t('ownAgent.chat.new')}
-            onClick={() => (empty ? void startOver() : setStartingOver(true))}
+            onClick={() => void leave(null)}
             className="grid size-7 shrink-0 place-items-center rounded-full text-nb-text-3 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text-2"
           >
             <Plus size={13} aria-hidden />
@@ -225,14 +253,20 @@ export default function OwnAgentPanel({
         )}
       </div>
 
-      {startingOver && (
+      {leaving && (
         <section role="alert" className="nb-ask-answer nb-agent-attention px-3.5 py-3">
-          <p className="text-[12px] leading-snug">{t('ownAgent.chat.newWarning')}</p>
+          <p className="text-[12px] leading-snug">
+            {t('ownAgent.chat.leaveWarning', { name })}
+          </p>
           <div className="mt-2 flex gap-1.5">
-            <GlassButton size="sm" variant="accent" onClick={() => void startOver()}>
-              {t('ownAgent.chat.new')}
+            <GlassButton
+              size="sm"
+              variant="accent"
+              onClick={() => void leave(leaving.to, true)}
+            >
+              {t('ownAgent.chat.leave')}
             </GlassButton>
-            <GlassButton size="sm" onClick={() => setStartingOver(false)}>
+            <GlassButton size="sm" onClick={() => setLeaving(null)}>
               {t('ai.cancel')}
             </GlassButton>
           </div>
@@ -247,7 +281,16 @@ export default function OwnAgentPanel({
         }}
         className="-mx-0.5 min-h-0 flex-1 space-y-3 overflow-y-auto px-0.5 pb-0.5"
       >
-        {skill ? (
+        {listing ? (
+          <OwnAgentChats
+            engine={engine}
+            name={name}
+            current={chat?.id ?? null}
+            errorText={errorText}
+            onOpen={(id) => void leave(id)}
+            onBack={() => setListing(false)}
+          />
+        ) : skill ? (
           <SkillSetup
             key={skill}
             skill={skill}
@@ -293,7 +336,7 @@ export default function OwnAgentPanel({
             onOpenNote={(id) => void openNote(id)}
           />
         )}
-        {status && (
+        {status && !listing && (
           <div role="status" className="px-1">
             {waiting.length ? (
               <p className="text-[12px] font-medium text-nb-text-2">{status}</p>
@@ -312,7 +355,7 @@ export default function OwnAgentPanel({
         )}
       </div>
 
-      {waiting.length > 0 && !atEnd && (
+      {waiting.length > 0 && !atEnd && !listing && (
         <GlassButton
           size="sm"
           onClick={() =>
@@ -325,20 +368,26 @@ export default function OwnAgentPanel({
         </GlassButton>
       )}
 
-      {blocked ? (
+      {listing ? null : blocked ? (
         <NotReady
-          chat={chat}
+          chat={missing ? null : chat}
           found={found}
           errorText={errorText}
           onLook={() => void look()}
           onSignIn={(method) => void attempt(signInAcpCommand(chat!.id, method))}
-          onStartOver={() => (empty ? void startOver() : setStartingOver(true))}
+          onGoOn={empty ? undefined : () => void ready()}
+          onStartOver={() => void leave(null)}
         />
       ) : (
         <div>
           {chat?.error && (
             <p role="alert" className="mb-1.5 px-1 text-[11.5px] text-[var(--nb-danger)]">
               {errorText(chat.error)}
+            </p>
+          )}
+          {chat?.unsaved && (
+            <p role="status" className="mb-1.5 px-1 text-[11.5px] text-nb-text-2">
+              {t('ownAgent.chats.unsaved')}
             </p>
           )}
           <AiComposer
@@ -442,11 +491,16 @@ function Before({
         <li>{t('ownAgent.chat.beforeAccount', values)}</li>
         <li>{t('ownAgent.chat.beforeTools')}</li>
         <li>
-          {t(engine.readsWithoutAsking ? 'ownAgent.readsFreely' : 'ownAgent.asksToRead')}
+          {t(
+            engine.readsWithoutAsking ? 'ownAgent.readsFreely' : 'ownAgent.asksToRead',
+            values,
+          )}
         </li>
         <li>
           {t(readOnly ? 'ownAgent.chat.beforeReadOnly' : 'ownAgent.chat.beforeChanges')}
         </li>
+        <li>{t('ownAgent.chat.beforeKept', values)}</li>
+        {!engine.tried && <li>{t('ownAgent.untried', values)}</li>}
       </ul>
       <GlassButton size="sm" disabled={opening} onClick={onStart} className="mt-2.5">
         {t('ownAgent.chat.start', values)}
@@ -463,6 +517,7 @@ function NotReady({
   errorText,
   onLook,
   onSignIn,
+  onGoOn,
   onStartOver,
 }: {
   chat: AcpChat | null;
@@ -470,6 +525,8 @@ function NotReady({
   errorText(code: string): string;
   onLook(): void;
   onSignIn(method: string): void;
+  /** Start it again where the conversation was. */
+  onGoOn?(): void;
   onStartOver(): void;
 }) {
   const { t } = useTranslation();
@@ -524,9 +581,20 @@ function NotReady({
   } else {
     why = chat.error ? errorText(chat.error) : t('ownAgent.error.ACP_ENDED');
     actions = (
-      <GlassButton size="sm" variant="accent" onClick={onStartOver}>
-        {t('ownAgent.chat.new')}
-      </GlassButton>
+      <>
+        {onGoOn && (
+          <GlassButton size="sm" variant="accent" onClick={onGoOn}>
+            {t('ownAgent.chat.goOn')}
+          </GlassButton>
+        )}
+        <GlassButton
+          size="sm"
+          variant={onGoOn ? 'default' : 'accent'}
+          onClick={onStartOver}
+        >
+          {t('ownAgent.chat.new')}
+        </GlassButton>
+      </>
     );
   }
   return (

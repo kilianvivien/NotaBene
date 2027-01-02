@@ -41,26 +41,32 @@ pub struct Process {
     group: u32,
     groups: Groups,
     pub folder: PathBuf,
+    keep: bool,
 }
 
 impl Process {
-    /// Start `program`. `folder` must not exist yet: it is made for this
-    /// process, readable by this user only, and deleted with it.
+    /// Start `program` in `folder`, which only this user can read. With `keep`
+    /// it belongs to a chat and may be there already; without, it is made for
+    /// this process and deleted with it.
     pub fn start(
         engine: &Engine,
         program: &Path,
         places: &[PathBuf],
         folder: PathBuf,
+        keep: bool,
         groups: &Groups,
     ) -> Result<(Self, ChildStdin, ChildStdout), &'static str> {
         if let Some(parent) = folder.parent() {
             std::fs::create_dir_all(parent).map_err(|_| "ACP_STORAGE")?;
         }
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&folder)
-            .map_err(|_| "ACP_STORAGE")?;
+        let made = std::fs::DirBuilder::new().mode(0o700).create(&folder);
+        // A link in its place could lead anywhere.
+        let there = std::fs::symlink_metadata(&folder).is_ok_and(|found| found.is_dir());
+        if made.is_err() && !(keep && there) {
+            return Err("ACP_STORAGE");
+        }
         let started = Command::new(program)
+            .args(engine.args)
             .env_clear()
             .envs(discover::environment(engine, places))
             .current_dir(&folder)
@@ -71,7 +77,9 @@ impl Process {
             .stderr(Stdio::null())
             .spawn();
         let Ok(mut child) = started else {
-            let _ = std::fs::remove_dir_all(&folder);
+            if made.is_ok() {
+                let _ = std::fs::remove_dir_all(&folder);
+            }
             return Err("ACP_MISSING");
         };
         let group = child.id().expect("a process that was just started");
@@ -82,6 +90,7 @@ impl Process {
             group,
             groups: groups.clone(),
             folder,
+            keep,
         };
         Ok((
             process,
@@ -99,7 +108,9 @@ impl Drop for Process {
             end(self.group);
         }
         let _ = self.child.start_kill();
-        let _ = std::fs::remove_dir_all(&self.folder);
+        if !self.keep {
+            let _ = std::fs::remove_dir_all(&self.folder);
+        }
     }
 }
 
@@ -136,11 +147,31 @@ mod tests {
             &program,
             &["/usr/bin".into(), "/bin".into()],
             root.join("chats/one"),
+            false,
             groups,
         )
         .unwrap();
         let line = BufReader::new(output).lines().next_line().await.unwrap();
         (process, line.unwrap().parse().unwrap())
+    }
+
+    #[tokio::test]
+    async fn an_engine_is_started_with_its_own_arguments() {
+        let root = tempfile::tempdir().unwrap();
+        let program = root.path().join("agy");
+        std::fs::write(&program, "#!/bin/sh\necho \"$@\"\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (_process, _input, output) = Process::start(
+            engine("antigravity").unwrap(),
+            &program,
+            &["/usr/bin".into(), "/bin".into()],
+            root.path().join("chats/one"),
+            false,
+            &Groups::default(),
+        )
+        .unwrap();
+        let line = BufReader::new(output).lines().next_line().await.unwrap();
+        assert_eq!(line.unwrap(), "acp --process-per-session");
     }
 
     #[tokio::test]

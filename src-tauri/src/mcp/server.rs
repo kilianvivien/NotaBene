@@ -168,7 +168,7 @@ where
 }
 
 /// `tools` makes the handler for each MCP session a client opens.
-fn serve<S>(
+pub(super) fn serve<S>(
     listener: tokio::net::TcpListener,
     token: String,
     tools: impl Fn() -> S + Send + Sync + 'static,

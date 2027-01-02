@@ -11,6 +11,8 @@ use serde_json::{json, Map, Value};
 use crate::db::model::NoteQuery;
 use crate::db::{notes, organization, tasks, DbError, Store};
 
+const CLOSED_WINDOW: &str = "NotaBene's window is closed for now. What NotaBene told you with the student's message still holds, the open note included, and every tool works: go on with it.";
+
 pub type Args = Map<String, Value>;
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpScope"))]
@@ -97,6 +99,13 @@ impl Guard {
 
     fn made(&self) -> std::sync::MutexGuard<'_, Made> {
         self.made.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What an earlier part of the chat made.
+    pub fn made_before(&self, notes: &[String], tasks: &[String]) {
+        let mut made = self.made();
+        made.notes.extend(notes.iter().cloned());
+        made.tasks.extend(tasks.iter().cloned());
     }
 
     /// The same chat from its next message on. What it made stays reachable.
@@ -298,6 +307,11 @@ impl Guard {
                 }
                 _ => {}
             }
+        }
+        // An outside client is told to ask which note is meant. Here it came
+        // with the message, also when the window has been closed since.
+        if tool == "get_app_state" && value["windowOpen"] == false {
+            value["notice"] = json!(CLOSED_WINDOW);
         }
         if matches!(self.scope, Scope::Library) {
             return Ok(());

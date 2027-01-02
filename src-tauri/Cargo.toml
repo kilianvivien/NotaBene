@@ -40,7 +40,6 @@ tempfile = "3"
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 dirs = "6"
 rand = "0.9"
-toml_edit = "0.25"
 chrono = { version = "0.4", features = ["serde"] }
 
 notabene-store = { path = "store" }
@@ -62,6 +61,7 @@ tokio = { version = "1.54.1", features = [
     "rt",
     "fs",
     "io-util",
+    "io-std",
     "process",
 ] }
 tokio-util = { version = "0.7", features = ["codec"] }

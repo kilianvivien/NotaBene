@@ -5,6 +5,7 @@ pub mod bridge;
 pub(crate) mod native;
 pub mod server;
 pub mod setup;
+pub mod stdio;
 pub mod tools;
 
 use std::sync::Arc;
@@ -155,8 +156,20 @@ pub async fn mcp_editor_lease(
 }
 
 #[tauri::command]
-pub fn mcp_write_client_config(client: String, port: u16, token: String) -> Result<String, String> {
-    setup::write_client_config(&client, port, &token)
+pub fn mcp_connect_claude(
+    port: u16,
+    token: String,
+    refresh: bool,
+) -> Result<setup::ClaudeApps, String> {
+    let home = dirs::home_dir().ok_or("CLAUDE_NOT_FOUND")?;
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    Ok(setup::connect(&home, &program, port, &token, refresh)?)
+}
+
+#[tauri::command]
+pub fn mcp_disconnect_claude() -> Result<(), String> {
+    let home = dirs::home_dir().ok_or("CLAUDE_NOT_FOUND")?;
+    Ok(setup::disconnect(&home)?)
 }
 
 /// Internal agent reads use the server's store and helper cache, even when

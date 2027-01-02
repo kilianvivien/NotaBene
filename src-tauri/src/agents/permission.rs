@@ -97,7 +97,7 @@ pub enum Decision {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpCard"))]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Card {
     pub id: String,
@@ -298,6 +298,25 @@ impl Desk {
         (!open).then(|| state.journals.get(run_id).cloned().unwrap_or_default())
     }
 
+    /// What every turn changed so far, to be kept with the chat.
+    pub fn journals(&self) -> HashMap<String, RunJournal> {
+        self.state().journals.clone()
+    }
+
+    /// Go on from an earlier conversation: its turns can be undone, and what
+    /// it made can still be reached. `from` keeps the names of new cards apart
+    /// from those of old ones.
+    pub fn restore(&self, journals: HashMap<String, RunJournal>, from: u64) {
+        for journal in journals.values() {
+            let made = &journal.undo_journal;
+            self.guard()
+                .made_before(&made.created_note_ids, &made.created_task_ids);
+        }
+        let mut state = self.state();
+        state.journals = journals;
+        state.counter = from;
+    }
+
     pub fn forget(&self, run_id: &str) {
         self.state().journals.remove(run_id);
     }
@@ -320,9 +339,17 @@ impl Desk {
         Some((note.title, note.updated_at))
     }
 
-    /// The agent's turn is over. Cards it stopped waiting for stay open.
+    /// The agent's turn is over. Cards it stopped waiting for stay open, and
+    /// what comes of them has to be told to it. An engine may end its turn
+    /// while a call is still under way: Codex does when a program of its takes
+    /// long.
     pub fn end_turn(&self) {
         let mut state = self.state();
+        for (id, card) in &state.pending {
+            if !card.late.swap(true, Ordering::Relaxed) {
+                self.tell(Event::Late(id.clone()));
+            }
+        }
         state
             .calls
             .retain(|_, call| call.outcome.borrow().is_none());

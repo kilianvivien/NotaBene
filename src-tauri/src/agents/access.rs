@@ -2,6 +2,7 @@
 //! that exist only for that chat, whether or not outside clients may connect.
 //! It is the same server they reach, behind `Desk`, so there is one place
 //! where a chat's calls are checked and no second set of tools.
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use notabene_core::note::undo::run::RunJournal;
@@ -23,6 +24,12 @@ use crate::mcp::server::{start_private, ServerHandle};
 use crate::mcp::tools::{to_tool_result, NotaBeneMcpServer};
 
 const PREFIX: &str = "notabene_";
+
+/// Outside clients are told to call it first. In a chat each message says what
+/// is open, and an agent that asked anyway once refused to work because the
+/// window was closed.
+const APP_STATE: &str = "notabene_get_app_state";
+const APP_STATE_IN_A_CHAT: &str = "What else is on the student's screen: the task selected in the Tasks view, the notes they picked in the list, the active view. Only for a request about one of those. The open note and the passage selected in it come with each message, and need no call.";
 
 pub struct ChatAccess {
     /// What to call the server in the engine's session. Random, so that
@@ -95,6 +102,14 @@ impl ChatAccess {
         self.desk.journal(run_id)
     }
 
+    pub fn journals(&self) -> HashMap<String, RunJournal> {
+        self.desk.journals()
+    }
+
+    pub fn restore(&self, journals: HashMap<String, RunJournal>, from: u64) {
+        self.desk.restore(journals, from);
+    }
+
     /// A turn that was undone has nothing left to undo.
     pub fn forget(&self, run_id: &str) {
         self.desk.forget(run_id);
@@ -152,8 +167,9 @@ fn outcome(result: &CallToolResult) -> Outcome {
 impl ServerHandler for ChatServer {
     fn get_info(&self) -> ServerConfig {
         let mut info = self.inner.get_info();
-        let note =
-            " In this chat, the student sees each change and decides on it, and you may reach \
+        let note = " In this chat, NotaBene says with each message which note is open and what is \
+             selected in it, so there is no need to call notabene_get_app_state first. \
+             The student sees each change and decides on it, and you may reach \
              only the notes they chose. If a tool answers that they have not answered yet, end \
              your turn: NotaBene tells you what they decide.";
         info.instructions = Some(info.instructions.unwrap_or_default() + note);
@@ -174,6 +190,11 @@ impl ServerHandler for ChatServer {
             let name = tool.name.strip_prefix(PREFIX);
             name.is_some_and(|name| self.desk.offers(name))
         });
+        for tool in &mut listed.tools {
+            if tool.name == APP_STATE {
+                tool.description = Some(APP_STATE_IN_A_CHAT.into());
+            }
+        }
         Ok(listed)
     }
 

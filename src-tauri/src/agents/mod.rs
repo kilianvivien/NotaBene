@@ -9,6 +9,7 @@ mod access;
 mod check;
 mod context;
 mod discover;
+mod history;
 mod options;
 mod permission;
 mod preview;
@@ -18,18 +19,20 @@ mod scope;
 mod session;
 mod transcript;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use notabene_core::note::undo::run::{Kept, RunJournal};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use access::ChatAccess;
+use history::{Saved, Shelf};
 use permission::Rules;
 use session::{Chat, Ends, Opening};
 
 pub use check::AcpCheck;
 pub use context::About as AcpAbout;
+pub use history::{AcpChatStorage, AcpSavedChat};
 pub use options::Pick as AcpPick;
 pub use permission::Decision as AcpDecision;
 pub use registry::{AcpEngine, AcpPresence};
@@ -48,6 +51,8 @@ pub use {
 pub struct Agents {
     groups: process::Groups,
     checking: tokio::sync::Mutex<()>,
+    /// Chats are opened, ended and deleted one after the other.
+    turning: tokio::sync::Mutex<()>,
     chat: Mutex<Option<Arc<Chat>>>,
 }
 
@@ -58,11 +63,19 @@ impl Agents {
         chat.cloned().ok_or_else(|| "ACP_ENDED".into())
     }
 
-    /// Put `next` in the place of the chat there was, which ends.
-    fn replace(&self, next: Option<Arc<Chat>>) {
-        let mut chat = self.chat.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(before) = std::mem::replace(&mut *chat, next) {
-            before.close();
+    fn live(&self) -> Option<Arc<Chat>> {
+        let chat = self.chat.lock().unwrap_or_else(PoisonError::into_inner);
+        chat.clone()
+    }
+
+    /// End the chat there is. What was said stays on this Mac.
+    async fn end(&self) {
+        let chat = {
+            let mut chat = self.chat.lock().unwrap_or_else(PoisonError::into_inner);
+            chat.take()
+        };
+        if let Some(chat) = chat {
+            chat.leave().await;
         }
     }
 }
@@ -72,6 +85,9 @@ pub fn init(app: &AppHandle) {
 }
 
 pub fn shutdown(app: &AppHandle) {
+    if let Some(chat) = app.state::<Agents>().live() {
+        chat.save();
+    }
     app.state::<Agents>().groups.end_all();
 }
 
@@ -79,6 +95,23 @@ pub fn shutdown(app: &AppHandle) {
 /// find itself in.
 fn workspace() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("NotaBene Agent Chats"))
+}
+
+fn shelf(app: &AppHandle) -> Result<Shelf, String> {
+    let app_data = crate::db::data_dir(app).map_err(|_| "ACP_STORAGE")?;
+    let library = app.state::<crate::db::location::LibraryAccess>();
+    let workspace = workspace().ok_or("ACP_STORAGE")?;
+    Ok(Shelf::new(&app_data, library.directory(), workspace))
+}
+
+/// File work off the async threads.
+async fn on_shelf<T: Send + 'static>(
+    app: &AppHandle,
+    work: impl FnOnce(Shelf) -> Result<T, &'static str> + Send + 'static,
+) -> Result<T, String> {
+    let shelf = shelf(app)?;
+    let done = tauri::async_runtime::spawn_blocking(move || work(shelf)).await;
+    Ok(done.map_err(|error| error.to_string())??)
 }
 
 /// Which engines are installed. Looks at files only and starts nothing.
@@ -91,7 +124,8 @@ pub async fn acp_engines() -> Result<Vec<AcpEngine>, String> {
 
 fn start(
     engine: &'static registry::Engine,
-    what: &str,
+    folder: &Path,
+    keep: bool,
     groups: &process::Groups,
 ) -> Result<
     (
@@ -107,10 +141,7 @@ fn start(
         (AcpPresence::AdapterMissing, None) => return Err("ACP_ADAPTER_MISSING"),
         _ => return Err("ACP_MISSING"),
     };
-    let folder = workspace()
-        .ok_or("ACP_STORAGE")?
-        .join(format!("{what}-{:032x}", rand::random::<u128>()));
-    process::Process::start(engine, &program, &places, folder, groups)
+    process::Process::start(engine, &program, &places, folder.into(), keep, groups)
 }
 
 /// Start one engine, ask whether it is ready, and end it. Errors are `ACP_*`
@@ -119,7 +150,10 @@ fn start(
 pub async fn acp_check(agents: State<'_, Agents>, engine: String) -> Result<AcpCheck, String> {
     let _one_at_a_time = agents.checking.try_lock().map_err(|_| "ACP_BUSY")?;
     let engine = registry::engine(&engine).ok_or("ACP_MISSING")?;
-    let (process, input, output) = start(engine, "check", &agents.groups)?;
+    let folder = workspace()
+        .ok_or("ACP_STORAGE")?
+        .join(format!("check-{:032x}", rand::random::<u128>()));
+    let (process, input, output) = start(engine, &folder, false, &agents.groups)?;
     let result = check::check(engine, input, output, process.folder.clone()).await;
     drop(process);
     Ok(result?)
@@ -130,6 +164,8 @@ pub async fn acp_check(agents: State<'_, Agents>, engine: String) -> Result<AcpC
 #[serde(rename_all = "camelCase")]
 pub struct AcpChatRequest {
     engine: String,
+    /// One kept on this Mac, to go on with.
+    chat: Option<String>,
     /// The model and effort of the student's last chat with it.
     picks: Vec<AcpPick>,
     /// The student's global setting for agents, which wins over a chat's.
@@ -148,15 +184,24 @@ pub async fn acp_chat_open(
     agents: State<'_, Agents>,
     request: AcpChatRequest,
 ) -> Result<AcpChat, String> {
-    agents.replace(None);
+    let _in_turn = agents.turning.lock().await;
+    agents.end().await;
     let engine = registry::engine(&request.engine).ok_or("ACP_MISSING")?;
+    let saved = match request.chat {
+        Some(id) => on_shelf(&app, move |shelf| shelf.read(&id)).await?,
+        None => Saved::new(&history::new_id(), engine.id, ""),
+    };
+    if saved.engine != engine.id {
+        return Err("ACP_UNREADABLE".into());
+    }
+    let place = shelf(&app)?.place(&saved.id)?;
     let (bridge, reader) = crate::mcp::tool_parts(&app);
     let rules = Rules {
         read_only: request.read_only || reader.store.is_read_only(),
         // Those tools need a run id of their own before a chat may use them.
         may_spend: false,
     };
-    let (access, events) = ChatAccess::open(
+    let (mut access, events) = ChatAccess::open(
         (bridge, reader),
         engine.name,
         // Nothing, until a message says what.
@@ -166,7 +211,10 @@ pub async fn acp_chat_open(
     )
     .await
     .map_err(|_| "ACP_STORAGE")?;
-    let (process, input, output) = start(engine, "chat", &agents.groups)?;
+    if !saved.alias.is_empty() {
+        access.alias.clone_from(&saved.alias);
+    }
+    let (process, input, output) = start(engine, &place.folder, true, &agents.groups)?;
     let window = app.clone();
     let opening = Opening {
         engine,
@@ -174,6 +222,9 @@ pub async fn acp_chat_open(
         events,
         picks: request.picks,
         guide: context::guide(&request.language, &request.today, &request.standing),
+        place: Some(place),
+        saved,
+        back: context::back(&request.today),
         tell: Box::new(move |view| {
             let _ = window.emit_to("main", "acp-chat", view);
         }),
@@ -186,7 +237,7 @@ pub async fn acp_chat_open(
     };
     let chat = Chat::open(opening, ends);
     let view = chat.view();
-    agents.replace(Some(chat));
+    *agents.chat.lock().unwrap_or_else(PoisonError::into_inner) = Some(chat);
     Ok(view)
 }
 
@@ -243,30 +294,103 @@ pub fn acp_chat_choose(
     Ok(agents.chat(&chat)?.choose(pick)?)
 }
 
-/// What a turn changed, to be undone by `library_undo_run`.
+/// What a turn changed, to be undone by `library_undo_run`. Also of a chat
+/// whose engine does not run.
 #[tauri::command]
-pub fn acp_chat_journal(
+pub async fn acp_chat_journal(
+    app: AppHandle,
     agents: State<'_, Agents>,
     chat: String,
     run_id: String,
 ) -> Result<RunJournal, String> {
-    Ok(agents.chat(&chat)?.journal(&run_id)?)
+    if let Ok(chat) = agents.chat(&chat) {
+        return Ok(chat.journal(&run_id)?);
+    }
+    on_shelf(&app, move |shelf| {
+        let mut saved = shelf.read(&chat)?;
+        Ok(saved.journals.remove(&run_id).unwrap_or_default())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn acp_chat_undone(
+pub async fn acp_chat_undone(
+    app: AppHandle,
     agents: State<'_, Agents>,
     chat: String,
     run_id: String,
     kept: Vec<Kept>,
 ) -> Result<(), String> {
-    agents.chat(&chat)?.undone(&run_id, kept);
+    let _in_turn = agents.turning.lock().await;
+    if let Ok(chat) = agents.chat(&chat) {
+        let undone = move || chat.undone(&run_id, kept);
+        let done = tauri::async_runtime::spawn_blocking(undone).await;
+        return done.map_err(|error| error.to_string());
+    }
+    let view = on_shelf(&app, move |shelf| {
+        let mut saved = shelf.read(&chat)?;
+        saved.undone(&run_id, kept);
+        shelf.place(&chat)?.write(&saved)?;
+        saved.view()
+    })
+    .await?;
+    let _ = app.emit_to("main", "acp-chat", view);
     Ok(())
 }
 
+/// End it. It stays on this Mac, and can be gone on with.
 #[tauri::command]
-pub fn acp_chat_close(agents: State<'_, Agents>, chat: String) {
+pub async fn acp_chat_close(agents: State<'_, Agents>, chat: String) -> Result<(), String> {
+    let _in_turn = agents.turning.lock().await;
     if agents.chat(&chat).is_ok() {
-        agents.replace(None);
+        agents.end().await;
     }
+    Ok(())
+}
+
+/// The chats of this library that are kept on this Mac, newest first.
+#[tauri::command]
+pub async fn acp_chats(app: AppHandle) -> Result<Vec<AcpSavedChat>, String> {
+    on_shelf(&app, |shelf| Ok(shelf.list())).await
+}
+
+/// One of them, to be read. Starts nothing.
+#[tauri::command]
+pub async fn acp_chat_read(
+    app: AppHandle,
+    agents: State<'_, Agents>,
+    chat: String,
+) -> Result<AcpChat, String> {
+    if let Ok(chat) = agents.chat(&chat) {
+        return Ok(chat.view());
+    }
+    on_shelf(&app, move |shelf| shelf.read(&chat)?.view()).await
+}
+
+/// Delete a chat and the folder its engine worked in. For good.
+#[tauri::command]
+pub async fn acp_chat_delete(
+    app: AppHandle,
+    agents: State<'_, Agents>,
+    chat: String,
+) -> Result<(), String> {
+    let _in_turn = agents.turning.lock().await;
+    if agents.chat(&chat).is_ok() {
+        agents.end().await;
+    }
+    on_shelf(&app, move |shelf| shelf.place(&chat)?.delete()).await
+}
+
+/// What all chats take up, those of other libraries included.
+#[tauri::command]
+pub async fn acp_chats_storage(app: AppHandle) -> Result<AcpChatStorage, String> {
+    on_shelf(&app, |shelf| Ok(shelf.storage())).await
+}
+
+/// Delete them all, the one that is open too.
+#[tauri::command]
+pub async fn acp_chats_clear(app: AppHandle, agents: State<'_, Agents>) -> Result<(), String> {
+    let _in_turn = agents.turning.lock().await;
+    agents.end().await;
+    on_shelf(&app, |shelf| shelf.clear()).await
 }

@@ -826,11 +826,18 @@ microphone checks and battery spike) worth knowing before touching it:
 Your-own-agent notes (2.1, plan §2.1 second track, **experimental**) worth
 knowing before touching it:
 
-- The student's own Mistral Vibe or Codex, spoken to over ACP from
+- The student's own Mistral Vibe, Codex or Antigravity, spoken to over ACP from
   `src-tauri/src/agents/`. `settings.agentEngine` says who works in Agent mode
   (`notabene` by default), and `AgentPanel` loads `OwnAgentPanel` only for
-  another engine. Neither agent ever steps in for the other. Codex can be
-  tested but not chosen until `chats` is true in `registry.rs`.
+  another engine. Neither agent ever steps in for the other.
+- Claude Code has no engine here because of Anthropic's terms (owner). It
+  reaches the library over external MCP, with the Claude app. `mcp/setup.rs`
+  writes both entries and removes them. The Claude app skips servers given by
+  address, so `mcp/stdio.rs` is the program it starts: the NotaBene binary with
+  `--mcp-stdio`, which passes messages to the open NotaBene and opens nothing.
+- An engine with `tried: false` (Antigravity) is built from its documentation
+  and the interface says so. Set it to true only after a conversation with the
+  program itself, and teach `is_ours` how it names our tools.
 - Every message carries its scope (`useAgentScope`, shared by both panels). A
   chat starts with an empty one, so a message without a scope reaches nothing.
 - Model and effort are the engine's own options, found by category
@@ -848,7 +855,7 @@ knowing before touching it:
   `discover.rs`), a 0700 folder outside the library, its own process group,
   killed on drop and on quit. Its error output is discarded, because it can
   quote a note.
-- Both engines open in a permissive mode. Set `ask_mode` from `registry.rs`
+- Every engine opens in a permissive mode. Set `ask_mode` from `registry.rs`
   and refuse an engine that lacks it. Codex still reads any file unasked
   (`reads_without_asking`), and the interface must say so.
 - A chat reaches the library through `access.rs`: the external server's own
@@ -857,28 +864,47 @@ knowing before touching it:
   it, and a new id argument needs a look at `scope.rs`; tests fail until both.
 - `session.rs` owns the connection in one task and hears everything in order.
   Rust keeps the chat, and the window merges `acp-chat` updates by version
-  (`acpStore.ts`), so a turn goes on while the window is closed. Nothing is
-  written to disk yet.
+  (`acpStore.ts`), so a turn goes on while the window is closed.
+- Chats are kept by `history.rs`: one file each in `agent-chats/` in app data,
+  by library folder, never in `LibrarySchema`, a backup or an export. No token
+  is in them. The file name comes from the window, so it goes through `is_id`.
+- A kept chat is a view with `state: 'saved'` and no engine. Sending starts one
+  with `session/resume`, then `session/load`, then a new session that is given
+  the end of the conversation (`Notice::Forgotten`). Vibe finds a session only
+  from the same working folder and the tools under the same alias, so both stay
+  with the chat. The port, the token and *Allow for this chat* never do.
+- `Chat::leave` ends a chat and gives up its file. Go through `Agents::end`
+  before reading, resuming or deleting, or two writers meet.
 - Each turn has a run id. `Desk` journals every change under the turn that
   asked for it, also when its card is answered later, and holds one write at a
   time so the journal is exact. A write that goes through the window carries
   the id in `client.runId`. The study tools do not yet, so they stay off.
 - A call counts as ours only by the fields the engine's program writes
   (`is_ours` in `transcript.rs`), never by a title. Ours are answered *once* and
-  decided on our card. The engine's own tools get a card each time, without
+  decided on our card. Codex may ask in a question that stands alone, with
+  `rawInput.serverName`. A question with several *allow once* answers is
+  declined, never answered with the first. The engine's own tools get a card each time, without
   *Allow for this chat*.
 - An engine that leaves the asking mode, or does not stop within ten seconds,
   is ended. What it changed can still be undone.
 - What the agent is told is in `context.rs` and the `chat` prompt of
   `core/src/agent/prompts.rs`. The open note is named only if the chat may
   reach it.
+- `get_app_state` has its own description and notice in a chat (`access.rs`,
+  `scope.rs`). The external server's told a real model that no window was open.
+- A turn may end with a card still open: Codex's models write programs, and a
+  slow one ends the turn. `Desk::end_turn` marks such cards late, so that the
+  agent is told. A no to an engine's own tool may end its turn
+  (`Notice::Refused`).
 - A card (`preview.rs`) is built from the call that will run, and a call that
   cannot succeed is refused before asking. Past `Patience` the agent is told to
   end its turn, the card stays, and a late answer still runs the call
   (`Event::Settled { late: true }`). Never raise `Patience` past what the engine
   was measured to wait.
 - `cargo test --lib real_vibe -- --ignored --nocapture` drives the installed
-  Vibe against it with a scripted model and no account.
+  Vibe against it with a scripted model and no account, and `real_codex` the
+  installed Codex. `paid_codex` is one real turn on the developer's account: it
+  needs `NB_PAID_CODEX=<model>,low`, and the owner's OK.
 - Errors are `ACP_*` codes, in `schema/acp.ts` and both locales.
 - `cargo test --lib real_engines -- --ignored --nocapture` starts the installed
   engines on the developer's account, without a prompt.

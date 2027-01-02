@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use notabene_core::doc::NoteDoc;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::scope::{note_ids, Args};
@@ -15,7 +15,7 @@ use crate::mcp::native::{exports, note_writes, read_note, Study, Write};
 const LARGEST_COMPARISON: usize = 4_000_000;
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpNamed"))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Named {
     pub id: String,
     pub title: String,
@@ -23,7 +23,7 @@ pub struct Named {
 
 /// Blocks that give way to others, as Markdown, from block `at` of the note.
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpHunk"))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Hunk {
     pub at: usize,
     pub before: Vec<String>,
@@ -31,7 +31,7 @@ pub struct Hunk {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpPreview"))]
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     /// Every note the call names, with its title now.

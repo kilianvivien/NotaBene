@@ -1,6 +1,12 @@
 import { listen } from '@tauri-apps/api/event';
 import { AgentRunRecordSchema } from '@/lib/schema';
-import { AcpChatSchema, AcpCheckSchema, AcpEngineSchema } from '@/lib/schema/acp';
+import {
+  AcpChatSchema,
+  AcpChatStorageSchema,
+  AcpCheckSchema,
+  AcpEngineSchema,
+  AcpSavedChatSchema,
+} from '@/lib/schema/acp';
 import { invoke } from '../ipc';
 import type { AcpAdapter } from './AcpAdapter';
 
@@ -26,6 +32,11 @@ export const tauriAcpAdapter: AcpAdapter = {
     JournalSchema.parse(await invoke('acp_chat_journal', { chat, runId })),
   undone: (chat, runId, kept) => invoke('acp_chat_undone', { chat, runId, kept }),
   closeChat: (chat) => invoke('acp_chat_close', { chat }),
+  chats: async () => AcpSavedChatSchema.array().parse(await invoke('acp_chats')),
+  readChat: async (chat) => AcpChatSchema.parse(await invoke('acp_chat_read', { chat })),
+  deleteChat: (chat) => invoke('acp_chat_delete', { chat }),
+  chatStorage: async () => AcpChatStorageSchema.parse(await invoke('acp_chats_storage')),
+  clearChats: () => invoke('acp_chats_clear'),
 };
 
 async function unsupported(): Promise<never> {
@@ -47,4 +58,9 @@ export const unavailableAcpAdapter: AcpAdapter = {
   journal: unsupported,
   undone: unsupported,
   closeChat: unsupported,
+  chats: async () => [],
+  readChat: unsupported,
+  deleteChat: unsupported,
+  chatStorage: async () => ({ count: 0, bytes: 0 }),
+  clearChats: unsupported,
 };

@@ -19,6 +19,7 @@ export async function fakeOwnAgent(page: Page) {
 
     let hear: (chat: unknown) => void = () => undefined;
     let chat: Record<string, unknown> | null = null;
+    let kept: Record<string, unknown> | null = null;
     let lines: { id: number; runId: string; body: Record<string, unknown> }[] = [];
     let turns = 0;
     const tell = (changed: Record<string, unknown>, from = 0) => {
@@ -33,18 +34,19 @@ export async function fakeOwnAgent(page: Page) {
     Object.assign(acp, {
       engines: async () =>
         [
-          ['vibe', 'Mistral Vibe', 'Mistral AI', true],
-          ['codex', 'Codex', 'OpenAI', false],
-        ].map(([id, name, maker, chats]) => ({
+          ['vibe', 'Mistral Vibe', 'Mistral AI', false],
+          ['codex', 'Codex', 'OpenAI', true],
+          ['antigravity', 'Antigravity', 'Google', false],
+        ].map(([id, name, maker, readsWithoutAsking]) => ({
           id,
           name,
           maker,
-          chats,
           presence: 'installed',
           program: `/opt/${id as string}`,
           install: `install ${id as string}`,
           docs: 'https://example.test',
-          readsWithoutAsking: !chats,
+          readsWithoutAsking,
+          tried: id !== 'antigravity',
         })),
       chat: async () => structuredClone(chat),
       onChat: async (handler: typeof hear) => {
@@ -57,10 +59,11 @@ export async function fakeOwnAgent(page: Page) {
         chat = {
           id: `chat-${log.opened}`,
           engine,
-          name: 'Mistral Vibe',
+          name: engine === 'codex' ? 'Codex' : 'Mistral Vibe',
           version: 1,
           state: 'ready',
           error: null,
+          unsaved: false,
           signIn: [],
           options: [
             option('model', 'medium', [
@@ -131,7 +134,24 @@ export async function fakeOwnAgent(page: Page) {
       },
       closeChat: async () => {
         log.closed += 1;
+        if (chat && lines.length) kept = { ...chat, state: 'saved', lines };
         chat = null;
+      },
+      chats: async () =>
+        kept
+          ? [
+              {
+                id: kept.id,
+                engine: kept.engine,
+                title: 'Make the title clearer',
+                updatedAt: new Date().toISOString(),
+              },
+            ]
+          : [],
+      readChat: async () => structuredClone({ ...kept, version: 0 }),
+      chatStorage: async () => ({ count: kept ? 1 : 0, bytes: kept ? 48_000 : 0 }),
+      clearChats: async () => {
+        kept = chat = null;
       },
     });
   });

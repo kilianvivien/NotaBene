@@ -3,7 +3,7 @@
 //! hears everything in order. The window only sends words in and gets lines
 //! back, so a turn goes on while it is closed.
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -11,10 +11,11 @@ use std::time::Duration;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     AuthMethod, AuthenticateRequest, CancelNotification, ContentBlock, HttpHeader,
-    InitializeRequest, McpServer, McpServerHttp, NewSessionRequest, PermissionOption,
-    PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, SelectedPermissionOutcome, SessionId, SessionNotification,
-    SetSessionConfigOptionRequest, SetSessionModeRequest, StopReason, TextContent,
+    InitializeRequest, LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest,
+    PermissionOption, PermissionOptionKind, PromptRequest, RequestPermissionOutcome,
+    RequestPermissionRequest, RequestPermissionResponse, ResumeSessionRequest,
+    SelectedPermissionOutcome, SessionId, SessionNotification, SetSessionConfigOptionRequest,
+    SetSessionModeRequest, StopReason, TextContent,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Agent, Client};
@@ -23,12 +24,13 @@ use notabene_core::note::undo::run::{Kept, RunJournal};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use super::access::ChatAccess;
 use super::check::{can_ask, transport, SIGNED_OUT, START};
 use super::context::{self, About};
+use super::history::{self, Place, Saved};
 use super::options::{self, Pick, Setting};
 use super::permission::{Decision, Event, Outcome};
 use super::process::Process;
@@ -47,6 +49,12 @@ const PACE: Duration = Duration::from_millis(60);
 const CHOOSE: Duration = Duration::from_secs(30);
 const MOST_WAITING: usize = 20;
 const LONGEST_MESSAGE: usize = 100_000;
+/// How often a turn under way is written down. One that ends is at once.
+const SAVE: Duration = Duration::from_secs(1);
+/// What an engine that forgot the conversation is given of it.
+const LONGEST_RECALL: usize = 4_000;
+/// How long a chat that is left may take to finish a change under way.
+const LEAVE: Duration = Duration::from_secs(10);
 /// What the agent is told of a change it had stopped waiting for.
 const LONGEST_NEWS: usize = 4_000;
 
@@ -59,6 +67,8 @@ pub enum State {
     Ready,
     Working,
     Ended,
+    /// Read from this Mac. No engine runs until the student says something.
+    Saved,
 }
 
 /// A way to sign in that the engine carries out itself.
@@ -83,6 +93,8 @@ pub struct View {
     pub state: State,
     /// Why it ended, or why signing in did not work. An `ACP_*` code.
     pub error: Option<String>,
+    /// It could not be written down, and ends with the app.
+    pub unsaved: bool,
     pub sign_in: Vec<SignIn>,
     /// The model and the effort, once the engine has said what it offers.
     pub options: Vec<Setting>,
@@ -113,6 +125,12 @@ struct Shared {
     guide: Option<String>,
     /// The state changed, though no line did.
     touched: bool,
+    /// The engine's name for the conversation.
+    session: Option<String>,
+    updated_at: String,
+    /// Something is not written down yet.
+    stale: bool,
+    unsaved: bool,
 }
 
 enum Command {
@@ -132,6 +150,12 @@ pub struct Opening {
     pub access: ChatAccess,
     pub events: mpsc::UnboundedReceiver<Event>,
     pub guide: String,
+    /// Where it is kept, when it is.
+    pub place: Option<Place>,
+    /// New, or one that goes on.
+    pub saved: Saved,
+    /// For one that goes on: what the agent should know of the time between.
+    pub back: String,
     /// What the student chose the last time, where the engine still offers it.
     pub picks: Vec<Pick>,
     pub tell: Tell,
@@ -145,6 +169,11 @@ pub struct Chat {
     commands: mpsc::UnboundedSender<Command>,
     shared: Mutex<Shared>,
     tell: Tell,
+    guide: String,
+    /// Empty once the chat is somebody else's to write. One writer at a time.
+    place: Mutex<Option<Place>>,
+    /// Whether its task has nothing left to do.
+    over: watch::Sender<bool>,
 }
 
 /// The engine's two streams, its folder, and what keeps it alive.
@@ -165,10 +194,20 @@ impl Chat {
             guide,
             picks,
             tell,
+            place,
+            saved,
+            back,
         } = opening;
-        let transcript = Transcript::new(engine.id, &access.alias, &access.token);
+        let mut transcript = Transcript::new(engine.id, &access.alias, &access.token);
+        let goes_on = !saved.lines.is_empty();
+        transcript.restore(saved.lines);
+        access.restore(saved.journals, transcript.next());
+        let mut aside = saved.aside;
+        if goes_on {
+            aside.push(back);
+        }
         let chat = Arc::new(Self {
-            id: format!("chat-{:016x}", rand::random::<u64>()),
+            id: saved.id,
             engine,
             access,
             picks,
@@ -182,11 +221,19 @@ impl Chat {
                 waiting: VecDeque::new(),
                 transcript,
                 turn: None,
-                aside: Vec::new(),
-                guide: Some(guide),
+                aside,
+                // The engine still has it, unless it turns out not to.
+                guide: (!goes_on).then(|| guide.clone()),
                 touched: false,
+                session: saved.session,
+                updated_at: saved.updated_at,
+                stale: false,
+                unsaved: false,
             }),
             tell,
+            guide,
+            place: Mutex::new(place),
+            over: watch::Sender::new(false),
         });
         tokio::spawn(live(chat.clone(), ends, heard, events));
         chat
@@ -208,6 +255,7 @@ impl Chat {
             version: shared.version,
             state: shared.state,
             error: shared.error.map(String::from),
+            unsaved: shared.unsaved,
             sign_in: shared.sign_in.clone(),
             options: shared.options.clone(),
             waiting: waiting.collect(),
@@ -233,10 +281,75 @@ impl Chat {
             let mut shared = self.shared();
             shared.touched = false;
             shared.version += 1;
+            shared.stale = true;
             let lines = shared.transcript.take_changed();
+            if !lines.is_empty() {
+                shared.updated_at = crate::commands::now();
+            }
             self.show(&shared, lines)
         };
         (self.tell)(view);
+    }
+
+    // ---- Keeping it ----
+
+    /// Write the chat down as it is now. One in which nothing was said leaves
+    /// nothing behind.
+    pub fn save(&self) {
+        let place = self.place.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(place) = place.as_ref() else {
+            // Nowhere to write it, which is no reason to go on trying.
+            self.shared().stale = false;
+            return;
+        };
+        let saved = {
+            let mut shared = self.shared();
+            shared.stale = false;
+            if shared.transcript.is_empty() {
+                return;
+            }
+            let lines = shared.transcript.lines();
+            // What came of a late card is news the agent has not heard yet.
+            let news = shared.waiting.iter().filter_map(|message| match message {
+                Message::News(news) => Some(news.clone()),
+                Message::Student(..) => None,
+            });
+            let aside = shared.aside.iter().cloned().chain(news).collect();
+            Saved {
+                title: history::title(&lines),
+                updated_at: shared.updated_at.clone(),
+                session: shared.session.clone(),
+                working: shared.turn.is_some(),
+                aside,
+                journals: self.access.journals(),
+                lines,
+                ..Saved::new(&self.id, self.engine.id, &self.access.alias)
+            }
+        };
+        let unsaved = place.write(&saved).is_err();
+        let mut shared = self.shared();
+        if shared.unsaved != unsaved {
+            shared.unsaved = unsaved;
+            shared.touched = true;
+        }
+    }
+
+    /// End it, and wait until what is on disk is all there will be. From then
+    /// on the file is free for whoever goes on with the chat or deletes it.
+    pub async fn leave(self: &Arc<Self>) {
+        self.close();
+        let mut over = self.over.subscribe();
+        let _ = tokio::time::timeout(LEAVE, over.wait_for(|over| *over)).await;
+        let chat = self.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            chat.save();
+            let mut place = chat.place.lock().unwrap_or_else(PoisonError::into_inner);
+            let place = place.take();
+            if chat.shared().transcript.is_empty() {
+                let _ = place.map(|place| place.delete());
+            }
+        })
+        .await;
     }
 
     fn become_(&self, state: State, error: Option<&'static str>) {
@@ -333,15 +446,7 @@ impl Chat {
         self.access.forget(run_id);
         {
             let mut shared = self.shared();
-            let left: Vec<&str> = kept.iter().map(|kept| kept.name.as_str()).collect();
-            let left = if left.is_empty() {
-                String::new()
-            } else {
-                format!(" Left as they are: {}.", serde_json::json!(left))
-            };
-            shared.aside.push(format!(
-                "The student undid what you changed in an earlier turn.{left} Read a note again before you change it, and do not make those changes again unless they ask."
-            ));
+            shared.aside.push(context::undone(&kept));
             shared.transcript.add(
                 None,
                 Body::Undone {
@@ -351,6 +456,7 @@ impl Chat {
             );
         }
         self.flush();
+        self.save();
     }
 
     // ---- What the task does ----
@@ -532,7 +638,17 @@ enum Work {
     Ended(Result<StopReason, agent_client_protocol::Error>),
 }
 
+/// How the engine is asked for its session.
+struct Session {
+    folder: PathBuf,
+    server: McpServer,
+    /// The one to go on with.
+    earlier: Option<String>,
+}
+
 struct Started {
+    /// The session is a new one, whatever was said before.
+    forgot: bool,
     sign_in: Vec<SignIn>,
     /// `None` when the student has to sign in first.
     session: Option<SessionId>,
@@ -600,6 +716,10 @@ async fn live(
         }
         chat.flush();
         if chat.access.idle() && events.is_empty() {
+            let saving = chat.clone();
+            let _ = tokio::task::spawn_blocking(move || saving.save()).await;
+            chat.flush();
+            chat.over.send_replace(true);
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -623,7 +743,11 @@ async fn drive(
     );
     let open = |method: Option<String>| -> BoxFuture<'static, Work> {
         let limit = if method.is_some() { SIGN_IN } else { START };
-        let session = NewSessionRequest::new(folder.clone()).mcp_servers(vec![server.clone()]);
+        let session = Session {
+            folder: folder.clone(),
+            server: server.clone(),
+            earlier: chat.shared().session.clone(),
+        };
         let picks = chat.picks.clone();
         let work = start(agent.clone(), chat.engine.ask_mode, session, method, picks);
         Box::pin(async move {
@@ -636,7 +760,10 @@ async fn drive(
     let mut signing_in = false;
     let mut picks: VecDeque<Pick> = VecDeque::new();
     let mut asks: HashMap<String, Ask> = HashMap::new();
-    let mut asked = 0u64;
+    let mut asked = chat.shared().transcript.next();
+    // The student said no to the engine's own tool in this turn.
+    let mut refused = false;
+    let mut save_at: Option<Instant> = None;
     let stopping = Arc::new(AtomicBool::new(false));
     let mut patience: Option<Instant> = None;
     let mut tick = tokio::time::interval(PACE);
@@ -663,6 +790,7 @@ async fn drive(
         if let (None, Some(id)) = (&work, &session) {
             if let Some((_, before, words)) = chat.next_turn() {
                 stopping.store(false, Ordering::Relaxed);
+                refused = false;
                 let turn = turn(
                     chat.clone(),
                     agent.clone(),
@@ -674,8 +802,12 @@ async fn drive(
                 work = Some(Box::pin(async move { Work::Ended(turn.await) }));
             }
         }
+        if save_at.is_none() && chat.shared().stale {
+            let working = chat.shared().turn.is_some();
+            save_at = Some(Instant::now() + if working { SAVE } else { Duration::ZERO });
+        }
         let next_ask = asks.values().map(|ask| ask.until).min();
-        let wake = [patience, next_ask].into_iter().flatten().min();
+        let wake = [patience, next_ask, save_at].into_iter().flatten().min();
         tokio::select! {
             biased;
             command = commands.recv() => match command {
@@ -695,6 +827,7 @@ async fn drive(
                 }
                 Some(Command::Answer(id, yes)) => {
                     if let Some(ask) = asks.remove(&id) {
+                        refused |= !yes;
                         reply(chat, ask, Some(yes));
                     }
                 }
@@ -714,6 +847,13 @@ async fn drive(
                 let now = Instant::now();
                 if patience.is_some_and(|until| until <= now) {
                     return Some("ACP_UNRESPONSIVE");
+                }
+                if save_at.is_some_and(|at| at <= now) {
+                    save_at = None;
+                    // Asked for once: what comes after this asks again.
+                    chat.shared().stale = false;
+                    let chat = chat.clone();
+                    tokio::task::spawn_blocking(move || chat.save());
                 }
                 let late: Vec<String> = asks
                     .iter()
@@ -745,6 +885,9 @@ async fn drive(
                     let turn = shared.turn.clone().filter(|_| patience.is_none());
                     let answer = match turn {
                         None => RequestPermissionOutcome::Cancelled,
+                        // A question with several answers, which a yes would
+                        // answer with the first. Antigravity asks that way.
+                        Some(_) if several(&options) => pick(&options, false),
                         // NotaBene's own cards decide on those.
                         Some(_) if shared.transcript.asks_for_ours(&raw) => pick(&options, true),
                         Some(turn) => {
@@ -775,6 +918,14 @@ async fn drive(
                         };
                         shared.options = started.options;
                         shared.touched = true;
+                        if let Some(id) = &started.session {
+                            shared.session = Some(id.to_string());
+                        }
+                        if started.forgot && !shared.transcript.is_empty() {
+                            let said = shared.transcript.recalled(LONGEST_RECALL);
+                            shared.guide = Some(format!("{}\n\n{}", chat.guide, context::recall(&said)));
+                            shared.transcript.notice(None, Notice::Forgotten, "");
+                        }
                         session = started.session;
                         signing_in = false;
                     }
@@ -815,6 +966,10 @@ async fn drive(
                         let signed_out = matches!(&result, Err(error) if i32::from(error.code) == SIGNED_OUT);
                         chat.end_turn(match result {
                             Ok(StopReason::EndTurn) => None,
+                            // Codex takes a no as the end of its turn.
+                            Ok(StopReason::Cancelled) if refused && !stopping.load(Ordering::Relaxed) => {
+                                Some((Notice::Refused, String::new()))
+                            }
                             Ok(StopReason::Cancelled) => Some((Notice::Stopped, String::new())),
                             Ok(StopReason::Refusal) => Some((Notice::Declined, String::new())),
                             Ok(_) => Some((Notice::Limit, String::new())),
@@ -822,6 +977,8 @@ async fn drive(
                         });
                         if signed_out {
                             session = None;
+                            // It may not have heard what came with the message.
+                            chat.shared().guide = Some(chat.guide.clone());
                             chat.become_(State::SignedOut, None);
                         }
                     }
@@ -843,6 +1000,11 @@ fn pick(options: &[PermissionOption], yes: bool) -> RequestPermissionOutcome {
     option.map_or(RequestPermissionOutcome::Cancelled, |option| {
         RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option.option_id.clone()))
     })
+}
+
+fn several(options: &[PermissionOption]) -> bool {
+    let yes = |option: &&PermissionOption| option.kind == PermissionOptionKind::AllowOnce;
+    options.iter().filter(yes).count() > 1
 }
 
 /// `None` when nobody answered.
@@ -899,7 +1061,7 @@ async fn choose(
 async fn start(
     agent: ConnectionTo<Agent>,
     mode: &'static str,
-    session: NewSessionRequest,
+    session: Session,
     method: Option<String>,
     picks: Vec<Pick>,
 ) -> Result<Started, &'static str> {
@@ -922,9 +1084,11 @@ async fn start(
             return Err("ACP_NO_HTTP_MCP");
         }
         for way in &hello.auth_methods {
-            // One that wants a key or a terminal is not for this panel.
+            // One that wants a key, a terminal or a project in Google Cloud
+            // (Antigravity's `agent-platform`) is not for this panel.
             if let AuthMethod::Agent(way) = way {
-                if !way.id.to_string().to_lowercase().contains("key") {
+                let id = way.id.to_string().to_lowercase();
+                if !id.contains("key") && id != "agent-platform" {
                     sign_in.push(SignIn {
                         id: way.id.to_string(),
                         name: way.name.clone(),
@@ -933,22 +1097,44 @@ async fn start(
             }
         }
     }
-    let opened = match agent.send_request(session).block_task().await {
-        Ok(opened) => opened,
-        Err(error) if i32::from(error.code) == SIGNED_OUT => {
-            return Ok(Started {
-                sign_in,
-                session: None,
-                options: Vec::new(),
-            })
-        }
-        Err(error) => return Err(crashed(error)),
+    let signed_out = |sign_in| Started {
+        forgot: false,
+        sign_in,
+        session: None,
+        options: Vec::new(),
     };
-    let listed = serde_json::to_value(&opened).unwrap_or_default();
+    let Session {
+        folder,
+        server,
+        earlier,
+    } = session;
+    let mut found = None;
+    if let Some(id) = &earlier {
+        match again(&agent, id, &folder, &server).await {
+            Ok(listed) => found = Some((SessionId::new(id.as_str()), listed)),
+            Err(error) if i32::from(error.code) == SIGNED_OUT => return Ok(signed_out(sign_in)),
+            Err(_) if agent.is_incoming_closed() => return Err("ACP_CRASHED"),
+            // It no longer has it, or cannot go back to one.
+            Err(_) => {}
+        }
+    }
+    let forgot = found.is_none();
+    let (id, listed) = if let Some(found) = found {
+        found
+    } else {
+        let new = NewSessionRequest::new(folder).mcp_servers(vec![server]);
+        match agent.send_request(new).block_task().await {
+            Ok(opened) => {
+                let listed = serde_json::to_value(&opened).unwrap_or_default();
+                (opened.session_id, listed)
+            }
+            Err(error) if i32::from(error.code) == SIGNED_OUT => return Ok(signed_out(sign_in)),
+            Err(error) => return Err(crashed(error)),
+        }
+    };
     if !can_ask(&listed, mode) {
         return Err("ACP_CANNOT_ASK");
     }
-    let id = opened.session_id;
     let mut options = options::read(&listed["configOptions"]);
     for pick in picks {
         if let Some(option) = options::wanted(&options, &pick) {
@@ -973,10 +1159,32 @@ async fn start(
         agent.send_request(set).block_task().await.map_err(cannot)?;
     }
     Ok(Started {
+        forgot,
         sign_in,
         session: Some(id),
         options,
     })
+}
+
+/// Go on with a session the engine has kept. `resume` says nothing of what
+/// was said before. `load` says it all again, before its answer and outside a
+/// turn, where nothing is listened to. An engine without either answers with
+/// an error, as one that has lost the session does.
+async fn again(
+    agent: &ConnectionTo<Agent>,
+    id: &str,
+    folder: &Path,
+    server: &McpServer,
+) -> Result<Value, agent_client_protocol::Error> {
+    let resume = ResumeSessionRequest::new(id.to_owned(), folder).mcp_servers(vec![server.clone()]);
+    match agent.send_request(resume).block_task().await {
+        Ok(opened) => return Ok(serde_json::to_value(&opened).unwrap_or_default()),
+        Err(error) if i32::from(error.code) == SIGNED_OUT => return Err(error),
+        Err(_) => {}
+    }
+    let load = LoadSessionRequest::new(id.to_owned(), folder).mcp_servers(vec![server.clone()]);
+    let opened = agent.send_request(load).block_task().await?;
+    Ok(serde_json::to_value(&opened).unwrap_or_default())
 }
 
 async fn turn(

@@ -52,7 +52,7 @@ beforeEach(() => {
     activeRequests: 0,
     activities: [],
     error: null,
-    setupResult: null,
+    claude: null,
   });
   vi.restoreAllMocks();
 });

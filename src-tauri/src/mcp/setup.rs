@@ -1,31 +1,28 @@
-//! One-click client setup.
+//! Adding NotaBene to Claude Code and the Claude app, and taking it out again.
 //!
-//! Writing the config for the user is the difference between "agent access" being
-//! a feature and being a support ticket. We only ever add or replace NotaBene's
-//! own entry, and we never read the rest of the file for anything but preserving
-//! it — a student's other MCP servers are none of our business.
-
+//! Every other agent is reached from inside NotaBene (`crate::agents`). Only
+//! NotaBene's own entry is added, replaced or removed: the rest of the file is
+//! read for nothing but keeping it.
 use std::fs;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::Path;
 
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-/// What a client's config file looks like.
-///
-/// The five JSON clients agree on almost nothing beyond "it is JSON": Claude
-/// nests under `mcpServers` and calls the address `url`, Antigravity nests
-/// under `mcpServers` but insists on `serverUrl` and rejects `url` outright,
-/// and OpenCode nests under `mcp` and wants an explicit `type: "remote"`.
-/// Encoding the differences as data rather than as branches is what keeps
-/// `write_client_config` one function, and what makes adding the sixth client a
-/// row rather than an edit.
-struct JsonShape {
-    /// Top-level key holding the map of servers.
-    container: &'static str,
-    entry: fn(u16, &str) -> Value,
+use super::stdio::{FLAG, TOKEN};
+
+const NAME: &str = "notabene";
+
+/// Which of the two has NotaBene in its settings.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct ClaudeApps {
+    pub code: bool,
+    pub desktop: bool,
 }
 
-fn claude_entry(port: u16, token: &str) -> Value {
+fn code_entry(port: u16, token: &str) -> Value {
     json!({
         "type": "http",
         "url": format!("http://127.0.0.1:{port}/mcp"),
@@ -33,318 +30,180 @@ fn claude_entry(port: u16, token: &str) -> Value {
     })
 }
 
-/// Antigravity documents `url` and `httpUrl` as unsupported legacy fields; the
-/// address goes in `serverUrl` or the server is simply not found.
-fn antigravity_entry(port: u16, token: &str) -> Value {
+/// The Claude app skips a server that has an address, and wants a program to
+/// start: NotaBene itself, which then only passes messages on (`stdio.rs`).
+/// Seen in version 20.12914.
+fn desktop_entry(program: &Path, port: u16, token: &str) -> Value {
     json!({
-        "serverUrl": format!("http://127.0.0.1:{port}/mcp"),
-        "headers": { "Authorization": format!("Bearer {token}") }
+        "command": program,
+        "args": [FLAG, port.to_string()],
+        "env": { TOKEN: token }
     })
 }
 
-/// `oauth: false` matters: OpenCode attempts an OAuth handshake against a
-/// remote server by default, and NotaBene's is a bearer-token server that would
-/// fail that handshake before ever reading the header it was given.
-fn opencode_entry(port: u16, token: &str) -> Value {
-    json!({
-        "type": "remote",
-        "url": format!("http://127.0.0.1:{port}/mcp"),
-        "enabled": true,
-        "oauth": false,
-        "headers": { "Authorization": format!("Bearer {token}") }
+/// `refresh` only corrects entries that are there: one that the student took
+/// out by hand does not come back at the next launch.
+pub fn connect(
+    home: &Path,
+    program: &Path,
+    port: u16,
+    token: &str,
+    refresh: bool,
+) -> Result<ClaudeApps, &'static str> {
+    let (code, desktop) = files(home);
+    let has_code = code.exists() || home.join(".claude").is_dir();
+    let has_desktop = desktop.parent().is_some_and(Path::is_dir);
+    if !refresh && !has_code && !has_desktop {
+        return Err("CLAUDE_NOT_FOUND");
+    }
+    Ok(ClaudeApps {
+        code: has_code && put(&code, code_entry(port, token), refresh)?,
+        desktop: has_desktop && put(&desktop, desktop_entry(program, port, token), refresh)?,
     })
 }
 
-fn json_client(client: &str) -> Result<(PathBuf, JsonShape), String> {
-    let home = dirs::home_dir().ok_or("could not locate the home directory")?;
-    let shape = |container, entry: fn(u16, &str) -> Value| JsonShape { container, entry };
-
-    match client {
-        // Claude Code reads `~/.claude.json`.
-        "claude-code" => Ok((home.join(".claude.json"), shape("mcpServers", claude_entry))),
-        "claude-desktop" => Ok((
-            home.join("Library")
-                .join("Application Support")
-                .join("Claude")
-                .join("claude_desktop_config.json"),
-            shape("mcpServers", claude_entry),
-        )),
-        "antigravity" => Ok((
-            home.join(".gemini")
-                .join("antigravity")
-                .join("mcp_config.json"),
-            shape("mcpServers", antigravity_entry),
-        )),
-        "opencode" => Ok((
-            home.join(".config").join("opencode").join("opencode.json"),
-            shape("mcp", opencode_entry),
-        )),
-        other => Err(format!("unknown MCP client: {other}")),
-    }
+/// Tries both before it reports a failure.
+pub fn disconnect(home: &Path) -> Result<(), &'static str> {
+    let (code, desktop) = files(home);
+    take_out(&code).and(take_out(&desktop))
 }
 
-/// Codex, which is the only client here that is not JSON.
-///
-/// `toml_edit` rather than `toml`: `~/.codex/config.toml` is a file people hand-
-/// edit and comment, and a round trip through a plain serialiser would silently
-/// reformat the whole thing and drop every comment in it. `http_headers` rather
-/// than `bearer_token_env_var` because the latter names an environment variable
-/// this app has no way to set in the shell the user will run Codex from.
-fn write_codex_config(port: u16, token: &str) -> Result<String, String> {
-    let path = dirs::home_dir()
-        .ok_or("could not locate the home directory")?
-        .join(".codex")
-        .join("config.toml");
+fn files(home: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    (
+        home.join(".claude.json"),
+        home.join("Library/Application Support/Claude/claude_desktop_config.json"),
+    )
+}
 
-    let mut document = match fs::read_to_string(&path) {
-        Ok(text) if !text.trim().is_empty() => {
-            text.parse::<toml_edit::DocumentMut>().map_err(|err| {
-                format!(
-                    "{} is not valid TOML ({err}); fix or move it first",
-                    path.display()
-                )
-            })?
-        }
-        _ => toml_edit::DocumentMut::new(),
+fn read(path: &Path) -> Result<Map<String, Value>, &'static str> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Map::new()),
+        Err(_) => return Err("CLAUDE_CONFIG_UNREADABLE"),
     };
-
-    let mut headers = toml_edit::InlineTable::new();
-    headers.insert("Authorization", format!("Bearer {token}").into());
-
-    let mut entry = toml_edit::Table::new();
-    entry.insert(
-        "url",
-        toml_edit::value(format!("http://127.0.0.1:{port}/mcp")),
-    );
-    entry.insert("http_headers", toml_edit::value(headers));
-
-    let servers = document
-        .entry("mcp_servers")
-        .or_insert(toml_edit::Item::Table({
-            let mut table = toml_edit::Table::new();
-            // Implicit so the file reads as `[mcp_servers.notabene]` and not as
-            // an empty `[mcp_servers]` header above it.
-            table.set_implicit(true);
-            table
-        }))
-        .as_table_mut()
-        .ok_or("mcp_servers is not a TOML table")?;
-    servers.insert("notabene", toml_edit::Item::Table(entry));
-
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+    if text.trim().is_empty() {
+        return Ok(Map::new());
     }
-    write_private_atomic(&path, &document.to_string())?;
-    Ok(path.display().to_string())
+    serde_json::from_str(&text).map_err(|_| "CLAUDE_CONFIG_UNREADABLE")
 }
 
-/// Mistral Vibe keeps its servers as an array of tables (`[[mcp_servers]]`)
-/// keyed by a `name` field, not as a map, so replacing our entry means finding
-/// the element named `notabene` rather than inserting a key. `toml_edit` for
-/// the same reason as Codex: the file is hand-edited and commented. The bearer
-/// goes in the static auth block's `headers` rather than `api_key_env`, which
-/// names an environment variable this app cannot set in the user's shell.
-fn upsert_vibe_entry(existing: &str, port: u16, token: &str) -> Result<String, String> {
-    let mut document = if existing.trim().is_empty() {
-        toml_edit::DocumentMut::new()
-    } else {
-        existing
-            .parse::<toml_edit::DocumentMut>()
-            .map_err(|err| format!("not valid TOML ({err}); fix or move it first"))?
-    };
-
-    let mut headers = toml_edit::InlineTable::new();
-    headers.insert("Authorization", format!("Bearer {token}").into());
-    let mut auth = toml_edit::Table::new();
-    auth.insert("type", toml_edit::value("static"));
-    auth.insert("headers", toml_edit::value(headers));
-
-    let mut entry = toml_edit::Table::new();
-    entry.insert("name", toml_edit::value("notabene"));
-    entry.insert("transport", toml_edit::value("streamable-http"));
-    entry.insert(
-        "url",
-        toml_edit::value(format!("http://127.0.0.1:{port}/mcp")),
-    );
-    entry.insert("auth", toml_edit::Item::Table(auth));
-
-    let servers = document
-        .entry("mcp_servers")
-        .or_insert(toml_edit::Item::ArrayOfTables(
-            toml_edit::ArrayOfTables::new(),
-        ))
-        .as_array_of_tables_mut()
-        .ok_or("mcp_servers is not an array of tables ([[mcp_servers]])")?;
-    let existing_index = servers
-        .iter()
-        .position(|table| table.get("name").and_then(|name| name.as_str()) == Some("notabene"));
-    match existing_index {
-        Some(index) => {
-            *servers
-                .get_mut(index)
-                .ok_or("mcp_servers entry disappeared")? = entry;
-        }
-        None => servers.push(entry),
-    }
-    Ok(document.to_string())
-}
-
-fn write_vibe_config(port: u16, token: &str) -> Result<String, String> {
-    let path = dirs::home_dir()
-        .ok_or("could not locate the home directory")?
-        .join(".vibe")
-        .join("config.toml");
-    let existing = fs::read_to_string(&path).unwrap_or_default();
-    let contents = upsert_vibe_entry(&existing, port, token)
-        .map_err(|err| format!("{}: {err}", path.display()))?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-    }
-    write_private_atomic(&path, &contents)?;
-    Ok(path.display().to_string())
-}
-
-fn write_private_atomic(path: &std::path::Path, contents: &str) -> Result<(), String> {
-    let temporary = path.with_extension("notabene-tmp");
-    fs::write(&temporary, contents).map_err(|err| err.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))
-            .map_err(|err| err.to_string())?;
-    }
-    fs::rename(&temporary, path).map_err(|err| err.to_string())
-}
-
-/// Add or replace the `notabene` entry in the client's config, returning the
-/// path written. For `custom`, nothing is written and the JSON snippet is
-/// returned for the user to paste.
-pub fn write_client_config(client: &str, port: u16, token: &str) -> Result<String, String> {
-    if token.trim().len() < 16 {
-        return Err("refusing to write a weak pairing token".into());
-    }
-    if client == "custom" {
-        return serde_json::to_string_pretty(&json!({
-            "mcpServers": { "notabene": claude_entry(port, token) }
-        }))
-        .map_err(|err| err.to_string());
-    }
-    if client == "codex" {
-        return write_codex_config(port, token);
-    }
-    if client == "vibe" {
-        return write_vibe_config(port, token);
-    }
-
-    let (path, shape) = json_client(client)?;
-    let mut root: Value = match fs::read_to_string(&path) {
-        Ok(text) if !text.trim().is_empty() => serde_json::from_str(&text).map_err(|err| {
-            format!(
-                "{} is not valid JSON ({err}); fix or move it first",
-                path.display()
-            )
-        })?,
-        // A missing file is fine — a malformed one is not, and is handled above.
-        _ => Value::Object(Map::new()),
-    };
-
-    let object = root
+/// Whether our entry is there afterwards.
+fn put(path: &Path, entry: Value, refresh: bool) -> Result<bool, &'static str> {
+    let mut root = read(path)?;
+    let servers = root
+        .entry("mcpServers")
+        .or_insert_with(|| json!({}))
         .as_object_mut()
-        .ok_or_else(|| format!("{} is not a JSON object", path.display()))?;
-    let servers = object
-        .entry(shape.container)
-        .or_insert_with(|| Value::Object(Map::new()))
-        .as_object_mut()
-        .ok_or_else(|| format!("{} is not a JSON object", shape.container))?;
-    servers.insert("notabene".into(), (shape.entry)(port, token));
-
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        .ok_or("CLAUDE_CONFIG_UNREADABLE")?;
+    match servers.get(NAME) {
+        Some(there) if *there == entry => return Ok(true),
+        None if refresh => return Ok(false),
+        _ => {}
     }
-    write_private_atomic(
-        &path,
-        &serde_json::to_string_pretty(&root).map_err(|err| err.to_string())?,
-    )?;
+    servers.insert(NAME.into(), entry);
+    write(path, &root)?;
+    Ok(true)
+}
 
-    Ok(path.display().to_string())
+fn take_out(path: &Path) -> Result<(), &'static str> {
+    let mut root = read(path)?;
+    let servers = root.get_mut("mcpServers").and_then(Value::as_object_mut);
+    if servers.and_then(|servers| servers.remove(NAME)).is_none() {
+        return Ok(());
+    }
+    write(path, &root)
+}
+
+fn write(path: &Path, root: &Map<String, Value>) -> Result<(), &'static str> {
+    let replace = || -> std::io::Result<()> {
+        // A settings file kept elsewhere stays there, behind its link.
+        let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        // Only the student may read the new file: it holds the token.
+        let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new("/")))?;
+        serde_json::to_writer_pretty(&mut file, root)?;
+        file.persist(path)?;
+        Ok(())
+    };
+    replace().map_err(|_| "CLAUDE_CONFIG_UNWRITABLE")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{antigravity_entry, opencode_entry, upsert_vibe_entry, write_client_config};
+    use super::*;
 
-    const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+    const SECRET: &str = "0123456789abcdef0123456789abcdef";
+    const PROGRAM: &str = "/Applications/NotaBene.app/Contents/MacOS/notabene";
 
-    /// Antigravity documents `url` and `httpUrl` as legacy and unsupported, so
-    /// getting this field name wrong produces a config the IDE accepts and then
-    /// never connects with.
-    #[test]
-    fn antigravity_addresses_the_server_with_server_url_only() {
-        let entry = antigravity_entry(22600, TOKEN);
-        assert_eq!(entry["serverUrl"], "http://127.0.0.1:22600/mcp");
-        assert!(entry.get("url").is_none());
-        assert!(entry.get("httpUrl").is_none());
-        assert_eq!(entry["headers"]["Authorization"], format!("Bearer {TOKEN}"));
+    fn add(home: &Path, port: u16, refresh: bool) -> Result<ClaudeApps, &'static str> {
+        connect(home, Path::new(PROGRAM), port, SECRET, refresh)
     }
 
-    /// OpenCode tries OAuth against a remote server unless told not to, which
-    /// fails before the bearer header is ever read.
-    #[test]
-    fn opencode_declares_a_remote_server_and_opts_out_of_oauth() {
-        let entry = opencode_entry(22600, TOKEN);
-        assert_eq!(entry["type"], "remote");
-        assert_eq!(entry["enabled"], true);
-        assert_eq!(entry["oauth"], false);
-        assert_eq!(entry["headers"]["Authorization"], format!("Bearer {TOKEN}"));
+    fn json_of(path: &Path) -> Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
     }
 
     #[test]
-    fn vibe_entry_is_added_beside_other_servers_and_replaced_in_place() {
-        let existing = "# my servers\n[[mcp_servers]]\nname = \"fetch\"\ntransport = \"stdio\"\ncommand = \"uvx\"\n";
-        let first = upsert_vibe_entry(existing, 22600, TOKEN).expect("first write");
-        assert!(first.contains("# my servers"));
-        let second = upsert_vibe_entry(&first, 22601, TOKEN).expect("second write");
-        let value: toml_edit::DocumentMut = second.parse().expect("valid toml");
-        let servers = value["mcp_servers"].as_array_of_tables().expect("array");
-        assert_eq!(servers.len(), 2);
-        assert_eq!(servers.get(0).unwrap()["name"].as_str(), Some("fetch"));
-        let ours = servers.get(1).unwrap();
-        assert_eq!(ours["name"].as_str(), Some("notabene"));
-        assert_eq!(ours["transport"].as_str(), Some("streamable-http"));
-        assert_eq!(ours["url"].as_str(), Some("http://127.0.0.1:22601/mcp"));
-        assert_eq!(ours["auth"]["type"].as_str(), Some("static"));
-        assert_eq!(
-            ours["auth"]["headers"]["Authorization"].as_str(),
-            Some(format!("Bearer {TOKEN}").as_str())
-        );
-    }
+    fn both_apps_are_connected_and_left_as_they_were() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let (code, desktop) = files(home.path());
+        fs::create_dir_all(desktop.parent().unwrap()).unwrap();
+        let before = json!({"theme":"dark","mcpServers":{"other":{"command":"uvx"}}});
+        fs::write(&code, before.to_string()).unwrap();
 
-    #[test]
-    fn vibe_refuses_a_servers_table_it_would_have_to_rewrite() {
-        assert!(upsert_vibe_entry("[mcp_servers.x]\nurl = \"a\"\n", 22600, TOKEN).is_err());
-    }
-
-    #[test]
-    fn unknown_clients_are_refused_rather_than_written_somewhere() {
-        assert!(write_client_config("cursor", 22600, TOKEN).is_err());
-    }
-
-    #[test]
-    fn custom_snippet_contains_http_endpoint_and_bearer_header() {
-        let snippet = write_client_config("custom", 22600, "0123456789abcdef0123456789abcdef")
-            .expect("custom config");
-        let value: serde_json::Value = serde_json::from_str(&snippet).expect("valid json");
-        let entry = &value["mcpServers"]["notabene"];
+        let both = ClaudeApps {
+            code: true,
+            desktop: true,
+        };
+        assert_eq!(add(home.path(), 22600, false).unwrap(), both);
+        let entry = &json_of(&code)["mcpServers"]["notabene"];
         assert_eq!(entry["type"], "http");
         assert_eq!(entry["url"], "http://127.0.0.1:22600/mcp");
         assert_eq!(
             entry["headers"]["Authorization"],
-            "Bearer 0123456789abcdef0123456789abcdef"
+            format!("Bearer {SECRET}")
         );
+        let entry = &json_of(&desktop)["mcpServers"]["notabene"];
+        assert_eq!(entry["command"], PROGRAM);
+        assert_eq!(entry["args"], json!(["--mcp-stdio", "22600"]));
+        assert!(entry.get("url").is_none(), "the app would skip it");
+        let mode = fs::metadata(&code).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        // Another port at the next launch.
+        assert_eq!(add(home.path(), 22601, true).unwrap(), both);
+        let url = &json_of(&code)["mcpServers"]["notabene"]["url"];
+        assert_eq!(url, "http://127.0.0.1:22601/mcp");
+
+        disconnect(home.path()).unwrap();
+        assert_eq!(json_of(&code), before);
+        assert_eq!(json_of(&desktop), json!({"mcpServers":{}}));
+        // What was taken out stays out.
+        assert_eq!(
+            add(home.path(), 22600, true).unwrap(),
+            ClaudeApps::default()
+        );
+        assert_eq!(json_of(&code), before);
     }
 
     #[test]
-    fn weak_tokens_are_never_written() {
-        assert!(write_client_config("custom", 22600, "too-short").is_err());
+    fn nothing_is_written_for_an_app_that_is_not_there() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(add(home.path(), 22600, false), Err("CLAUDE_NOT_FOUND"));
+        fs::create_dir(home.path().join(".claude")).unwrap();
+        let apps = add(home.path(), 22600, false).unwrap();
+        assert!(apps.code && !apps.desktop);
+        assert!(!home.path().join("Library").exists());
+    }
+
+    #[test]
+    fn a_file_it_cannot_read_is_left_alone() {
+        let home = tempfile::tempdir().unwrap();
+        let (code, _) = files(home.path());
+        fs::write(&code, "{ not json").unwrap();
+        let unreadable = Err("CLAUDE_CONFIG_UNREADABLE");
+        assert_eq!(add(home.path(), 22600, false), unreadable);
+        assert_eq!(disconnect(home.path()), Err("CLAUDE_CONFIG_UNREADABLE"));
+        assert_eq!(fs::read_to_string(&code).unwrap(), "{ not json");
     }
 }

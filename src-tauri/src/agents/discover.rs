@@ -93,7 +93,7 @@ pub fn list() -> Vec<AcpEngine> {
                 install: engine.install,
                 docs: engine.docs,
                 reads_without_asking: engine.reads_without_asking,
-                chats: engine.chats,
+                tried: engine.tried,
             }
         })
         .collect()

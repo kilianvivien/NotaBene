@@ -283,7 +283,7 @@ mod tests {
             };
             let folder = root.path().join(engine.id);
             let (process, input, output) =
-                process::Process::start(engine, &program, &places, folder, &groups).unwrap();
+                process::Process::start(engine, &program, &places, folder, false, &groups).unwrap();
             let began = std::time::Instant::now();
             let result = check(engine, input, output, process.folder.clone()).await;
             println!("{}: {result:?} in {:?}", engine.name, began.elapsed());

@@ -197,10 +197,10 @@ plans first, waits for your review on large or destructive plans, and each
 run can be undone in one step. It can never delete anything permanently.
 
 **MCP.** A local, token-protected
-[Model Context Protocol](https://modelcontextprotocol.io/) server lets Claude,
-Codex, Mistral Vibe and other assistants search, read and edit your notes with
-the same 33 tools and the same safety rules. Set it up in Settings →
-Agent access.
+[Model Context Protocol](https://modelcontextprotocol.io/) server lets Claude
+Code and the Claude app search, read and edit your notes with the same 33 tools
+and the same safety rules. Connect both with one switch in Settings → Agent
+access.
 
 ### Keep it safe
 
@@ -219,9 +219,13 @@ online for:
   choose them;
 - model downloads you start, and web pages or web search you ask for;
 - calendars you subscribe to (on launch and when you refresh);
+- your own agent (Mistral Vibe, Codex or Antigravity), if you choose it: it runs under your account
+  and sends what it reads to its maker;
 - update checks.
 
-Local models and Apple Intelligence stay on your Mac.
+Local models and Apple Intelligence stay on your Mac. Conversations with your
+own agent are kept on your Mac and never in a backup. You can delete them in
+Settings. The agent may keep its own copy.
 
 ## Requirements
 

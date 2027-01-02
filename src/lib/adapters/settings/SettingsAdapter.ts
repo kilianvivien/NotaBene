@@ -1,6 +1,5 @@
 import type { TtsEngineId } from '../tts/TtsEngine';
 import type { AsrEngineId } from '../asr/AsrEngine';
-import type { McpClientId } from '../mcp/McpAdapter';
 
 /**
  * App settings and secrets.
@@ -149,7 +148,7 @@ export interface TranscriptionSettings {
 
 export const RECORDING_GAIN = { min: 1, max: 4 } as const;
 
-export const AGENT_ENGINES = ['notabene', 'vibe', 'codex'] as const;
+export const AGENT_ENGINES = ['notabene', 'vibe', 'codex', 'antigravity'] as const;
 export type AgentEngine = (typeof AGENT_ENGINES)[number];
 
 export interface AppSettings {
@@ -261,8 +260,9 @@ export interface AppSettings {
   mcpPort: number;
   /** Existing pairings migrate to write; newly minted tokens start read-only. */
   mcpScope: 'read' | 'write';
-  /** Configs authored by NotaBene and therefore safe to refresh on rotation. */
-  mcpConfiguredClients: Exclude<McpClientId, 'custom'>[];
+  /** `claude-code` stands for both of Claude's apps. Versions up to 2.0 also
+   * named other agents here, which are no longer set up. */
+  mcpConfiguredClients: string[];
   /** Look for a new release shortly after launch and every few hours. A
    * manual check (NotaBene ▸ Check for Updates…) works either way. */
   checkForUpdates: boolean;

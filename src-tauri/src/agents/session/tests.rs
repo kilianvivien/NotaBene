@@ -9,11 +9,14 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
 use super::*;
 use crate::agents::access::tests::{library, open_for, Engine as Tools, Library, AT};
+use crate::agents::history::tests::shelf;
 use crate::agents::options::Kind;
 use crate::agents::permission::{Patience, Rules};
 use crate::agents::registry::engine;
 use crate::agents::scope::Scope;
 use crate::db::{notes, runs};
+
+mod codex;
 
 /// The engine's side of the pipe.
 struct Played {
@@ -126,15 +129,33 @@ async fn open_with(library: &Library, patience: Patience) -> (Arc<Chat>, Played)
     let (ours, theirs) = tokio::io::duplex(64 * 1024);
     let (output, input) = tokio::io::split(ours);
     let (read, write) = tokio::io::split(theirs);
-    let chat = open_on(library, patience, input, output, "/tmp".into()).await;
-    let played = Played {
+    let new = Saved::new("chat-1", "vibe", "");
+    let chat = open_on(library, patience, input, output, "/tmp".into(), new, None).await;
+    (chat, played(read, write))
+}
+
+fn played(
+    read: tokio::io::ReadHalf<DuplexStream>,
+    write: tokio::io::WriteHalf<DuplexStream>,
+) -> Played {
+    Played {
         lines: BufReader::new(read).lines(),
         write,
         alias: String::new(),
         url: String::new(),
         token: String::new(),
-    };
-    (chat, played)
+    }
+}
+
+/// A chat that is kept at `place`, new or not.
+async fn open_kept(library: &Library, place: &Place, saved: Saved) -> (Arc<Chat>, Played) {
+    let (ours, theirs) = tokio::io::duplex(64 * 1024);
+    let (output, input) = tokio::io::split(ours);
+    let (read, write) = tokio::io::split(theirs);
+    let patience = Patience::Call(Duration::from_secs(10));
+    let (folder, place) = (place.folder.clone(), Some(place.clone()));
+    let chat = open_on(library, patience, input, output, folder, saved, place).await;
+    (chat, played(read, write))
 }
 
 async fn open_on(
@@ -143,6 +164,8 @@ async fn open_on(
     input: impl AsyncWrite + Send + Unpin + 'static,
     output: impl AsyncRead + Send + Unpin + 'static,
     folder: PathBuf,
+    saved: Saved,
+    place: Option<Place>,
 ) -> Arc<Chat> {
     let scope = Scope::Course {
         course_id: "c-in".into(),
@@ -151,10 +174,13 @@ async fn open_on(
         read_only: false,
         may_spend: false,
     };
-    let (access, events) = open_for(library, scope, rules, patience).await;
+    let (mut access, events) = open_for(library, scope, rules, patience).await;
+    if !saved.alias.is_empty() {
+        access.alias.clone_from(&saved.alias);
+    }
     Chat::open(
         Opening {
-            engine: engine("vibe").unwrap(),
+            engine: engine(&saved.engine).unwrap(),
             access,
             events,
             picks: vec![Pick {
@@ -162,6 +188,9 @@ async fn open_on(
                 value: "large".into(),
             }],
             guide: context::guide("en", "2027-01-01", ""),
+            place,
+            saved,
+            back: context::back("2027-01-02"),
             tell: Box::new(|_| {}),
         },
         Ends {
@@ -510,7 +539,71 @@ async fn the_agent_is_told_of_an_answer_that_came_late() {
     assert_eq!(chat.journal(&run).unwrap().touched_notes.len(), 1);
 }
 
-/// An engine whose model and effort can be chosen, as both real ones do.
+/// Codex ends its turn when a program of its takes long, with the call still
+/// under way.
+#[tokio::test]
+async fn the_agent_is_told_what_came_of_a_card_its_turn_left_open() {
+    let library = library();
+    let (chat, mut engine) = open_with(&library, Patience::Call(Duration::from_secs(60))).await;
+    say(&chat, "One");
+    let playing = tokio::spawn(async move {
+        engine.ready().await;
+        let (prompt, _) = engine.prompt().await;
+        let mut tools = engine.tools().await;
+        let edit = json!({"noteId":"in","baseUpdatedAt":AT,"appendMarkdown":"New line"});
+        let call = tokio::spawn(async move { tools.call("update_note", edit).await });
+        // Its turn goes on until the card is there.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        engine.end(&prompt, "end_turn").await;
+        let (prompt, told) = engine.prompt().await;
+        assert!(told.contains("allowed it, and it is done"), "{told}");
+        engine.end(&prompt, "end_turn").await;
+        call.await.unwrap().unwrap();
+        engine
+    });
+    let card = until(&chat, |view| {
+        view.lines.iter().find_map(|line| match &line.body {
+            Body::Change {
+                card,
+                answer: Answer::Late,
+                ..
+            } => Some(card.id.clone()),
+            _ => None,
+        })
+    })
+    .await;
+    assert!(chat.answer(&card, Decision::Once));
+    let _engine = playing.await.unwrap();
+    becomes(&chat, State::Ready).await;
+}
+
+/// A yes would pick the first answer for the student.
+#[tokio::test]
+async fn a_question_with_several_answers_is_not_answered_for_the_student() {
+    let library = library();
+    let (chat, mut engine) = open(&library).await;
+    say(&chat, "One");
+    engine.ready().await;
+    engine.prompt().await;
+    engine
+        .write(
+            json!({"id":"q","method":"session/request_permission","params":{"sessionId":"s",
+            "toolCall":{"toolCallId":"q","title":"Which one?"},"options":[
+                {"optionId":"a","name":"The first","kind":"allow_once"},
+                {"optionId":"b","name":"The second","kind":"allow_once"},
+                {"optionId":"skip","name":"Skip","kind":"reject_once"}]}}),
+        )
+        .await;
+    let reply = loop {
+        let message = engine.hear().await.unwrap();
+        if message["id"] == "q" {
+            break message;
+        }
+    };
+    assert_eq!(reply["result"]["outcome"]["optionId"], "skip");
+}
+
+/// An engine whose model and effort can be chosen, as the real ones do.
 fn listed(mode: &str, model: &str, effort: &str) -> Value {
     json!([
         {"id":"mode","category":"mode","type":"select","name":"Mode","currentValue":mode,
@@ -647,6 +740,228 @@ async fn each_message_says_what_may_be_reached() {
     assert!(note.plain_text.contains("New line"));
 }
 
+/// The engine's answer to `session/resume`, or to `session/load` where that is
+/// what it knows.
+impl Played {
+    async fn goes_on(&mut self, method: &str, first: &First) {
+        let again = self.expect(method).await;
+        assert_eq!(again["params"]["sessionId"], "s");
+        assert_eq!(again["params"]["cwd"], first.folder.to_str().unwrap());
+        let server = &again["params"]["mcpServers"][0];
+        // The tools have the name it knows, behind a new key.
+        assert_eq!(server["name"], first.alias.as_str());
+        let bearer = server["headers"][0]["value"].as_str().unwrap();
+        self.token = bearer.strip_prefix("Bearer ").unwrap().into();
+        assert_ne!(self.token, first.token);
+        self.url = server["url"].as_str().unwrap().into();
+        if method == "session/load" {
+            self.says("All that was said before").await;
+        }
+        let modes = json!({"currentModeId":"accept-edits","availableModes":[
+            {"id":"accept-edits","name":"Edits"},{"id":"ask","name":"Ask"}]});
+        self.reply(&again, json!({"modes":modes})).await;
+        let mode = self.expect("session/set_mode").await;
+        assert_eq!(mode["params"]["modeId"], "ask");
+        self.reply(&mode, json!({})).await;
+    }
+
+    async fn cannot(&mut self, method: &str) {
+        let asked = self.expect(method).await;
+        let error = json!({"code":-32602,"message":"No such session"});
+        self.write(json!({"id":asked["id"],"error":error})).await;
+    }
+}
+
+/// What a second engine is held to of the first one.
+struct First {
+    folder: PathBuf,
+    alias: String,
+    token: String,
+}
+
+/// A chat in which a note was changed, left as quitting leaves it.
+async fn earlier(library: &Library, place: &Place) -> (First, String) {
+    let new = Saved::new("chat-1", "vibe", "");
+    let (chat, mut engine) = open_kept(library, place, new).await;
+    say(&chat, "Add a line");
+    let playing = tokio::spawn(async move {
+        engine.ready().await;
+        let (prompt, _) = engine.prompt().await;
+        let edit = json!({"noteId":"in","baseUpdatedAt":AT,"appendMarkdown":"New line"});
+        let mut tools = engine.tools().await;
+        tools.call("update_note", edit).await.unwrap();
+        engine.says(&format!("My key is {}", engine.token)).await;
+        engine.end(&prompt, "end_turn").await;
+        engine
+    });
+    let card = until(&chat, open_card).await;
+    assert!(chat.answer(&card, Decision::Chat));
+    let engine = playing.await.unwrap();
+    let view = becomes(&chat, State::Ready).await;
+    chat.leave().await;
+    assert!(Tools::connect(&engine.url, &engine.token).await.is_err());
+    let first = First {
+        folder: place.folder.clone(),
+        alias: engine.alias,
+        token: engine.token,
+    };
+    (first, view.lines[0].run_id.clone().unwrap())
+}
+
+#[tokio::test]
+async fn a_chat_that_was_left_goes_on_and_can_still_be_undone() {
+    for method in ["session/resume", "session/load"] {
+        let library = library();
+        let root = tempfile::tempdir().unwrap();
+        let place = shelf(root.path())
+            .place(&crate::agents::history::new_id())
+            .unwrap();
+        let (first, run) = earlier(&library, &place).await;
+        let saved = place.read().unwrap();
+        assert!(!serde_json::to_string(&saved)
+            .unwrap()
+            .contains(&first.token));
+        assert_eq!(saved.title, "Add a line");
+        let view = saved.clone().view().unwrap();
+        assert_eq!((view.state, view.lines.len()), (State::Saved, 3));
+
+        let (chat, mut engine) = open_kept(&library, &place, saved).await;
+        assert_eq!(chat.view().lines.len(), 3, "shown before it is ready");
+        say(&chat, "And another");
+        let playing = tokio::spawn(async move {
+            engine.hello().await;
+            if method == "session/load" {
+                engine.cannot("session/resume").await;
+            }
+            engine.goes_on(method, &first).await;
+            let (prompt, told) = engine.prompt().await;
+            assert!(told.contains("Today is 2027-01-02"), "{told}");
+            assert!(!told.contains("empty: never look"), "the guide is there");
+            let mut tools = engine.tools().await;
+            let note = tools.call("read_note", json!({"noteId":"in"})).await;
+            let at = note.unwrap()["updatedAt"].clone();
+            let edit = json!({"noteId":"in","baseUpdatedAt":at,"appendMarkdown":"Another"});
+            tools.call("update_note", edit).await.unwrap();
+            engine.end(&prompt, "end_turn").await;
+            engine
+        });
+        // What was allowed for the chat is asked again, under another name.
+        let card = until(&chat, open_card).await;
+        assert_ne!(card, "change-1");
+        chat.answer(&card, Decision::Once);
+        let _engine = playing.await.unwrap();
+        let view = becomes(&chat, State::Ready).await;
+        let shown = kinds(&view);
+        assert_eq!(
+            shown,
+            ["student", "change", "agent", "student", "read", "change"]
+        );
+        let second = view.lines[3].run_id.clone().unwrap();
+        for run in [&second, &run] {
+            let kept = undo(&library, &chat, run);
+            chat.undone(run, kept);
+        }
+        let note = notes::get(&library.store, "in").unwrap().unwrap();
+        assert!(!note.plain_text.contains("New line"));
+        // An undo is written down at once.
+        assert!(place.read().unwrap().journals.is_empty());
+        chat.leave().await;
+    }
+}
+
+#[tokio::test]
+async fn an_engine_that_forgot_is_told_how_it_ended() {
+    let library = library();
+    let root = tempfile::tempdir().unwrap();
+    let place = shelf(root.path())
+        .place(&crate::agents::history::new_id())
+        .unwrap();
+    earlier(&library, &place).await;
+    let (chat, mut engine) = open_kept(&library, &place, place.read().unwrap()).await;
+    say(&chat, "Go on");
+    let playing = tokio::spawn(async move {
+        engine.hello().await;
+        engine.cannot("session/resume").await;
+        engine.cannot("session/load").await;
+        engine.session().await;
+        let (prompt, told) = engine.prompt().await;
+        assert!(told.contains("empty: never look"), "the guide again");
+        assert!(told.contains("Student: Add a line"), "{told}");
+        engine.end(&prompt, "end_turn").await;
+        engine
+    });
+    let _engine = playing.await.unwrap();
+    let view = becomes(&chat, State::Ready).await;
+    assert_eq!(kinds(&view)[3..], ["notice", "student"]);
+}
+
+#[tokio::test]
+async fn a_chat_is_written_down_while_it_works_and_not_when_nothing_was_said() {
+    let library = library();
+    let root = tempfile::tempdir().unwrap();
+    let shelf = shelf(root.path());
+    let place = shelf.place(&crate::agents::history::new_id()).unwrap();
+    std::fs::create_dir_all(&place.folder).unwrap();
+    let new = || Saved::new("chat-1", "vibe", "");
+    let (chat, mut engine) = open_kept(&library, &place, new()).await;
+    engine.ready().await;
+    becomes(&chat, State::Ready).await;
+    chat.leave().await;
+    assert!(!place.folder.exists() && shelf.storage().count == 0);
+
+    let (chat, mut engine) = open_kept(&library, &place, new()).await;
+    say(&chat, "One");
+    engine.ready().await;
+    engine.prompt().await;
+    engine.says("I am at it").await;
+    // The app ends here, without a word.
+    let saved = loop {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Ok(saved) = place.read() {
+            if saved.lines.len() == 3 {
+                break saved;
+            }
+        }
+    };
+    let last = serde_json::to_value(&saved.lines[2].body).unwrap();
+    assert_eq!(last["notice"], "stopped");
+    chat.leave().await;
+
+    // Once left, the file is no longer the chat's to write.
+    place.delete().unwrap();
+    chat.save();
+    assert!(place.read().is_err());
+}
+
+/// Chats can quote notes, and lie beside the library in its usual place.
+#[tokio::test]
+async fn no_chat_is_in_a_backup() {
+    let library = library();
+    let root = tempfile::tempdir().unwrap();
+    let shelf =
+        crate::agents::history::Shelf::new(root.path(), root.path(), root.path().join("work"));
+    let place = shelf.place(&crate::agents::history::new_id()).unwrap();
+    earlier(&library, &place).await;
+    let words = "Add a line";
+    assert!(serde_json::to_string(&place.read().unwrap())
+        .unwrap()
+        .contains(words));
+    let exported = crate::db::transfer::export_library(&library.store).unwrap();
+    assert!(!serde_json::to_string(&exported).unwrap().contains(words));
+    let archive = root.path().join("one.notabene-backup");
+    let assets = root.path().join("assets");
+    let job = crate::backup::Job::silent();
+    crate::backup::write_archive(&exported, &assets, &archive, &job).unwrap();
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(archive).unwrap()).unwrap();
+    for n in 0..archive.len() {
+        let mut file = archive.by_index(n).unwrap();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!file.name().unwrap().contains("agent-chats") && !text.contains(words));
+    }
+}
+
 /// The same conversation with the real Vibe, on a scripted model and with no
 /// account: `cargo test --lib real_vibe -- --ignored --nocapture`.
 #[tokio::test]
@@ -659,7 +974,20 @@ async fn real_vibe_holds_a_conversation() {
     let (input, output) = (vibe.stdin.take().unwrap(), vibe.stdout.take().unwrap());
     let patience = engine("vibe").unwrap().patience;
     let folder = home.path().to_path_buf();
-    let chat = open_on(&library, patience, input, output, folder).await;
+    let kept = shelf(home.path());
+    let id = crate::agents::history::new_id();
+    let place = kept.place(&id).unwrap();
+    let new = Saved::new(&id, "vibe", "");
+    let chat = open_on(
+        &library,
+        patience,
+        input,
+        output,
+        folder.clone(),
+        new,
+        Some(place.clone()),
+    )
+    .await;
     let alias = chat.access.alias.clone();
     let program =
         |code: &str| format!("<<<{code}>>>").replace("TOOLS", &format!("tools.mcp_{alias}"));
@@ -750,4 +1078,45 @@ async fn real_vibe_holds_a_conversation() {
     })
     .await;
     println!("{:?}", kinds(&view));
+
+    // The app is quit and started again: Vibe goes on with what it had.
+    chat.leave().await;
+    drop(vibe);
+    let saved = place.read().unwrap();
+    println!("kept: {:?}", shelf(home.path()).storage());
+    let mut vibe = start(home.path(), serve_model().await);
+    let (input, output) = (vibe.stdin.take().unwrap(), vibe.stdout.take().unwrap());
+    let began = Instant::now();
+    let chat = open_on(
+        &library,
+        patience,
+        input,
+        output,
+        folder,
+        saved,
+        Some(place),
+    )
+    .await;
+    becomes(&chat, State::Ready).await;
+    println!("went on in {:?}", began.elapsed());
+    chat.send(
+        program("return await TOOLS.notabene_create_task({ title: 'The next day' });"),
+        About::default(),
+    )
+    .unwrap();
+    let card = until(&chat, open_card).await;
+    assert!(chat.answer(&card, Decision::Once));
+    let view = becomes(&chat, State::Ready).await;
+    println!("{:?}", kinds(&view));
+    let forgot = |line: &Line| {
+        matches!(
+            &line.body,
+            Body::Notice {
+                notice: Notice::Forgotten,
+                ..
+            }
+        )
+    };
+    assert!(!view.lines.iter().any(forgot));
+    chat.leave().await;
 }

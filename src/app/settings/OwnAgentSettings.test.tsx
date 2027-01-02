@@ -17,7 +17,7 @@ const vibe: AcpEngine = {
   install: 'uv tool install mistral-vibe',
   docs: 'https://docs.mistral.ai/',
   readsWithoutAsking: false,
-  chats: true,
+  tried: true,
 };
 const codex: AcpEngine = {
   ...vibe,
@@ -28,7 +28,6 @@ const codex: AcpEngine = {
   program: null,
   install: 'npm install -g codex-acp',
   readsWithoutAsking: true,
-  chats: false,
 };
 
 beforeEach(async () => {
@@ -78,7 +77,7 @@ it('tells signed out, ready and failed apart', async () => {
 
 const engine = () => useSettingsStore.getState().settings.agentEngine;
 
-it('changes agent on an engine’s own button, and offers only tried ones', async () => {
+it('changes agent on an engine’s own button', async () => {
   vi.spyOn(acp, 'engines').mockResolvedValue([
     vibe,
     { ...codex, presence: 'installed', program: '/opt/codex-acp' },
@@ -87,15 +86,17 @@ it('changes agent on an engine’s own button, and offers only tried ones', asyn
   await userEvent.click(screen.getByRole('radio', { name: /Your own agent/ }));
   expect(engine()).toBe('notabene');
   expect(await screen.findByText(/Until then the NotaBene agent keeps/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Use Codex' })).toBeNull();
-  expect(screen.getByText(/not talk to it from NotaBene yet/)).toBeTruthy();
+  expect(screen.getByText(/can read any file on this Mac without asking/)).toBeTruthy();
 
   await userEvent.click(screen.getByRole('button', { name: 'Use Mistral Vibe' }));
   expect(engine()).toBe('vibe');
+  await userEvent.click(screen.getByRole('button', { name: 'Use Codex' }));
+  expect(engine()).toBe('codex');
+  expect(screen.getByRole('button', { name: 'Use Mistral Vibe' })).toBeTruthy();
   expect(screen.getByText('In use')).toBeTruthy();
 });
 
-it('asks before going back ends a conversation', async () => {
+it('asks before going back stops an agent at work', async () => {
   vi.spyOn(acp, 'engines').mockResolvedValue([vibe]);
   const close = vi.spyOn(acp, 'closeChat').mockResolvedValue();
   await useSettingsStore.getState().update({ agentEngine: 'vibe' });
@@ -105,8 +106,9 @@ it('asks before going back ends a conversation', async () => {
       engine: 'vibe',
       name: 'Mistral Vibe',
       version: 1,
-      state: 'ready',
+      state: 'working',
       error: null,
+      unsaved: false,
       signIn: [],
       options: [],
       waiting: [],
@@ -117,8 +119,29 @@ it('asks before going back ends a conversation', async () => {
   await userEvent.click(screen.getByRole('radio', { name: /NotaBene agent/ }));
   expect(engine()).toBe('vibe');
   expect(close).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: 'End it and change' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Stop it and change' }));
   expect(close).toHaveBeenCalledWith('chat-1');
   expect(engine()).toBe('notabene');
   expect(useAcpStore.getState().chat).toBeNull();
+});
+
+it('clears kept conversations, once it is sure, and says nothing when there are none', async () => {
+  const storage = vi
+    .spyOn(acp, 'chatStorage')
+    .mockResolvedValueOnce({ count: 0, bytes: 0 })
+    .mockResolvedValueOnce({ count: 3, bytes: 2_000_000 })
+    .mockResolvedValue({ count: 0, bytes: 0 });
+  const clear = vi.spyOn(acp, 'clearChats').mockResolvedValue();
+  const first = render(<OwnAgentSettings />);
+  await vi.waitFor(() => expect(storage).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole('button', { name: 'Delete all…' })).toBeNull();
+  first.unmount();
+
+  render(<OwnAgentSettings />);
+  expect(await screen.findByText(/3 saved conversations/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Delete all…' }));
+  expect(clear).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+  expect(clear).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(screen.queryByText(/saved conversation/)).toBeNull());
 });

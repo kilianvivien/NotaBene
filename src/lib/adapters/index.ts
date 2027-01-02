@@ -317,10 +317,9 @@ export type {
   TtsVoice,
 } from './tts/TtsEngine';
 export type {
+  ClaudeApps,
   McpAdapter,
   McpBridgeRequest,
-  McpClientDefinition,
-  McpClientId,
   McpStatus,
 } from './mcp/McpAdapter';
 export type {
@@ -350,4 +349,3 @@ export type {
   RecorderUnavailableReason,
 } from './recorder/RecorderAdapter';
 export { RecorderUnavailableError } from './recorder/RecorderAdapter';
-export { MCP_CLIENTS } from './mcp/McpAdapter';

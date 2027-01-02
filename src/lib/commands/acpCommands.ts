@@ -10,10 +10,12 @@ import { selectedText } from '@/lib/notes/selectedText';
 import {
   ACP_ERRORS,
   type AcpChat,
+  type AcpChatStorage,
   type AcpCheck,
   type AcpEngine,
   type AcpErrorCode,
   type AcpPick,
+  type AcpSavedChat,
   type AcpScope,
 } from '@/lib/schema/acp';
 import { useAcpStore } from '@/lib/state/acpStore';
@@ -53,6 +55,10 @@ export function openCards(chat: AcpChat | null): string[] {
   });
 }
 
+/** Whether leaving the chat would cut something off. */
+export const isAcpChatBusy = (chat: AcpChat | null): boolean =>
+  chat?.state === 'working' || openCards(chat).length > 0;
+
 /** Say that the agent is done or needs an answer, to a student who is looking
  * at something else. Without titles: it may show on a locked screen. */
 function tellAway(before: AcpChat | null, after: AcpChat | null): void {
@@ -82,10 +88,12 @@ export function listenToAcpChat(): Promise<() => void> {
   return listening;
 }
 
-/** Start a chat. This starts the engine, and sends it nothing yet. */
+/** Start a chat, or go on with one that was kept. This starts the engine, and
+ * sends it nothing yet. */
 export const openAcpChatCommand = (
   engine: AgentEngine,
   language: string,
+  saved: string | null = null,
 ): Promise<AcpResult<void>> =>
   named(async () => {
     await listenToAcpChat();
@@ -95,6 +103,7 @@ export const openAcpChatCommand = (
     const picked = settings.ownAgentPicks[engine] ?? {};
     const chat = await acp.openChat({
       engine,
+      chat: saved,
       language,
       // The model first: another one can offer other efforts.
       picks: (['model', 'effort'] as const).flatMap((kind) =>
@@ -184,6 +193,35 @@ export const signInAcpCommand = (
 export const closeAcpChatCommand = (chat: string): Promise<AcpResult<void>> =>
   named(async () => {
     await acp.closeChat(chat);
+    useAcpStore.getState().open(null);
+  });
+
+export const listAcpChatsCommand = (): Promise<AcpResult<AcpSavedChat[]>> =>
+  named(() => acp.chats());
+
+/** Show one that was kept, in the place of the one there is. */
+export const readAcpChatCommand = (chat: string): Promise<AcpResult<void>> =>
+  named(async () => {
+    const before = useAcpStore.getState().chat;
+    if (before?.id === chat) return;
+    const view = await acp.readChat(chat);
+    if (before) await acp.closeChat(before.id);
+    useAcpStore.getState().open(view);
+  });
+
+export const deleteAcpChatCommand = (chat: string): Promise<AcpResult<void>> =>
+  named(async () => {
+    await acp.deleteChat(chat);
+    if (useAcpStore.getState().chat?.id === chat) useAcpStore.getState().open(null);
+  });
+
+export const acpChatStorageCommand = (): Promise<AcpResult<AcpChatStorage>> =>
+  named(() => acp.chatStorage());
+
+/** Delete every conversation kept on this Mac, whatever library it was about. */
+export const clearAcpChatsCommand = (): Promise<AcpResult<void>> =>
+  named(async () => {
+    await acp.clearChats();
     useAcpStore.getState().open(null);
   });
 

@@ -71,6 +71,7 @@ describe('the Settings index', () => {
       'DataStorageSettings',
       'AiProviderSettings',
       'AgentSettings',
+      'ClaudeSettings',
       'AgentInstructionsSettings',
       'AgentReviewSettings',
       'OwnAgentSettings',

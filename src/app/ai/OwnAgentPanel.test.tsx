@@ -17,7 +17,7 @@ const vibe: AcpEngine = {
   install: 'uv tool install mistral-vibe',
   docs: 'https://docs.mistral.ai/',
   readsWithoutAsking: false,
-  chats: true,
+  tried: true,
 };
 const fresh: AcpChat = {
   id: 'chat-1',
@@ -26,6 +26,7 @@ const fresh: AcpChat = {
   version: 1,
   state: 'ready',
   error: null,
+  unsaved: false,
   signIn: [],
   options: [
     {
@@ -172,24 +173,85 @@ it('has one way on when nothing can be sent', async () => {
   expect(screen.getByText(/Open it in Terminal to sign in/)).toBeTruthy();
 
   const close = vi.spyOn(acp, 'closeChat').mockResolvedValue();
+  const open = vi.spyOn(acp, 'openChat').mockResolvedValue(fresh);
   show({
     state: 'ended',
     error: 'ACP_CRASHED',
     lines: [line(1, 'a', { kind: 'student', text: 'One' })],
   });
   expect(screen.getByText(/stopped by itself/)).toBeTruthy();
-  // Starting over loses the conversation, so it is asked first.
-  await userEvent.click(
-    screen.getAllByRole('button', { name: 'New conversation' }).at(-1)!,
-  );
-  expect(close).not.toHaveBeenCalled();
-  await userEvent.click(
-    within(screen.getByText(/replaces this one/).closest('section')!).getByRole(
-      'button',
-      {
-        name: 'New conversation',
-      },
-    ),
-  );
+  // It is kept, so it can be gone on with, and leaving it asks nothing.
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(open.mock.calls[0]![0].chat).toBe('chat-1');
+  await userEvent.click(screen.getByRole('button', { name: 'New conversation' }));
   expect(close).toHaveBeenCalledWith('chat-1');
+});
+
+const kept = (id: string, title: string, engine = 'vibe') => ({
+  id,
+  engine,
+  title,
+  updatedAt: '2026-12-31T10:00:00.000Z',
+});
+const list = () => userEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+
+it('reads a kept conversation without starting anything, and goes on with it', async () => {
+  vi.spyOn(acp, 'chats').mockResolvedValue([
+    kept('old', 'Yesterday’s plan'),
+    kept('other', 'With Codex', 'codex'),
+  ]);
+  vi.spyOn(acp, 'readChat').mockResolvedValue({
+    ...fresh,
+    id: 'old',
+    version: 0,
+    state: 'saved',
+    options: [],
+    lines: [
+      line(1, 'a', { kind: 'student', text: 'Make a plan' }),
+      line(2, 'a', change('one', 'done')),
+    ],
+  });
+  const open = vi.spyOn(acp, 'openChat').mockResolvedValue({ ...fresh, id: 'old' });
+  const send = vi.spyOn(acp, 'send').mockResolvedValue();
+  const journal = vi.spyOn(acp, 'journal').mockRejectedValue('ACP_BUSY');
+  render(<OwnAgentPanel engine="vibe" noteId={null} />);
+  await list();
+  expect(screen.queryByText('With Codex')).toBeNull();
+  await userEvent.click(await screen.findByRole('button', { name: /^Yesterday’s plan/ }));
+  expect(await screen.findByText('Make a plan')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Undo these changes' }));
+  expect(journal).toHaveBeenCalledWith('old', 'a');
+  expect(open).not.toHaveBeenCalled();
+
+  await userEvent.type(screen.getByRole('textbox'), 'Go on{Enter}');
+  expect(open.mock.calls[0]![0].chat).toBe('old');
+  expect(send.mock.calls[0]!.slice(0, 2)).toEqual(['old', 'Go on']);
+});
+
+it('asks before it leaves an agent at work, and before it deletes', async () => {
+  vi.spyOn(acp, 'chats').mockResolvedValue([kept('old', 'Older'), kept('chat-1', 'Now')]);
+  const read = vi
+    .spyOn(acp, 'readChat')
+    .mockResolvedValue({ ...fresh, id: 'old', state: 'saved' });
+  const remove = vi.spyOn(acp, 'deleteChat').mockResolvedValue();
+  const close = vi.spyOn(acp, 'closeChat').mockResolvedValue();
+  render(<OwnAgentPanel engine="vibe" noteId={null} />);
+  show({
+    state: 'working',
+    lines: [line(1, 'a', { kind: 'student', text: 'One' })],
+  });
+  await list();
+  await userEvent.click(await screen.findByRole('button', { name: /^Older/ }));
+  expect(read).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Stop it and leave' }));
+  expect(read).toHaveBeenCalledWith('old');
+  expect(close).toHaveBeenCalledWith('chat-1');
+
+  await list();
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete “Older”' }));
+  expect(remove).not.toHaveBeenCalled();
+  expect(screen.getByText(/may keep its own copy outside/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(remove).toHaveBeenCalledWith('old');
+  expect(useAcpStore.getState().chat).toBeNull();
 });

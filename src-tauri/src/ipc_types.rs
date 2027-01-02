@@ -135,6 +135,7 @@ fn generated_ipc() {
     collect(&root.join("src"), &mut commands);
     let mut body = String::new();
     for declaration in [
+        crate::mcp::setup::ClaudeApps::decl(&config),
         crate::agents::AcpCheck::decl(&config),
         crate::agents::AcpEngine::decl(&config),
         crate::agents::AcpPresence::decl(&config),
@@ -149,6 +150,8 @@ fn generated_ipc() {
         crate::agents::Preview::decl(&config),
         crate::agents::SignIn::decl(&config),
         crate::agents::AcpPick::decl(&config),
+        crate::agents::AcpSavedChat::decl(&config),
+        crate::agents::AcpChatStorage::decl(&config),
         crate::agents::OptionKind::decl(&config),
         crate::agents::Choice::decl(&config),
         crate::agents::Setting::decl(&config),

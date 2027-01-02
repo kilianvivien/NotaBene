@@ -50,6 +50,13 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The process's exit code, when it was started to pass messages on for the
+/// Claude app rather than as NotaBene.
+pub fn pass_messages_on() -> Option<i32> {
+    let mut args = std::env::args().skip(1);
+    (args.next().as_deref() == Some(mcp::stdio::FLAG)).then(|| mcp::stdio::main(args.next()))
+}
+
 pub fn run() {
     // Before anything can build an HTTPS client — see `tls`.
     tls::ensure_provider();
@@ -389,12 +396,18 @@ pub fn run() {
             agents::acp_chat_journal,
             agents::acp_chat_undone,
             agents::acp_chat_close,
+            agents::acp_chats,
+            agents::acp_chat_read,
+            agents::acp_chat_delete,
+            agents::acp_chats_storage,
+            agents::acp_chats_clear,
             mcp::agent_write,
             mcp::agent_read,
             mcp::agent_step,
             mcp::mcp_editor_lease,
             mcp::mcp_set_untitled,
-            mcp::mcp_write_client_config,
+            mcp::mcp_connect_claude,
+            mcp::mcp_disconnect_claude,
         ])
         .build(tauri::generate_context!())
         .expect("error while building NotaBene")

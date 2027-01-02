@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use notabene_core::note::undo::run::Kept;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::permission::{group, Card};
@@ -18,7 +18,7 @@ const LONGEST_TITLE: usize = 300;
 const MOST_LINES: usize = 5_000;
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpProgress"))]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Progress {
     Running,
@@ -29,7 +29,7 @@ pub enum Progress {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpAnswer"))]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Answer {
     /// The student has to answer.
@@ -47,10 +47,12 @@ pub enum Answer {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpNotice"))]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Notice {
     Stopped,
+    /// The engine ended its turn because the student said no to it.
+    Refused,
     /// The engine reached its own limit for one turn.
     Limit,
     /// The engine's model declined to go on.
@@ -59,17 +61,19 @@ pub enum Notice {
     Failed,
     /// The agent is being told of an answer it had stopped waiting for.
     Told,
+    /// The engine no longer has the conversation. It is given the end of it.
+    Forgotten,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpStep"))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Step {
     pub text: String,
     pub status: String,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpBody"))]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -128,7 +132,7 @@ pub enum Body {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpLine"))]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Line {
     #[cfg_attr(test, ts(type = "number"))]
@@ -177,6 +181,37 @@ impl Transcript {
             next: 1,
             calls: HashMap::new(),
         }
+    }
+
+    /// Go on from an earlier conversation.
+    pub fn restore(&mut self, lines: Vec<Line>) {
+        self.next = lines.iter().map(|line| line.id).max().unwrap_or(0) + 1;
+        self.lines = lines.into_iter().map(|line| (line.id, line)).collect();
+    }
+
+    /// The number of the next line, which no earlier one has.
+    pub fn next(&self) -> u64 {
+        self.next
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// The end of what was said, for an engine that has forgotten it.
+    pub fn recalled(&self, most: usize) -> String {
+        let said: Vec<String> = self
+            .lines
+            .values()
+            .filter_map(|line| match &line.body {
+                Body::Student { text } => Some(format!("Student: {text}")),
+                Body::Agent { text } => Some(format!("You: {text}")),
+                _ => None,
+            })
+            .collect();
+        let said = said.join("\n");
+        let skip = said.chars().count().saturating_sub(most);
+        said.chars().skip(skip).collect()
     }
 
     pub fn lines(&self) -> Vec<Line> {
@@ -340,9 +375,9 @@ impl Transcript {
     fn names_us(&self, call: &Map<String, Value>) -> bool {
         call.get("_meta")
             .is_some_and(|meta| meta.to_string().contains(&self.alias))
-            || call
-                .get("rawInput")
-                .is_some_and(|input| input["server"] == self.alias.as_str())
+            || call.get("rawInput").is_some_and(|input| {
+                input["server"] == self.alias.as_str() || input["serverName"] == self.alias.as_str()
+            })
     }
 
     /// Whether a call is of one of this chat's NotaBene tools. Only fields
@@ -366,16 +401,35 @@ impl Transcript {
                     && input["server"] == self.alias.as_str()
                     && input["tool"].as_str().is_some_and(known)
             }
+            // Nothing says how Antigravity names them. Until it has been seen,
+            // its question is shown besides ours: twice, rather than not once.
             _ => false,
         }
     }
 
     /// Whether a `session/request_permission` is about one of our tools, which
     /// NotaBene's own cards decide on.
-    pub fn asks_for_ours(&self, request: &Value) -> bool {
-        let (_, call) = self.known(&request["toolCall"]);
-        self.is_ours(&call)
-            && (self.engine != "codex" || request["_meta"]["is_mcp_tool_approval"] == true)
+    pub fn asks_for_ours(&mut self, request: &Value) -> bool {
+        let (id, call) = self.known(&request["toolCall"]);
+        if self.engine != "codex" {
+            return self.is_ours(&call);
+        }
+        if request["_meta"]["is_mcp_tool_approval"] != true {
+            return false;
+        }
+        if self.is_ours(&call) {
+            return true;
+        }
+        // A sub-agent, or two calls at once: the question stands alone, and
+        // names the server but not the tool, which our own checkpoint knows.
+        let ours = call
+            .get("rawInput")
+            .is_some_and(|input| input["serverName"] == self.alias.as_str());
+        if ours {
+            // Its end is reported as if it were a call, which needs no line.
+            self.calls.insert(id, (call, None));
+        }
+        ours
     }
 
     /// A request for one of the engine's own tools, as a card.
@@ -491,11 +545,12 @@ mod tests {
 
     #[test]
     fn only_what_the_program_writes_makes_a_call_ours() {
-        let vibe = chat("vibe");
-        let asks = |chat: &Transcript, call: Value| chat.asks_for_ours(&json!({"toolCall":call}));
+        let mut vibe = chat("vibe");
+        let asks =
+            |chat: &mut Transcript, call: Value| chat.asks_for_ours(&json!({"toolCall":call}));
         for name in ["mcp_nb123.notabene_read_note", "nb123_notabene_read_note"] {
             assert!(asks(
-                &vibe,
+                &mut vibe,
                 json!({"toolCallId":"a","_meta":{"tool_name":name}})
             ));
         }
@@ -506,7 +561,7 @@ mod tests {
             json!({"toolCallId":"a","_meta":{"tool_name":"mcp_other.notabene_read_note"}}),
             json!({"toolCallId":"a","_meta":{"tool_name":"mcp_nb123.notabene_erase"}}),
         ] {
-            assert!(!asks(&vibe, call.clone()), "{call}");
+            assert!(!asks(&mut vibe, call.clone()), "{call}");
         }
 
         let mut codex = chat("codex");
@@ -523,6 +578,30 @@ mod tests {
         };
         assert!(codex.asks_for_ours(&request(true)));
         assert!(!codex.asks_for_ours(&request(false)));
+
+        // Not known for Antigravity, so never answered for the student.
+        let mut antigravity = chat("antigravity");
+        for call in [
+            json!({"toolCallId":"a","rawInput":{"ServerName":"nb123","ToolName":"notabene_update_note"}}),
+            json!({"toolCallId":"a","_meta":{"tool_name":"mcp_nb123_notabene_update_note"}}),
+        ] {
+            assert!(!asks(&mut antigravity, call.clone()), "{call}");
+        }
+
+        // One that stands alone, as a sub-agent's does.
+        let alone = |server: &str, approval: bool| {
+            json!({"toolCall":{"toolCallId":"mcp-1","title":"MCP tool call approval",
+                "rawInput":{"serverName":server,"description":"Allow it?"}},
+                "_meta":{"is_mcp_tool_approval":approval}})
+        };
+        assert!(!codex.asks_for_ours(&alone("other", true)));
+        assert!(!codex.asks_for_ours(&alone("nb123", false)));
+        assert!(codex.asks_for_ours(&alone("nb123", true)));
+        codex.update(
+            "one",
+            &json!({"sessionUpdate":"tool_call_update","toolCallId":"mcp-1","status":"completed"}),
+        );
+        assert!(bodies(&codex).is_empty());
     }
 
     #[test]

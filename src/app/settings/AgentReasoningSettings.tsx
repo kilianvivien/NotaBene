@@ -37,6 +37,10 @@ export function AgentReasoningSettings() {
 
   return (
     <FieldSection
+      // Folded while it does nothing: the line that says why is enough.
+      key={String(ownAgent)}
+      collapsible={ownAgent}
+      defaultOpen={!ownAgent}
       anchor="agentReasoning"
       title={t('agent.reasoning.title')}
       description={t(ownAgent ? 'ownAgent.reasoningOff' : 'agent.reasoning.hint')}

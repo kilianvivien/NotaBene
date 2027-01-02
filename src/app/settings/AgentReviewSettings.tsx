@@ -19,6 +19,10 @@ export function AgentReviewSettings() {
 
   return (
     <FieldSection
+      // Folded while it does nothing: the line that says why is enough.
+      key={String(ownAgent)}
+      collapsible={ownAgent}
+      defaultOpen={!ownAgent}
       anchor="agentReview"
       title={t('agent.review.title')}
       description={t(ownAgent ? 'ownAgent.reviewOff' : 'agent.review.hint')}

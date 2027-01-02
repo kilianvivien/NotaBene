@@ -30,6 +30,7 @@ const chat: AcpChat = {
   version: 3,
   state: 'working',
   error: null,
+  unsaved: false,
   signIn: [],
   options: [],
   waiting: [],
