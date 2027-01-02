@@ -231,6 +231,21 @@ export const AgentKeptSchema = z.object({
 });
 export type AgentKept = z.infer<typeof AgentKeptSchema>;
 
+const Count = z.number().int().nonnegative();
+
+/** What a run's undo did, in numbers. */
+export const AgentRestoredSchema = z.object({
+  notes: Count,
+  tasks: Count,
+  tags: Count,
+  archivedNotes: Count,
+  trashedTasks: Count,
+  deletedTags: Count,
+  deletedSections: Count,
+  deletedCourses: Count,
+});
+export type AgentRestored = z.infer<typeof AgentRestoredSchema>;
+
 /**
  * Metadata writes a run recorded instead of making (plan §3.2 item 8), shown
  * to the student as one changeset with Apply and Cancel. Lives in the run
@@ -277,6 +292,8 @@ export const AgentRunRecordSchema = z.object({
   undoJournal: AgentUndoJournalSchema,
   /** Set by the undo, when it could not put everything back. */
   undoKept: z.array(AgentKeptSchema).optional(),
+  /** Absent on runs undone before 2.1. */
+  undoRestored: AgentRestoredSchema.optional(),
   tokensUsed: z.number().int().nonnegative(),
   startedAt: z.string().datetime().nullable(),
   completedAt: z.string().datetime().nullable(),

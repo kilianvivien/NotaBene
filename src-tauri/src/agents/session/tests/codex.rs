@@ -215,7 +215,7 @@ async fn real_codex_holds_a_conversation() {
     assert_eq!((ours(&cards), cards.len()), (1, 1), "only our own card");
     assert!(note("in").plain_text.contains("Written by Codex"));
     let undone = undo(&library, &chat, &run());
-    chat.undone(&run(), undone);
+    chat.undone(&run(), Default::default(), undone);
     assert!(!note("in").plain_text.contains("Written by Codex"));
 
     println!("-- a sheet from two notes read at once");
@@ -244,7 +244,7 @@ async fn real_codex_holds_a_conversation() {
     assert_eq!((ours(&cards), cards.len()), (1, 1), "one card for both");
     assert!(note("in").archived && note("in2").archived);
     let undone = undo(&library, &chat, &run());
-    chat.undone(&run(), undone);
+    chat.undone(&run(), Default::default(), undone);
     assert!(!note("in").archived && !note("in2").archived);
 
     println!("-- outside the course");

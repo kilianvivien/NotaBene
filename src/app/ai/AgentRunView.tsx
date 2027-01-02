@@ -38,6 +38,7 @@ import { useUiStore } from '@/lib/state/uiStore';
 import { cn } from '@/lib/utils/cn';
 import { Eyebrow, WaitingLine } from './AiPanelParts';
 import { AiRichText } from './AiRichText';
+import { UndoReport } from './UndoReport';
 import { SKILL_ICONS } from './skillIcons';
 import {
   agentErrorText,
@@ -249,7 +250,10 @@ export function RunView({
       {/* Not while running: a Result box under a live run is what made one look
           finished while the agent was still deciding whether it was. */}
       {!running &&
-        (run.summary || run.error || run.undoKept || run.touchedNotes.length > 0) && (
+        (run.summary ||
+          run.error ||
+          run.status === 'undone' ||
+          run.touchedNotes.length > 0) && (
           <section className="nb-ask-answer px-3.5 py-3">
             <Eyebrow>{t('agent.result')}</Eyebrow>
             {run.summary && (
@@ -266,18 +270,9 @@ export function RunView({
                 {agentErrorText(run.error) ?? t('agent.errorFallback')}
               </p>
             )}
-            {run.undoKept && (
-              <div className="mt-2 text-[12px] leading-snug text-nb-text-secondary">
-                <p className="font-medium">{t('agent.undoKept.title')}</p>
-                <ul className="mt-0.5 flex flex-col gap-0.5">
-                  {run.undoKept.map((kept) => (
-                    <li key={`${kept.kind}-${kept.id}`}>
-                      {t(`agent.undoKept.${kept.why}`, {
-                        name: kept.name || t('noteList.untitled'),
-                      })}
-                    </li>
-                  ))}
-                </ul>
+            {run.status === 'undone' && (
+              <div className="mt-2">
+                <UndoReport restored={run.undoRestored} kept={run.undoKept ?? []} />
               </div>
             )}
             {run.skill === 'afterLecture' && run.status === 'completed' && (

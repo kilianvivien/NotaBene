@@ -64,6 +64,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const NOTHING = {
+  ...{ notes: 0, tasks: 0, tags: 0, archivedNotes: 0, trashedTasks: 0 },
+  ...{ deletedTags: 0, deletedSections: 0, deletedCourses: 0 },
+};
+
 describe('AgentPanel review gate', () => {
   it('shows the plan, its steps in words, and the limits before execution', () => {
     render(<AgentPanel noteId="note-1" />);
@@ -121,21 +126,24 @@ describe('AgentPanel review gate', () => {
       details: { undo: { why: 'changed', notes: ['Entropy', ''] } },
     });
     render(<AgentPanel noteId="note-1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Undo the changes' }));
-    await screen.findByText(/Changed since this run: Entropy, Untitled note\./);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo these changes' }));
+    await screen.findByText(/Changed since: Entropy, Untitled note\./);
     expect(screen.queryByText('raw words')).toBeNull();
 
     undo.mockImplementationOnce(async () => {
       const undone: AgentRunRecord = {
         ...run,
         status: 'undone',
+        undoRestored: { ...NOTHING, notes: 2, trashedTasks: 1 },
         undoKept: [{ kind: 'task', id: 't', name: 'Read', why: 'changed' }],
       };
       useAgentStore.getState().putRun(undone);
       return { ok: true, value: undone };
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Undo the changes' }));
-    await screen.findByText('“Read” was changed after this run.');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo these changes' }));
+    await screen.findByText('“Read” was changed since.');
+    screen.getByText('2 notes are as they were before.');
+    screen.getByText('1 task it created is now in Trash.');
   });
 
   it('meters a finished run against the larger of its two ceilings', () => {
@@ -251,7 +259,7 @@ describe('AgentPanel review gate', () => {
     expect(screen.queryByText('Technical details')).toBeNull();
     expect(screen.getByText('The course is organized.')).not.toBeNull();
     expect(screen.getByTitle('Open the version from before this run')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Undo the changes' })).not.toHaveProperty(
+    expect(screen.getByRole('button', { name: 'Undo these changes' })).not.toHaveProperty(
       'disabled',
       true,
     );

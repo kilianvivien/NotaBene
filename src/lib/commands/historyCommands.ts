@@ -1,4 +1,4 @@
-import type { Kept, UndoRequest } from '@/lib/adapters/library/wire.generated';
+import type { Kept, Restored, UndoRequest } from '@/lib/adapters/library/wire.generated';
 import type { AgentRunRecord, Note } from '@/lib/schema';
 import { library } from '@/lib/adapters';
 import { SNAPSHOT_RETENTION_POLICIES } from '@/lib/history/retention';
@@ -8,6 +8,12 @@ import { syncLibrary } from '@/lib/state/libraryChanges';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { closeAndDeselect } from './bulkCommands';
 import { fail, ok, type CommandResult } from './types';
+
+/** What an undo put back, and what it left as it is. */
+interface Undone {
+  restored: Restored;
+  kept: Kept[];
+}
 
 /** Flush before taking the queue. An unsaved typing burst becomes the newest
  * entry and cannot be skipped by an undo of an earlier agent run. `body` gets
@@ -79,10 +85,10 @@ export function redoNoteCommand(noteId: string) {
  * keeps the editor in step, and answers with what was left as it is. */
 export async function undoRunCommand(
   run: Pick<AgentRunRecord, 'id' | 'touchedNotes' | 'undoJournal'>,
-): Promise<CommandResult<Kept[]>> {
+): Promise<CommandResult<Undone>> {
   const { id, touchedNotes, undoJournal } = run;
   let trashed: string[] = [];
-  const undone = await withHistory<Kept[]>(
+  const undone = await withHistory<Undone>(
     touchedNotes.map((note) => note.noteId),
     async (open) => {
       const result = await library.undoRun(
@@ -101,7 +107,7 @@ export async function undoRunCommand(
       }
       result.moved.forEach(prune);
       trashed = result.trashed;
-      return ok(result.kept);
+      return ok({ restored: result.restored, kept: result.kept });
     },
   );
   if (!undone.ok) return undone;

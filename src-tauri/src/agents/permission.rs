@@ -26,6 +26,9 @@ pub type Outcome = Result<Value, Value>;
 /// How many texts the agent was shown are kept, to show its edits against.
 const REMEMBERED: usize = 16;
 
+/// Open cards at once. More than that is a program gone wrong.
+const MOST_CARDS: usize = 30;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Group {
     Read,
@@ -146,6 +149,8 @@ struct Call {
 struct State {
     closed: bool,
     changes_allowed: bool,
+    /// The student turned changes off while the chat was open.
+    locked: bool,
     counter: u64,
     pending: HashMap<String, Pending>,
     /// By tool and arguments: under way, or finished this turn and not to be
@@ -180,6 +185,14 @@ fn closed() -> Value {
     refusal(
         "CHAT_CLOSED",
         "This chat has ended. Nothing was changed.",
+        false,
+    )
+}
+
+fn reads_only() -> Value {
+    refusal(
+        "PAIRING_READ_ONLY",
+        "Agents may only read this library: the student set that in NotaBene's settings. Nothing was changed.",
         false,
     )
 }
@@ -236,7 +249,18 @@ impl Desk {
 
     pub fn set_scope(&self, scope: Scope) {
         let mut guard = self.guard.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.is_wider(&scope) {
+            self.state().changes_allowed = false;
+        }
         *guard = guard.within(scope);
+    }
+
+    pub fn read_only(&self, read_only: bool) {
+        self.state().locked = read_only;
+    }
+
+    fn reads_only(&self) -> bool {
+        self.rules.read_only || self.state().locked
     }
 
     /// What the chat may reach now, in words.
@@ -256,8 +280,8 @@ impl Desk {
         match group(tool) {
             None => false,
             Some(Group::Read) => true,
-            Some(Group::Spend { .. }) => self.rules.may_spend && !self.rules.read_only,
-            Some(_) => !self.rules.read_only,
+            Some(Group::Spend { .. }) => self.rules.may_spend && !self.reads_only(),
+            Some(_) => !self.reads_only(),
         }
     }
 
@@ -390,12 +414,8 @@ impl Desk {
         let Some(group) = group(tool) else {
             return Err(refusal("UNKNOWN_TOOL", "NotaBene has no such tool.", false));
         };
-        if group != Group::Read && self.rules.read_only {
-            return Err(refusal(
-                "PAIRING_READ_ONLY",
-                "Agents may only read this library: the student set that in NotaBene's settings. Nothing was changed.",
-                false,
-            ));
+        if group != Group::Read && self.reads_only() {
+            return Err(reads_only());
         }
         if matches!(group, Group::Spend { .. }) && !self.rules.may_spend {
             return Err(refusal(
@@ -559,6 +579,12 @@ impl Desk {
             if !always && state.changes_allowed {
                 self.tell(Event::Allowed(card));
                 None
+            } else if state.pending.len() >= MOST_CARDS {
+                return Err(refusal(
+                    "TOO_MANY_WAITING",
+                    "Too many changes are waiting for the student already, and nothing was changed. End your turn. Next time, change several things with one call.",
+                    false,
+                ));
             } else {
                 let (answer, heard) = oneshot::channel();
                 let pending = Pending {
@@ -616,6 +642,9 @@ impl Desk {
         let _alone = self.writing.lock().await;
         if self.state().closed {
             return Err(closed());
+        }
+        if self.reads_only() {
+            return Err(reads_only());
         }
         let (guard, name) = (within.clone(), tool.to_owned());
         let mut again = args.clone();

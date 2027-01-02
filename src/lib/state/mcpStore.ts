@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import {
+  acp,
   mcp,
   secrets,
   type AppSettings,
@@ -261,6 +262,14 @@ export const useMcpStore = create<McpState>()(
 
     async setScope(scope) {
       await useSettingsStore.getState().update({ mcpScope: scope });
+      // The student's own agent reads the same setting, also in the middle of a chat.
+      try {
+        await acp.readOnly(scope === 'read');
+      } catch (error) {
+        set((state) => {
+          state.error = message(error);
+        });
+      }
       if (useSettingsStore.getState().settings.mcpEnabled) {
         await get().setEnabled(true);
       }

@@ -144,7 +144,17 @@ it('undoes one turn, and not while the agent works', async () => {
   await userEvent.click(undo());
   expect(journal).toHaveBeenCalledWith('chat-1', 'a');
   expect(await screen.findByText(/one of its changes is waiting/)).toBeTruthy();
-  show({ lines: [...lines, line(4, 'a', { kind: 'undone', undone: 'a', kept: [] })] });
+  show({
+    lines: [
+      ...lines,
+      line(4, 'a', {
+        kind: 'undone',
+        undone: 'a',
+        restored: null,
+        kept: [],
+      }),
+    ],
+  });
   expect(screen.queryByRole('button', { name: 'Undo these changes' })).toBeNull();
 });
 

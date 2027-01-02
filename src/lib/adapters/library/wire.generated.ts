@@ -60,12 +60,29 @@ export type RunMade = { id: string, title: string, updatedAt: string, };
 export type KeptKind = "note" | "task" | "tag" | "section" | "course";
 export type KeptWhy = "changed" | "gone" | "inUse" | "nameTaken";
 export type Kept = { kind: KeptKind, id: string, name: string, why: KeptWhy, };
+export type Restored = {
+/**
+ * As they were before the run.
+ */
+notes: number, tasks: number,
+/**
+ * Old names of tags.
+ */
+tags: number,
+/**
+ * Made by the run: notes now archived, tasks now in the Trash.
+ */
+archivedNotes: number, trashedTasks: number,
+/**
+ * Made by the run, and deleted.
+ */
+deletedTags: number, deletedSections: number, deletedCourses: number, };
 export type Refusal = "changed" | "noVersion";
 export type RunUndo = { "kind": "undone",
 /**
  * Only those the caller holds a revision of.
  */
-notes: Array<Note>, moved: Array<string>, trashed: Array<string>, kept: Array<Kept>, } | { "kind": "refused", why: Refusal, notes: Array<string>, };
+notes: Array<Note>, moved: Array<string>, trashed: Array<string>, restored: Restored, kept: Array<Kept>, } | { "kind": "refused", why: Refusal, notes: Array<string>, };
 export type LibraryChange = "notes" | "review" | "tasks" | { "taskUpdated": string } | "taskLinks" | "courses" | "courseDeleted" | { "sections": string } | "sectionDeleted" | "tags" | "tagLinks" | "attachments" | "assets" | "pdfIndex" | "snapshots" | "journal" | "templates" | "savedSearches" | "vocabulary" | "library";
 export type MeetingChange = { courseId: string | null, meetingId: string | null, status: string, meeting: CourseMeeting, };
 export type MeetingGroup = { target: string | null, create: Course | null, sessions: Array<MeetingChange>, };

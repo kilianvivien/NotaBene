@@ -46,6 +46,7 @@ fn generated_library_types() {
         notabene_core::note::undo::run::KeptKind::decl(&config),
         notabene_core::note::undo::run::KeptWhy::decl(&config),
         notabene_core::note::undo::run::Kept::decl(&config),
+        notabene_core::note::undo::run::Restored::decl(&config),
         notabene_core::note::undo::run::Refusal::decl(&config),
         notabene_core::note::undo::run::RunUndo::decl(&config),
         LibraryChange::decl(&config),

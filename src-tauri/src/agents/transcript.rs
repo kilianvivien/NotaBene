@@ -4,7 +4,7 @@
 //! writes before it is kept.
 use std::collections::{BTreeMap, HashMap};
 
-use notabene_core::note::undo::run::Kept;
+use notabene_core::note::undo::run::{Kept, Restored};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -16,6 +16,10 @@ const LONGEST_TEXT: usize = 200_000;
 const LONGEST_TITLE: usize = 300;
 /// An engine that goes on past this many lines is no longer listed.
 const MOST_LINES: usize = 5_000;
+/// All that the engine said in one sitting, in bytes.
+const MOST_TEXT: usize = 16 * 1024 * 1024;
+/// The calls of one turn that are followed.
+const MOST_CALLS: usize = 2_000;
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "AcpProgress"))]
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -127,6 +131,9 @@ pub enum Body {
     /// The student undid the turn `undone`.
     Undone {
         undone: String,
+        /// `None` in a chat kept before this was counted.
+        #[serde(default)]
+        restored: Option<Restored>,
         kept: Vec<Kept>,
     },
 }
@@ -152,6 +159,7 @@ pub struct Transcript {
     /// What the engine has said of its calls in this turn, by their ids, and
     /// the line each one is shown on.
     calls: HashMap<String, (Map<String, Value>, Option<u64>)>,
+    said: usize,
 }
 
 /// The first `most` characters, and whether that left any out.
@@ -180,6 +188,7 @@ impl Transcript {
             changed: BTreeMap::new(),
             next: 1,
             calls: HashMap::new(),
+            said: 0,
         }
     }
 
@@ -255,10 +264,14 @@ impl Transcript {
     }
 
     fn full(&self) -> bool {
-        self.lines.len() >= MOST_LINES
+        self.lines.len() >= MOST_LINES || self.said >= MOST_TEXT
     }
 
     fn say(&mut self, run_id: &str, text: &str, thought: bool) {
+        if self.full() {
+            return;
+        }
+        self.said += text.len();
         let last = self.lines.values().next_back();
         let joined = last.and_then(|line| match &line.body {
             Body::Agent { text } if !thought => Some((line.id, text)),
@@ -278,10 +291,9 @@ impl Transcript {
         };
         match id {
             Some(id) => self.edit(id, |line| *line = body),
-            None if !self.full() => {
+            None => {
                 self.add(Some(run_id), body);
             }
-            None => {}
         }
     }
 
@@ -356,6 +368,9 @@ impl Transcript {
 
     fn call(&mut self, run_id: &str, said: &Value) {
         let (id, call) = self.known(said);
+        if self.calls.len() >= MOST_CALLS && !self.calls.contains_key(&id) {
+            return;
+        }
         let line = self.calls.get(&id).and_then(|(_, line)| *line);
         // Ours are shown by what they did, when they run.
         let ours = self.is_ours(&call);
@@ -626,5 +641,27 @@ mod tests {
             &json!({"toolCall":{"toolCallId":"b","rawInput":{"command":long}}}),
         );
         assert_eq!(bodies(&chat).pop().unwrap()["cut"], true);
+    }
+
+    #[test]
+    fn what_a_runaway_engine_says_has_an_end() {
+        let mut chat = chat("vibe");
+        for id in 0..MOST_CALLS + 10 {
+            let call =
+                json!({"sessionUpdate":"tool_call","toolCallId":format!("c{id}"),"title":"x"});
+            chat.update("run", &call);
+        }
+        assert_eq!(chat.calls.len(), MOST_CALLS);
+        assert_eq!(chat.lines.len(), MOST_CALLS);
+        let long = "x".repeat(1024 * 1024);
+        for _ in 0..40 {
+            chat.update("run", &says(&long));
+            chat.update(
+                "run",
+                &json!({"sessionUpdate":"agent_thought_chunk","content":{"text":long}}),
+            );
+        }
+        assert!(chat.said <= MOST_TEXT + long.len());
+        assert!(chat.lines.len() < MOST_CALLS + 40);
     }
 }

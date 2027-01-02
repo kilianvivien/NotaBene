@@ -737,7 +737,8 @@ export async function undoAgentRunCommand(
 
   const undone = await undoRunCommand(record);
   if (!undone.ok) return undone;
-  if (undone.value.length) record.undoKept = undone.value;
+  record.undoRestored = undone.value.restored;
+  if (undone.value.kept.length) record.undoKept = undone.value.kept;
   record.status = 'undone';
   record.completedAt = new Date().toISOString();
   put(record);

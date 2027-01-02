@@ -3,7 +3,7 @@
  * it crosses IPC, and Rust alone keeps it, outside every backup and export.
  */
 import { z } from 'zod';
-import { AgentKeptSchema, type AgentScope } from './agent';
+import { AgentKeptSchema, AgentRestoredSchema, type AgentScope } from './agent';
 
 export const AcpEngineSchema = z.object({
   id: z.string().min(1),
@@ -131,6 +131,8 @@ const Body = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('undone'),
     undone: z.string(),
+    /** `null` in a chat kept before this was counted. */
+    restored: AgentRestoredSchema.nullable(),
     kept: z.array(AgentKeptSchema),
   }),
 ]);

@@ -245,7 +245,7 @@ mod tests {
             let bridge = Arc::new(McpBridge::detached());
             NotaBeneMcpServer::new(bridge, reader.clone(), true)
         };
-        serve(listener, token.into(), tools, |_| ()).unwrap()
+        serve(listener, token.into(), None, tools, |_| ()).unwrap()
     }
 
     struct Claude {

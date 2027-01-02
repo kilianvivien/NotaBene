@@ -1,15 +1,21 @@
 //! One engine process: a cleared environment, a private empty folder, and a
 //! process group of its own so that ending it ends whatever it started.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 use super::discover;
 use super::registry::Engine;
+
+/// How long finding out who is calling may take.
+const LOOK: Duration = Duration::from_secs(5);
+/// How many parents of a caller are looked at.
+const DEEPEST: usize = 64;
 
 /// The groups alive now. Quitting does not drop the tasks that own a
 /// process, so the exit handler ends them from here.
@@ -19,6 +25,54 @@ pub struct Groups(Arc<Mutex<HashSet<u32>>>);
 impl Groups {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<u32>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the program at the other end of a local connection, known by
+    /// its port, was started by an engine that runs for a chat. Also when that
+    /// cannot be told, while one does.
+    pub async fn holds(&self, port: u16) -> bool {
+        let groups = self.lock().clone();
+        if groups.is_empty() {
+            return false;
+        }
+        let look = async {
+            let at = format!("-iTCP@127.0.0.1:{port}");
+            let (mut open, mut all) = (Command::new("/usr/sbin/lsof"), Command::new("/bin/ps"));
+            open.args(["-nP", &at, "-Fp"]);
+            all.args(["-axo", "pid=,ppid=,pgid="]);
+            for command in [&mut open, &mut all] {
+                command.stdin(Stdio::null()).kill_on_drop(true);
+            }
+            tokio::try_join!(open.output(), all.output()).ok()
+        };
+        let Ok(Some((open, all))) = tokio::time::timeout(LOOK, look).await else {
+            return true;
+        };
+        let parents: HashMap<u32, (u32, u32)> = String::from_utf8_lossy(&all.stdout)
+            .lines()
+            .filter_map(|line| {
+                let mut ids = line.split_whitespace().map_while(|id| id.parse().ok());
+                Some((ids.next()?, (ids.next()?, ids.next()?)))
+            })
+            .collect();
+        // Both ends are listed, and one of them is this app.
+        let there: Vec<u32> = String::from_utf8_lossy(&open.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix('p')?.parse().ok())
+            .filter(|pid| *pid != std::process::id())
+            .collect();
+        // A program it started may have a group of its own by now.
+        let mut line = there.iter().flat_map(|pid| {
+            std::iter::successors(Some(*pid), |pid| Some(parents.get(pid)?.0))
+                .take(DEEPEST)
+                .filter_map(|pid| Some(parents.get(&pid)?.1))
+        });
+        there.is_empty() || line.any(|group| groups.contains(&group))
+    }
+
+    #[cfg(test)]
+    pub fn add(&self, group: u32) {
+        self.lock().insert(group);
     }
 
     pub fn end_all(&self) {

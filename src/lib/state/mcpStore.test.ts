@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { mcp, secrets } from '@/lib/adapters';
+import { acp, mcp, secrets } from '@/lib/adapters';
 import { platformRuntime } from '@/lib/platform/runtime';
 import { claudeConnected, useMcpStore } from './mcpStore';
 import { useSettingsStore } from './settingsStore';
@@ -72,4 +72,13 @@ it('corrects the entries at launch, and notices that they were taken out', async
   expect(claudeConnected(settings())).toBe(false);
   // Codex, set up in 2.0, keeps its way in until the student closes it.
   expect(settings().mcpEnabled).toBe(true);
+});
+
+it('tells the open chat at once that changes are off', async () => {
+  const told = vi.spyOn(acp, 'readOnly').mockResolvedValue();
+  await useMcpStore.getState().setScope('read');
+  expect(told).toHaveBeenLastCalledWith(true);
+  await useMcpStore.getState().setScope('write');
+  expect(told).toHaveBeenLastCalledWith(false);
+  expect(mcp.start).not.toHaveBeenCalled();
 });

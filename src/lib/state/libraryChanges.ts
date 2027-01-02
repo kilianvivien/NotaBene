@@ -1,7 +1,9 @@
 import { library } from '@/lib/adapters';
+import type { NoteSummary } from '@/lib/schema';
 import type { LibraryChange } from '@/lib/adapters/library/wire.generated';
 import { invalidateVocabulary } from '@/lib/vocabulary/cache';
 import { attachmentsChanged } from './attachmentStore';
+import { useUiStore } from './uiStore';
 import { currentNoteQuery, loadedSectionCourses, useLibraryStore } from './libraryStore';
 
 const pending = new Set<LibraryChange>();
@@ -60,9 +62,29 @@ async function reconcile(changes: Set<LibraryChange>) {
     (changes.has('pdfIndex') && q.pdfPages)
   )
     reads.push(state.refreshCurrentView());
+  const before = state.notes;
   const results = await Promise.allSettled(reads);
   const failure = results.find((result) => result.status === 'rejected');
   if (failure) throw failure.reason;
+  await deselectLeft(before);
+}
+
+/** Selected notes that an agent, or anything else, sent to Trash or the
+ * archive, or brought back. The student no longer sees them as selected, and
+ * the next thing done to the selection must not reach them. */
+async function deselectLeft(before: NoteSummary[]) {
+  const { multiSelection, setMultiSelection } = useUiStore.getState();
+  if (!multiSelection.length) return;
+  const shown = new Set(useLibraryStore.getState().notes.map((note) => note.id));
+  const left = new Set<string>();
+  for (const row of before) {
+    if (shown.has(row.id) || !multiSelection.includes(row.id)) continue;
+    const note = await library.getNote(row.id);
+    if (!note || note.archived !== row.archived || note.trashedAt !== row.trashedAt)
+      left.add(row.id);
+  }
+  if (!left.size) return;
+  setMultiSelection(useUiStore.getState().multiSelection.filter((id) => !left.has(id)));
 }
 
 function flush(): Promise<void> {

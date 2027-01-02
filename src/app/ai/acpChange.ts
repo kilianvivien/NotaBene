@@ -33,8 +33,10 @@ type Args = Record<string, unknown>;
 
 /** Said by the title and the list of notes. */
 const SHOWN = ['noteId', 'taskId', 'notes', 'baseUpdatedAt'];
-/** Said by the text before and after, when the card has one. */
-const TEXT = ['markdown', 'doc', 'prependMarkdown', 'appendMarkdown', 'patches'];
+/** Said by the text before and after, when the card has one. Not `doc`, which
+ * can change what that text does not show: a drawing, or where a link of a
+ * note leads. */
+const TEXT = ['markdown', 'prependMarkdown', 'appendMarkdown', 'patches'];
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const record = (value: unknown): Args =>

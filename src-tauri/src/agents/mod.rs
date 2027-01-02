@@ -22,7 +22,7 @@ mod transcript;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use notabene_core::note::undo::run::{Kept, RunJournal};
+use notabene_core::note::undo::run::{Kept, Restored, RunJournal};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use access::ChatAccess;
@@ -35,6 +35,7 @@ pub use context::About as AcpAbout;
 pub use history::{AcpChatStorage, AcpSavedChat};
 pub use options::Pick as AcpPick;
 pub use permission::Decision as AcpDecision;
+pub use process::Groups;
 pub use registry::{AcpEngine, AcpPresence};
 pub use scope::Scope as AcpScope;
 pub use session::View as AcpChat;
@@ -78,6 +79,12 @@ impl Agents {
             chat.leave().await;
         }
     }
+}
+
+/// The engines that run, for the server that Claude reaches: a chat has its
+/// own way into the library, and no other.
+pub fn groups(app: &AppHandle) -> process::Groups {
+    app.state::<Agents>().groups.clone()
 }
 
 pub fn init(app: &AppHandle) {
@@ -258,6 +265,16 @@ pub fn acp_chat_send(
     Ok(agents.chat(&chat)?.send(text, about)?)
 }
 
+/// The student's setting for what agents may do, also in the chat that is open.
+/// One that was opened for reading only stays that way until it is opened
+/// again: its engine was not told of the other tools.
+#[tauri::command]
+pub fn acp_read_only(agents: State<'_, Agents>, read_only: bool) {
+    if let Some(chat) = agents.live() {
+        chat.read_only(read_only);
+    }
+}
+
 /// Answers with the messages that were waiting and were not sent.
 #[tauri::command]
 pub fn acp_chat_stop(agents: State<'_, Agents>, chat: String) -> Result<Vec<String>, String> {
@@ -319,17 +336,18 @@ pub async fn acp_chat_undone(
     agents: State<'_, Agents>,
     chat: String,
     run_id: String,
+    restored: Restored,
     kept: Vec<Kept>,
 ) -> Result<(), String> {
     let _in_turn = agents.turning.lock().await;
     if let Ok(chat) = agents.chat(&chat) {
-        let undone = move || chat.undone(&run_id, kept);
+        let undone = move || chat.undone(&run_id, restored, kept);
         let done = tauri::async_runtime::spawn_blocking(undone).await;
         return done.map_err(|error| error.to_string());
     }
     let view = on_shelf(&app, move |shelf| {
         let mut saved = shelf.read(&chat)?;
-        saved.undone(&run_id, kept);
+        saved.undone(&run_id, restored, kept);
         shelf.place(&chat)?.write(&saved)?;
         saved.view()
     })

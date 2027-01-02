@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils/cn';
 import { changeInWords } from './acpChange';
 import { Instruction } from './AgentRunView';
 import { AiRichText } from './AiRichText';
+import { UndoReport } from './UndoReport';
 
 type Body = AcpLine['body'];
 type BodyOf<K extends Body['kind']> = Extract<Body, { kind: K }>;
@@ -75,7 +76,7 @@ export function OwnAgentLines({ chat, ...actions }: { chat: AcpChat } & Actions)
                 className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11.5px] font-medium text-nb-text-2 transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)] hover:text-nb-text disabled:opacity-50"
               >
                 <RotateCcw size={11} aria-hidden />
-                {t('ownAgent.chat.undoTurn')}
+                {t('agent.undoRun')}
               </button>
             )}
           </div>
@@ -228,7 +229,11 @@ function LineView({ body, onAnswer, onOpenNote }: { body: Body } & Actions) {
     case 'agent':
       return (
         <div className="nb-ask-answer px-3.5 py-3">
-          <AiRichText className="text-[12.5px] leading-normal" markdown={body.text} />
+          <AiRichText
+            whole
+            className="text-[12.5px] leading-normal"
+            markdown={body.text}
+          />
         </div>
       );
     case 'plan':
@@ -261,24 +266,8 @@ function LineView({ body, onAnswer, onOpenNote }: { body: Body } & Actions) {
       );
     case 'undone':
       return (
-        <div className="px-1 text-[11.5px] leading-snug text-nb-text-3">
-          <p>{t('ownAgent.chat.undone')}</p>
-          {body.kept.length > 0 && (
-            <>
-              <p className="mt-1 font-medium text-nb-text-2">
-                {t('agent.undoKept.title')}
-              </p>
-              <ul>
-                {body.kept.map((kept) => (
-                  <li key={`${kept.kind}:${kept.id}`}>
-                    {t(`agent.undoKept.${kept.why}`, {
-                      name: kept.name || t('noteList.untitled'),
-                    })}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+        <div className="px-1">
+          <UndoReport restored={body.restored} kept={body.kept} />
         </div>
       );
     default:
@@ -439,7 +428,7 @@ function Hunks({ hunks }: { hunks: AcpCard['change']['hunks'] }) {
                 <span className="mb-0.5 block text-[10.5px] text-nb-text-3">
                   {t('ownAgent.chat.before')}
                 </span>
-                <AiRichText markdown={hunk.before.join('\n\n')} />
+                <AiRichText whole markdown={hunk.before.join('\n\n')} />
               </del>
             )}
             {hunk.after.length > 0 && (
@@ -447,7 +436,7 @@ function Hunks({ hunks }: { hunks: AcpCard['change']['hunks'] }) {
                 <span className="mb-0.5 block text-[10.5px] text-nb-text-3">
                   {t(hunk.before.length ? 'ownAgent.chat.after' : 'ownAgent.chat.added')}
                 </span>
-                <AiRichText markdown={hunk.after.join('\n\n')} />
+                <AiRichText whole markdown={hunk.after.join('\n\n')} />
               </ins>
             )}
           </div>

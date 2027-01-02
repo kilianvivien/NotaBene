@@ -132,7 +132,10 @@ it('undoes a turn whose edit went through the open note', async () => {
   expect(await undoAcpTurnCommand('chat-1', 'turn')).toMatchObject({ ok: true });
   expect((await library.getNote(id))?.plainText).not.toContain('From Vibe');
   expect(useEditorStore.getState().note?.plainText).not.toContain('From Vibe');
-  expect(undone).toHaveBeenCalledWith('chat-1', 'turn', []);
+  expect(undone).toHaveBeenCalledWith('chat-1', 'turn', {
+    restored: expect.objectContaining({ notes: 1, archivedNotes: 0 }),
+    kept: [],
+  });
 
   vi.spyOn(acp, 'journal').mockRejectedValue('ACP_BUSY');
   expect(await undoAcpTurnCommand('chat-1', 'turn')).toMatchObject({

@@ -336,7 +336,7 @@ async fn a_conversation_edits_a_note_and_undoes_it() {
         .all(|line| line.run_id.as_ref() == Some(&run)));
     let kept = undo(&library, &chat, &run);
     assert!(kept.is_empty() && !text().contains("New line"));
-    chat.undone(&run, kept);
+    chat.undone(&run, Default::default(), kept);
     say(&chat, "Thanks");
     let _engine = playing.await.unwrap();
     let view = becomes(&chat, State::Ready).await;
@@ -859,7 +859,7 @@ async fn a_chat_that_was_left_goes_on_and_can_still_be_undone() {
         let second = view.lines[3].run_id.clone().unwrap();
         for run in [&second, &run] {
             let kept = undo(&library, &chat, run);
-            chat.undone(run, kept);
+            chat.undone(run, Default::default(), kept);
         }
         let note = notes::get(&library.store, "in").unwrap().unwrap();
         assert!(!note.plain_text.contains("New line"));
@@ -1018,7 +1018,7 @@ async fn real_vibe_holds_a_conversation() {
     assert!(text().contains("Written by Vibe"));
     let run = view.lines[0].run_id.clone().unwrap();
     let kept = undo(&library, &chat, &run);
-    chat.undone(&run, kept);
+    chat.undone(&run, Default::default(), kept);
     assert!(!text().contains("Written by Vibe"));
 
     // Its model and effort, and whether choosing one is written to its settings.

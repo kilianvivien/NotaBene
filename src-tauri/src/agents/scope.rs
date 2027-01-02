@@ -117,6 +117,18 @@ impl Guard {
         }
     }
 
+    /// Whether `next` reaches what this one does not, so that what was allowed
+    /// here was not allowed for that.
+    pub fn is_wider(&self, next: &Scope) -> bool {
+        match (&self.scope, next) {
+            (Scope::Library, _) | (Scope::Course { .. }, Scope::Selection { .. }) => false,
+            (Scope::Course { course_id: now }, Scope::Course { course_id: then }) => now != then,
+            // From note to note is how a chat goes on.
+            (Scope::Selection { .. }, Scope::Selection { .. }) => false,
+            _ => true,
+        }
+    }
+
     pub fn scope(&self) -> &Scope {
         &self.scope
     }

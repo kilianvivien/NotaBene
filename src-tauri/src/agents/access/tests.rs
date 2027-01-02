@@ -875,3 +875,153 @@ async fn a_turn_is_undone_whole_and_a_late_card_is_its_own_turns() {
     let left: Vec<_> = left.iter().map(|task| task.title.as_str()).collect();
     assert!(left.contains(&"Of the next turn") && !left.contains(&"Revise more"));
 }
+
+#[tokio::test]
+async fn what_was_allowed_for_one_course_is_not_allowed_for_the_library() {
+    let library = library();
+    let (access, mut events) = open(&library, course(), ASKS, SOON).await;
+    let engine = Engine::to(&access).await;
+    let first = engine.start("update_note", append("One"));
+    let card = asked(&mut events).await;
+    assert!(access.answer(&card.id, Decision::Chat));
+    first.await.unwrap().unwrap();
+    assert!(matches!(next(&mut events).await, Event::Settled { .. }));
+
+    // The same, or less: nothing new is allowed by it.
+    access.set_scope(Scope::Selection {
+        note_ids: vec!["in2".into()],
+    });
+    access.set_scope(Scope::Selection {
+        note_ids: vec!["in".into()],
+    });
+    let archive = |id: &str| json!({"notes":[{"noteId":id,"baseUpdatedAt":AT}]});
+    let mut caller = engine.clone();
+    let done = caller.call("archive_notes", json!({"notes":[]})).await;
+    assert_ne!(code(&done), "ok");
+    access.set_scope(Scope::Library);
+    let wider = engine.start("archive_notes", archive("out"));
+    let card = asked(&mut events).await;
+    assert!(access.answer(&card.id, Decision::No));
+    assert_eq!(code(&wider.await.unwrap()), "STUDENT_REFUSED");
+}
+
+#[tokio::test]
+async fn turning_changes_off_counts_at_once() {
+    let library = library();
+    let (access, mut events) = open(&library, Scope::Library, ASKS, SOON).await;
+    let mut engine = Engine::to(&access).await;
+    let before = text_of(&library, "in");
+    let waiting = engine.start("update_note", append("Too late"));
+    let card = asked(&mut events).await;
+    access.read_only(true);
+    // Also a change that was asked for before.
+    assert!(access.answer(&card.id, Decision::Chat));
+    assert_eq!(code(&waiting.await.unwrap()), "PAIRING_READ_ONLY");
+    let more = engine.call("update_note", append("Nor this")).await;
+    assert_eq!(code(&more), "PAIRING_READ_ONLY");
+    assert_eq!(code(&engine.call("list_courses", json!({})).await), "ok");
+    assert_eq!(text_of(&library, "in"), before);
+
+    access.read_only(false);
+    engine.call("update_note", append("Now")).await.unwrap();
+    assert!(text_of(&library, "in").contains("Now"));
+}
+
+#[tokio::test]
+async fn a_section_of_another_course_is_refused_without_asking() {
+    let library = library();
+    for (id, course) in [("s-in", "c-in"), ("s-out", "c-out")] {
+        let section = json!({"id":id,"courseId":course,"name":"Hidden week","order":0});
+        organization::upsert_section(&library.store, &serde_json::from_value(section).unwrap())
+            .unwrap();
+    }
+    let (access, mut events) = open(&library, course(), ASKS, SOON).await;
+    let mut engine = Engine::to(&access).await;
+    let to = |section: &str| json!({"noteId":"in","baseUpdatedAt":AT,"sectionId":section});
+    let new = json!({"title":"New","sectionId":"s-out"});
+    for (tool, args) in [("update_note", to("s-out")), ("create_note", new)] {
+        let answer = engine.call(tool, args).await;
+        assert_eq!(code(&answer), "not_found", "{tool}");
+        assert!(!answer.unwrap_err().to_string().contains("Hidden"));
+    }
+    assert!(events.try_recv().is_err());
+    let _waits = engine.start("update_note", to("s-in"));
+    asked(&mut events).await;
+}
+
+#[tokio::test]
+async fn a_program_gone_wrong_cannot_bury_the_student_in_cards() {
+    let library = library();
+    let (access, mut events) = open(&library, Scope::Library, ASKS, SOON).await;
+    let mut engine = Engine::to(&access).await;
+    let mut waiting = Vec::new();
+    for number in 0..30 {
+        waiting.push(engine.start("create_course", json!({"name":format!("C{number}")})));
+        asked(&mut events).await;
+    }
+    let more = engine.call("create_course", json!({"name":"Last"})).await;
+    assert_eq!(code(&more), "TOO_MANY_WAITING");
+    access.stop();
+    for call in waiting {
+        assert_eq!(code(&call.await.unwrap()), "STOPPED");
+    }
+}
+
+/// The list and the sidebar are read again for what a change is announced as
+/// (`libraryChanges.ts`), whoever made it: this is the server Claude reaches,
+/// too.
+#[tokio::test]
+async fn filing_and_trash_are_announced_for_the_list_and_the_sidebar() {
+    use notabene_store::db::LibraryChange;
+    let mut library = library();
+    let (send, heard) = std::sync::mpsc::channel();
+    let store = library.store.clone();
+    library.store = store.with_changes(move |change| send.send(change).unwrap());
+    let (access, mut events) = open(&library, Scope::Library, ASKS, SOON).await;
+    let engine = Engine::to(&access).await;
+    let at = |id: &str| {
+        let note = notes::get(&library.store, id).unwrap().unwrap();
+        json!({"noteId":id,"baseUpdatedAt":note.updated_at})
+    };
+    let sections = LibraryChange::Sections("c-in".into());
+    let steps: [(&'static str, Value, Vec<LibraryChange>); 6] = [
+        (
+            "organize",
+            json!({"createSection":{"courseId":"c-in","name":"Week 1"},"moves":[
+                {"noteId":"out","baseUpdatedAt":AT,"courseId":"c-in","sectionId":"new"}]}),
+            vec![sections, LibraryChange::Notes],
+        ),
+        (
+            "create_course",
+            json!({"name":"New"}),
+            vec![LibraryChange::Courses],
+        ),
+        (
+            "manage_tags",
+            json!({"notes":[{"noteId":"in","baseUpdatedAt":AT}],"add":["exam"]}),
+            vec![LibraryChange::Tags, LibraryChange::Notes],
+        ),
+        (
+            "archive_notes",
+            json!({"notes":[{"noteId":"in2","baseUpdatedAt":AT}]}),
+            vec![LibraryChange::Notes],
+        ),
+        ("trash_notes", json!({}), vec![LibraryChange::Notes]),
+        ("restore_notes", json!({}), vec![LibraryChange::Notes]),
+    ];
+    for (tool, mut args, expected) in steps {
+        if args == json!({}) {
+            args = json!({"notes":[at("in")]});
+        }
+        while heard.try_recv().is_ok() {}
+        let call = engine.start(tool, args);
+        let card = asked(&mut events).await;
+        assert!(access.answer(&card.id, Decision::Once));
+        call.await.unwrap().unwrap();
+        assert!(matches!(next(&mut events).await, Event::Settled { .. }));
+        let announced: Vec<_> = heard.try_iter().collect();
+        for change in expected {
+            assert!(announced.contains(&change), "{tool}: {announced:?}");
+        }
+    }
+}

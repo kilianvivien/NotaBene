@@ -494,7 +494,27 @@ pub struct Plan {
     pub delete_tags: Vec<String>,
     pub delete_sections: Vec<String>,
     pub delete_courses: Vec<String>,
+    pub restored: Restored,
     pub kept: Vec<Kept>,
+}
+
+/// What an undo did, in numbers, to be said to the student.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+pub struct Restored {
+    /// As they were before the run.
+    pub notes: usize,
+    pub tasks: usize,
+    /// Old names of tags.
+    pub tags: usize,
+    /// Made by the run: notes now archived, tasks now in the Trash.
+    pub archived_notes: usize,
+    pub trashed_tasks: usize,
+    /// Made by the run, and deleted.
+    pub deleted_tags: usize,
+    pub deleted_sections: usize,
+    pub deleted_courses: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -517,6 +537,7 @@ pub enum RunUndo {
         notes: Vec<Note>,
         moved: Vec<String>,
         trashed: Vec<String>,
+        restored: Restored,
         kept: Vec<Kept>,
     },
     Refused {
@@ -526,6 +547,33 @@ pub enum RunUndo {
 }
 
 impl Plan {
+    fn count(&self) -> Restored {
+        let notes: HashSet<&String> = self
+            .notes
+            .iter()
+            .map(|note| &note.id)
+            .chain(&self.trash)
+            .chain(&self.untrash)
+            .collect();
+        let links = self.links.iter().map(|links| &links.task_id);
+        let tasks: HashSet<&String> = self
+            .tasks
+            .iter()
+            .map(|task| &task.id)
+            .chain(links)
+            .collect();
+        Restored {
+            notes: notes.len(),
+            tasks: tasks.len(),
+            tags: self.tags.len(),
+            archived_notes: self.archived.len(),
+            trashed_tasks: self.trash_tasks.len(),
+            deleted_tags: self.delete_tags.len(),
+            deleted_sections: self.delete_sections.len(),
+            deleted_courses: self.delete_courses.len(),
+        }
+    }
+
     pub fn receipt(self, held: &HashMap<String, String>) -> RunUndo {
         let moved = self.notes.iter().map(|note| note.id.clone()).collect();
         let notes = self.notes.into_iter().chain(self.archived);
@@ -533,6 +581,7 @@ impl Plan {
             notes: notes.filter(|note| held.contains_key(&note.id)).collect(),
             moved,
             trashed: self.trash,
+            restored: self.restored,
             kept: self.kept,
         }
     }
@@ -841,6 +890,7 @@ pub fn undo(
         });
     }
 
+    plan.restored = plan.count();
     next.trim();
     *history = next;
     Ok(Decision::Undo(Box::new(plan)))

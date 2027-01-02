@@ -20,7 +20,7 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Agent, Client};
 use futures_util::future::BoxFuture;
-use notabene_core::note::undo::run::{Kept, RunJournal};
+use notabene_core::note::undo::run::{Kept, Restored, RunJournal};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -49,6 +49,8 @@ const PACE: Duration = Duration::from_millis(60);
 const CHOOSE: Duration = Duration::from_secs(30);
 const MOST_WAITING: usize = 20;
 const LONGEST_MESSAGE: usize = 100_000;
+/// Open questions about the engine's own tools. More than anybody reads.
+const MOST_ASKS: usize = 20;
 /// How often a turn under way is written down. One that ends is at once.
 const SAVE: Duration = Duration::from_secs(1);
 /// What an engine that forgot the conversation is given of it.
@@ -412,6 +414,10 @@ impl Chat {
         self.access.answer(card, decision)
     }
 
+    pub fn read_only(&self, read_only: bool) {
+        self.access.read_only(read_only);
+    }
+
     pub fn sign_in(&self, method: String) {
         let _ = self.commands.send(Command::SignIn(method));
     }
@@ -442,7 +448,7 @@ impl Chat {
     }
 
     /// The student undid a turn. The agent hears of it with their next words.
-    pub fn undone(&self, run_id: &str, kept: Vec<Kept>) {
+    pub fn undone(&self, run_id: &str, restored: Restored, kept: Vec<Kept>) {
         self.access.forget(run_id);
         {
             let mut shared = self.shared();
@@ -451,6 +457,7 @@ impl Chat {
                 None,
                 Body::Undone {
                     undone: run_id.into(),
+                    restored: Some(restored),
                     kept,
                 },
             );
@@ -888,6 +895,7 @@ async fn drive(
                         // A question with several answers, which a yes would
                         // answer with the first. Antigravity asks that way.
                         Some(_) if several(&options) => pick(&options, false),
+                        Some(_) if asks.len() >= MOST_ASKS => RequestPermissionOutcome::Cancelled,
                         // NotaBene's own cards decide on those.
                         Some(_) if shared.transcript.asks_for_ours(&raw) => pick(&options, true),
                         Some(turn) => {

@@ -89,6 +89,10 @@ impl ChatAccess {
         self.desk.set_scope(scope);
     }
 
+    pub fn read_only(&self, read_only: bool) {
+        self.desk.read_only(read_only);
+    }
+
     pub async fn described(&self) -> String {
         self.desk.described().await
     }

@@ -7,7 +7,7 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use notabene_core::note::undo::run::{Kept, RunJournal};
+use notabene_core::note::undo::run::{Kept, Restored, RunJournal};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -330,11 +330,18 @@ impl Saved {
     }
 
     /// As `Chat::undone`, for a chat whose engine does not run.
-    pub fn undone(&mut self, run_id: &str, kept: Vec<Kept>) {
+    pub fn undone(&mut self, run_id: &str, restored: Restored, kept: Vec<Kept>) {
         self.journals.remove(run_id);
         self.aside.push(context::undone(&kept));
-        let undone = run_id.into();
-        self.add(None, Body::Undone { undone, kept });
+        let (undone, restored) = (run_id.into(), Some(restored));
+        self.add(
+            None,
+            Body::Undone {
+                undone,
+                restored,
+                kept,
+            },
+        );
         self.updated_at = crate::commands::now();
     }
 

@@ -402,6 +402,8 @@ Agent review notes (1.5, plan §3.3) worth knowing before touching it:
 
 Run undo notes (2.1, plan §2.1 second track) worth knowing before touching it:
 
+- `Restored` counts what an undo put back, and `UndoReport` says it for both
+  agents. It is absent on runs undone before 2.1.
 - What a run changed and how it goes back is decided in
   `core/src/note/undo/run.rs`, for the in-app agent and the student's own.
   `store/src/db/runs.rs` and the memory adapter only read rows and commit.
@@ -875,6 +877,13 @@ knowing before touching it:
   with the chat. The port, the token and *Allow for this chat* never do.
 - `Chat::leave` ends a chat and gives up its file. Go through `Agents::end`
   before reading, resuming or deleting, or two writers meet.
+- The external server refuses a session to any program an engine started
+  (`Groups::holds`), because 2.0 wrote NotaBene into Codex's and Vibe's own
+  settings. Keep that check when touching `mcp/server.rs`.
+- Scope and *Allow note changes* count in the middle of a chat: a wider scope
+  ends *Allow for this chat*, and `acp_read_only` locks the open `Desk`.
+- Text the student approves, or that an engine wrote, goes through
+  `AiRichText` with `whole`: link addresses written out, toggles open.
 - Each turn has a run id. `Desk` journals every change under the turn that
   asked for it, also when its card is answered later, and holds one write at a
   time so the journal is exact. A write that goes through the window carries

@@ -389,6 +389,7 @@ pub fn run() {
             agents::acp_chat_open,
             agents::acp_chat_view,
             agents::acp_chat_send,
+            agents::acp_read_only,
             agents::acp_chat_stop,
             agents::acp_chat_answer,
             agents::acp_chat_sign_in,

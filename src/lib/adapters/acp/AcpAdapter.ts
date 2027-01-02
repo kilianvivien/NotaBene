@@ -7,7 +7,7 @@ import type {
   AcpSavedChat,
   AcpScope,
 } from '@/lib/schema/acp';
-import type { AgentKept, AgentRunRecord } from '@/lib/schema';
+import type { AgentKept, AgentRestored, AgentRunRecord } from '@/lib/schema';
 
 export interface AcpChatRequest {
   engine: string;
@@ -35,6 +35,12 @@ export interface AcpAbout {
 
 export type AcpJournal = Pick<AgentRunRecord, 'touchedNotes' | 'undoJournal'>;
 
+/** What an undo put back, and what it left. */
+export interface AcpUndone {
+  restored: AgentRestored;
+  kept: AgentKept[];
+}
+
 export type AcpDecision = 'once' | 'chat' | 'no';
 
 /** The student's own agent, run by the desktop app. Rejects with an `ACP_*`
@@ -55,12 +61,14 @@ export interface AcpAdapter {
   stop(chat: string): Promise<string[]>;
   /** `false` when the card is no longer open. */
   answer(chat: string, card: string, decision: AcpDecision): Promise<boolean>;
+  /** The student's setting, also in the chat that is open. */
+  readOnly(readOnly: boolean): Promise<void>;
   signIn(chat: string, method: string): Promise<void>;
   /** Between turns only. The chat then says what is on. */
   choose(chat: string, pick: AcpPick): Promise<void>;
   /** What one turn changed, for `library.undoRun`. */
   journal(chat: string, runId: string): Promise<AcpJournal>;
-  undone(chat: string, runId: string, kept: AgentKept[]): Promise<void>;
+  undone(chat: string, runId: string, undone: AcpUndone): Promise<void>;
   /** End it. It stays on this Mac, and can be gone on with. */
   closeChat(chat: string): Promise<void>;
 

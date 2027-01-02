@@ -654,6 +654,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
               tasks: Task[];
               links: { taskId: string; noteIds: string[] }[];
               tags: Tag[];
+              restored: Extract<RunUndoResult, { kind: 'undone' }>['restored'];
               kept: Extract<RunUndoResult, { kind: 'undone' }>['kept'];
             };
         } = JSON.parse(
@@ -692,6 +693,7 @@ class MemoryLibraryAdapter implements LibraryAdapter {
       notes: clone([...plan.notes, ...plan.archived].filter((n) => n.id in held)),
       moved: plan.notes.map((n) => n.id),
       trashed: plan.trash,
+      restored: plan.restored,
       kept: plan.kept,
     };
   }

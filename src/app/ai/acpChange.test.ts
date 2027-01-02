@@ -138,3 +138,12 @@ it('has a sentence in both languages for every tool that changes something', asy
   }
   await i18n.changeLanguage('en');
 });
+
+it('opens the call itself for a document, which can change what text does not show', () => {
+  const hunks = [{ at: 0, before: ['One'], after: ['Two'] }];
+  const doc = { type: 'doc', content: [] };
+  const base = { noteId: 'n-1', baseUpdatedAt: at };
+  const shown = { notes: [entropy], hunks };
+  expect(words('update_note', { ...base, markdown: 'Two' }, shown).complete).toBe(true);
+  expect(words('update_note', { ...base, doc }, shown).complete).toBe(false);
+});

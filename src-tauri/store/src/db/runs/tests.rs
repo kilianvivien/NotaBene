@@ -147,7 +147,18 @@ fn a_run_recorded_before_the_journal_moved_is_still_undone() {
     }))
     .unwrap();
     relaunch(&store);
-    assert!(kept(take_back(&store, &run)).is_empty());
+    let RunUndo::Undone { restored, kept, .. } = take_back(&store, &run) else {
+        panic!("refused");
+    };
+    assert!(kept.is_empty());
+    let expected = notabene_core::note::undo::run::Restored {
+        notes: 1,
+        tasks: 1,
+        trashed_tasks: 1,
+        deleted_tags: 1,
+        ..Default::default()
+    };
+    assert_eq!(restored, expected);
     let note = notes::get(&store, "n").unwrap().unwrap();
     assert_eq!(
         (note.title.as_str(), note.plain_text.as_str()),

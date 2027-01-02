@@ -179,6 +179,29 @@ fn compare(before: &[String], after: &[String]) -> Vec<Hunk> {
     hunks
 }
 
+/// A section of another course would say where the note goes and be wrong, or
+/// name a place this chat does not reach.
+fn in_its_course(store: &Store, args: &Args, now: Option<String>) -> Result<(), Value> {
+    let Some(section) = args.get("sectionId").and_then(Value::as_str) else {
+        return Ok(());
+    };
+    let course = match args.get("courseId") {
+        Some(course) => course.as_str().map(String::from),
+        None => now,
+    };
+    let known = match course {
+        Some(course) => organization::list_sections(store, &course).map_err(storage)?,
+        None => Vec::new(),
+    };
+    if known.iter().any(|row| row.id == section) {
+        return Ok(());
+    }
+    Err(json!({
+        "code": "not_found", "recoverable": true,
+        "message": format!("no section {section} in that course, and nothing was changed. list_courses gives the sections of each course."),
+    }))
+}
+
 /// Read what the call would change. `read` gives the text the agent was shown
 /// at a revision, for the note the student is typing in: its edit is moved
 /// onto the newest text by the editor, so an older revision is not a conflict
@@ -198,6 +221,7 @@ pub fn preview(
 
     let revisions = bases(args);
     let mut edited: Option<Value> = None;
+    let mut within: Option<String> = None;
     for id in note_ids(tool, args) {
         let note = notes::get(store, &id).map_err(storage)?.ok_or_else(
             || json!({"code":"not_found","message":format!("no note {id}"),"recoverable":true}),
@@ -216,6 +240,7 @@ pub fn preview(
         }
         if tool == "update_note" {
             edited = Some(doc);
+            within = note.course_id;
         }
         shown.notes.push(Named {
             id,
@@ -236,6 +261,10 @@ pub fn preview(
         if matches!(tool, "update_task" | "complete_task") && !args.contains_key("baseUpdatedAt") {
             args.insert("baseUpdatedAt".into(), json!(task.updated_at));
         }
+    }
+
+    if matches!(tool, "create_note" | "update_note") {
+        in_its_course(store, args, within)?;
     }
 
     let mut courses: Vec<&str> = Vec::new();

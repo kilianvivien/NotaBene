@@ -1,5 +1,12 @@
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import { toggleSummaryLabel } from '@/editor/extensions/Toggle';
 import { markdownToDoc } from '@/editor/markdown';
 import { renderLatex } from '@/lib/katex';
@@ -16,21 +23,48 @@ import { cn } from '@/lib/utils/cn';
 export function AiRichText({
   markdown,
   className,
+  whole = false,
 }: {
   markdown: string;
   className?: string;
+  /** Nothing folded or left out: where links lead, and what a toggle holds.
+   * For text that the student is asked to approve, or that an agent they
+   * brought along wrote. */
+  whole?: boolean;
 }) {
   const doc = useMemo(() => markdownToDoc(markdown), [markdown]);
 
   return (
-    <div
-      className={cn(
-        'min-w-0 break-words text-[13px] leading-[1.6] text-nb-text',
-        className,
-      )}
+    <Whole value={whole}>
+      <div
+        className={cn(
+          'min-w-0 break-words text-[13px] leading-[1.6] text-nb-text',
+          className,
+        )}
+      >
+        {doc.content.map((node, index) => renderBlock(node, `block-${index}`))}
+      </div>
+    </Whole>
+  );
+}
+
+const Whole = createContext(false);
+
+/** The address of a link whose words do not say it. */
+function Address({ href, said }: { href: string; said: string }) {
+  if (!useContext(Whole) || said.trim() === href) return null;
+  return <span className="break-all text-nb-text-3"> ({href})</span>;
+}
+
+function Toggle({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details
+      open={useContext(Whole) || undefined}
+      className="my-3 rounded-nb-xs border border-[var(--nb-divider)] px-3 py-2"
     >
-      {doc.content.map((node, index) => renderBlock(node, `block-${index}`))}
-    </div>
+      <summary className="cursor-pointer font-medium">{summary}</summary>
+      <div className="mt-2">{children}</div>
+    </details>
   );
 }
 
@@ -109,17 +143,22 @@ function renderInline(node: DocNode, key: string): ReactNode {
       case 'link': {
         const href = safeLinkHref(mark.attrs?.href);
         value = href ? (
-          <a
-            key={markKey}
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-[var(--nb-link)] underline decoration-current/35 underline-offset-2"
-          >
-            {value}
-          </a>
+          <span key={markKey}>
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-[var(--nb-link)] underline decoration-current/35 underline-offset-2"
+            >
+              {value}
+            </a>
+            <Address href={href} said={node.text ?? ''} />
+          </span>
         ) : (
-          <span key={markKey}>{value}</span>
+          <span key={markKey}>
+            {value}
+            <Address href={String(mark.attrs?.href ?? '')} said={node.text ?? ''} />
+          </span>
         );
         break;
       }
@@ -190,15 +229,9 @@ function renderBlock(node: DocNode, key: string): ReactNode {
       return <CalloutBlock key={key} node={node} nodeKey={key} />;
     case 'toggle':
       return (
-        <details
-          key={key}
-          className="my-3 rounded-nb-xs border border-[var(--nb-divider)] px-3 py-2"
-        >
-          <summary className="cursor-pointer font-medium">
-            {toggleSummaryLabel(node.attrs?.summary)}
-          </summary>
-          <div className="mt-2">{blockChildren(node, key)}</div>
-        </details>
+        <Toggle key={key} summary={toggleSummaryLabel(node.attrs?.summary)}>
+          {blockChildren(node, key)}
+        </Toggle>
       );
     case 'codeBlock':
       return (
