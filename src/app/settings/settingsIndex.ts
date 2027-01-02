@@ -64,7 +64,12 @@ const ALL_GROUPS: SettingsGroupEntry[] = [
   {
     labelKey: 'settings.groupApp',
     panes: [
-      { id: 'general', icon: SlidersHorizontal, tint: '#8e8e93', sections: [] },
+      {
+        id: 'general',
+        icon: SlidersHorizontal,
+        tint: '#8e8e93',
+        sections: [section('searchModel', 'searchModel.title')],
+      },
       {
         id: 'appearance',
         icon: Palette,
@@ -215,7 +220,9 @@ export const SETTINGS_GROUPS: SettingsGroupEntry[] = isDemo
         .filter((pane) => !DESKTOP_PANES.has(pane.id))
         .map((pane) => ({
           ...pane,
-          sections: pane.sections.filter((entry) => entry.id !== 'graphAi'),
+          sections: pane.sections.filter(
+            (entry) => entry.id !== 'graphAi' && entry.id !== 'searchModel',
+          ),
         })),
     })).filter((group) => group.panes.length > 0)
   : ALL_GROUPS;

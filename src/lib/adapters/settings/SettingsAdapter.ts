@@ -151,6 +151,9 @@ export const RECORDING_GAIN = { min: 1, max: 4 } as const;
 export const AGENT_ENGINES = ['notabene', 'vibe', 'codex', 'antigravity'] as const;
 export type AgentEngine = (typeof AGENT_ENGINES)[number];
 
+export const SEARCH_MODELS = ['apple', 'e5', 'mistral'] as const;
+export type SearchModel = (typeof SEARCH_MODELS)[number];
+
 export interface AppSettings {
   /** Set only after the starter course has been written successfully. Keeping
    * this in settings means deleting that course later does not resurrect it. */
@@ -239,6 +242,10 @@ export interface AppSettings {
   /** Who works in Agent mode: NotaBene's agent, or an engine of the student's
    * own (plan §2.1). Neither ever steps in for the other. */
   agentEngine: AgentEngine;
+  /** What reads the notes for search by meaning. Rust reads this at launch
+   * (`settings.rs`), so the name is part of its contract. Only `mistral` sends
+   * anything, and nothing but the student's choice may set it. */
+  searchModel: SearchModel;
   /** The model and effort last chosen for each engine. */
   ownAgentPicks: Partial<Record<AgentEngine, { model?: string; effort?: string }>>;
   /** Provider id per AI feature, so synthesis can use a stronger model than
@@ -412,6 +419,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   agentReasoning: 'auto',
   agentReview: 'large',
   agentEngine: 'notabene',
+  searchModel: 'apple',
   ownAgentPicks: {},
   aiFeatureModels: {},
   aiProviders: {},

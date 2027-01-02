@@ -36,11 +36,12 @@ CrispASR/GGML runtime is built from source by
 `scripts/prepare-crispasr-macos.sh` and staged into the bundle; its full notice
 is shipped in `src-tauri/resources/notices/CrispASR-GGML.txt`.
 
-## Optional on-device speech models
+## Optional on-device models
 
 NotaBene bundles and redistributes no model weights. A user may explicitly
-download either model, from a pinned revision verified against a recorded
-SHA-256, after accepting its licence. The pins below are the ones recorded in
+download any of these models, from a pinned revision verified against a recorded
+SHA-256. The speech models ask for their licence to be accepted first, and their
+pins below are the ones recorded in
 `src-tauri/resources/kokoro-model-manifest.json` and
 `src-tauri/resources/voxtral-model-manifest.json`, which are authoritative.
 
@@ -57,6 +58,14 @@ SHA-256, after accepting its licence. The pins below are the ones recorded in
 - Revision: `a50d89a51997d49b8b3b55836aebf064c4a978e0`
 - Licence: Creative Commons Attribution-NonCommercial 4.0 International
 - Upstream model: `mistralai/Voxtral-4B-TTS-2603`
+
+**multilingual-e5-small** (search by meaning)
+
+- Model: `intfloat/multilingual-e5-small`
+- Revision: `614241f622f53c4eeff9890bdc4f31cfecc418b3`
+- Licence: MIT
+- Pinned in `src-tauri/src/semantic/download.rs`, and run with `tract` and
+  `tokenizers` (Apache-2.0 / MIT)
 
 Voxtral's non-commercial restriction is presented to the user and must be
 accepted before that model is installed.

@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    if let Some(code) = notabene_lib::pass_messages_on() {
+    if let Some(code) = notabene_lib::run_as_helper() {
         std::process::exit(code);
     }
     notabene_lib::run()

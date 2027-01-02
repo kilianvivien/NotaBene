@@ -1,8 +1,10 @@
 //! Rebuildable on-device sentence index. The queue lives in the same
 //! transaction as the source, but extraction and inference hold no DB lock.
+mod cutoff;
 mod neighbours;
 mod search;
 use super::{DbError, DbResult, Store};
+pub use cutoff::{E5, MISTRAL};
 pub use neighbours::neighbours;
 use rusqlite::{params, OptionalExtension};
 pub use search::{query_text, search};
@@ -15,7 +17,22 @@ pub struct Source {
     pub passages: Vec<(usize, String)>,
 }
 
-#[derive(serde::Deserialize)]
+/// The language of a vector whose model reads every language on one scale.
+pub const ANY_LANGUAGE: &str = "mul";
+
+/// The column predates the multilingual models, and its CHECK knows only the
+/// two of Apple's. Widening it needs a schema bump, which would make the
+/// library read-only in 2.0 for the sake of a cache. An index holds one
+/// model's vectors, so the column never has to tell the two uses apart.
+fn stored_language(language: &str) -> &str {
+    if language == ANY_LANGUAGE {
+        "en"
+    } else {
+        language
+    }
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Embedding {
     pub language: String,
     pub vector: Vec<f32>,
@@ -71,6 +88,21 @@ pub fn prepare(store: &Store, model: &str) -> DbResult<()> {
     })
 }
 
+/// Notes this model has read, of those there are to read.
+pub fn progress(store: &Store, model: Option<&str>) -> DbResult<(u32, u32)> {
+    store.with(|db| {
+        Ok(db.query_row(
+            "SELECT count(CASE WHEN s.model=? THEN 1 END), count(*)
+            FROM semantic_sources s JOIN notes n ON n.id=s.note_id
+            WHERE n.trashed_at IS NULL",
+            [model.map(index_key)],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    })
+}
+
+/// What is left to read. The Trash waits until it is restored: a hosted model
+/// must not be sent what the student threw away.
 pub fn pending(store: &Store) -> DbResult<Vec<Source>> {
     store.ensure_writable()?;
     let rows = store.with(|db| {
@@ -78,7 +110,10 @@ pub fn pending(store: &Store) -> DbResult<Vec<Source>> {
             "SELECT s.generation, n.title, n.doc_json,
             (SELECT substr(body,1,12800) FROM pdf_fts WHERE rowid=s.page_id)
             FROM semantic_sources s LEFT JOIN notes n ON n.id=s.note_id
-            WHERE s.model IS NULL ORDER BY s.generation DESC LIMIT 32",
+            LEFT JOIN pdf_pages p ON p.id=s.page_id
+            LEFT JOIN attachments a ON a.id=p.attachment_id
+            LEFT JOIN notes o ON o.id=coalesce(s.note_id,a.note_id)
+            WHERE s.model IS NULL AND o.trashed_at IS NULL ORDER BY s.generation DESC LIMIT 32",
         )?;
         let mut rows = stmt.query([])?;
         let mut result = Vec::new();
@@ -136,10 +171,9 @@ pub fn publish(
     vectors: &[Option<Embedding>],
 ) -> DbResult<()> {
     if vectors.len() != sources.iter().map(|s| s.passages.len()).sum::<usize>()
-        || vectors
-            .iter()
-            .flatten()
-            .any(|e| !matches!(e.language.as_str(), "en" | "fr") || !valid(&e.vector))
+        || vectors.iter().flatten().any(|e| {
+            !matches!(e.language.as_str(), "en" | "fr" | ANY_LANGUAGE) || !valid(&e.vector)
+        })
     {
         return Err(DbError::Other("invalid semantic vectors".into()));
     }
@@ -165,7 +199,7 @@ pub fn publish(
                     source.generation,
                     ordinal as i64,
                     &Sha256::digest(text)[..],
-                    e.language,
+                    stored_language(&e.language),
                     blob
                 ])?;
             }
@@ -252,6 +286,60 @@ mod tests {
             Some(("a", english(x, y).unwrap()))
         })
         .unwrap()
+    }
+
+    fn any(x: f32, y: f32) -> Option<Embedding> {
+        Some(Embedding {
+            language: ANY_LANGUAGE.into(),
+            vector: vec![x, y],
+        })
+    }
+
+    #[test]
+    fn a_multilingual_match_has_to_stand_above_the_library() {
+        let store = library();
+        for id in 0..9 {
+            execute(&store, &format!("INSERT INTO notes(id,title,doc_json,created_at,updated_at)
+                VALUES('m{id}','Note {id}','{{\"type\":\"doc\",\"content\":[]}}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')"));
+        }
+        let read = |best: f32| {
+            execute(
+                &store,
+                "UPDATE semantic_sources SET model=NULL; DELETE FROM semantic_vectors",
+            );
+            let batch = pending(&store).unwrap();
+            let vectors: Vec<_> = batch
+                .iter()
+                .map(|source| {
+                    let score: f32 = if source.passages[0].1 == "Lecture" {
+                        best
+                    } else {
+                        0.8
+                    };
+                    any(score, (1. - score * score).sqrt())
+                })
+                .collect();
+            publish(&store, E5, &batch, &vectors).unwrap();
+            let question = |_: &_| Some((E5, any(1., 0.).unwrap()));
+            crate::db::notes::query_hybrid(&store, "discussion", 8, question).unwrap()
+        };
+        assert!(read(0.85).is_empty());
+        let found = read(0.87);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, "n");
+        assert_eq!(progress(&store, Some(E5)).unwrap(), (10, 10));
+        assert_eq!(progress(&store, Some(MISTRAL)).unwrap(), (0, 10));
+        assert_eq!(progress(&store, None).unwrap(), (0, 10));
+    }
+
+    #[test]
+    fn the_trash_is_not_read_until_it_is_restored() {
+        let store = library();
+        execute(&store, "UPDATE notes SET trashed_at='2026-01-02T00:00:00Z'");
+        assert!(pending(&store).unwrap().is_empty());
+        assert_eq!(progress(&store, None).unwrap(), (0, 0));
+        execute(&store, "UPDATE notes SET trashed_at=NULL");
+        assert_eq!(pending(&store).unwrap().len(), 1);
     }
 
     #[test]

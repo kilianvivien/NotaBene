@@ -163,6 +163,8 @@ fn generated_ipc() {
         crate::agents::Progress::decl(&config),
         crate::agents::Step::decl(&config),
         crate::ai::AiStreamFrame::decl(&config),
+        crate::semantic::SearchModel::decl(&config),
+        crate::semantic::SearchModelStatus::decl(&config),
         crate::backup::Progress::decl(&config),
         crate::asr::InstallProgress::decl(&config),
         crate::mcp::bridge::NativeOutcome::decl(&config),

@@ -50,11 +50,15 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-/// The process's exit code, when it was started to pass messages on for the
-/// Claude app rather than as NotaBene.
-pub fn pass_messages_on() -> Option<i32> {
+/// The process's exit code, when it was started as one of NotaBene's helpers
+/// (messages for the Claude app, the local search model) and not as NotaBene.
+pub fn run_as_helper() -> Option<i32> {
     let mut args = std::env::args().skip(1);
-    (args.next().as_deref() == Some(mcp::stdio::FLAG)).then(|| mcp::stdio::main(args.next()))
+    match args.next()?.as_str() {
+        mcp::stdio::FLAG => Some(mcp::stdio::main(args.next())),
+        semantic::e5::FLAG => Some(semantic::e5::main(args.next())),
+        _ => None,
+    }
 }
 
 pub fn run() {
@@ -143,7 +147,7 @@ pub fn run() {
             let path = library_access.database_path();
             let events = handle.clone();
             let store = db::Store::open(&path, library_access.read_only_flag())?;
-            let index = semantic::start(store.clone());
+            let index = semantic::start(handle, store.clone());
             let store = store.with_changes(move |change| {
                 use notabene_store::db::LibraryChange;
                 if matches!(
@@ -308,6 +312,11 @@ pub fn run() {
             document_import::document_import_cancel,
             document_import::document_pdf_page_text,
             commands::related_similarity,
+            semantic::search_model_choose,
+            semantic::search_model_status,
+            semantic::search_model_download,
+            semantic::search_model_cancel_download,
+            semantic::search_model_remove,
             commands::pdf_index_pending,
             commands::pdf_index_attachment,
             folder_import::folder_import_pick,

@@ -100,7 +100,7 @@ d’exemple ou partir de zéro. Aide → Aide NotaBene (⇧⌘/) explique le res
   L’option Réduire la transparence est respectée.
 - **Recherche par le sens.** La recherche, ⌘K et Interroger trouvent aussi
   les notes qui disent la même chose autrement — sur votre Mac, sans
-  fournisseur d’IA.
+  fournisseur d’IA, sauf si vous choisissez Mistral Embed.
 - **Un graphe repensé** qui peut montrer les notes _proches par le sens_ qui
   ne sont pas encore liées, avec un bouton pour les lier.
 - **Les agents travaillent à vos côtés.** La modification d’un agent se
@@ -158,8 +158,11 @@ une transcription.
   `course:Analyse has:drawing after:2026-01-01`, des `"phrases exactes"`,
   des `-exclusions` et `OR`. Elle trouve aussi le texte des PDF et
   diapositives joints.
-- **Recherche par le sens.** Des modèles de phrases sur l’appareil ajoutent
-  les notes qui disent la même chose autrement, après les résultats par mots.
+- **La recherche par le sens** ajoute les notes qui disent la même chose
+  autrement, après les résultats par mots. Réglages → Général choisit ce qui
+  lit vos notes : le modèle d’Apple (par défaut), multilingual-e5-small (un
+  téléchargement de 135 Mo, sur votre Mac) ou Mistral Embed (vos notes sont
+  envoyées à Mistral, avec votre clé).
   ⌘K cherche à la fois dans les notes et les commandes.
 - **Notes proches** dans l’onglet Liens de l’inspecteur, chacune avec la
   raison de sa suggestion, ainsi que les endroits où une autre note cite
@@ -241,6 +244,8 @@ publicité. NotaBene ne se connecte que pour :
 
 - les fournisseurs d’IA que vous configurez, et la transcription ou les voix
   en ligne si vous les choisissez ;
+- Mistral Embed, si vous le choisissez pour la recherche par le sens : il reçoit
+  vos notes au fil des modifications, et vos recherches ;
 - les téléchargements de modèles que vous lancez, et les pages web ou
   recherches web que vous demandez ;
 - les calendriers auxquels vous êtes abonné (au lancement et quand vous
@@ -256,7 +261,7 @@ Les modèles locaux et Apple Intelligence restent sur votre Mac.
 | NotaBene 2.0                               | macOS 15 Sequoia ou plus récent, Apple silicon                   |
 | Transcription sur l’appareil               | macOS 26 Tahoe ou plus récent (ou un moteur en ligne et une clé) |
 | Apple Intelligence comme fournisseur d’IA  | macOS 27                                                         |
-| Recherche par le sens, Proches par le sens | Des modèles de phrases sur l’appareil pour votre langue          |
+| Recherche par le sens, Proches par le sens | Le modèle d’Apple pour votre langue, ou celui que vous choisissez |
 
 L’app est signée ad hoc et n’est pas notariée. Voir la
 [politique de sécurité](./SECURITY.md) et les

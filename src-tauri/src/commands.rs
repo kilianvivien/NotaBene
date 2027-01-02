@@ -108,7 +108,7 @@ pub(crate) async fn score_related(store: Store, texts: Vec<String>) -> Result<Ve
         return Err("invalid excerpts".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        if let Some(scores) = crate::semantic::cached(&store, &texts) {
+        if let Some(scores) = crate::semantic::similarity(&store, &texts) {
             return Ok(scores);
         }
         let result = crate::asr::apple::run_with_input(&["similarity".into()], None, Some(bytes))?;

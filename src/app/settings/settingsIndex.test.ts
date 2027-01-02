@@ -62,6 +62,7 @@ describe('the Settings index', () => {
       'SettingsWindow',
       'ToolbarSettings',
       'GraphSettings',
+      'SearchModelSettings',
       'SpeechSettings',
       'RecordingSettings',
       'RecordingStorageSettings',

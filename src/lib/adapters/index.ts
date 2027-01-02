@@ -47,6 +47,10 @@ import {
   tauriStorageAdapter,
   unavailableStorageAdapter,
 } from './storage/tauriStorageAdapter';
+import {
+  tauriSearchModelAdapter,
+  type SearchModelAdapter,
+} from './searchModel/searchModelAdapter';
 import { tauriOcrAdapter } from './ocr/tauriOcrAdapter';
 import { unavailableOcrAdapter } from './ocr/memoryOcrAdapter';
 import { tauriAppleFmAdapter } from './appleFm/tauriAppleFmAdapter';
@@ -151,6 +155,10 @@ export const folderImporter: FolderImportAdapter = isTauri
 export const notionArchive: NotionArchiveAdapter = isTauri
   ? tauriNotionArchiveAdapter
   : createMemoryNotionArchiveAdapter((path) => dialog.readFile(path));
+/** `null` in a browser, which has no search by meaning to choose for. */
+export const searchModels: SearchModelAdapter | null = isTauri
+  ? tauriSearchModelAdapter
+  : null;
 export const ocr: OcrAdapter = isTauri ? tauriOcrAdapter : unavailableOcrAdapter;
 export const appleFm: AppleFmAdapter = isTauri
   ? tauriAppleFmAdapter
@@ -225,6 +233,7 @@ export type {
   Abbreviation,
   AccentColor,
   AgentEngine,
+  SearchModel,
   AiProviderSettings,
   AppSettings,
   CompletionHint,
@@ -242,6 +251,7 @@ export type {
 } from './settings/SettingsAdapter';
 export {
   AGENT_ENGINES,
+  SEARCH_MODELS,
   COMPLETION_MIN_PREFIX,
   DEFAULT_SETTINGS,
   DEFAULT_TOOLBAR,
@@ -332,6 +342,10 @@ export type {
   FolderManifest,
   FolderSkip,
 } from './folderImport/FolderImportAdapter';
+export type {
+  SearchModelAdapter,
+  SearchModelStatus,
+} from './searchModel/searchModelAdapter';
 export type { OcrAdapter } from './ocr/OcrAdapter';
 export type {
   AppleFmAdapter,

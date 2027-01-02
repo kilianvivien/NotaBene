@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import {
   AGENT_ENGINES,
+  SEARCH_MODELS,
   appSettings,
   appWindow,
   COMPLETION_MIN_PREFIX,
@@ -206,6 +207,9 @@ export function migrateSettings(stored: Partial<AppSettings>): AppSettings {
     agentEngine: AGENT_ENGINES.includes(rest.agentEngine as never)
       ? (rest.agentEngine as AppSettings['agentEngine'])
       : DEFAULT_SETTINGS.agentEngine,
+    searchModel: SEARCH_MODELS.includes(rest.searchModel as never)
+      ? (rest.searchModel as AppSettings['searchModel'])
+      : DEFAULT_SETTINGS.searchModel,
     ownAgentPicks: normalizePicks(rest.ownAgentPicks),
     skippedUpdateVersion:
       typeof rest.skippedUpdateVersion === 'string' ? rest.skippedUpdateVersion : null,

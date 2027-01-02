@@ -95,7 +95,8 @@ Help → NotaBene help (⇧⌘/) covers the rest.
   material, glass toolbars, dialogs that open as sheets, and a graphite dark
   mode. Your note stays on plain paper. Reduce transparency is honoured.
 - **Search by meaning.** Search, ⌘K and Ask also find notes that say the same
-  thing in other words — on your Mac, with no AI provider.
+  thing in other words — on your Mac, with no AI provider, unless you choose
+  Mistral Embed for it.
 - **A redesigned graph** that can show notes _close in meaning_ that are not
   linked yet, with a button to link them.
 - **Agents work alongside you.** An agent's edit merges into the note you are
@@ -145,9 +146,11 @@ with your key and only when you start a transcription.
 - **Search** titles, text, tags and courses, ignoring accents, with filters
   such as `course:Analysis has:drawing after:2026-01-01`, `"exact phrases"`,
   `-exclusions` and `OR`. It also finds text inside attached PDFs and slides.
-- **Search by meaning.** On-device sentence embeddings add notes that say the
-  same thing in other words, after the word matches. ⌘K searches notes and
-  commands together.
+- **Search by meaning** adds notes that say the same thing in other words,
+  after the word matches. Settings → General chooses what reads your notes:
+  Apple’s model (the default), multilingual-e5-small (a 135 MB download that
+  runs on your Mac) or Mistral Embed (your notes are sent to Mistral, with your
+  key). ⌘K searches notes and commands together.
 - **Related notes** in the inspector's Links tab, each with the reason it was
   suggested, plus places where another note names this one without a link.
 - **Tasks** with subtasks, due dates, reminders and repeats. Import and export
@@ -217,6 +220,8 @@ online for:
 
 - the AI providers you configure, and hosted transcription or voices if you
   choose them;
+- Mistral Embed, if you choose it for search by meaning: it is sent your notes
+  as you change them, and your searches;
 - model downloads you start, and web pages or web search you ask for;
 - calendars you subscribe to (on launch and when you refresh);
 - your own agent (Mistral Vibe, Codex or Antigravity), if you choose it: it runs under your account
@@ -234,7 +239,7 @@ Settings. The agent may keep its own copy.
 | NotaBene 2.0                         | macOS 15 Sequoia or newer, Apple silicon             |
 | On-device transcription              | macOS 26 Tahoe or newer (or a hosted engine and key) |
 | Apple Intelligence as an AI provider | macOS 27                                             |
-| Search by meaning, Close in meaning  | On-device sentence embeddings for your language      |
+| Search by meaning, Close in meaning  | Apple’s model for your language, or one you choose   |
 
 The app is ad-hoc signed and not notarized. See the
 [security policy](./SECURITY.md) and

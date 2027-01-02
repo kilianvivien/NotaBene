@@ -77,38 +77,33 @@ pub(crate) fn search_in(
     if query_text(query).is_none() || !valid(&embedding.vector) || limit == 0 {
         return Ok(vec![]);
     }
-    // The EN and FR models have very different cosine distributions.
-    // Short queries and long passages keep the conservative floor.
-    // English natural-language questions score lower against note prose
-    // (semantic_search_development). Limit the weaker band to two results.
-    let floor = match embedding.language.as_str() {
-        "en" if query
-            .text
-            .as_deref()
-            .is_some_and(|text| (5..=24).contains(&text.split_whitespace().count())) =>
-        {
-            0.42
-        }
-        "en" => 0.55,
-        "fr" => 0.95,
-        _ => return Ok(vec![]),
+    let words = query
+        .text
+        .as_deref()
+        .map_or(0, |text| text.split_whitespace().count());
+    let Some(cutoff) = super::cutoff::of(model, &embedding.language, words) else {
+        return Ok(vec![]);
     };
     let (eligible, mut args) = notes::semantic_candidates(query)?;
     args.extend([
         Value::Text(super::index_key(model)),
-        Value::Text(embedding.language.clone()),
+        Value::Text(super::stored_language(&embedding.language).to_owned()),
         Value::Integer(i64::from(query.pdf_pages == Some(true))),
     ]);
+    // The median is the library's, not that of a course the search is limited
+    // to, whose notes may all be about the question.
+    let join = if cutoff.lift.is_some() { "LEFT" } else { "" };
     let mut stmt = db.prepare(&format!(
         "WITH eligible AS ({eligible})
-        SELECT e.id, v.block, v.vector, p.id, p.attachment_id, p.page
+        SELECT e.id, v.block, v.vector, p.id, p.attachment_id, p.page, coalesce(s.note_id,a.note_id)
         FROM semantic_vectors v JOIN semantic_sources s ON s.generation=v.source
         LEFT JOIN pdf_pages p ON p.id=s.page_id LEFT JOIN attachments a ON a.id=p.attachment_id
-        JOIN eligible e ON e.id=coalesce(s.note_id,a.note_id)
+        {join} JOIN eligible e ON e.id=coalesce(s.note_id,a.note_id)
         WHERE s.model=? AND v.language=? AND (s.page_id IS NULL OR ?)"
     ))?;
     let mut rows = stmt.query(params_from_iter(args))?;
     let mut best = HashMap::<String, Hit>::new();
+    let mut everywhere = HashMap::<String, f32>::new();
     while let Some(row) = rows.next()? {
         let Ok(bytes) = row.get_ref(2)?.as_blob() else {
             continue;
@@ -123,10 +118,18 @@ pub(crate) fn search_in(
             norm += y * y;
             score += x * y;
         }
-        if !score.is_finite() || score < floor || (norm - 1.).abs() >= 0.001 {
+        if !score.is_finite() || (norm - 1.).abs() >= 0.001 {
             continue;
         }
-        let id: String = row.get(0)?;
+        if cutoff.lift.is_some() {
+            let top = everywhere.entry(row.get(6)?).or_insert(score);
+            *top = top.max(score);
+        } else if score < cutoff.floor {
+            continue;
+        }
+        let Some(id) = row.get::<_, Option<String>>(0)? else {
+            continue;
+        };
         let ordinal: u32 = row.get(1)?;
         let page = match row.get::<_, Option<i64>>(3)? {
             Some(page_id) => Some((
@@ -153,9 +156,25 @@ pub(crate) fn search_in(
     }
     let mut ids: Vec<_> = best.keys().cloned().collect();
     ids.sort_by(|a, b| best[b].score.total_cmp(&best[a].score).then(a.cmp(b)));
-    if floor < 0.55 {
-        let strong = ids.iter().take_while(|id| best[*id].score >= 0.55).count();
-        ids.truncate(strong.max(2));
+    if let Some(top) = ids.first().map(|id| best[id].score) {
+        if let Some(lift) = cutoff.lift {
+            let mut scores: Vec<_> = everywhere.into_values().collect();
+            let least = if scores.len() < super::cutoff::MIN_BASELINE {
+                cutoff.floor
+            } else {
+                let middle = scores.len() / 2;
+                *scores.select_nth_unstable_by(middle, f32::total_cmp).1 + lift
+            };
+            if top < least {
+                return Ok(vec![]);
+            }
+        }
+        let close = ids.iter().enumerate().take_while(|(at, id)| {
+            let score = best[*id].score;
+            score >= top - cutoff.margin && (*at < cutoff.weak_rows || score >= cutoff.strong)
+        });
+        let close = close.count();
+        ids.truncate(close);
     }
     ids.truncate(limit.min(8));
     let mut results = notes::summaries_by_id(db, &ids)?;

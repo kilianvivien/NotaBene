@@ -65,6 +65,18 @@ pub(crate) fn configured_library_location(app: &AppHandle) -> Result<Option<Path
     Ok(Some(path))
 }
 
+/// The model that reads the notes for search. A name this build does not know
+/// means the default, which sends nothing anywhere.
+pub(crate) fn search_model(app: &AppHandle) -> crate::semantic::SearchModel {
+    let settings = data_dir(app).and_then(|dir| read_json(&dir.join(SETTINGS_FILE)));
+    settings
+        .ok()
+        .flatten()
+        .and_then(|mut value| value.get_mut("searchModel").map(Value::take))
+        .and_then(|name| serde_json::from_value(name).ok())
+        .unwrap_or_default()
+}
+
 /// Write through a temporary file and rename over the target.
 ///
 /// A settings file truncated by a crash mid-write would read as "no settings"

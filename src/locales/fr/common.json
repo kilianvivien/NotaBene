@@ -1195,8 +1195,8 @@
     },
     "meaning": {
       "toggle": "Proches par le sens",
-      "hint": "Des lignes courbes entre des notes non liées dont le début est jugé proche par le modèle de langue intégré à ce Mac. Rien ne quitte votre Mac.",
-      "unavailable": "« Proches par le sens » demande le modèle de langue intégré de macOS, indisponible pour l’instant : ce Mac ne le propose peut-être pas, il démarre peut-être encore, ou la bibliothèque est ouverte en lecture seule. Réactivez l’option pour réessayer. Les liens et les mentions fonctionnent toujours.",
+      "hint": "Lignes courbes entre les notes non liées dont votre modèle de recherche juge les débuts proches. Le modèle se choisit dans Réglages, Général.",
+      "unavailable": "Les notes de sens proche ne sont pas disponibles pour le moment : le modèle de recherche ne peut pas fonctionner ou démarre encore, ou la bibliothèque est ouverte en lecture seule. Réglages, Général précise la raison. Les liens et les mentions fonctionnent toujours.",
       "notHere": "Indisponible pour l’instant",
       "count_one": "{{count}} proche par le sens",
       "count_other": "{{count}} proches par le sens",
@@ -1273,7 +1273,7 @@
   "settings": {
     "title": "Réglages",
     "general": "Général",
-    "desc_general": "Langue de l'interface, et si NotaBene doit chercher une nouvelle version.",
+    "desc_general": "Langue de l'interface, mises à jour, et ce qui lit vos notes pour la recherche par le sens.",
     "appearance": "Apparence",
     "desc_appearance": "Thème et couleur d'accentuation. Les changements s'appliquent immédiatement à la fenêtre située derrière.",
     "editor": "Éditeur",
@@ -1348,7 +1348,7 @@
     "focusFullscreen": "Occuper tout l'écran",
     "focusFullscreenHint": "Passe en plein écran avec le mode, seul moyen pour que macOS range ses propres boutons de fenêtre.",
     "checkForUpdates": "Rechercher les mises à jour",
-    "checkForUpdatesHint": "Interroge GitHub pour une nouvelle version. Rien d'autre ne quitte cette machine.",
+    "checkForUpdatesHint": "Demande à GitHub s’il existe une nouvelle version. Rien de vos notes n’est envoyé.",
     "groupApp": "Application",
     "groupContent": "Vos notes",
     "groupConnections": "Connexions",
@@ -1360,7 +1360,7 @@
     "aboutLicenceBody": "Licence Apache 2.0",
     "aboutAi": "Transparence de l’IA",
     "aboutAiLaw": "Informations de transparence au titre du règlement européen sur l’IA, règlement (UE) 2024/1689.",
-    "aboutAiWhat": "NotaBene n’a pas d’IA qui lui soit propre. Chaque fonction d’IA est signalée, et chacune envoie le texte que vous lui désignez au fournisseur que vous avez configuré — rien ne quitte ce Mac sans que vous lanciez l’action. Si vous sélectionnez Web, Mistral utilise aussi votre demande pour effectuer une recherche web. La requête de recherche ne contient ni vos notes ni l’historique de la conversation.",
+    "aboutAiWhat": "NotaBene n’a pas d’IA qui lui soit propre. Chaque fonction d’IA est signalée, et chacune envoie le texte que vous lui désignez au fournisseur que vous avez configuré — rien ne quitte ce Mac sans que vous lanciez l’action. Si vous sélectionnez Web, Mistral utilise aussi votre demande pour effectuer une recherche web. La requête de recherche ne contient ni vos notes ni l’historique de la conversation. Seule exception : Mistral Embed, si vous le choisissez pour la recherche par le sens. Vos notes sont alors envoyées à Mistral au fil des modifications.",
     "aboutAiGenerated": "Les réponses, réécritures, synthèses, cartes mentales, fiches et scripts de podcast sont générés par un modèle d’IA. Ils peuvent être faux, incomplets ou inventés, y compris lorsqu’ils paraissent sûrs d’eux — vérifiez ce sur quoi vous vous appuyez auprès de vos notes et de vos sources.",
     "aboutAiTrace": "Un texte écrit par une IA entre dans une note par le même historique de versions que votre frappe, enregistré comme IA : vous voyez toujours ce qui a changé et pouvez l’annuler.",
     "aboutAiResponsibility": "C’est vous qui décidez de ce que vous gardez. Si vous rendez un travail auquel une IA a contribué, les règles de votre établissement s’appliquent.",
@@ -1405,7 +1405,7 @@
     "graphShowMentions": "Afficher les mentions sans lien",
     "graphShowMentionsHint": "Tracer des lignes pointillées lorsqu’une note en cite une autre sans créer de lien.",
     "graphShowMeaning": "Afficher les notes proches par le sens",
-    "graphShowMeaningHint": "Ouvrir le graphe avec des lignes courbes entre les notes non liées que le modèle de langue intégré juge proches. Nécessite un Mac qui le propose.",
+    "graphShowMeaningHint": "Ouvrir le graphe avec des lignes courbes entre les notes non liées que le modèle de recherche juge proches.",
     "graphLinkedOnly": "Afficher uniquement les notes reliées",
     "graphLinkedOnlyHint": "Masquer les notes isolées à l’ouverture. Sans aucun lien, le graphe peut être vide.",
     "graphAi": "Suggestions de liens par l’IA",
@@ -3103,7 +3103,8 @@
     "section_agentActivity": "journal historique activité",
     "section_aboutPrivacy": "confidentialité télémétrie données local",
     "section_aboutCredits": "crédits licences open source",
-    "section_aboutAi": "ia modèles fournisseurs"
+    "section_aboutAi": "ia modèles fournisseurs",
+    "section_searchModel": "sémantique plongement multilingue e5 mistral embed modèle apple sens"
   },
   "ownAgent": {
     "title": "Qui travaille en mode Agent",
@@ -3456,5 +3457,47 @@
   "toolbar": {
     "navigation": "Barre latérale et nouveau",
     "view": "Affichage"
+  },
+  "searchModel": {
+    "title": "Recherche par le sens",
+    "hint": "Trouve les notes qui disent la même chose avec d’autres mots. Sert à la recherche, à Interroger, aux notes liées et au graphe. Changer de modèle relit vos notes.",
+    "apple": "Modèle d’Apple (par défaut)",
+    "appleHint": "Déjà présent dans macOS. Lit l’anglais et le français séparément et manque beaucoup de résultats, surtout en français.",
+    "e5": "multilingual-e5-small",
+    "e5Hint": "Bien meilleur dans nos tests, et lit le français et l’anglais ensemble. Un téléchargement de {{size}}, puis tout reste sur ce Mac.",
+    "mistral": "Mistral Embed",
+    "mistralHint": "Le meilleur dans nos tests. Vos notes sont envoyées à Mistral, avec votre clé.",
+    "downloadNote": "Le modèle vient de Hugging Face, est vérifié, puis conservé dans le dossier de NotaBene. Il occupe plusieurs centaines de mégaoctets de mémoire pendant la lecture, puis se ferme.",
+    "download": "Télécharger et utiliser",
+    "downloading": "Téléchargement : {{done}} sur {{size}}",
+    "cancel": "Annuler",
+    "remove": "Supprimer le modèle téléchargé ({{size}})",
+    "mistralNote": "Mistral reçoit le texte de chaque note, transcription et PDF joint, puis de nouveau chaque note après une modification, ainsi que chaque recherche. Les notes de la corbeille ne sont pas envoyées. La clé Mistral de la section Fournisseurs IA est utilisée et facturée, en général quelques centimes pour mille notes.",
+    "mistralUse": "Envoyer mes notes et l’utiliser",
+    "reading": "Lecture de vos notes : {{read}} sur {{total}}. La recherche par le sens couvre ce qui a déjà été lu.",
+    "ready_one": "Prêt. {{count}} note lue.",
+    "ready_other": "Prêt. {{count}} notes lues.",
+    "starting": "Démarrage…",
+    "retry": "Réessayer",
+    "wordsOnly": "D’ici là, la recherche ne trouve que les mots.",
+    "partly": "Les notes déjà lues peuvent encore être trouvées par le sens. Les modifications plus récentes, non.",
+    "problem": {
+      "apple_unavailable": "macOS ne propose pas son modèle de langue sur ce Mac pour le moment.",
+      "not_downloaded": "Le modèle n’est pas sur ce Mac. Téléchargez-le de nouveau ou choisissez-en un autre.",
+      "no_key": "Aucune clé Mistral. Ajoutez-en une dans Réglages, Fournisseurs IA.",
+      "key_refused": "Mistral a refusé la clé. Vérifiez-la dans Réglages, Fournisseurs IA.",
+      "offline": "Mistral est injoignable. NotaBene réessaiera dans quelques minutes.",
+      "busy": "Mistral n’accepte pas les requêtes : trop nombreuses, ou crédit épuisé. NotaBene réessaiera dans quelques minutes.",
+      "read_only": "La bibliothèque est ouverte en lecture seule : ses notes ne peuvent pas être lues pour la recherche par le sens.",
+      "stopped": "La lecture des notes s’est arrêtée. Réessayez ou choisissez un autre modèle."
+    },
+    "failure": {
+      "network": "Le téléchargement n’a pas abouti. Vérifiez votre connexion et réessayez.",
+      "no_space": "Il n’y a pas assez d’espace libre sur ce Mac.",
+      "disk": "Le modèle n’a pas pu être enregistré sur ce Mac.",
+      "verification": "Le fichier téléchargé n’était pas celui attendu ; il a été supprimé."
+    },
+    "removeFailed": "Le modèle n’a pas pu être supprimé.",
+    "still": "Rien n’a encore changé : {{model}} reste utilisé tant que vous ne cliquez pas ci-dessous."
   }
 }

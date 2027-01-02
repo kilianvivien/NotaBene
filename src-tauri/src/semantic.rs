@@ -1,20 +1,118 @@
-//! One local worker. Source generations, rather than a stream of document
-//! bodies, survive a quit, a helper failure or a burst of saves.
+//! Search by meaning: which model reads the notes, and the one thread that
+//! does it. Source generations, rather than a stream of document bodies,
+//! survive a quit, a helper failure or a burst of saves.
+//!
+//! Apple's sentence models are the default. The student can choose
+//! multilingual-e5-small, which runs here after a download, or Mistral Embed,
+//! which does not run here. No model ever stands in for another: when the
+//! chosen one cannot work, search finds words only and Settings says why.
+mod download;
+pub mod e5;
+mod mistral;
 mod worker;
 use crate::{asr::apple::run_with_input, db::Store};
-use notabene_store::db::semantic::{self, Embedding};
-use std::sync::{mpsc, OnceLock};
-use std::time::Duration;
+use notabene_store::db::semantic::{self, Embedding, E5, MISTRAL};
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, State};
 use worker::Indexer;
 
-static MODEL: OnceLock<String> = OnceLock::new();
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchModel {
+    #[default]
+    Apple,
+    E5,
+    Mistral,
+}
 
-#[derive(serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchModelStatus {
+    active: SearchModel,
+    /// Notes read, of those there are to read.
+    read: u32,
+    total: u32,
+    /// Why reading stopped, as a code the interface translates.
+    problem: Option<String>,
+    installed: bool,
+    downloading: bool,
+    downloaded: u64,
+    download_size: u64,
+    download_failure: Option<String>,
+}
+
+struct Control {
+    active: SearchModel,
+    /// What the index holds, once it is known to be this model's.
+    model: Option<&'static str>,
+    problem: Option<String>,
+    /// The student asked for it now: do not wait for the typing to stop.
+    now: bool,
+    app: Option<AppHandle>,
+    wake: Option<mpsc::SyncSender<()>>,
+}
+
+static CONTROL: Mutex<Control> = Mutex::new(Control {
+    active: SearchModel::Apple,
+    model: None,
+    problem: None,
+    now: false,
+    app: None,
+    wake: None,
+});
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn active() -> SearchModel {
+    lock(&CONTROL).active
+}
+
+fn wake() {
+    if let Some(wake) = &lock(&CONTROL).wake {
+        let _ = wake.try_send(());
+    }
+}
+
+#[derive(Serialize, Deserialize)]
 struct Batch {
     model: String,
     vectors: Vec<Option<Embedding>>,
 }
 
+/// A vector of length one, as every comparison expects.
+fn unit(mut vector: Vec<f32>) -> Option<Vec<f32>> {
+    let length = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if !length.is_finite() || length <= 0. {
+        return None;
+    }
+    vector.iter_mut().for_each(|x| *x /= length);
+    Some(vector)
+}
+
+// -- Apple's models ----------------------------------------------------------
+
+fn apple_indexer() -> Indexer {
+    Indexer::new(
+        || {
+            let mut command = Command::new(crate::asr::apple::helper_path()?);
+            command.arg("embedding-worker");
+            Ok(command)
+        },
+        Duration::from_secs(5),
+    )
+}
+
+/// One question, in a process of its own, so that a search never waits for a
+/// transcript to be read.
 fn embed(texts: &[&str]) -> Result<Batch, String> {
     let bytes = serde_json::to_vec(texts).map_err(|e| e.to_string())?;
     let result = run_with_input(&["embeddings".into()], None, Some(bytes))?;
@@ -25,27 +123,146 @@ fn embed(texts: &[&str]) -> Result<Batch, String> {
     Ok(batch)
 }
 
+// -- multilingual-e5-small ---------------------------------------------------
+
+/// The model is too large to open twice, so questions and passages share one
+/// process. Passages go a few at a time and let a question pass first.
+#[cfg(not(test))]
+static LOCAL: Mutex<Indexer> = Mutex::new(Indexer::new(
+    || {
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let mut command = Command::new(program);
+        command.arg(e5::FLAG).arg(model_folder()?);
+        Ok(command)
+    },
+    Duration::from_secs(60),
+));
+static QUESTIONS: AtomicUsize = AtomicUsize::new(0);
+const LOCAL_BATCH: usize = 4;
+
+fn model_folder() -> Result<std::path::PathBuf, String> {
+    let app = lock(&CONTROL).app.clone().ok_or("stopped")?;
+    Ok(download::folder(&crate::settings::data_dir(&app)?))
+}
+
+#[cfg(not(test))]
+fn run_local(texts: &[&str]) -> Result<Vec<Option<Embedding>>, String> {
+    Ok(lock(&LOCAL).embed(texts)?.vectors)
+}
+
+/// Tests have no app to start as a second process.
+#[cfg(test)]
+fn run_local(texts: &[&str]) -> Result<Vec<Option<Embedding>>, String> {
+    static READER: std::sync::OnceLock<e5::Reader> = std::sync::OnceLock::new();
+    let open = || {
+        let dir = std::env::var("NB_E5_DIR").expect("NB_E5_DIR, the folder of the model");
+        e5::Reader::open(std::path::Path::new(&dir)).unwrap()
+    };
+    READER.get_or_init(open).embed(texts)
+}
+
+fn local_passages(texts: &[&str]) -> Result<Vec<Option<Embedding>>, String> {
+    let mut vectors = Vec::new();
+    for few in texts.chunks(LOCAL_BATCH) {
+        while QUESTIONS.load(Ordering::Acquire) > 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let few: Vec<_> = few.iter().map(|text| format!("passage: {text}")).collect();
+        let few: Vec<_> = few.iter().map(String::as_str).collect();
+        vectors.extend(run_local(&few)?);
+    }
+    Ok(vectors)
+}
+
+fn local_question(text: &str) -> Option<Embedding> {
+    QUESTIONS.fetch_add(1, Ordering::AcqRel);
+    let result = run_local(&[&format!("query: {text}")]);
+    QUESTIONS.fetch_sub(1, Ordering::AcqRel);
+    // The thread closes the model when it has been idle, and only it does.
+    wake();
+    result.ok()?.pop()?
+}
+
+// -- Questions ---------------------------------------------------------------
+
+/// A search box asks the same thing again on every refresh. With a hosted
+/// model each time would be another request.
+static ASKED: Mutex<VecDeque<(&'static str, String, Embedding)>> = Mutex::new(VecDeque::new());
+const ASKED_KEPT: usize = 32;
+
 pub(crate) fn query_vector(
     query: &crate::db::model::NoteQuery,
 ) -> Option<(&'static str, Embedding)> {
-    let model = MODEL.get()?;
-    let mut batch = embed(&[semantic::query_text(query)?]).ok()?;
-    if batch.model != *model {
-        return None;
+    let (engine, model, app) = {
+        let control = lock(&CONTROL);
+        (control.active, control.model?, control.app.clone())
+    };
+    let text = semantic::query_text(query)?;
+    if engine == SearchModel::Apple {
+        let mut batch = embed(&[text]).ok()?;
+        if batch.model != *model {
+            return None;
+        }
+        return Some((model, batch.vectors.pop()??));
     }
-    Some((model.as_str(), batch.vectors.pop()??))
+    let known = lock(&ASKED)
+        .iter()
+        .find(|(of, asked, _)| *of == model && asked == text)
+        .map(|(_, _, vector)| vector.clone());
+    if let Some(vector) = known {
+        return Some((model, vector));
+    }
+    let vector = match engine {
+        SearchModel::E5 => local_question(text)?,
+        _ => {
+            let answer = mistral_key(app.as_ref()).and_then(|key| mistral::question(&key, text));
+            // Settings is where a search that found only words explains itself.
+            let mut control = lock(&CONTROL);
+            if control.active == engine {
+                control.problem = answer.as_ref().err().map(|code| (*code).to_owned());
+            }
+            drop(control);
+            answer.ok()??
+        }
+    };
+    let mut asked = lock(&ASKED);
+    asked.push_front((model, text.to_owned(), vector.clone()));
+    asked.truncate(ASKED_KEPT);
+    Some((model, vector))
 }
 
-/// Notes close in meaning, or `None` when there is no sentence model on this
-/// Mac (or it has not started yet) — which the graph says, rather than
-/// showing an empty answer as if there were nothing to find.
+fn mistral_key(app: Option<&AppHandle>) -> Result<String, &'static str> {
+    #[cfg(test)]
+    if app.is_none() {
+        return std::env::var("MISTRAL_API_KEY").map_err(|_| "no_key");
+    }
+    mistral::key(app.ok_or("stopped")?)
+}
+
+/// Notes close in meaning, or `None` when no model has read the notes: the
+/// chosen one cannot work, or it has not started yet. The graph says so,
+/// rather than showing an empty answer as if there were nothing to find.
 pub fn neighbours(store: &Store) -> Option<notabene_store::db::model::MeaningGraph> {
-    semantic::neighbours(store, MODEL.get()?).ok()
+    let model = lock(&CONTROL).model?;
+    semantic::neighbours(store, model).ok()
 }
 
-pub fn cached(store: &Store, texts: &[String]) -> Option<Vec<f64>> {
-    semantic::scores(store, MODEL.get()?, texts).ok().flatten()
+/// How close these excerpts are, if the index knows them all. Otherwise only
+/// Apple's models are asked, and only when they are the chosen ones: no score
+/// at all leaves the list as its words ranked it.
+pub fn similarity(store: &Store, texts: &[String]) -> Option<Vec<f64>> {
+    let (engine, model) = {
+        let control = lock(&CONTROL);
+        (control.active, control.model)
+    };
+    let known = model.and_then(|model| semantic::scores(store, model, texts).ok().flatten());
+    match engine {
+        SearchModel::Apple => known,
+        _ => Some(known.unwrap_or_default()),
+    }
 }
+
+// -- The index ---------------------------------------------------------------
 
 fn drain(
     store: &Store,
@@ -81,50 +298,221 @@ fn drain(
     }
 }
 
+/// A name that lasts as long as the process. There are only ever a few.
+fn lasting(name: String) -> &'static str {
+    static NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut names = lock(&NAMES);
+    if let Some(known) = names.iter().find(|known| **known == name) {
+        return known;
+    }
+    let name: &'static str = Box::leak(name.into_boxed_str());
+    names.push(name);
+    name
+}
+
+/// Read everything this model has not read yet.
+fn read_all(
+    store: &Store,
+    engine: SearchModel,
+    events: &mpsc::Receiver<()>,
+    apple: &mut Indexer,
+) -> Result<(), String> {
+    let mut key = String::new();
+    let model = match engine {
+        SearchModel::Apple => {
+            let model = apple.embed(&[])?.model;
+            if model.is_empty() {
+                return Err("apple_unavailable".into());
+            }
+            lasting(model)
+        }
+        SearchModel::E5 => {
+            if !download::installed(&model_folder()?) {
+                return Err("not_downloaded".into());
+            }
+            E5
+        }
+        SearchModel::Mistral => {
+            let app = lock(&CONTROL).app.clone();
+            key = mistral_key(app.as_ref())?;
+            MISTRAL
+        }
+    };
+    if lock(&CONTROL).model != Some(model) {
+        semantic::prepare(store, model).map_err(|e| e.to_string())?;
+        let mut control = lock(&CONTROL);
+        if control.active != engine {
+            return Ok(());
+        }
+        control.model = Some(model);
+    }
+    drain(store, model, events, |texts| {
+        if active() != engine {
+            return Err("changed".into());
+        }
+        let vectors = match engine {
+            SearchModel::Apple => return apple.embed(texts),
+            SearchModel::E5 => local_passages(texts)?,
+            SearchModel::Mistral => mistral::passages(&key, texts)?,
+        };
+        Ok(Batch {
+            model: model.into(),
+            vectors,
+        })
+    })
+}
+
+const IDLE: Duration = Duration::from_secs(30);
+/// Autosave stores a note every few seconds while it is written. A hosted
+/// model is not sent each of those versions: it waits for a pause, but not
+/// for ever.
+const LONGEST_WAIT: Duration = Duration::from_secs(300);
+/// A network or a busy server may come back by itself. A missing key or a
+/// refused one does not, and is not tried again until something changes.
+const TRY_AGAIN: Duration = Duration::from_secs(300);
+
+/// Wait until there may be something to read. `false` when the store is gone.
+fn wait(events: &mpsc::Receiver<()>, engine: SearchModel, apple: &mut Indexer) -> bool {
+    let started = Instant::now();
+    let passing = matches!(lock(&CONTROL).problem.as_deref(), Some("offline" | "busy"));
+    match events.recv_timeout(IDLE) {
+        Ok(()) => (),
+        Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            apple.release();
+            #[cfg(not(test))]
+            lock(&LOCAL).release();
+            if passing {
+                let left = TRY_AGAIN.saturating_sub(started.elapsed());
+                match events.recv_timeout(left) {
+                    Ok(()) => (),
+                    Err(mpsc::RecvTimeoutError::Timeout) => return true,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+                }
+            } else if events.recv().is_err() {
+                return false;
+            }
+        }
+    }
+    let changed = Instant::now();
+    while engine == SearchModel::Mistral
+        && !std::mem::take(&mut lock(&CONTROL).now)
+        && changed.elapsed() < LONGEST_WAIT
+    {
+        match events.recv_timeout(IDLE) {
+            Ok(()) => (),
+            Err(mpsc::RecvTimeoutError::Timeout) => break,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+    true
+}
+
 // Clone the store before installing its change listener so the worker
 // doesn't keep its own sender alive. One queued wakeup covers any burst.
-pub fn start(store: Store) -> mpsc::SyncSender<()> {
+pub fn start(app: &AppHandle, store: Store) -> mpsc::SyncSender<()> {
     let (wake, events) = mpsc::sync_channel(1);
+    {
+        let mut control = lock(&CONTROL);
+        control.active = crate::settings::search_model(app);
+        control.app = Some(app.clone());
+    }
     if !store.is_read_only() {
+        lock(&CONTROL).wake = Some(wake.clone());
         let _ = std::thread::Builder::new()
             .name("semantic-index".into())
             .spawn(move || {
                 std::thread::sleep(Duration::from_secs(2));
-                let mut indexer = Indexer::default();
-                let Ok(batch) = indexer.embed(&[]) else {
-                    eprintln!("sentence helper unavailable; semantic indexing paused");
-                    return;
-                };
-                if batch.model.is_empty() {
-                    return;
-                }
-                let model = batch.model;
-                if semantic::prepare(&store, &model).is_err() {
-                    eprintln!("could not prepare semantic index");
-                    return;
-                }
-                let _ = MODEL.set(model.clone());
+                let mut apple = apple_indexer();
                 loop {
-                    if drain(&store, &model, &events, |texts| indexer.embed(texts)).is_err() {
-                        eprintln!("semantic indexing paused until next library change");
-                    }
-                    if store.is_read_only() {
-                        break;
-                    }
-                    match events.recv_timeout(Duration::from_secs(30)) {
-                        Ok(()) => (),
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                        Err(mpsc::RecvTimeoutError::Timeout) => {
-                            indexer = Indexer::default();
-                            if events.recv().is_err() {
-                                break;
-                            }
+                    let engine = {
+                        let mut control = lock(&CONTROL);
+                        control.now = false;
+                        control.active
+                    };
+                    let result = read_all(&store, engine, &events, &mut apple);
+                    {
+                        let mut control = lock(&CONTROL);
+                        if control.active != engine {
+                            continue;
                         }
+                        control.problem = result.err();
+                        if let Some(problem) = &control.problem {
+                            eprintln!("search by meaning paused: {problem}");
+                        }
+                    }
+                    if store.is_read_only() || !wait(&events, engine, &mut apple) {
+                        break;
                     }
                 }
             });
     }
     wake
+}
+
+// -- Commands ----------------------------------------------------------------
+
+/// Use this model from now on. Choosing the one in use tries it again.
+#[tauri::command]
+pub fn search_model_choose(model: SearchModel) {
+    {
+        let mut control = lock(&CONTROL);
+        if control.active != model {
+            control.active = model;
+            control.model = None;
+        }
+        control.problem = None;
+        control.now = true;
+    }
+    wake();
+}
+
+#[tauri::command]
+pub fn search_model_status(
+    app: AppHandle,
+    store: State<'_, Store>,
+) -> Result<SearchModelStatus, String> {
+    let (active, model, mut problem) = {
+        let control = lock(&CONTROL);
+        (control.active, control.model, control.problem.clone())
+    };
+    if store.is_read_only() {
+        problem = Some("read_only".into());
+    }
+    let (read, total) = semantic::progress(&store, model).map_err(|e| e.to_string())?;
+    let (downloading, downloaded, failure) = download::progress();
+    let folder = download::folder(&crate::settings::data_dir(&app)?);
+    Ok(SearchModelStatus {
+        active,
+        read,
+        total,
+        problem,
+        installed: download::installed(&folder),
+        downloading,
+        downloaded,
+        download_size: download::SIZE,
+        download_failure: failure.map(str::to_owned),
+    })
+}
+
+#[tauri::command]
+pub async fn search_model_download(app: AppHandle) -> Result<(), String> {
+    download::install(&download::folder(&crate::settings::data_dir(&app)?)).await
+}
+
+#[tauri::command]
+pub fn search_model_cancel_download() {
+    download::cancel();
+}
+
+#[tauri::command]
+pub fn search_model_remove(app: AppHandle) -> Result<(), String> {
+    if active() == SearchModel::E5 {
+        return Err("in_use".into());
+    }
+    #[cfg(not(test))]
+    lock(&LOCAL).release();
+    download::remove(&download::folder(&crate::settings::data_dir(&app)?))
 }
 
 #[test]
@@ -181,17 +569,50 @@ fn indexing_resumes_after_failure_and_reuses_persisted_scores() {
     );
 }
 
+/// The model a measurement runs with: `NB_SEARCH_MODEL=e5` (and `NB_E5_DIR`)
+/// or `mistral` (and `MISTRAL_API_KEY`, which costs money). Apple's otherwise.
+#[cfg(test)]
+fn measured() -> SearchModel {
+    match std::env::var("NB_SEARCH_MODEL").as_deref() {
+        Ok("e5") => SearchModel::E5,
+        Ok("mistral") => SearchModel::Mistral,
+        _ => SearchModel::Apple,
+    }
+}
+
+#[cfg(test)]
+fn read_fixture(indexer: &mut Indexer, texts: &[&str]) -> Result<Batch, String> {
+    let (model, vectors) = match measured() {
+        SearchModel::Apple => return indexer.embed(texts),
+        SearchModel::E5 => (E5, local_passages(texts)?),
+        SearchModel::Mistral if texts.is_empty() => (MISTRAL, vec![]),
+        SearchModel::Mistral => (MISTRAL, mistral::passages(&mistral_key(None)?, texts)?),
+    };
+    Ok(Batch {
+        model: model.into(),
+        vectors,
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn embed_fixture(texts: &[&str]) -> Vec<Option<Embedding>> {
+    read_fixture(&mut apple_indexer(), texts).unwrap().vectors
+}
+
 #[cfg(test)]
 pub(crate) fn index_fixture(store: &Store) -> (usize, usize) {
-    index_with(store, &mut Indexer::default())
+    index_with(store, &mut apple_indexer())
 }
 
 #[cfg(test)]
 fn index_with(store: &Store, indexer: &mut Indexer) -> (usize, usize) {
-    let model = indexer.embed(&[]).unwrap().model;
+    let model = read_fixture(indexer, &[]).unwrap().model;
     assert!(!model.is_empty(), "local sentence model required");
     semantic::prepare(store, &model).unwrap();
-    assert_eq!(MODEL.get_or_init(|| model.clone()), &model);
+    let mut control = lock(&CONTROL);
+    control.active = measured();
+    control.model = Some(lasting(model));
+    drop(control);
     refresh_fixture(store, indexer)
 }
 
@@ -200,8 +621,9 @@ fn refresh_fixture(store: &Store, indexer: &mut Indexer) -> (usize, usize) {
     let (_sender, events) = mpsc::sync_channel(1);
     let mut total = 0;
     let mut indexed = 0;
-    drain(store, MODEL.get().unwrap(), &events, |texts| {
-        let batch = indexer.embed(texts)?;
+    let model = lock(&CONTROL).model.unwrap();
+    drain(store, model, &events, |texts| {
+        let batch = read_fixture(indexer, texts)?;
         total += texts.len();
         indexed += batch.vectors.iter().flatten().count();
         Ok(batch)
@@ -212,7 +634,7 @@ fn refresh_fixture(store: &Store, indexer: &mut Indexer) -> (usize, usize) {
 
 #[cfg(test)]
 pub(crate) fn benchmark_index(store: &Store) -> impl FnMut() -> (usize, usize) + '_ {
-    let mut indexer = Indexer::default();
+    let mut indexer = apple_indexer();
     let mut first = true;
     move || {
         if std::mem::take(&mut first) {

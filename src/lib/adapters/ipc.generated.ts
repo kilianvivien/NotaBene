@@ -106,6 +106,16 @@ export type AcpNotice = "stopped" | "refused" | "limit" | "declined" | "failed" 
 export type AcpProgress = "running" | "done" | "failed" | "stopped";
 export type AcpStep = { text: string, status: string, };
 export type AiStreamFrame = { streamId: string, kind: string, data?: string, };
+export type SearchModel = "apple" | "e5" | "mistral";
+export type SearchModelStatus = { active: SearchModel,
+/**
+ * Notes read, of those there are to read.
+ */
+read: number, total: number,
+/**
+ * Why reading stopped, as a code the interface translates.
+ */
+problem: string | null, installed: boolean, downloading: boolean, downloaded: number, downloadSize: number, downloadFailure: string | null, };
 export type Progress = { jobId: string, phase: string, done: number, total: number, };
 export type InstallProgress = { locale: string, fraction: number, };
 export type NativeOutcome = { ok: boolean, error?: string, };
@@ -556,6 +566,11 @@ export interface Ipc {
   recording_probe: {args: { id: string }, result: PartHealth};
   reduce_transparency: {args: void, result: boolean};
   related_similarity: {args: { texts: Array<string> }, result: Array<number>};
+  search_model_cancel_download: {args: void, result: void};
+  search_model_choose: {args: { model: SearchModel }, result: void};
+  search_model_download: {args: void, result: void};
+  search_model_remove: {args: void, result: void};
+  search_model_status: {args: void, result: SearchModelStatus};
   secrets_get: {args: { key: string }, result: string | null};
   secrets_list_keys: {args: void, result: Array<string>};
   secrets_remove: {args: { key: string }, result: void};

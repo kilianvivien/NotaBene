@@ -666,6 +666,32 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   Cite only retained blocks. No PDF text is sent. Without a named passage,
   an unheaded note is never sliced. `note` and `linked` never ask the
   reader.
+- The 2.1 accuracy sets are `src/lib/eval/accuracy.json`, frozen. Tune on
+  `development` only, and never print a `held` case. `meaning-hits.json` is
+  written by `accuracy_baseline` (`mcp/native/accuracy.rs`) with the Mac's
+  sentence models. Rewrite it when search by meaning changes.
+- *The search model* (2.1, `settings.searchModel`, Settings → General) is
+  Apple's by default, multilingual-e5-small (`semantic/e5.rs`) or Mistral
+  Embed (`semantic/mistral.rs`). `src-tauri/src/semantic.rs` owns the choice,
+  the one indexing thread and the status. Rust reads the setting at launch, and
+  `search_model_choose` changes it. No model stands in for another: with a
+  `problem`, search finds words only and Settings says why.
+  - Each model has its own rule in `db/semantic/cutoff.rs`. The two
+    multilingual ones judge a match by its lift over the library's median, not
+    by a fixed score, which differs by the language of the question. Tune on
+    `development` (`NB_SEARCH_MODEL`, see `accuracy.rs`). Apple's rule is
+    unchanged.
+  - Their vectors carry the language `mul` and are stored as `en`, because
+    the column's CHECK predates them and a schema bump would lock 2.0 out.
+  - e5 is never bundled. `download.rs` fetches pinned, hash-checked files on a
+    click. The NotaBene binary runs it as a helper (`--search-model`, like
+    `--mcp-stdio`), about 600 MB while open, closed after 30 idle seconds. A
+    question goes before waiting passages.
+  - Mistral receives the library: nothing may select it but the student's
+    button. The address is fixed, the key is read from the Keychain in Rust,
+    the Trash is never sent, and edits wait for a 30-second pause.
+  - *Related notes* asks Apple's helper on a miss only when Apple's is the
+    chosen model. Otherwise the lexical list stands.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
   sentence embeddings (bounded excerpts over stdin, no downloads).

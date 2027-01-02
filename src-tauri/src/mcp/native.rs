@@ -409,4 +409,6 @@ fn failure(code: &str, message: &str) -> Value {
 }
 
 #[cfg(test)]
+mod accuracy;
+#[cfg(test)]
 mod tests;
