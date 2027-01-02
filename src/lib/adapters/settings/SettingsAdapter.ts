@@ -248,6 +248,8 @@ export interface AppSettings {
   searchModel: SearchModel;
   /** The model and effort last chosen for each engine. */
   ownAgentPicks: Partial<Record<AgentEngine, { model?: string; effort?: string }>>;
+  /** The engines started at least once, so their warning was already shown. */
+  ownAgentsStarted: AgentEngine[];
   /** Provider id per AI feature, so synthesis can use a stronger model than
    * spell-fixing without the user re-picking every time. The `default` entry is
    * what every unlisted feature resolves through. */
@@ -421,6 +423,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   agentEngine: 'notabene',
   searchModel: 'apple',
   ownAgentPicks: {},
+  ownAgentsStarted: [],
   aiFeatureModels: {},
   aiProviders: {},
   graph: {

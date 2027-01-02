@@ -6,6 +6,7 @@ import '@/lib/i18n';
 import type { AcpChat, AcpEngine, AcpLine } from '@/lib/schema/acp';
 import { useAcpStore } from '@/lib/state/acpStore';
 import { useAiStore } from '@/lib/state/aiStore';
+import { useSettingsStore } from '@/lib/state/settingsStore';
 import OwnAgentPanel from './OwnAgentPanel';
 
 const vibe: AcpEngine = {
@@ -74,6 +75,9 @@ const show = (chat: Partial<AcpChat>) =>
 beforeEach(() => {
   vi.restoreAllMocks();
   useAcpStore.setState({ chat: null });
+  useSettingsStore.setState((state) => ({
+    settings: { ...state.settings, ownAgentsStarted: [], mcpScope: 'write' },
+  }));
   useAiStore.setState({ askScope: 'library' });
   vi.spyOn(acp, 'engines').mockResolvedValue([vibe]);
   vi.spyOn(acp, 'onChat').mockResolvedValue(() => {});
@@ -92,6 +96,31 @@ it('says what it is before it starts, and starts with the first message', async 
   expect(send.mock.calls[0]!.slice(0, 2)).toEqual(['chat-1', 'Hello']);
   expect(send.mock.calls[0]![2].scope).toEqual({ kind: 'library' });
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
+});
+
+it('warns before the first start of an engine only', async () => {
+  const warning = 'Before you start with Mistral Vibe';
+  const open = vi.spyOn(acp, 'openChat').mockRejectedValueOnce(new Error('no'));
+  const first = render(<OwnAgentPanel engine="vibe" noteId={null} />);
+  const start = () => screen.findByRole('button', { name: 'Start Mistral Vibe' });
+  // A start that failed is not a first use.
+  await userEvent.click(await start());
+  expect(screen.getByText(warning)).toBeTruthy();
+  open.mockResolvedValue(fresh);
+  await userEvent.click(await start());
+  expect(useSettingsStore.getState().settings.ownAgentsStarted).toEqual(['vibe']);
+  first.unmount();
+
+  act(() => useAcpStore.setState({ chat: null }));
+  const again = render(<OwnAgentPanel engine="vibe" noteId={null} />);
+  await start();
+  expect(screen.queryByText(warning)).toBeNull();
+  again.unmount();
+
+  // Another engine still says what it is.
+  vi.spyOn(acp, 'engines').mockResolvedValue([{ ...vibe, id: 'codex', name: 'Codex' }]);
+  render(<OwnAgentPanel engine="codex" noteId={null} />);
+  expect(await screen.findByText('Before you start with Codex')).toBeTruthy();
 });
 
 it('does not send on the Return that ends an accent', async () => {

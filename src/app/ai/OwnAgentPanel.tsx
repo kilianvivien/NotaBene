@@ -65,6 +65,9 @@ export default function OwnAgentPanel({
   const note = useEditorStore((state) => state.note);
   const setAgentMode = useAiStore((state) => state.setAgentMode);
   const readOnly = useSettingsStore((state) => state.settings.mcpScope === 'read');
+  const startedBefore = useSettingsStore((state) =>
+    state.settings.ownAgentsStarted.includes(engine),
+  );
   const chat = useAcpStore((state) => state.chat);
   const { scope, control: scopeControl } = useAgentScope(noteId);
 
@@ -309,6 +312,7 @@ export default function OwnAgentPanel({
               <Before
                 engine={found}
                 readOnly={readOnly}
+                known={startedBefore}
                 opening={opening}
                 onStart={() => void ready()}
               />
@@ -467,20 +471,39 @@ function OptionButton({
   );
 }
 
-/** What the student is told before anything starts. */
+/** What the student is told before an engine's first start. After that, only
+ * what its state changes. */
 function Before({
   engine,
   readOnly,
+  known,
   opening,
   onStart,
 }: {
   engine: AcpEngine;
   readOnly: boolean;
+  known: boolean;
   opening: boolean;
   onStart(): void;
 }) {
   const { t } = useTranslation();
   const values = { name: engine.name, maker: engine.maker };
+  const start = (
+    <GlassButton size="sm" disabled={opening} onClick={onStart}>
+      {t('ownAgent.chat.start', values)}
+    </GlassButton>
+  );
+  if (known)
+    return (
+      <div className="space-y-1.5 px-1">
+        {readOnly && (
+          <p className="text-[11.5px] leading-snug text-nb-text-3">
+            {t('ownAgent.chat.beforeReadOnly')}
+          </p>
+        )}
+        {start}
+      </div>
+    );
   return (
     <section className="nb-ask-answer px-3.5 py-3 text-[11.5px] leading-snug text-nb-text-2">
       <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-nb-text">
@@ -502,9 +525,7 @@ function Before({
         <li>{t('ownAgent.chat.beforeKept', values)}</li>
         {!engine.tried && <li>{t('ownAgent.untried', values)}</li>}
       </ul>
-      <GlassButton size="sm" disabled={opening} onClick={onStart} className="mt-2.5">
-        {t('ownAgent.chat.start', values)}
-      </GlassButton>
+      <div className="mt-2.5">{start}</div>
       <p className="mt-1.5 text-nb-text-3">{t('ownAgent.chat.startHint')}</p>
     </section>
   );

@@ -1,5 +1,25 @@
 # Release notes
 
+## NotaBene 2.1.1 — 2 January 2027
+
+- **Your own agent warns you once.** What to know before you start with
+  Mistral Vibe, Codex or Antigravity now shows until the first time you start
+  that agent, and not at every new conversation. If you already used one in
+  2.1.0, you will see it one last time.
+- **Plainer model descriptions.** Settings → General now says what each model
+  for search by meaning reads and where your notes go, without ranking them.
+
+The agent still asks before each change to your notes. When *Allow note
+changes* is off, the panel still says that it can only read them.
+
+No library schema change. If you are updating from 1.9 or earlier, make a
+backup first (⌘⇧B) and read the 2.0.0 notes. NotaBene needs macOS 15 Sequoia
+or newer. The app is ad-hoc signed and not notarized.
+
+**Download** [NotaBene 2.1.1 for Apple silicon](https://github.com/kilianvivien/NotaBene/releases/download/v2.1.1/NotaBene_2.1.1_aarch64.dmg).
+
+[Full changelog](https://github.com/kilianvivien/NotaBene/compare/v2.1.0...v2.1.1)
+
 ## NotaBene 2.1.0 — 2 January 2027
 
 Faster to open and to search, answers that point to the exact passage, and

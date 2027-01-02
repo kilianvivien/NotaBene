@@ -99,7 +99,7 @@ export const openAcpChatCommand = (
     await listenToAcpChat();
     // A turn can take minutes, and the student is free to leave meanwhile.
     void notifications.requestPermission();
-    const { settings } = useSettingsStore.getState();
+    const { settings, update } = useSettingsStore.getState();
     const picked = settings.ownAgentPicks[engine] ?? {};
     const chat = await acp.openChat({
       engine,
@@ -117,6 +117,9 @@ export const openAcpChatCommand = (
     // What was told before this chat was known here.
     const whole = await acp.chat();
     if (whole) useAcpStore.getState().merge(whole);
+    const started = useSettingsStore.getState().settings.ownAgentsStarted;
+    if (!started.includes(engine))
+      await update({ ownAgentsStarted: [...started, engine] });
   });
 
 /** Say something, with the note that is open, what is selected in it, and what

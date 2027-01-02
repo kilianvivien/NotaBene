@@ -61,7 +61,7 @@ test('the student’s own agent: chosen, spoken to, answered and left', async ({
 
   // A new one keeps the last, which can be read again without starting it.
   await panel.getByRole('button', { name: 'New conversation' }).click();
-  await expect(panel.getByText('Before you start with Mistral Vibe')).toBeVisible();
+  await expect(panel.getByText('Before you start with Mistral Vibe')).toBeHidden();
   await panel.getByRole('button', { name: 'Conversations' }).click();
   await panel.getByRole('button', { name: /^Make the title clearer/ }).click();
   await expect(panel.getByText('New title: Supply and demand')).toBeVisible();

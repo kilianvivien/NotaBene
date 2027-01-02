@@ -211,6 +211,10 @@ export function migrateSettings(stored: Partial<AppSettings>): AppSettings {
       ? (rest.searchModel as AppSettings['searchModel'])
       : DEFAULT_SETTINGS.searchModel,
     ownAgentPicks: normalizePicks(rest.ownAgentPicks),
+    ownAgentsStarted: AGENT_ENGINES.filter(
+      (engine) =>
+        Array.isArray(rest.ownAgentsStarted) && rest.ownAgentsStarted.includes(engine),
+    ),
     skippedUpdateVersion:
       typeof rest.skippedUpdateVersion === 'string' ? rest.skippedUpdateVersion : null,
     // Hand-edited or older settings files reach the typing path directly.
