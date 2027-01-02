@@ -1,12 +1,14 @@
 //! Mistral Embed, with the student's own key and only when they chose it. The
 //! text of the library leaves the Mac here, so the address is fixed in the
 //! program and never read from a setting.
-use notabene_store::db::semantic::{Embedding, ANY_LANGUAGE, MISTRAL};
+use notabene_store::db::semantic::{Embedding, ANY_LANGUAGE};
 use serde::Deserialize;
 use serde_json::json;
 use std::time::Duration;
 use tauri::AppHandle;
 
+/// Mistral's name for it. `MISTRAL` is the name our vectors are kept under.
+const MODEL: &str = "mistral-embed";
 const ADDRESS: &str = "https://api.mistral.ai/v1/embeddings";
 /// The account the key of the app's Mistral provider is stored under
 /// (`secretKeyFor` in `src/lib/ai/providers.ts`).
@@ -77,7 +79,7 @@ async fn request(
         .post(ADDRESS)
         .timeout(patience)
         .bearer_auth(key)
-        .json(&json!({ "model": MISTRAL, "input": texts }))
+        .json(&json!({ "model": MODEL, "input": texts }))
         .send()
         .await
         .map_err(|_| "offline")?;

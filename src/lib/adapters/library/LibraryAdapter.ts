@@ -10,6 +10,8 @@
  * synchronously, so swapping in a slower backend is never a signature change.
  */
 import type {
+  Correction,
+  Related,
   UndoRequest,
   UndoOutcome,
   RunMade,
@@ -64,7 +66,7 @@ import type {
   TaskNoteLink,
 } from '@/lib/schema';
 
-export type { NoteMatch };
+export type { Correction, NoteMatch };
 
 export interface NoteSearchTerm {
   text: string;
@@ -199,6 +201,8 @@ export interface LibraryAdapter {
   /** Open the store and run pending migrations. Safe to call more than once. */
   init(): Promise<void>;
   relatedSimilarity?(texts: string[]): Promise<number[]>;
+  /** Notes close in meaning to this one, by what the local index holds. */
+  relatedByMeaning?(noteId: string): Promise<Related[]>;
   pendingPdfs?(): Promise<[string, string][]>;
   indexPdf?(attachmentId: string, assetId: string): Promise<void>;
 
@@ -210,8 +214,12 @@ export interface LibraryAdapter {
 
   /** Summaries only — the note list must never pay for full documents. */
   queryNotes(query: NoteQuery): Promise<NoteSummary[]>;
-  /** Optional on-device matches excluding every text hit for this query. */
-  semanticNotes?(query: NoteQuery): Promise<NoteSummary[]>;
+  /** Optional matches beside every text hit: notes with most of the words
+   * when none has them all, then notes close in meaning. `typed` is a field
+   * still being typed in, where a later query drops this one. */
+  semanticNotes?(query: NoteQuery, typed: boolean): Promise<NoteSummary[]>;
+  /** Words of the library that a search finding nothing may have meant. */
+  searchCorrections?(query: NoteQuery): Promise<Correction[]>;
   /** Count the same filtered query without its limit or offset. */
   countNotes(query: NoteQuery): Promise<number>;
   /**

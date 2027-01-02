@@ -88,6 +88,15 @@ export async function findRelatedCommand(
       related = pruneRelated(related, scores);
     }
 
+    // Two notes can say the same thing and share no telling word.
+    const close = (await library.relatedByMeaning?.(note.id).catch(() => [])) ?? [];
+    for (const row of close) {
+      if (related.length >= MAX_RELATED) break;
+      if (shown.has(row.noteId) || related.some((known) => known.noteId === row.noteId))
+        continue;
+      related.push(row);
+    }
+
     // One link away from something this note is linked with.
     const listed = new Set([...shown, ...related.map((row) => row.noteId)]);
     for (const id of [...linked].slice(0, NEIGHBOUR_LIMIT)) {
@@ -121,6 +130,7 @@ export type RelatedReason =
   | 'mentions'
   | 'mentioned_by'
   | 'shares_terms'
+  | 'close_in_meaning'
   | 'linked_via';
 
 export interface RelatedToolRow {
@@ -204,21 +214,28 @@ export async function findRelatedForToolCommand(input: RelatedToolInput): Promis
       if (seen.has(row.noteId)) continue;
       seen.add(row.noteId);
       rows.push(
-        row.via
+        row.close
           ? {
               noteId: row.noteId,
               title: row.title,
               courseId: row.courseId,
-              reason: 'linked_via',
-              via: row.via,
+              reason: 'close_in_meaning',
             }
-          : {
-              noteId: row.noteId,
-              title: row.title,
-              courseId: row.courseId,
-              reason: 'shares_terms',
-              terms: row.terms,
-            },
+          : row.via
+            ? {
+                noteId: row.noteId,
+                title: row.title,
+                courseId: row.courseId,
+                reason: 'linked_via',
+                via: row.via,
+              }
+            : {
+                noteId: row.noteId,
+                title: row.title,
+                courseId: row.courseId,
+                reason: 'shares_terms',
+                terms: row.terms,
+              },
       );
     }
 

@@ -247,6 +247,7 @@ export const NoteSummarySchema = NoteSchema.omit({
 }).extend({
   snippet: z.string().default(''),
   semanticBlock: z.number().int().nonnegative().optional(),
+  mostWords: z.boolean().optional(),
   pdfHit: z
     .object({ attachmentId: z.string(), page: z.number().int().positive() })
     .optional(),

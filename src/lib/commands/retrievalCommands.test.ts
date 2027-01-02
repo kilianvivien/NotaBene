@@ -253,6 +253,7 @@ describe('gatherAskSourcesCommand', () => {
           text: 'quel vecteur garde sa direction ?',
           scope: 'live',
         }),
+        false,
       );
       expect(semanticNotes.mock.calls[0]![0]).not.toHaveProperty('textMatch');
     } finally {

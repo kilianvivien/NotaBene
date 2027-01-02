@@ -169,8 +169,20 @@ async fn accuracy_baseline() {
                         .await
                         .ok(),
                 };
-                let (_, rows) = read.finish(scores.as_deref());
                 let labels = strings(&entry["related"]);
+                if *half == *"development" {
+                    let listed = read.related.iter().enumerate();
+                    let listed = listed.map(|(at, row)| {
+                        let score = scores.as_ref().and_then(|scores| scores.get(at));
+                        (labels.contains(&&*row.note_id), score)
+                    });
+                    let listed: Vec<_> = listed.collect();
+                    eprintln!("  by words, {} wanted: {listed:.2?}", labels.len());
+                }
+                let (_, rows) = read.finish(
+                    scores.as_deref(),
+                    crate::semantic::close_to(&store, entry["id"].as_str().unwrap()),
+                );
                 shown += rows.len();
                 right += rows
                     .iter()
@@ -193,9 +205,10 @@ async fn accuracy_baseline() {
     for entry in asked {
         let text = entry["question"].as_str().unwrap();
         let query = serde_json::from_value(json!({"scope":"live","text":text,"limit":8})).unwrap();
-        let rows = crate::semantic::query_vector(&query)
-            .map(|(model, vector)| semantic::search(&store, &query, model, &vector).unwrap())
-            .unwrap_or_default();
+        // Ask searches the words itself, and takes only what is close.
+        let mut rows =
+            semantic::supplements(&store, &query, crate::semantic::query_vector).unwrap();
+        rows.retain(|row| row.most_words.is_none());
         let rows: Vec<_> = rows
             .iter()
             .map(|n| json!({"id":n.id,"snippet":n.snippet}))

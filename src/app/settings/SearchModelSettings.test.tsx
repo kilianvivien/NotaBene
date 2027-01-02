@@ -9,6 +9,7 @@ import { SearchModelSettings } from './SearchModelSettings';
 const fake = vi.hoisted(() => ({
   choose: vi.fn(async () => undefined),
   status: vi.fn(),
+  getApple: vi.fn(async () => undefined),
   download: vi.fn(async () => undefined),
   cancelDownload: vi.fn(async () => undefined),
   remove: vi.fn(async () => undefined),
@@ -22,6 +23,8 @@ const idle: SearchModelStatus = {
   active: 'apple',
   read: 12,
   total: 12,
+  unusable: 0,
+  older: false,
   problem: null,
   installed: false,
   downloading: false,
@@ -100,4 +103,22 @@ it('says what still works when the chosen model cannot', async () => {
   expect(status.textContent).toContain('search finds words only');
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(fake.choose).toHaveBeenCalledWith('mistral'));
+});
+
+it('offers Apple’s newer model only where macOS lacks it', async () => {
+  const user = userEvent.setup();
+  const first = render(<SearchModelSettings />);
+  await screen.findByText(/Ready/);
+  expect(screen.queryByRole('button', { name: 'Get the newer model' })).toBeNull();
+  first.unmount();
+
+  fake.status.mockResolvedValue({ ...idle, older: true, unusable: 2 });
+  fake.getApple.mockRejectedValueOnce(new Error('unavailable'));
+  render(<SearchModelSettings />);
+  expect(
+    await screen.findByText(/2 of them can only be found by their words/),
+  ).toBeTruthy();
+  expect(fake.getApple).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Get the newer model' }));
+  expect(await screen.findByRole('alert')).toBeTruthy();
 });

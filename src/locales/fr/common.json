@@ -25,6 +25,7 @@
   "noteList": {
     "textMatch": "Texte trouvé",
     "meaning": "Sens proche",
+    "mostWords": "La plupart de vos mots",
     "transcriptMeaning": "Transcription liée",
     "empty": "Aucune note ici",
     "emptyHint": "Appuyez sur ⌘N pour commencer",
@@ -544,7 +545,8 @@
     "noResults": "Aucune note ne correspond",
     "saveSearch": "Enregistrer comme dossier intelligent",
     "recent": "Recherches récentes",
-    "scope": "Portée de la recherche"
+    "scope": "Portée de la recherche",
+    "didYouMean": "Vouliez-vous dire « {{query}} » ?"
   },
   "organization": {
     "editCourse": "Modifier le cours",
@@ -3462,7 +3464,7 @@
     "title": "Recherche par le sens",
     "hint": "Trouve les notes qui disent la même chose avec d’autres mots. Sert à la recherche, à Interroger, aux notes liées et au graphe. Changer de modèle relit vos notes.",
     "apple": "Modèle d’Apple (par défaut)",
-    "appleHint": "Déjà présent dans macOS. Lit l’anglais et le français séparément et manque beaucoup de résultats, surtout en français.",
+    "appleHint": "Déjà présent dans macOS. Lit l’anglais et le français séparément, et trouve moins de questions reformulées que les deux autres.",
     "e5": "multilingual-e5-small",
     "e5Hint": "Bien meilleur dans nos tests, et lit le français et l’anglais ensemble. Un téléchargement de {{size}}, puis tout reste sur ce Mac.",
     "mistral": "Mistral Embed",
@@ -3498,6 +3500,12 @@
       "verification": "Le fichier téléchargé n’était pas celui attendu ; il a été supprimé."
     },
     "removeFailed": "Le modèle n’a pas pu être supprimé.",
-    "still": "Rien n’a encore changé : {{model}} reste utilisé tant que vous ne cliquez pas ci-dessous."
+    "still": "Rien n’a encore changé : {{model}} reste utilisé tant que vous ne cliquez pas ci-dessous.",
+    "olderNote": "Ce Mac a encore l’ancien modèle de langue d’Apple, qui manque la plupart des correspondances. macOS peut télécharger le nouveau auprès d’Apple. Vos notes restent sur ce Mac et seront relues.",
+    "olderGet": "Obtenir le nouveau modèle",
+    "olderAsking": "Demande à macOS…",
+    "olderFailed": "macOS ne l’a pas fourni. Réessayez plus tard.",
+    "unusable_one": "{{count}} d’entre elles ne peut être trouvée que par ses mots : elle est vide, ou dans une langue que ce modèle ne lit pas.",
+    "unusable_other": "{{count}} d’entre elles ne peuvent être trouvées que par leurs mots : elles sont vides, ou dans une langue que ce modèle ne lit pas."
   }
 }

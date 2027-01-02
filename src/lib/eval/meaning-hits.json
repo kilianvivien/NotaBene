@@ -4,8 +4,22 @@
   "And the one with rewards instead?": [],
   "And when it is only chance?": [],
   "Are some joys worth more than others": [],
-  "Can a good medical exam still be wrong most of the time": [],
-  "Can a species change through luck": [],
+  "Can a good medical exam still be wrong most of the time": [
+    {
+      "id": "en-bayes",
+      "snippet": "Bayes’ theorem The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it. Ignoring the base rate is the usual mistake: a rare event stays u"
+    },
+    {
+      "id": "en-screening",
+      "snippet": "Screening tests Sensitivity is the share of ill patients the test catches. Specificity is the share of healthy people it clears. When a disease is rare most positive results are false, so the predicti"
+    }
+  ],
+  "Can a species change through luck": [
+    {
+      "id": "en-drift",
+      "snippet": "Genetic drift In a small population allele frequencies change by chance alone. A bottleneck or a founder group can lose variants for good. Drift needs no advantage, which is what sets it apart from se"
+    }
+  ],
   "Can writing make someone live for ever": [],
   "Comment agissent les médicaments contre la dépression": [],
   "Comment calculer le travail d’une force": [],
@@ -28,22 +42,45 @@
   "Et l’opération inverse ?": [],
   "Et l’ouverture du bac à tous ?": [],
   "Et pour garder le pH stable ?": [],
-  "Et quand on parle d’énergie ?": [],
+  "Et quand on parle d’énergie ?": [
+    {
+      "id": "fr-travail",
+      "snippet": "Travail et énergie cinétique Le travail d’une force est le produit scalaire de la force et du déplacement. Sa somme donne la variation d’énergie cinétique. L’énergie croît avec le carré de la vitesse "
+    }
+  ],
   "Et s’il y a eu tromperie ?": [],
-  "Existe-t-il un liquide dont l’acidité reste stable": [],
+  "Existe-t-il un liquide dont l’acidité reste stable": [
+    {
+      "id": "fr-tampon",
+      "snippet": "Solutions tampons Un acide faible et sa base conjuguée en quantités voisines. Le pH varie peu si l’on ajoute un peu d’acide ou de base. Le sang est tamponné par l’hydrogénocarbonate autour de 7,4."
+    }
+  ],
   "How can a learned reflex disappear": [],
   "How can a program find a name among millions almost instantly": [],
   "How can a safe government investment lose value": [
     {
-      "id": "en-drift",
-      "snippet": "Genetic drift In a small population allele frequencies change by chance alone. A bottleneck or a founder group can lose variants for good. Drift needs no advantage, which is what sets it apart from se"
+      "id": "en-rates",
+      "snippet": "Central banks and inflation The bank raises its policy rate when prices climb too fast. Borrowing costs more, spending cools, and inflation returns to the two per cent target. Expectations matter: a c"
+    },
+    {
+      "id": "en-bonds",
+      "snippet": "Bond prices and yields A bond pays a fixed coupon. When market interest rates rise its price falls, because new bonds pay more. Duration measures how sensitive the price is. Long maturities move most."
     }
   ],
-  "How did birds on remote islands come to look different from each other": [],
+  "How did birds on remote islands come to look different from each other": [
+    {
+      "id": "en-selection",
+      "snippet": "Natural selection Individuals vary, some variation is inherited, and more are born than survive. Traits that help reproduction spread. Darwin’s finches: beak depth on the Galápagos followed the size o"
+    }
+  ],
   "How did ordinary families lose all they had put aside after the First World War": [
     {
-      "id": "en-kant",
-      "snippet": "The categorical imperative Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome. Persons are ends in themselves and never merely means. Lying fails the test"
+      "id": "en-weimar",
+      "snippet": "Hyperinflation in the Weimar Republic In 1923 the government printed marks to pay strikers in the occupied Ruhr. Prices doubled every few days and savings were wiped out. Stresemann introduced the Ren"
+    },
+    {
+      "id": "en-mill",
+      "snippet": "Bentham and Mill Utilitarianism judges an act by its consequences: the greatest happiness of the greatest number. Bentham adds up pleasures as if they were equal. Mill ranks them. Better to be Socrate"
     }
   ],
   "How do plasmids spread resistance": [],
@@ -51,31 +88,119 @@
   "How do scientists find where the ground started shaking": [],
   "How do sensitivity and specificity differ": [],
   "How does a computer know that part of a download went missing": [],
-  "How does the ocean floor get wider over time": [],
+  "How does the ocean floor get wider over time": [
+    {
+      "id": "en-tectonics",
+      "snippet": "Plate boundaries The lithosphere is broken into plates that float on the asthenosphere. At divergent boundaries new crust forms along mid-ocean ridges. At convergent boundaries the denser plate sinks "
+    }
+  ],
   "How many things can we keep in mind at once": [],
-  "How should I change my opinion when I learn something new": [],
+  "How should I change my opinion when I learn something new": [
+    {
+      "id": "en-forgetting",
+      "snippet": "The forgetting curve Ebbinghaus learned nonsense syllables and lost most of them within a day. The loss slows afterwards. Spaced repetition flattens the curve. Testing yourself works better than readi"
+    }
+  ],
   "Is it acceptable to harm one person to save many": [],
-  "Is telling a lie always wrong": [],
+  "Is telling a lie always wrong": [
+    {
+      "id": "en-kant",
+      "snippet": "The categorical imperative Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome. Persons are ends in themselves and never merely means. Lying fails the test"
+    },
+    {
+      "id": "en-bayes",
+      "snippet": "Bayes’ theorem The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it. Ignoring the base rate is the usual mistake: a rare event stays u"
+    }
+  ],
   "Le mérite est-il vraiment le fruit de l’effort": [],
   "Les études sont-elles devenues plus justes depuis l’après-guerre": [],
   "L’État français a-t-il persécuté de sa propre initiative": [],
   "Peut-on revenir sur une signature obtenue sous la menace": [],
-  "Pourquoi Meursault est-il condamné": [],
+  "Pourquoi Meursault est-il condamné": [
+    {
+      "id": "fr-etranger",
+      "snippet": "L’Étranger de Camus Meursault raconte l’enterrement de sa mère au passé composé, sans dire ce qu’il ressent. La phrase courte tient le lecteur à distance. Au procès on juge son indifférence plus que l"
+    }
+  ],
   "Pourquoi faut-il bien plus de place pour s’arrêter quand on roule vite": [],
-  "Pourquoi le vinaigre pique-t-il moins que l’acide de batterie": [],
-  "Pourquoi les champs disparaissent-ils autour des grandes agglomérations": [],
-  "Pourquoi les enfants de professeurs réussissent-ils mieux en classe": [],
-  "Pourquoi les familles quittent-elles le centre": [],
-  "Pourquoi les juges doivent-ils être indépendants des ministres": [],
+  "Pourquoi le vinaigre pique-t-il moins que l’acide de batterie": [
+    {
+      "id": "fr-tampon",
+      "snippet": "Solutions tampons Un acide faible et sa base conjuguée en quantités voisines. Le pH varie peu si l’on ajoute un peu d’acide ou de base. Le sang est tamponné par l’hydrogénocarbonate autour de 7,4."
+    },
+    {
+      "id": "fr-acide",
+      "snippet": "Couples acide-base Selon Brønsted, un acide cède un proton et une base le capte. Chaque acide a sa base conjuguée. Le pKa classe les couples : plus il est petit, plus l’acide est fort."
+    }
+  ],
+  "Pourquoi les champs disparaissent-ils autour des grandes agglomérations": [
+    {
+      "id": "fr-etalement",
+      "snippet": "Étalement urbain La ville s’étend plus vite que sa population. Les ménages cherchent un pavillon et un terrain moins cher en périphérie. Conséquences : terres agricoles perdues, réseaux coûteux, dépen"
+    },
+    {
+      "id": "fr-massification",
+      "snippet": "La massification scolaire La part d’une génération au baccalauréat passe de 5 % en 1950 à près de 80 %. L’accès s’ouvre sans que les écarts disparaissent. Les différences se déplacent vers les filière"
+    },
+    {
+      "id": "fr-pendulaires",
+      "snippet": "Mobilités pendulaires Trajets quotidiens entre le domicile et le travail. Ils s’allongent à mesure que l’emploi reste au centre et que l’habitat s’éloigne. Heures de pointe saturées, transports collec"
+    }
+  ],
+  "Pourquoi les enfants de professeurs réussissent-ils mieux en classe": [
+    {
+      "id": "fr-capital",
+      "snippet": "Le capital culturel Bourdieu : l’école récompense une culture que certains enfants reçoivent à la maison. Langage, livres, aisance à l’oral. Trois états : incorporé, objectivé, institutionnalisé par l"
+    }
+  ],
+  "Pourquoi les familles quittent-elles le centre": [
+    {
+      "id": "fr-etalement",
+      "snippet": "Étalement urbain La ville s’étend plus vite que sa population. Les ménages cherchent un pavillon et un terrain moins cher en périphérie. Conséquences : terres agricoles perdues, réseaux coûteux, dépen"
+    },
+    {
+      "id": "fr-pendulaires",
+      "snippet": "Mobilités pendulaires Trajets quotidiens entre le domicile et le travail. Ils s’allongent à mesure que l’emploi reste au centre et que l’habitat s’éloigne. Heures de pointe saturées, transports collec"
+    },
+    {
+      "id": "fr-vichy",
+      "snippet": "Le régime de Vichy Le 10 juillet 1940 les parlementaires votent les pleins pouvoirs à Pétain. Révolution nationale : travail, famille, patrie. Le statut des juifs d’octobre 1940 précède toute demande "
+    }
+  ],
+  "Pourquoi les juges doivent-ils être indépendants des ministres": [
+    {
+      "id": "fr-pouvoirs",
+      "snippet": "Séparation des pouvoirs Montesquieu : pour qu’on ne puisse abuser du pouvoir, il faut que le pouvoir arrête le pouvoir. Législatif, exécutif, judiciaire. Le régime parlementaire les fait collaborer : "
+    }
+  ],
   "Pourquoi les trains de banlieue sont-ils bondés le soir": [],
   "Pourquoi un camion chargé démarre-t-il plus lentement": [],
   "Pourquoi un diplôme ne suffit-il plus à se distinguer": [],
   "Pourquoi une plume et un marteau tombent-ils ensemble sur la Lune": [],
   "Pourquoi y a-t-il des embouteillages chaque matin": [],
-  "Que devient une molécule après avoir perdu un ion hydrogène": [],
-  "Que dit Montesquieu du pouvoir": [],
+  "Que devient une molécule après avoir perdu un ion hydrogène": [
+    {
+      "id": "fr-tampon",
+      "snippet": "Solutions tampons Un acide faible et sa base conjuguée en quantités voisines. Le pH varie peu si l’on ajoute un peu d’acide ou de base. Le sang est tamponné par l’hydrogénocarbonate autour de 7,4."
+    },
+    {
+      "id": "fr-synapse",
+      "snippet": "La synapse chimique L’arrivée du potentiel d’action fait entrer le calcium, et les vésicules libèrent le neurotransmetteur dans la fente. Il se fixe sur les récepteurs, puis il est recapturé ou dégrad"
+    }
+  ],
+  "Que dit Montesquieu du pouvoir": [
+    {
+      "id": "fr-vichy",
+      "snippet": "Le régime de Vichy Le 10 juillet 1940 les parlementaires votent les pleins pouvoirs à Pétain. Révolution nationale : travail, famille, patrie. Le statut des juifs d’octobre 1940 précède toute demande "
+    }
+  ],
   "Que dit la deuxième loi de Newton": [],
-  "Que dit l’article 1128 du Code civil": [],
+  "Que dit l’article 1128 du Code civil": [
+    {
+      "id": "fr-qpc",
+      "snippet": "La question prioritaire de constitutionnalité Depuis 2010 un justiciable peut contester une loi déjà en vigueur devant le Conseil constitutionnel. Le Conseil d’État ou la Cour de cassation filtre. La "
+    }
+  ],
   "Que faire si le vendeur m’a menti": [],
   "Que gagne un objet que l’on pousse": [],
   "Que mesure le pKa": [],
@@ -86,77 +211,215 @@
   "Quel est le rôle de la myéline": [],
   "Quel est le rôle du filtre dans la QPC": [],
   "Quel est l’effet de la solitude sur la mort volontaire": [],
-  "Quel personnage est condamné parce qu’il n’a pas pleuré": [],
-  "Quel roman montre un homme qui ne joue pas le jeu de la société": [],
+  "Quel personnage est condamné parce qu’il n’a pas pleuré": [
+    {
+      "id": "fr-etranger",
+      "snippet": "L’Étranger de Camus Meursault raconte l’enterrement de sa mère au passé composé, sans dire ce qu’il ressent. La phrase courte tient le lecteur à distance. Au procès on juge son indifférence plus que l"
+    }
+  ],
+  "Quel roman montre un homme qui ne joue pas le jeu de la société": [
+    {
+      "id": "fr-etranger",
+      "snippet": "L’Étranger de Camus Meursault raconte l’enterrement de sa mère au passé composé, sans dire ce qu’il ressent. La phrase courte tient le lecteur à distance. Au procès on juge son indifférence plus que l"
+    }
+  ],
   "Quelle opération défait la dérivation": [],
   "Quelles sont les conséquences de l’étalement urbain": [],
   "Quels sont les trois états du capital culturel": [],
-  "Qui a rassemblé ceux qui luttaient en secret contre l’occupant": [],
+  "Qui a rassemblé ceux qui luttaient en secret contre l’occupant": [
+    {
+      "id": "fr-resistance",
+      "snippet": "La Résistance intérieure Journaux clandestins, renseignement, sabotage, maquis. Les mouvements restent dispersés jusqu’en 1943. Jean Moulin les unit dans le Conseil national de la Résistance, dont le "
+    },
+    {
+      "id": "fr-vichy",
+      "snippet": "Le régime de Vichy Le 10 juillet 1940 les parlementaires votent les pleins pouvoirs à Pétain. Révolution nationale : travail, famille, patrie. Le statut des juifs d’octobre 1940 précède toute demande "
+    }
+  ],
   "Qui vérifie que les textes respectent nos libertés": [],
   "Qu’est-ce que la démocratisation ségrégative": [],
   "Qu’est-ce que le dol": [],
   "Qu’est-ce que le suicide anomique": [],
   "Un geste personnel peut-il s’expliquer par la société": [],
   "Un mineur peut-il signer un engagement valable": [],
-  "Un simple citoyen peut-il faire annuler un texte voté par le Parlement": [],
-  "What did Darwin’s finches show": [],
+  "Un simple citoyen peut-il faire annuler un texte voté par le Parlement": [
+    {
+      "id": "fr-pouvoirs",
+      "snippet": "Séparation des pouvoirs Montesquieu : pour qu’on ne puisse abuser du pouvoir, il faut que le pouvoir arrête le pouvoir. Législatif, exécutif, judiciaire. Le régime parlementaire les fait collaborer : "
+    },
+    {
+      "id": "fr-qpc",
+      "snippet": "La question prioritaire de constitutionnalité Depuis 2010 un justiciable peut contester une loi déjà en vigueur devant le Conseil constitutionnel. Le Conseil d’État ou la Cour de cassation filtre. La "
+    }
+  ],
+  "What did Darwin’s finches show": [
+    {
+      "id": "en-sonnets",
+      "snippet": "Shakespeare’s sonnets Three quatrains and a closing couplet in iambic pentameter. The volta often waits for the couplet. Sonnet 18 promises that verse outlives beauty. Sonnet 130 mocks the usual prais"
+    }
+  ],
   "What did Ebbinghaus measure": [],
   "What did Pavlov show with the bell": [],
   "What does Mill change in utilitarianism": [],
   "What does duration measure for a bond": [],
-  "What does it mean if a healthy person is told they are sick": [],
-  "What does that do to existing bonds?": [],
+  "What does it mean if a healthy person is told they are sick": [
+    {
+      "id": "en-screening",
+      "snippet": "Screening tests Sensitivity is the share of ill patients the test catches. Specificity is the share of healthy people it clears. When a disease is rare most positive results are false, so the predicti"
+    },
+    {
+      "id": "en-kant",
+      "snippet": "The categorical imperative Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome. Persons are ends in themselves and never merely means. Lying fails the test"
+    },
+    {
+      "id": "en-drift",
+      "snippet": "Genetic drift In a small population allele frequencies change by chance alone. A bottleneck or a founder group can lose variants for good. Drift needs no advantage, which is what sets it apart from se"
+    }
+  ],
+  "What does that do to existing bonds?": [
+    {
+      "id": "en-bonds",
+      "snippet": "Bond prices and yields A bond pays a fixed coupon. When market interest rates rise its price falls, because new bonds pay more. Duration measures how sensitive the price is. Long maturities move most."
+    }
+  ],
   "What happens at a convergent boundary": [],
   "What happens when two entries want the same place": [],
-  "What if I need the keys in order?": [],
-  "What is a maxim for Kant": [],
+  "What if I need the keys in order?": [
+    {
+      "id": "en-tcp",
+      "snippet": "TCP connections Three-way handshake: SYN, SYN-ACK, ACK. Sequence numbers let the receiver put segments in order and ask for lost ones. Congestion control starts slowly, doubles its window, then backs "
+    }
+  ],
+  "What is a maxim for Kant": [
+    {
+      "id": "en-mill",
+      "snippet": "Bentham and Mill Utilitarianism judges an act by its consequences: the greatest happiness of the greatest number. Bentham adds up pleasures as if they were equal. Mill ranks them. Better to be Socrate"
+    }
+  ],
   "What is a population bottleneck": [],
   "What is a variable ratio schedule": [],
   "What is the best way to revise for an exam": [],
-  "What is the danger of giving medicine to healthy cattle": [],
+  "What is the danger of giving medicine to healthy cattle": [
+    {
+      "id": "en-antibiotics",
+      "snippet": "Antibiotic resistance A course of penicillin kills the sensitive bacteria and leaves the resistant ones to multiply. That is selection, seen within days. Plasmids carry resistance genes from one strai"
+    },
+    {
+      "id": "en-screening",
+      "snippet": "Screening tests Sensitivity is the share of ill patients the test catches. Specificity is the share of healthy people it clears. When a disease is rare most positive results are false, so the predicti"
+    },
+    {
+      "id": "en-drift",
+      "snippet": "Genetic drift In a small population allele frequencies change by chance alone. A bottleneck or a founder group can lose variants for good. Drift needs no advantage, which is what sets it apart from se"
+    }
+  ],
   "What is the difference between P waves and S waves": [],
   "What is the load factor": [],
   "What is the phonological loop": [],
-  "What is the policy rate": [],
+  "What is the policy rate": [
+    {
+      "id": "en-bonds",
+      "snippet": "Bond prices and yields A bond pays a fixed coupon. When market interest rates rise its price falls, because new bonds pay more. Duration measures how sensitive the price is. Long maturities move most."
+    }
+  ],
   "What is the posterior in Bayes’ theorem": [],
   "What is the three-way handshake": [],
   "What tells us that part of the inside of the Earth is molten": [],
   "What was the Rentenmark": [],
   "When did banknotes become worthless in Germany": [],
   "Where is the volta in these sonnets": [],
-  "Which poem makes fun of flattering descriptions of a lover": [
+  "Which poem makes fun of flattering descriptions of a lover": [],
+  "Which structure lets me list everything alphabetically and still search quickly": [
     {
-      "id": "en-sonnets",
-      "snippet": "Shakespeare’s sonnets Three quatrains and a closing couplet in iambic pentameter. The volta often waits for the couplet. Sonnet 18 promises that verse outlives beauty. Sonnet 130 mocks the usual prais"
+      "id": "en-hash",
+      "snippet": "Hash tables A hash function turns a key into an index, so lookup takes constant time on average. Collisions go into a chain or the next free slot. Above a load factor of about 0.7 the table is resized"
+    },
+    {
+      "id": "en-trees",
+      "snippet": "Binary search trees Smaller keys go left, larger keys go right. Lookup follows one path, so it costs the height of the tree. Inserting sorted data gives a long chain. Red-black trees rotate to stay ba"
     }
   ],
-  "Which structure lets me list everything alphabetically and still search quickly": [],
-  "Which theorem gives the exact figure?": [],
+  "Which theorem gives the exact figure?": [
+    {
+      "id": "en-bayes",
+      "snippet": "Bayes’ theorem The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it. Ignoring the base rate is the usual mistake: a rare event stays u"
+    }
+  ],
   "Who decides how dear it is to borrow money": [],
   "Who says the opposite, that outcomes do not count?": [
     {
       "id": "en-kant",
       "snippet": "The categorical imperative Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome. Persons are ends in themselves and never merely means. Lying fails the test"
+    },
+    {
+      "id": "en-bayes",
+      "snippet": "Bayes’ theorem The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it. Ignoring the base rate is the usual mistake: a rare event stays u"
     }
   ],
   "Why are cheetahs all so alike": [],
-  "Why are there so many volcanoes around the Pacific": [],
-  "Why can adding items that are already in order slow a program down": [],
-  "Why do I remember so little of yesterday’s lecture": [],
+  "Why are there so many volcanoes around the Pacific": [
+    {
+      "id": "en-tectonics",
+      "snippet": "Plate boundaries The lithosphere is broken into plates that float on the asthenosphere. At divergent boundaries new crust forms along mid-ocean ridges. At convergent boundaries the denser plate sinks "
+    }
+  ],
+  "Why can adding items that are already in order slow a program down": [
+    {
+      "id": "en-hash",
+      "snippet": "Hash tables A hash function turns a key into an index, so lookup takes constant time on average. Collisions go into a chain or the next free slot. Above a load factor of about 0.7 the table is resized"
+    },
+    {
+      "id": "en-tcp",
+      "snippet": "TCP connections Three-way handshake: SYN, SYN-ACK, ACK. Sequence numbers let the receiver put segments in order and ask for lost ones. Congestion control starts slowly, doubles its window, then backs "
+    }
+  ],
+  "Why do I remember so little of yesterday’s lecture": [
+    {
+      "id": "en-forgetting",
+      "snippet": "The forgetting curve Ebbinghaus learned nonsense syllables and lost most of them within a day. The loss slows afterwards. Spaced repetition flattens the curve. Testing yourself works better than readi"
+    }
+  ],
   "Why do animals end up suited to where they live": [],
   "Why do mortgages get more expensive when the cost of living goes up": [
     {
       "id": "en-rates",
       "snippet": "Central banks and inflation The bank raises its policy rate when prices climb too fast. Borrowing costs more, spending cools, and inflation returns to the two per cent target. Expectations matter: a c"
-    },
-    {
-      "id": "en-bonds",
-      "snippet": "Bond prices and yields A bond pays a fixed coupon. When market interest rates rise its price falls, because new bonds pay more. Duration measures how sensitive the price is. Long maturities move most."
     }
   ],
-  "Why do people overestimate the chance of rare things": [],
-  "Why do some infections no longer respond to drugs": [],
-  "Why does a file transfer speed up after it begins": [],
+  "Why do people overestimate the chance of rare things": [
+    {
+      "id": "en-bayes",
+      "snippet": "Bayes’ theorem The posterior is proportional to the prior times the likelihood. New evidence updates a belief, it does not replace it. Ignoring the base rate is the usual mistake: a rare event stays u"
+    },
+    {
+      "id": "en-drift",
+      "snippet": "Genetic drift In a small population allele frequencies change by chance alone. A bottleneck or a founder group can lose variants for good. Drift needs no advantage, which is what sets it apart from se"
+    },
+    {
+      "id": "en-screening",
+      "snippet": "Screening tests Sensitivity is the share of ill patients the test catches. Specificity is the share of healthy people it clears. When a disease is rare most positive results are false, so the predicti"
+    }
+  ],
+  "Why do some infections no longer respond to drugs": [
+    {
+      "id": "en-antibiotics",
+      "snippet": "Antibiotic resistance A course of penicillin kills the sensitive bacteria and leaves the resistant ones to multiply. That is selection, seen within days. Plasmids carry resistance genes from one strai"
+    },
+    {
+      "id": "en-screening",
+      "snippet": "Screening tests Sensitivity is the share of ill patients the test catches. Specificity is the share of healthy people it clears. When a disease is rare most positive results are false, so the predicti"
+    }
+  ],
+  "Why does a file transfer speed up after it begins": [
+    {
+      "id": "en-hash",
+      "snippet": "Hash tables A hash function turns a key into an index, so lookup takes constant time on average. Collisions go into a chain or the next free slot. Above a load factor of about 0.7 the table is resized"
+    },
+    {
+      "id": "en-tcp",
+      "snippet": "TCP connections Three-way handshake: SYN, SYN-ACK, ACK. Sequence numbers let the receiver put segments in order and ask for lost ones. Congestion control starts slowly, doubles its window, then backs "
+    }
+  ],
   "Why is it difficult to listen to two people speaking": [],
   "Why is it so hard to stop gambling": [],
   "Why might a song make someone hungry": [],
@@ -164,6 +427,10 @@
     {
       "id": "en-kant",
       "snippet": "The categorical imperative Kant: act only on a maxim you could will as a universal law. Duty does not depend on the outcome. Persons are ends in themselves and never merely means. Lying fails the test"
+    },
+    {
+      "id": "en-drift",
+      "snippet": "Genetic drift In a small population allele frequencies change by chance alone. A bottleneck or a founder group can lose variants for good. Drift needs no advantage, which is what sets it apart from se"
     }
   ],
   "Why would an older loan be sold at a discount": [],

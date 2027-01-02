@@ -58,6 +58,11 @@ export function CommandPalette() {
 
   async function choose(row: CommandSearchRow | undefined) {
     if (!row) return;
+    if (row.kind === 'suggestion') {
+      setQuery(row.query);
+      setActive(0);
+      return;
+    }
     setOpen(false);
     await chooseCommandSearchRow(row);
   }

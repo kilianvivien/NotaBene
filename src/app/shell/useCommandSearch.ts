@@ -25,12 +25,17 @@ export type CommandSearchRow =
       title: string;
       snippet: string;
     }
+  /** The query with its typing mistakes corrected. It fills the field. */
+  | { kind: 'suggestion'; id: string; query: string }
   | { kind: 'task'; id: string; title: string; snippet: string; done: boolean }
   | { kind: 'action'; id: AppCommandId; label: string; keys: string | null };
 
 /** Tasks are the shorter, sparser index; a handful is enough to be useful
  * without pushing the notes that match off the bottom of the dropdown. */
 const TASK_RESULT_LIMIT = 5;
+/** Only to let a burst of keys through as one search. A question typed past
+ * is dropped before it reaches the search model. */
+const SEARCH_DELAY_MS = 40;
 
 /** Tauri accelerator syntax as the symbols a Mac menu would show, with the
  * modifiers in the order macOS prints them: ⌃⌥⇧⌘, then the key. */
@@ -59,10 +64,12 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [hasText, setHasText] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
 
   /** Debounced, and guarded against an earlier search resolving last. */
   useEffect(() => {
     if (!enabled) return;
+    setSuggestion(null);
     const term = query.trim();
     if (!term) {
       setNotes([]);
@@ -71,11 +78,18 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
     }
     let live = true;
     const timer = window.setTimeout(() => {
-      void searchNotesCommand(term, 8, (rows, text) => {
-        if (!live) return;
-        setHasText(text);
-        setNotes(rows);
-      }).then((result) => {
+      void searchNotesCommand(
+        term,
+        8,
+        (rows, text) => {
+          if (!live) return;
+          setHasText(text);
+          setNotes(rows);
+        },
+        (suggested) => {
+          if (live) setSuggestion(suggested);
+        },
+      ).then((result) => {
         if (live && result.ok) setNotes(result.value);
       });
       // Its own index (`tasks_fts`), so its own call. A failure here must not
@@ -86,7 +100,7 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
           if (live) setTasks(found);
         })
         .catch(() => {});
-    }, 90);
+    }, SEARCH_DELAY_MS);
     return () => {
       live = false;
       window.clearTimeout(timer);
@@ -125,6 +139,10 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
           .filter(Boolean)
           .join(' · '),
       })),
+      // After the notes, so that Return never takes it over a result.
+      ...(suggestion
+        ? [{ kind: 'suggestion' as const, id: suggestion, query: suggestion }]
+        : []),
       ...tasks.map((task) => ({
         kind: 'task' as const,
         id: task.id,
@@ -134,11 +152,13 @@ export function useCommandSearch(query: string, enabled = true): CommandSearchRo
       })),
       ...actions.map((entry) => ({ kind: 'action' as const, ...entry })),
     ],
-    [notes, tasks, actions, t, hasText],
+    [notes, suggestion, tasks, actions, t, hasText],
   );
 }
 
-export async function chooseCommandSearchRow(row: CommandSearchRow): Promise<void> {
+export async function chooseCommandSearchRow(
+  row: Exclude<CommandSearchRow, { kind: 'suggestion' }>,
+): Promise<void> {
   if (row.kind === 'note') {
     useUiStore.getState().selectNote(row.id);
     await openSearchHitCommand(row);

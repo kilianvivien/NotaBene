@@ -84,6 +84,7 @@ pub struct Candidate {
     pub doc: Value,
 }
 
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Related {
@@ -94,6 +95,10 @@ pub struct Related {
     pub terms: Vec<String>,
     /// The note both are linked with, where that is the reason.
     pub via: Option<String>,
+    /// The reason is the meaning, as the search model reads both notes.
+    #[cfg_attr(feature = "bindings", ts(optional, as = "Option<bool>"))]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub close: bool,
 }
 
 /// A transcript in a note of its own, rather than one appended to a lecture.
@@ -133,7 +138,7 @@ pub fn outgoing_link_ids(doc: &Value) -> Vec<String> {
 }
 
 /// `/[\p{L}\p{N}]+/gu`. The mention class is that plus the underscore.
-fn words(text: &str) -> impl Iterator<Item = &str> {
+pub fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| c == '_' || !is_mention_word(c))
         .filter(|word| !word.is_empty())
 }
@@ -161,6 +166,64 @@ fn stem(folded: &str) -> &str {
     } else {
         folded
     }
+}
+
+/// English or French, by the small words of a text. `None` when they do not
+/// say, as in most titles and short questions.
+pub fn language(text: &str) -> Option<&'static str> {
+    let first_french = STOPWORDS.iter().position(|word| *word == "alors")?;
+    let (english, french) = STOPWORDS.split_at(first_french);
+    let (mut en, mut fr) = (0, 0);
+    for word in words(text) {
+        let word = search_fold(word);
+        // "a" is a French verb too, and its accent is folded away.
+        if word == "a" {
+            continue;
+        }
+        match (
+            english.contains(&word.as_str()),
+            french.contains(&word.as_str()),
+        ) {
+            (true, false) => en += 1,
+            (false, true) => fr += 1,
+            _ => (),
+        }
+    }
+    match en.cmp(&fr) {
+        std::cmp::Ordering::Greater => Some("en"),
+        std::cmp::Ordering::Less => Some("fr"),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
+/// The folded small words, for the helper that runs Apple's model.
+pub fn small_words() -> String {
+    STOPWORDS.join(",")
+}
+
+/// What a question asks about, as prefixes the index can look up.
+pub fn question_keys(question: &str) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for word in words(question) {
+        let end = word.as_ptr() as usize - question.as_ptr() as usize + word.len();
+        // The start of "qu'est-ce" and "l'action" is not a word.
+        if utf16_len(word) <= 2 && question[end..].starts_with(['\'', '’']) {
+            continue;
+        }
+        let folded = search_fold(word);
+        if !is_content_word(word, &folded) {
+            continue;
+        }
+        // Only ever a prefix, so "famil" finds both "family" and "families".
+        let key = ["ies", "oes"]
+            .iter()
+            .find_map(|end| folded.strip_suffix(end).filter(|stem| stem.len() >= 4))
+            .unwrap_or_else(|| stem(&folded));
+        if !keys.iter().any(|known| known == key) {
+            keys.push(key.to_owned());
+        }
+    }
+    keys
 }
 
 struct Block {
@@ -466,6 +529,7 @@ pub fn rank(course_id: Option<&str>, terms: &[KeyTerm], candidates: &[Candidate]
                 .map(|term| term.text.clone())
                 .collect(),
             via: None,
+            close: false,
         })
         .collect()
 }
@@ -602,6 +666,19 @@ mod tests {
     }
 
     #[test]
+    fn a_question_is_read_for_its_language_and_its_telling_words() {
+        assert_eq!(language("Why does the heart beat faster?"), Some("en"));
+        assert_eq!(language("Pourquoi le cœur bat-il plus vite ?"), Some("fr"));
+        assert_eq!(language("Il a mangé"), Some("fr"));
+        assert_eq!(language("mitochondria"), None);
+        assert_eq!(
+            question_keys("Qu’est-ce que l'action des familles de Volcanoes et le pH ?"),
+            ["action", "famille", "volcan", "ph"]
+        );
+        assert_eq!(question_keys("families, family"), ["famil", "family"]);
+    }
+
+    #[test]
     fn similarity_only_removes_rows_and_ignores_bad_scores() {
         let rows: Vec<Related> = ["one", "two", "three"]
             .map(|id| Related {
@@ -610,6 +687,7 @@ mod tests {
                 course_id: None,
                 terms: vec![],
                 via: None,
+                close: false,
             })
             .into();
         let kept = |scores: &[f64]| prune(rows.clone(), scores).len();

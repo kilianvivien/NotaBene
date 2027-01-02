@@ -22,6 +22,7 @@ pub mod pdf_index;
 pub mod related;
 pub mod runs;
 pub mod semantic;
+pub mod spelling;
 pub mod tasks;
 pub mod transfer;
 pub mod vocabulary;

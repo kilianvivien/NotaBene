@@ -686,13 +686,33 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   the one indexing thread and the status. Rust reads the setting at launch, and
   `search_model_choose` changes it. No model stands in for another: with a
   `problem`, search finds words only and Settings says why.
-  - Each model has its own rule in `db/semantic/cutoff.rs`. The two
-    multilingual ones judge a match by its lift over the library's median, not
-    by a fixed score, which differs by the language of the question. Tune on
-    `development` (`NB_SEARCH_MODEL`, see `accuracy.rs`). Apple's rule is
-    unchanged.
-  - Their vectors carry the language `mul` and are stored as `en`, because
+  - Apple's is macOS's *contextual* model (`NLContextualEmbedding`, one model
+    for both languages), pooled over the telling words in `speech/main.swift`
+    after taking away each language's average over ordinary sentences. A
+    change there moves every vector: change `recipe` with it. A Mac without
+    that model uses the older pair of sentence models until the student asks
+    macOS for it in Settings (`search_model_get_apple`). Nothing asks unasked.
+  - Each model has its own rule in `db/semantic/cutoff.rs`. A match is judged
+    by its lift over the median of the notes in the question's language, not
+    by a fixed score. Only Apple's older pair keeps fixed ones. Apple's lift
+    grows with the library. Tune on `development` (`NB_SEARCH_MODEL`, see
+    `accuracy.rs`).
+  - e5's vectors carry the language `mul` and are stored as `en`, because
     the column's CHECK predates them and a schema bump would lock 2.0 out.
+    Mistral's carry a language guessed from small words (`related::language`),
+    for the median only: both models compare across languages
+    (`cutoff::multilingual`).
+  - Questions have a warm process of their own (`ANSWERS`), closed after 30
+    idle seconds. The last 32 question vectors are kept. `typed` on
+    `semanticNotes` marks a field being typed in, where a question no longer in
+    the field is dropped before the model. Ask and MCP never set it.
+  - What follows the text rows is `semantic::supplements`: first notes with
+    most of the words (`semantic/words.rs`, `mostWords` on the summary, only
+    when no note has them all, no model needed), then notes close in meaning.
+    Ask drops the first kind, since it searches words itself.
+  - *Did you mean* (`db/spelling.rs`) proposes words of the library when a
+    search finds nothing. It is offered, never applied, and leaves quoted
+    phrases, exclusions and filters as typed (`applyCorrections`).
   - e5 is never bundled. `download.rs` fetches pinned, hash-checked files on a
     click. The NotaBene binary runs it as a helper (`--search-model`, like
     `--mcp-stdio`), about 600 MB while open, closed after 30 idle seconds. A
@@ -701,7 +721,10 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
     button. The address is fixed, the key is read from the Keychain in Rust,
     the Trash is never sent, and edits wait for a 30-second pause.
   - *Related notes* asks Apple's helper on a miss only when Apple's is the
-    chosen model. Otherwise the lexical list stands.
+    chosen model. Otherwise the lexical list stands. After the shared-word
+    rows come those `close` in meaning (`neighbours::close_to`, reason
+    `close_in_meaning` for agents): one rule for every model, in standard
+    deviations of the note's own scores.
 - *Related notes* (Links tab, `src/lib/related/`, `relatedCommands.ts`) is a
   local read. The speech helper can filter lexical matches with on-device
   sentence embeddings (bounded excerpts over stdin, no downloads).
@@ -709,8 +732,8 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   the backup envelope. Source generations invalidate stale jobs, including
   after restore or PDF replacement. `src-tauri/src/semantic.rs` runs the
   worker outside the save path. The Swift embedding worker stays warm for
-  30 seconds of idle time. Queries use independent processes. Reuse complete same-model, same-language
-  shortlists by excerpt digest. Keep the existing helper for misses.
+  30 seconds of idle time. Reuse complete same-model, same-language
+  shortlists by excerpt digest. Ask the warm question helper for misses.
   Missing models fall back to lexical ranking. It never lists what the tab already
   shows, and a transcript, whole or appended, is on neither side. Every row
   carries its reason. If three candidates share an identical body, only

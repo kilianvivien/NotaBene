@@ -158,9 +158,32 @@ export type NoteSummary = { id: string, courseId: string | null, sectionId: stri
  * Present only on supplementary meaning matches. Zero for note or
  * PDF excerpts, otherwise the first transcript block (one-based).
  */
-semanticBlock?: number, };
+semanticBlock?: number,
+/**
+ * A supplementary match that holds most of the words, rather than one
+ * that is close in meaning.
+ */
+mostWords?: boolean, };
 export type PdfHit = { attachmentId: string, page: number, };
 export type NoteMatch = { note: NoteSummary, score: number, };
+export type Related = { noteId: string, title: string, courseId: string | null,
+/**
+ * The shared words, the most telling first.
+ */
+terms: Array<string>,
+/**
+ * The note both are linked with, where that is the reason.
+ */
+via: string | null,
+/**
+ * The reason is the meaning, as the search model reads both notes.
+ */
+close?: boolean, };
+export type Correction = {
+/**
+ * The word as it was typed, and as the library writes it.
+ */
+from: string, to: string, };
 export type Snapshot = { id: string, noteId: string, doc: unknown, title: string, cause: string, runId: string | null, createdAt: string, };
 export type SnapshotMeta = { id: string, noteId: string, title: string, cause: string, runId: string | null, createdAt: string, };
 export type Asset = { id: string, mime: string, bytes: number, width?: number, height?: number, createdAt: string, };

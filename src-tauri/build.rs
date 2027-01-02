@@ -131,7 +131,7 @@ fn build_speech_helper() {
     // unsupported; the recogniser itself is behind `#available(macOS 26, *)`.
     let status = std::process::Command::new("xcrun")
         .args(["swiftc", "-O", "-target"])
-        .arg(format!("{arch}-apple-macos13.0"))
+        .arg(format!("{arch}-apple-macos15.0"))
         .arg(&source)
         .arg("-o")
         .arg(&output)

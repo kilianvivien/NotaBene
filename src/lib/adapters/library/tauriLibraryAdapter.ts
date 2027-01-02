@@ -62,7 +62,9 @@ export const tauriLibraryAdapter: LibraryAdapter = {
 
   queryNotes: (query: NoteQuery): Promise<NoteSummary[]> =>
     invoke('library_query_notes', { query }),
-  semanticNotes: (query) => invoke('library_semantic_notes', { query }),
+  semanticNotes: (query, typed) => invoke('library_semantic_notes', { query, typed }),
+  searchCorrections: (query) => invoke('library_search_corrections', { query }),
+  relatedByMeaning: (noteId) => invoke('related_by_meaning', { noteId }),
   countNotes: (query: NoteQuery): Promise<number> =>
     invoke('library_count_notes', { query }),
   searchNotes: (query: NoteQuery): Promise<NoteMatch[]> =>

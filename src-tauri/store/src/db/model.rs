@@ -34,6 +34,11 @@ pub struct NoteSummary {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub semantic_block: Option<u32>,
+    /// A supplementary match that holds most of the words, rather than one
+    /// that is close in meaning.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub most_words: Option<bool>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]

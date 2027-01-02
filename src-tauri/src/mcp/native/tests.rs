@@ -1447,8 +1447,9 @@ async fn semantic_related_development() {
         .unwrap();
         queries += 1;
         let start = Instant::now();
-        if let Some((model, vector)) = crate::semantic::query_vector(&query) {
-            let hits = semantic::search(&store, &query, model, &vector).unwrap();
+        {
+            let hits =
+                semantic::supplements(&store, &query, crate::semantic::query_vector).unwrap();
             times.push(start.elapsed());
             ids.extend(
                 hits.into_iter()
@@ -1503,7 +1504,7 @@ async fn semantic_inspector_held() {
         } else {
             None
         };
-        let (_, suggestions) = read.finish(scores.as_deref());
+        let (_, suggestions) = read.finish(scores.as_deref(), vec![]);
         let labels = entry["related"].as_array().unwrap();
         shown += suggestions.len();
         right += suggestions

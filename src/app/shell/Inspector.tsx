@@ -921,7 +921,9 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
               : undefined;
           const reason = row.terms.length
             ? t('inspector.relatedTerms', { terms: row.terms.join(', ') })
-            : t('inspector.relatedVia', { title: row.via || t('noteList.untitled') });
+            : row.close
+              ? t('noteList.meaning')
+              : t('inspector.relatedVia', { title: row.via || t('noteList.untitled') });
           return (
             <li key={row.noteId}>
               <button

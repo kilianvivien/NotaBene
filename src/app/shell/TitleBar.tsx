@@ -92,6 +92,11 @@ export function TitleBar() {
       setHistoryOpen(false);
       return;
     }
+    if (row.kind === 'suggestion') {
+      setSearchQuery(row.query);
+      setActive(0);
+      return;
+    }
     if (row.kind === 'recent') {
       setSearchQuery(row.query);
       setActive(0);

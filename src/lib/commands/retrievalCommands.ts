@@ -217,7 +217,7 @@ async function meaningCandidates(
   question: string,
   courseId: string | null | undefined,
 ): Promise<(Candidate & { passageText?: string })[]> {
-  const matches = await semanticSupplements(
+  const found = await semanticSupplements(
     {
       scope: 'live',
       text: question,
@@ -225,6 +225,8 @@ async function meaningCandidates(
     },
     [],
   );
+  // The words were searched already, with a score that says how well they fit.
+  const matches = found.filter((note) => !note.mostWords);
   return matches.map((note, rank) => ({
     noteId: note.id,
     title: note.title,

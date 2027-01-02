@@ -60,21 +60,25 @@ pub struct RelatedRead {
     /// Notes one link away, in the order the inspector would take them,
     /// enough to fill the list whatever the similarity pass removes.
     pub neighbours: Vec<Related>,
+    /// What the Links tab already lists, which is never suggested again.
+    pub shown: HashSet<String>,
 }
 
 impl RelatedRead {
-    /// The rows after the similarity pass (`scores`, one per `related`).
-    pub fn finish(self, scores: Option<&[f64]>) -> (Vec<Row>, Vec<Related>) {
+    /// The rows after the similarity pass (`scores`, one per `related`), then
+    /// those `close` in meaning, then those one link away.
+    pub fn finish(self, scores: Option<&[f64]>, close: Vec<Related>) -> (Vec<Row>, Vec<Related>) {
         let mut related = match scores {
             Some(scores) if self.related.len() > 1 => related::prune(self.related, scores),
             _ => self.related,
         };
-        let listed: HashSet<String> = related.iter().map(|row| row.note_id.clone()).collect();
-        for neighbour in self.neighbours {
+        let mut listed = self.shown;
+        listed.extend(related.iter().map(|row| row.note_id.clone()));
+        for neighbour in close.into_iter().chain(self.neighbours) {
             if related.len() >= MAX_RELATED {
                 break;
             }
-            if !listed.contains(&neighbour.note_id) {
+            if listed.insert(neighbour.note_id.clone()) {
                 related.push(neighbour);
             }
         }
@@ -172,6 +176,7 @@ fn read_in(connection: &Connection, note_id: &str) -> DbResult<Option<RelatedRea
         related: Vec::new(),
         excerpts: Vec::new(),
         neighbours: Vec::new(),
+        shown: HashSet::new(),
     };
     if related::is_transcript_note(&note.doc) {
         return Ok(Some(RelatedRead { rows, ..empty }));
@@ -252,6 +257,7 @@ fn read_in(connection: &Connection, note_id: &str) -> DbResult<Option<RelatedRea
                     course_id: found.course_id.clone(),
                     terms: Vec::new(),
                     via: Some(between.title.clone()),
+                    close: false,
                 });
             }
         }
@@ -261,6 +267,7 @@ fn read_in(connection: &Connection, note_id: &str) -> DbResult<Option<RelatedRea
         related: ranked,
         excerpts,
         neighbours,
+        shown,
         ..empty
     }))
 }

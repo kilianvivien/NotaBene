@@ -99,23 +99,24 @@ pub async fn related_similarity(
     score_related(store.inner().clone(), texts).await
 }
 
+#[tauri::command]
+pub async fn related_by_meaning(
+    store: State<'_, Store>,
+    note_id: String,
+) -> Result<Vec<notabene_core::related::Related>, String> {
+    let store = store.inner().clone();
+    let read = move || crate::semantic::close_to(&store, &note_id);
+    let close = tauri::async_runtime::spawn_blocking(read).await;
+    close.map_err(|e| e.to_string())
+}
+
 pub(crate) async fn score_related(store: Store, texts: Vec<String>) -> Result<Vec<f64>, String> {
     if !(2..=6).contains(&texts.len()) || texts.iter().any(|text| text.len() > 4096) {
         return Err("invalid excerpts".into());
     }
-    let bytes = serde_json::to_vec(&texts).map_err(|e| e.to_string())?;
-    if bytes.len() > 65536 {
-        return Err("invalid excerpts".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        if let Some(scores) = crate::semantic::similarity(&store, &texts) {
-            return Ok(scores);
-        }
-        let result = crate::asr::apple::run_with_input(&["similarity".into()], None, Some(bytes))?;
-        serde_json::from_value(result).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let read = move || crate::semantic::similarity(&store, &texts);
+    let scores = tauri::async_runtime::spawn_blocking(read).await;
+    scores.map_err(|e| e.to_string())
 }
 
 // -- courses & sections ------------------------------------------------------
@@ -166,16 +167,31 @@ pub fn library_query_notes(
 pub async fn library_semantic_notes(
     store: State<'_, Store>,
     query: NoteQuery,
+    typed: bool,
 ) -> DbResult<Vec<NoteSummary>> {
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let Some((model, vector)) = crate::semantic::query_vector(&query) else {
-            return Ok(vec![]);
+        let embed = if typed {
+            crate::semantic::typed_vector
+        } else {
+            crate::semantic::query_vector
         };
-        notabene_store::db::semantic::search(&store, &query, model, &vector)
+        notabene_store::db::semantic::supplements(&store, &query, embed)
     })
     .await
     .map_err(|error| DbError::Other(error.to_string()))?
+}
+
+/// Words of the library that a search which found nothing may have meant.
+#[tauri::command]
+pub async fn library_search_corrections(
+    store: State<'_, Store>,
+    query: NoteQuery,
+) -> DbResult<Vec<notabene_store::db::spelling::Correction>> {
+    let store = store.inner().clone();
+    let read = move || notabene_store::db::spelling::corrections(&store, &query);
+    let found = tauri::async_runtime::spawn_blocking(read).await;
+    found.map_err(|error| DbError::Other(error.to_string()))?
 }
 
 #[tauri::command]

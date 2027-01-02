@@ -25,6 +25,7 @@
   "noteList": {
     "textMatch": "Text match",
     "meaning": "Similar meaning",
+    "mostWords": "Most of your words",
     "transcriptMeaning": "Related transcript",
     "empty": "No notes here yet",
     "emptyHint": "Press ⌘N to start one",
@@ -544,7 +545,8 @@
     "noResults": "No notes match",
     "saveSearch": "Save as smart folder",
     "recent": "Recent searches",
-    "scope": "Search scope"
+    "scope": "Search scope",
+    "didYouMean": "Did you mean “{{query}}”?"
   },
   "organization": {
     "editCourse": "Edit course",
@@ -3462,7 +3464,7 @@
     "title": "Search by meaning",
     "hint": "Finds notes that say the same thing in other words. Used by search, Ask, related notes and the graph. Changing the model reads your notes again.",
     "apple": "Apple’s model (default)",
-    "appleHint": "Already part of macOS. Reads English and French separately, and misses many matches, especially in French.",
+    "appleHint": "Already part of macOS. Reads English and French separately, and finds fewer rephrased questions than the other two.",
     "e5": "multilingual-e5-small",
     "e5Hint": "Much better in our tests, and reads English and French together. A {{size}} download, then everything stays on this Mac.",
     "mistral": "Mistral Embed",
@@ -3498,6 +3500,12 @@
       "verification": "The downloaded file was not the expected one, so it was deleted."
     },
     "removeFailed": "The model could not be deleted.",
-    "still": "Nothing has changed yet: {{model}} stays in use until you click below."
+    "still": "Nothing has changed yet: {{model}} stays in use until you click below.",
+    "olderNote": "This Mac still has Apple’s older language model, which misses most matches. macOS can download the newer one from Apple. Your notes stay on this Mac and are read again.",
+    "olderGet": "Get the newer model",
+    "olderAsking": "Asking macOS…",
+    "olderFailed": "macOS did not provide it. Try again later.",
+    "unusable_one": "{{count}} of them can only be found by its words: it is empty, or not in a language this model reads.",
+    "unusable_other": "{{count}} of them can only be found by their words: they are empty, or not in a language this model reads."
   }
 }

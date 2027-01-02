@@ -26,8 +26,15 @@ pub(super) async fn find(reader: &Reader, params: FindRelatedParams) -> Result<V
     } else {
         None
     };
+    let close = if reader.similarity {
+        let (store, id) = (reader.store.clone(), read.note_id.clone());
+        let close = tokio::task::spawn_blocking(move || crate::semantic::close_to(&store, &id));
+        close.await.unwrap_or_default()
+    } else {
+        vec![]
+    };
     let (note_id, title) = (read.note_id.clone(), read.title.clone());
-    let (links, suggested) = read.finish(scores.as_deref());
+    let (links, suggested) = read.finish(scores.as_deref(), close);
 
     let mut seen: HashSet<String> = HashSet::from([note_id.clone()]);
     let mut rows: Vec<(Option<String>, Value)> = Vec::new();
@@ -50,6 +57,7 @@ pub(super) async fn find(reader: &Reader, params: FindRelatedParams) -> Result<V
                 value["reason"] = json!("linked_via");
                 value["via"] = json!(via);
             }
+            None if row.close => value["reason"] = json!("close_in_meaning"),
             None => {
                 value["reason"] = json!("shares_terms");
                 value["terms"] = json!(row.terms);

@@ -1204,7 +1204,7 @@ impl NotaBeneMcpServer {
 
     #[tool(
         name = "notabene_find_related",
-        description = "The notes related to one note, each with its reason: links_to and linked_from (wiki links), mentions and mentioned_by (the title named without a link), shares_terms (with the shared terms) or linked_via (with the note both are linked with). Archived, trashed and transcript notes are left out of the term matches. Read-only; no model is called."
+        description = "The notes related to one note, each with its reason: links_to and linked_from (wiki links), mentions and mentioned_by (the title named without a link), shares_terms (with the shared terms), close_in_meaning (by the local index) or linked_via (with the note both are linked with). Archived, trashed and transcript notes are left out of the term matches. Read-only; no model is called."
     )]
     pub async fn find_related(
         &self,

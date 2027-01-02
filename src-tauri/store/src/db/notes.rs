@@ -31,6 +31,7 @@ fn row_to_summary(row: &Row<'_>) -> rusqlite::Result<NoteSummary> {
         order: row.get("order")?,
         snippet: row.get("snippet_text")?,
         semantic_block: None,
+        most_words: None,
         pdf_hit: match row.get::<_, Option<String>>("pdf_id")? {
             Some(attachment_id) => Some(super::model::PdfHit {
                 attachment_id,
@@ -140,11 +141,7 @@ fn query_resolved<'a>(
         // Hybrid queries own a separate read snapshot. Avoid starting the
         // helper when the names failed resolution or text filled the page.
         if room > 0 {
-            if let Some((model, embedding)) = embed(&query) {
-                rows.extend(super::semantic::search_in(
-                    &tx, &query, model, &embedding, room,
-                )?);
-            }
+            rows.extend(super::semantic::supplements_in(&tx, &query, room, embed)?);
         }
         tx.commit()?;
         Ok(rows)
@@ -434,6 +431,13 @@ pub(super) fn semantic_candidates(query: &NoteQuery) -> DbResult<(String, Vec<Sq
     let (lexical, args) = build_note_query(query, Projection::Ids)?;
     binds.extend(args);
     Ok((format!("{scope} EXCEPT {lexical}"), binds))
+}
+
+/// Whether the words alone find anything.
+pub(super) fn any_match(db: &Connection, query: &NoteQuery) -> DbResult<bool> {
+    let (sql, binds) = build_note_query(query, Projection::Ids)?;
+    let sql = format!("SELECT EXISTS({sql})");
+    Ok(db.query_row(&sql, params_from_iter(binds.iter()), |row| row.get(0))?)
 }
 
 pub(super) fn summaries_by_id(db: &Connection, ids: &[String]) -> DbResult<Vec<NoteSummary>> {
@@ -2791,10 +2795,10 @@ mod tests {
             limit: Some(1),
             ..Default::default()
         };
-        let hits = crate::db::semantic::search(store, &query, "local", &vector()).unwrap();
+        let hits = crate::db::semantic::supplements(store, &query, |_| Some(("local", vector()))).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, "other");
-        assert!(crate::db::semantic::search(store, &query, "old", &vector())
+        assert!(crate::db::semantic::supplements(store, &query, |_| Some(("old", vector())))
             .unwrap()
             .is_empty());
         for input in [
@@ -2888,7 +2892,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(crate::db::semantic::query_text(&query), Some(question));
-        let hits = crate::db::semantic::search(store, &query, "local", &vector()).unwrap();
+        let hits = crate::db::semantic::supplements(store, &query, |_| Some(("local", vector()))).unwrap();
         assert_eq!(
             hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
             ["demand"]
@@ -2898,7 +2902,7 @@ mod tests {
             text_match: Some("any".into()),
             ..query
         };
-        assert!(crate::db::semantic::search(store, &any, "local", &vector())
+        assert!(crate::db::semantic::supplements(store, &any, |_| Some(("local", vector())))
             .unwrap()
             .is_empty());
     }

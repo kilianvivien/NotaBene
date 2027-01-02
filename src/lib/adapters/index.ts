@@ -212,6 +212,7 @@ export const asrRegistry = createAsrEngineRegistry(
 );
 
 export type {
+  Correction,
   ImportedNoteRef,
   LibraryAdapter,
   NoteMatch,

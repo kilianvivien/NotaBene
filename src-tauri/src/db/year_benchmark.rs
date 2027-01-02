@@ -749,7 +749,8 @@ fn semantic_timings(store: &Store, notes_count: usize) {
         "semantic index: {indexed}/{total} passages in {:?}",
         start.elapsed()
     );
-    assert_eq!(total, notes_count + 200 + (PDFS - 1) * 40);
+    // A long page is read in several passages.
+    assert!(total >= notes_count + 200 + (PDFS - 1) * 40);
     assert!(indexed > 0);
     let mut note = notes::get(store, &format!("year-{SWITCH_NOTE}"))
         .unwrap()
@@ -765,13 +766,15 @@ fn semantic_timings(store: &Store, notes_count: usize) {
         assert!(notes::upsert_if_unchanged(store, &note, &previous).unwrap());
         saves.push(start.elapsed());
         let start = Instant::now();
-        assert_eq!(index(), (1, 1));
+        let (read, understood) = index();
+        assert!(read > 0 && read == understood);
         updates.push(start.elapsed());
         let start = Instant::now();
         let mut embedded = false;
         notes::query_hybrid(
             store,
-            "how do eigenvectors change under a linear transformation",
+            // Never the same twice: the last questions are remembered.
+            &format!("how do eigenvectors change under a linear transformation {i}"),
             10,
             |query| {
                 let result = crate::semantic::query_vector(query);

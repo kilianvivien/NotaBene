@@ -11,7 +11,7 @@ import { linkSearchResult } from '@/lib/perf';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { library } from '@/lib/adapters';
-import type { NoteQuery, TaskQuery } from '@/lib/adapters';
+import type { Correction, NoteQuery, TaskQuery } from '@/lib/adapters';
 import type {
   Course,
   Note,
@@ -34,6 +34,8 @@ interface LibraryState {
   templates: NoteTemplate[];
   notes: NoteSummary[];
   totalNotes: number;
+  /** Typing mistakes in a search that found nothing, with the likely word. */
+  searchCorrections: Correction[];
   loadingMore: boolean;
   /** Unsaved editor state a crash left behind, waiting to be offered back. */
   pendingRecoveries: PendingRecovery[];
@@ -124,10 +126,21 @@ let interactiveSearch = false;
 async function appendSemantic(generation: number) {
   const { lastQuery, notes, totalNotes } = useLibraryStore.getState();
   if (!interactiveSearch || notes.length < totalNotes) return;
-  const extra = await semanticSupplements(lastQuery, notes);
-  if (!extra.length || generation !== noteQueryGeneration) return;
+  const [extra, corrections] = await Promise.all([
+    semanticSupplements(lastQuery, notes, 8, true),
+    notes.length || !lastQuery.text
+      ? []
+      : (library.searchCorrections?.(lastQuery).catch(() => []) ?? []),
+  ]);
+  if (generation !== noteQueryGeneration) return;
+  if (!extra.length && !corrections.length) return;
+  // Together, so that the suggestion never pushes rows already on screen.
   const combined = [...useLibraryStore.getState().notes, ...extra];
-  useLibraryStore.setState({ notes: combined, totalNotes: combined.length });
+  useLibraryStore.setState({
+    notes: combined,
+    totalNotes: combined.length,
+    searchCorrections: corrections,
+  });
 }
 
 let pendingView: {
@@ -181,6 +194,7 @@ export const useLibraryStore = create<LibraryState>()(
     templates: [],
     notes: [],
     totalNotes: 0,
+    searchCorrections: [],
     loadingMore: false,
     pendingRecoveries: [],
     loading: true,
@@ -437,6 +451,7 @@ export const useLibraryStore = create<LibraryState>()(
           state.loadingMore = false;
           state.notes = notes;
           state.totalNotes = totalNotes;
+          state.searchCorrections = [];
           state.lastQuery = normalized;
         });
         void appendSemantic(generation);

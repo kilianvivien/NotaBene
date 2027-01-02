@@ -41,3 +41,29 @@ test('the list and command suggestions preserve the matched lecture passage', as
     page.locator('.nb-prosemirror p').filter({ hasText: 'Lecture evidence' }),
   ).toBeInViewport();
 });
+
+test('a mistyped search offers a correction and applies it only on a click', async ({
+  page,
+}) => {
+  await openApp(page, 'empty');
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { library } = await load('/src/lib/adapters/index.ts');
+    const { createNoteCommand } = await load('/src/lib/commands/index.ts');
+    await createNoteCommand({ title: 'Photosynthesis' });
+    library.searchCorrections = async (query: { text?: string }) =>
+      query.text === 'photosyntehsis'
+        ? [{ from: 'photosyntehsis', to: 'photosynthesis' }]
+        : [];
+  });
+  const search = page.getByRole('combobox', { name: 'Search notes or commands' });
+  await search.fill('photosyntehsis');
+  const offers = page.getByText('Did you mean “photosynthesis”?');
+  // In the list and among the suggestions. The field keeps what was typed.
+  await expect(offers).toHaveCount(2);
+  await expect(search).toHaveValue('photosyntehsis');
+  await offers.last().click();
+  await expect(search).toHaveValue('photosynthesis');
+  await expect(page.locator('.nb-note-rows')).toContainText('Photosynthesis');
+  await expect(offers).toHaveCount(0);
+});

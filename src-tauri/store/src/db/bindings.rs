@@ -63,6 +63,8 @@ fn generated_library_types() {
         NoteSummary::decl(&config),
         PdfHit::decl(&config),
         NoteMatch::decl(&config),
+        notabene_core::related::Related::decl(&config),
+        crate::db::spelling::Correction::decl(&config),
         Snapshot::decl(&config),
         SnapshotMeta::decl(&config),
         Asset::decl(&config),

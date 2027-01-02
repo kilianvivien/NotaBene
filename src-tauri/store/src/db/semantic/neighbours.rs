@@ -15,6 +15,8 @@ use crate::db::{
     model::{MeaningGraph, MeaningPair},
     DbResult, Store,
 };
+use notabene_core::related::{Related, MAX_RELATED};
+use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 
 /// Closest notes kept per note, before the pair test.
@@ -35,62 +37,116 @@ struct NoteVector {
     vector: Vec<f32>,
 }
 
-pub fn neighbours(store: &Store, model: &str) -> DbResult<MeaningGraph> {
-    with_reader(store, |db| {
-        let mut stmt = db.prepare(
-            // Only documents that could be a transcript are parsed: one that
-            // holds a wiki link and either provenance phrase. A superset —
-            // the core's rule is what decides.
-            "SELECT n.id, s.model, v.language, v.vector,
-                CASE WHEN instr(n.doc_json, '\"wikiLink\"') > 0
-                      AND (instr(n.doc_json, 'Transcript of') > 0
-                        OR instr(n.doc_json, 'Transcription de') > 0)
-                     THEN n.doc_json END
-            FROM notes n
-            LEFT JOIN semantic_sources s ON s.note_id = n.id
-            LEFT JOIN semantic_vectors v ON v.source = s.generation AND v.block = 0
-            WHERE n.trashed_at IS NULL AND n.archived = 0",
-        )?;
-        let key = index_key(model);
-        let mut rows = stmt.query([])?;
-        let mut notes = Vec::new();
-        let (mut indexed, mut total) = (0u32, 0u32);
-        while let Some(row) = rows.next()? {
-            total += 1;
-            let id: String = row.get(0)?;
-            if row.get::<_, Option<String>>(1)?.as_deref() != Some(key.as_str()) {
+/// Notes that may be compared, and how many were read of how many there are.
+fn readable(db: &Connection, model: &str) -> DbResult<(Vec<NoteVector>, u32, u32)> {
+    let mut stmt = db.prepare(
+        // Only documents that could be a transcript are parsed: one that
+        // holds a wiki link and either provenance phrase. A superset —
+        // the core's rule is what decides.
+        "SELECT n.id, s.model, v.language, v.vector,
+            CASE WHEN instr(n.doc_json, '\"wikiLink\"') > 0
+                  AND (instr(n.doc_json, 'Transcript of') > 0
+                    OR instr(n.doc_json, 'Transcription de') > 0)
+                 THEN n.doc_json END
+        FROM notes n
+        LEFT JOIN semantic_sources s ON s.note_id = n.id
+        LEFT JOIN semantic_vectors v ON v.source = s.generation AND v.block = 0
+        WHERE n.trashed_at IS NULL AND n.archived = 0",
+    )?;
+    let key = index_key(model);
+    let mut rows = stmt.query([])?;
+    let mut notes = Vec::new();
+    let (mut indexed, mut total) = (0u32, 0u32);
+    while let Some(row) = rows.next()? {
+        total += 1;
+        let id: String = row.get(0)?;
+        if row.get::<_, Option<String>>(1)?.as_deref() != Some(key.as_str()) {
+            continue;
+        }
+        indexed += 1;
+        if let Some(doc) = row.get::<_, Option<String>>(4)? {
+            let transcript = notabene_core::doc::parse_json(&doc)
+                .is_ok_and(|value| notabene_core::related::is_transcript_note(&value));
+            if transcript {
                 continue;
-            }
-            indexed += 1;
-            if let Some(doc) = row.get::<_, Option<String>>(4)? {
-                let transcript = notabene_core::doc::parse_json(&doc)
-                    .is_ok_and(|value| notabene_core::related::is_transcript_note(&value));
-                if transcript {
-                    continue;
-                }
-            }
-            let (Some(language), Some(bytes)) = (
-                row.get::<_, Option<String>>(2)?,
-                row.get::<_, Option<Vec<u8>>>(3)?,
-            ) else {
-                continue;
-            };
-            if bytes.len() % 4 != 0 || bytes.len() > 4096 * 4 {
-                continue;
-            }
-            let vector: Vec<f32> = bytes
-                .chunks_exact(4)
-                .map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap()))
-                .collect();
-            if valid(&vector) {
-                notes.push(NoteVector {
-                    id,
-                    language,
-                    vector,
-                });
             }
         }
+        let (Some(language), Some(bytes)) = (
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, Option<Vec<u8>>>(3)?,
+        ) else {
+            continue;
+        };
+        if bytes.len() % 4 != 0 || bytes.len() > 4096 * 4 {
+            continue;
+        }
+        let vector: Vec<f32> = bytes
+            .chunks_exact(4)
+            .map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        if valid(&vector) {
+            // One of these models reads every language on one scale.
+            let one = super::cutoff::multilingual(model);
+            notes.push(NoteVector {
+                id,
+                language: if one { String::new() } else { language },
+                vector,
+            });
+        }
+    }
+    Ok((notes, indexed, total))
+}
 
+/// Related notes that no shared word explains. Unlike the graph, which reads
+/// every pair, one note has only its own scores to say what is usual for it.
+/// The bar is where the best of as many unrelated notes would be expected,
+/// so it rises with the library. Set on the development half of
+/// `src/lib/eval/accuracy.json` only.
+pub fn close_to(store: &Store, model: &str, note_id: &str) -> DbResult<Vec<Related>> {
+    /// Fewer notes than this do not say what is usual.
+    const MIN_OTHERS: usize = 12;
+    const LEAST_SIGMAS: f32 = 2.5;
+    with_reader(store, |db| {
+        let (notes, ..) = readable(db, model)?;
+        let Some(note) = notes.iter().find(|note| note.id == note_id) else {
+            return Ok(vec![]);
+        };
+        let mut scores: Vec<_> = notes
+            .iter()
+            .filter(|other| other.id != note.id && other.language == note.language)
+            .filter(|other| other.vector.len() == note.vector.len())
+            .map(|other| (dot(&note.vector, &other.vector), &other.id))
+            .collect();
+        if scores.len() < MIN_OTHERS {
+            return Ok(vec![]);
+        }
+        let count = scores.len() as f32;
+        let mean = scores.iter().map(|(score, _)| score).sum::<f32>() / count;
+        let spread = scores.iter().map(|(s, _)| (s - mean).powi(2)).sum::<f32>() / count;
+        let bar = mean + (2. * count.ln()).sqrt().max(LEAST_SIGMAS) * spread.sqrt();
+        scores.retain(|(score, _)| *score >= bar && *score > mean);
+        scores.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
+        scores.truncate(MAX_RELATED);
+        let mut stmt = db.prepare("SELECT title,course_id FROM notes WHERE id=?")?;
+        let related = scores.into_iter().map(|(_, id)| {
+            stmt.query_row([id], |row| {
+                Ok(Related {
+                    note_id: id.clone(),
+                    title: row.get(0)?,
+                    course_id: row.get(1)?,
+                    terms: vec![],
+                    via: None,
+                    close: true,
+                })
+            })
+        });
+        Ok(related.collect::<rusqlite::Result<_>>()?)
+    })
+}
+
+pub fn neighbours(store: &Store, model: &str) -> DbResult<MeaningGraph> {
+    with_reader(store, |db| {
+        let (notes, indexed, total) = readable(db, model)?;
         let mut links = Vec::new();
         let mut statement =
             db.prepare("SELECT source_id, target_id FROM note_links WHERE target_id IS NOT NULL")?;

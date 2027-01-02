@@ -12,18 +12,10 @@ import {
   chooseSearchModelCommand,
   downloadSearchModelCommand,
 } from '@/lib/commands/searchModelCommands';
+import { searchProblem } from '@/lib/search/problem';
 import { useSettingsStore } from '@/lib/state/settingsStore';
 import { formatBytes } from '@/lib/utils/formatBytes';
 
-const PROBLEMS = [
-  'apple_unavailable',
-  'not_downloaded',
-  'no_key',
-  'key_refused',
-  'offline',
-  'busy',
-  'read_only',
-];
 const FAILURES = ['network', 'no_space', 'disk', 'verification'];
 const REFRESH_MS = 1_500;
 
@@ -34,6 +26,7 @@ export function SearchModelSettings() {
   const [picked, setPicked] = useState<SearchModel | null>(null);
   const [status, setStatus] = useState<SearchModelStatus | null>(null);
   const [removeFailed, setRemoveFailed] = useState(false);
+  const [newer, setNewer] = useState<'asking' | 'failed' | null>(null);
   const shown = picked ?? active;
   const step = useRef<HTMLDivElement>(null);
 
@@ -77,6 +70,16 @@ export function SearchModelSettings() {
     const finished = downloadSearchModelCommand().catch(() => undefined);
     await refresh();
     await finished;
+    await refresh();
+  }
+
+  async function getNewer() {
+    setNewer('asking');
+    const got = await searchModels?.getApple().then(
+      () => true,
+      () => false,
+    );
+    setNewer(got ? null : 'failed');
     await refresh();
   }
 
@@ -185,6 +188,25 @@ export function SearchModelSettings() {
       {shown === active && status?.active === active && (
         <Reading status={status} onRetry={() => void choose(active)} />
       )}
+      {shown === 'apple' && status?.older && (
+        <div className="mt-2">
+          <FieldNote>{t('searchModel.olderNote')}</FieldNote>
+          <div className="mt-2 flex items-center justify-end gap-2">
+            {newer === 'failed' && (
+              <span role="alert" className="text-[12px] text-nb-text-2">
+                {t('searchModel.olderFailed')}
+              </span>
+            )}
+            <GlassButton
+              size="sm"
+              disabled={newer === 'asking'}
+              onClick={() => void getNewer()}
+            >
+              {t(newer === 'asking' ? 'searchModel.olderAsking' : 'searchModel.olderGet')}
+            </GlassButton>
+          </div>
+        </div>
+      )}
 
       {active !== 'e5' && status?.installed && (
         <div className="mt-2">
@@ -205,9 +227,9 @@ export function SearchModelSettings() {
 /** What search by meaning can and cannot do right now. */
 function Reading({ status, onRetry }: { status: SearchModelStatus; onRetry(): void }) {
   const { t } = useTranslation();
-  const { problem, read, total } = status;
+  const { problem, read, total, unusable } = status;
   if (problem) {
-    const known = PROBLEMS.includes(problem) ? problem : 'stopped';
+    const known = searchProblem(problem);
     return (
       <div role="status" className="mt-2">
         <FieldNote tone="notice">
@@ -232,6 +254,9 @@ function Reading({ status, onRetry }: { status: SearchModelStatus; onRetry(): vo
         : read === 0
           ? t('searchModel.starting')
           : t('searchModel.reading', { read, total })}
+      {read >= total &&
+        unusable > 0 &&
+        ` ${t('searchModel.unusable', { count: unusable })}`}
     </p>
   );
 }
