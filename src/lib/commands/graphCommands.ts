@@ -9,6 +9,7 @@
  */
 import { syncLibrary } from '@/lib/state/libraryChanges';
 import { library } from '@/lib/adapters';
+import { isPairRefused } from '@/lib/refusals/refusals';
 import i18n from '@/lib/i18n';
 import {
   AiParseError,
@@ -390,6 +391,8 @@ export interface LinkSuggestionsResult {
    * second is larger, the most recently edited were the ones shown. */
   considered: number;
   total: number;
+  /** Proposed again after the student ignored them, and left out. */
+  refused: number;
 }
 
 /**
@@ -414,7 +417,7 @@ export async function suggestLinksCommand(
     ? selectGraph(graph.value, filters).nodes
     : graph.value.nodes;
   const total = candidates.length;
-  if (total < 2) return ok({ suggestions: [], considered: total, total });
+  if (total < 2) return ok({ suggestions: [], considered: total, total, refused: 0 });
 
   const preferences = useSettingsStore.getState().settings.graph;
 
@@ -442,7 +445,7 @@ export async function suggestLinksCommand(
           .slice(0, preferences.excerptChars),
       });
     }
-    const suggestions = await requestLinkSuggestions(
+    const proposed = await requestLinkSuggestions(
       {
         provider: lookup.provider,
         notes,
@@ -454,7 +457,16 @@ export async function suggestLinksCommand(
       },
       options,
     );
-    return ok({ suggestions, considered: notes.length, total });
+    // Here and not in the prompt: what the student refused is not sent.
+    const suggestions = proposed.filter(
+      (link) => !isPairRefused('link', link.sourceId, link.targetId),
+    );
+    return ok({
+      suggestions,
+      considered: notes.length,
+      total,
+      refused: proposed.length - suggestions.length,
+    });
   } catch (error) {
     if (
       error instanceof AiError &&

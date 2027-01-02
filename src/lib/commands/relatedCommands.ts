@@ -37,6 +37,9 @@ async function linkedIds(note: Note): Promise<Set<string>> {
 
 export async function findRelatedCommand(
   noteId: string,
+  /** Notes the student said are not related. The Links tab passes them; an
+   * agent's `find_related` does not, and reads the library as it is. */
+  refused: ReadonlySet<string> = new Set(),
 ): Promise<CommandResult<RelatedNote[]>> {
   try {
     const note = await library.getNote(noteId);
@@ -50,6 +53,7 @@ export async function findRelatedCommand(
       note.id,
       ...linked,
       ...mentions.map((mention) => mention.sourceId),
+      ...refused,
     ]);
 
     const terms = keyTerms(note.title, note.doc);

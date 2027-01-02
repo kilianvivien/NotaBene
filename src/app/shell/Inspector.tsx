@@ -31,6 +31,7 @@ import {
   updateNoteCommand,
 } from '@/lib/commands';
 import type { RelatedNote } from '@/lib/related/related';
+import { notRelatedTo, refusePair } from '@/lib/refusals/refusals';
 import { compareDocuments } from '@/lib/history/comparison';
 import { docWords } from '@/lib/notes/docText';
 import { tagLabel, tagQuery } from '@/lib/notes/tagLabel';
@@ -895,12 +896,13 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
   const courses = useLibraryStore((state) => state.courses);
   const courseId = useEditorStore((state) => state.note?.courseId);
   const selectNote = useUiStore((state) => state.selectNote);
+  const showStatusNotice = useUiStore((state) => state.showStatusNotice);
   const openNote = useEditorStore((state) => state.openNote);
 
   useEffect(() => {
     let active = true;
     setRelated([]);
-    void findRelatedCommand(noteId).then((result) => {
+    void findRelatedCommand(noteId, notRelatedTo(noteId)).then((result) => {
       if (active) setRelated(result.ok ? result.value : []);
     });
     return () => {
@@ -925,10 +927,13 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
               ? t('noteList.meaning')
               : t('inspector.relatedVia', { title: row.via || t('noteList.untitled') });
           return (
-            <li key={row.noteId}>
+            <li
+              key={row.noteId}
+              className="flex items-start gap-1 rounded-nb-sm transition-colors duration-[var(--nb-t-fast)] hover:bg-[var(--nb-hover)]"
+            >
               <button
                 type="button"
-                className="nb-inspector-row"
+                className="min-w-0 flex-1 p-2 text-left"
                 onClick={() => {
                   selectNote(row.noteId);
                   void openNote(row.noteId);
@@ -940,6 +945,21 @@ function RelatedPanel({ noteId, revision }: { noteId: string; revision: number }
                 <span className="mt-0.5 block text-[11.5px] leading-snug text-nb-text-3">
                   {course ? `${course} · ${reason}` : reason}
                 </span>
+              </button>
+              <button
+                type="button"
+                className="mr-1 mt-1.5 grid size-5 shrink-0 place-items-center rounded-full text-nb-text-3 hover:bg-[var(--nb-accent-soft)]"
+                aria-label={`${t('inspector.notRelated')} — ${row.title || t('noteList.untitled')}`}
+                title={t('inspector.notRelated')}
+                onClick={() => {
+                  refusePair('related', noteId, row.noteId);
+                  setRelated((rows) =>
+                    rows.filter((entry) => entry.noteId !== row.noteId),
+                  );
+                  showStatusNotice(t('inspector.notRelatedDone'));
+                }}
+              >
+                <X size={11} aria-hidden />
               </button>
             </li>
           );

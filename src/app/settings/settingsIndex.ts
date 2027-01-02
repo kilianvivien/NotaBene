@@ -68,7 +68,10 @@ const ALL_GROUPS: SettingsGroupEntry[] = [
         id: 'general',
         icon: SlidersHorizontal,
         tint: '#8e8e93',
-        sections: [section('searchModel', 'searchModel.title')],
+        sections: [
+          section('searchModel', 'searchModel.title'),
+          section('refusals', 'refusals.title'),
+        ],
       },
       {
         id: 'appearance',

@@ -25,6 +25,7 @@ import { Concentration, type ConcentrationState } from './Concentration';
 import { WordCompletion, type WordCompletionOptions } from './WordCompletion';
 import { Footnote } from './Footnote';
 import { LongForm } from './LongForm';
+import { TranscriptEdits, type TranscriptEditsOptions } from './TranscriptEdits';
 import { LectureAnchors, type LectureAnchorsOptions } from './LectureAnchors';
 
 const CONCENTRATION_OFF: ConcentrationState = {
@@ -62,6 +63,7 @@ export function editorExtensions(
   // attribute in its schema would drop every anchor on the next save.
   lectureAnchors: Partial<LectureAnchorsOptions> = {},
   sharedHistory = false,
+  transcriptEdits: TranscriptEditsOptions = {},
 ): Extensions {
   return [
     StarterKit.configure({
@@ -104,5 +106,7 @@ export function editorExtensions(
     Concentration.configure({ resolve: resolveConcentration }),
     WordCompletion.configure(completion),
     LectureAnchors.configure(lectureAnchors),
+    // Nobody listening, nothing to notice.
+    ...(transcriptEdits.onEdited ? [TranscriptEdits.configure(transcriptEdits)] : []),
   ];
 }

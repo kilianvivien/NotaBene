@@ -96,7 +96,11 @@ describe('correctFromVocabulary', () => {
 
   it('does nothing without a vocabulary', () => {
     const input = [paragraph(['thyloïdes', 0.2])];
-    expect(correctFromVocabulary(input, [])).toEqual({ paragraphs: input, corrected: 0 });
+    expect(correctFromVocabulary(input, [])).toEqual({
+      paragraphs: input,
+      corrected: 0,
+      respelled: [],
+    });
   });
 
   it('ranks slide words after curated terms and in turn with the note', () => {

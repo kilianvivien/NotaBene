@@ -633,6 +633,15 @@ Lecture notes (phase P, 1.5, plan §4) worth knowing before touching it:
   point on the same subject scores like a repeat (plan §2.1 step 5).
 - Accept only stages; `applyReviewCommand` writes everything at once (one
   version per note) and `undoReviewCommand` takes it all back or refuses.
+- *Refusals* (2.1, `src/lib/refusals/refusals.ts`) hold what the student turned
+  down: ids and folded words in `localStorage`, like `learned.ts`. Never put them
+  in a backup, a prompt or a tool's answer. Filter a list after it is made, and
+  only in what the student sees: `find_related` and `review_lecture` ignore them.
+  Each kind stops its own suggestion and no other. Say how many were left out
+  wherever a model was asked.
+- `TranscriptEdits.ts` reports a transcript paragraph when the caret leaves it.
+  `transcript/fixes.ts` reads the change: a respelling put back is refused, and
+  the third same fix offers the term. An agent's edit must never reach it.
 - The review has no `AI_FEATURE_MIN_CONTEXT`: `reviewBudget` sizes its windows
   for an 8k model and reserves the answer's room. Measure prompt changes with
   `pnpm eval:review`.

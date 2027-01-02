@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as commands from '@/lib/commands';
 import type { LectureReview } from '@/lib/commands';
+import { forgetAllRefusals, listRefusals } from '@/lib/refusals/refusals';
 import { useReviewStore } from './reviewStore';
 
 const partial: LectureReview = {
@@ -20,6 +21,7 @@ let land: (review: LectureReview) => void;
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  forgetAllRefusals();
   store().cancel();
   store().dismiss();
   vi.spyOn(commands, 'reviewLectureCommand').mockImplementation((_, options) => {
@@ -66,4 +68,39 @@ it('goes back to nothing when stopped before the first row', () => {
   void store().start('n', 'r', 'Lecture');
   store().cancel();
   expect(store()).toMatchObject({ status: 'idle', review: null });
+});
+
+const two: LectureReview = {
+  ...partial,
+  proposals: [
+    ...partial.proposals,
+    { kind: 'stressed', id: 'p2', offsetMs: 90_000, quote: 'Boundary conditions' },
+  ],
+};
+
+it('leaves out a point skipped in an earlier review, and says so', async () => {
+  const first = store().start('n', 'r', 'Lecture');
+  land(two);
+  store().decide('p1', 'skipped');
+  finish({ ok: true, value: { ...two, read: 9 } });
+  await first;
+  // Still there, where it can be taken back.
+  expect(store().review!.proposals).toHaveLength(2);
+  expect(store().refused).toBe(0);
+
+  const second = store().start('n', 'r', 'Lecture');
+  finish({ ok: true, value: two });
+  await second;
+  expect(store().review!.proposals.map(({ id }) => id)).toEqual(['p2']);
+  expect(store().refused).toBe(1);
+});
+
+it('forgets a skip that is taken back or turned into an accept', () => {
+  void store().start('n', 'r', 'Lecture');
+  land(two);
+  store().decide('p1', 'skipped');
+  store().decide('p1', null);
+  store().decide('p2', 'skipped');
+  store().decide('p2', 'accepted');
+  expect(listRefusals()).toEqual([]);
 });

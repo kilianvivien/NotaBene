@@ -350,7 +350,9 @@
     "importedUnknownSource": "une autre app",
     "relatedHeading": "Notes proches",
     "relatedTerms": "En commun : {{terms}}",
-    "relatedVia": "Aussi liée à {{title}}"
+    "relatedVia": "Aussi liée à {{title}}",
+    "notRelated": "Sans rapport",
+    "notRelatedDone": "Ces deux notes ne seront plus présentées comme proches."
   },
   "versions": {
     "empty": "Aucune version enregistrée",
@@ -1191,7 +1193,9 @@
       "partial": "À partir de vos {{considered}} notes les plus récemment modifiées, sur {{total}}.",
       "hidden": "{{count}} suggestions sont masquées par les filtres actuels. Effacez les filtres pour les afficher.",
       "invalidResponse": "Le fournisseur IA n’a pas pu renvoyer des suggestions de liens valides. Réessayez ou choisissez un autre modèle dans les réglages.",
-      "outputTruncated": "Le modèle a atteint sa limite de sortie avant de terminer. Augmentez la limite dans Réglages → Graphe, puis réessayez."
+      "outputTruncated": "Le modèle a atteint sa limite de sortie avant de terminer. Augmentez la limite dans Réglages → Graphe, puis réessayez.",
+      "refused_one": "{{count}} lien déjà ignoré n’est pas affiché. Vous pouvez le rétablir dans Réglages, Général.",
+      "refused_other": "{{count}} liens déjà ignorés ne sont pas affichés. Vous pouvez les rétablir dans Réglages, Général."
     },
     "retry": "Réessayer",
     "key": {
@@ -1396,7 +1400,7 @@
     "completionFromNote": "Suggérer les mots de la note ouverte",
     "completionFromNoteHint": "Un terme introduit il y a quelques minutes se complète aussitôt, sans attendre qu’il revienne dans le cours.",
     "completionLearn": "Apprendre des mots acceptés",
-    "completionLearnHint": "Les mots pris avec Tab remontent la fois suivante. Gardé sur ce Mac uniquement, jamais dans les sauvegardes ni les exports.",
+    "completionLearnHint": "Les mots pris avec Tab remontent la fois suivante. Un mot écarté trois fois avec Échap n’est plus proposé. Gardé sur ce Mac uniquement, jamais dans les sauvegardes ni les exports.",
     "completionForget": "Oublier",
     "completionForgotten": "Oublié",
     "completionHint": "Aide clavier",
@@ -3108,7 +3112,8 @@
     "section_aboutPrivacy": "confidentialité télémétrie données local",
     "section_aboutCredits": "crédits licences open source",
     "section_aboutAi": "ia modèles fournisseurs",
-    "section_searchModel": "sémantique plongement multilingue e5 mistral embed modèle apple sens"
+    "section_searchModel": "sémantique plongement multilingue e5 mistral embed modèle apple sens",
+    "section_refusals": "refusé ignoré écarté retenir oublier suggestions sans rapport mémoire"
   },
   "ownAgent": {
     "title": "Qui travaille en mode Agent",
@@ -3401,7 +3406,9 @@
     "slidesUnread_other": "{{count}} PDF joints à cette note n’ont pas pu être lus : leurs diapositives n’ont pas été utilisées.",
     "slidesSent": "Le texte des diapositives affichées pendant la prise de notes est aussi envoyé.",
     "cutShort": "Seules {{read}} parties du cours sur {{total}} ont été lues : cette liste n’est pas complète.",
-    "applyAfter": "Ajouter une fois le cours lu"
+    "applyAfter": "Ajouter une fois le cours lu",
+    "refused_one": "{{count}} point ignoré lors d’une relecture précédente n’est pas affiché. Vous pouvez le rétablir dans Réglages, Général.",
+    "refused_other": "{{count}} points ignorés lors d’une relecture précédente ne sont pas affichés. Vous pouvez les rétablir dans Réglages, Général."
   },
   "wrapUp": {
     "title": "Cours enregistré",
@@ -3511,5 +3518,31 @@
     "olderFailed": "macOS ne l’a pas fourni. Réessayez plus tard.",
     "unusable_one": "{{count}} d’entre elles ne peut être trouvée que par ses mots : elle est vide, ou dans une langue que ce modèle ne lit pas.",
     "unusable_other": "{{count}} d’entre elles ne peuvent être trouvées que par leurs mots : elles sont vides, ou dans une langue que ce modèle ne lit pas."
+  },
+  "refusals": {
+    "title": "Suggestions refusées",
+    "description": "Ce que vous avez écarté, pour que NotaBene ne le propose plus. Chaque refus arrête cette suggestion et rien d’autre. Les agents ne voient pas cette liste.",
+    "none": "Rien de refusé pour l’instant.",
+    "kind_link": "Liens ignorés",
+    "kind_related": "Notes marquées Sans rapport",
+    "kind_review": "Points de relecture ignorés",
+    "kind_spelling": "Orthographes que vous avez rétablies",
+    "kind_fix": "Mots non ajoutés aux termes d’un cours",
+    "kind_completion": "Mots que la complétion ne propose plus",
+    "pair": "{{a}} et {{b}}",
+    "point": "{{kind}} à {{time}}, {{title}}",
+    "words": "{{heard}} → {{term}}, {{course}}",
+    "word": "{{word}}, {{course}}",
+    "noteGone": "une note absente de cette bibliothèque",
+    "courseGone": "un cours absent de cette bibliothèque",
+    "noCourse": "sans cours",
+    "counts": "NotaBene compte aussi les mots que vous corrigez dans les transcriptions, les orthographes qu’il a changées et les complétions écartées avec Échap. Tout reste sur ce Mac, sans le texte de vos notes, et n’est jamais dans une sauvegarde ni envoyé à un fournisseur d’IA.",
+    "forget": "Oublier",
+    "forgetOne": "Oublier : {{what}}",
+    "forgetAll": "Tout oublier",
+    "forgotten": "Oublié",
+    "termOffer": "Vous corrigez souvent « {{term}} » dans les transcriptions. L’ajouter aux termes de {{course}} ?",
+    "termAdd": "Ajouter",
+    "termDecline": "Ne plus proposer ce mot"
   }
 }

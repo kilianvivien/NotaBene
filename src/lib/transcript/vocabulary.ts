@@ -37,14 +37,14 @@ export interface LectureTerm {
 }
 
 /** Shorter than this, a near miss is as likely another word as a typo. */
-const MIN_TERM_LENGTH = 5;
+export const MIN_TERM_LENGTH = 5;
 
 /** How much of a term may differ and still be it: "thyloïdes" is two
  * letters from the eleven of "thylakoïdes". */
 const MAX_DISTANCE_RATIO = 0.25;
 
 /** Letters and digits only: "tous," and "photo santes" compare as words. */
-function compactKey(value: string): string {
+export function compactKey(value: string): string {
   return foldKey(value).replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
@@ -108,7 +108,7 @@ export function hintTerms(vocabulary: LectureTerm[], max: number): string[] {
 }
 
 /** Levenshtein distance, stopping early once it cannot come in under `limit`. */
-function distance(a: string, b: string, limit: number): number {
+export function distance(a: string, b: string, limit: number): number {
   const left = [...a];
   const right = [...b];
   if (Math.abs(left.length - right.length) > limit) return limit + 1;
@@ -146,7 +146,7 @@ const ENDINGS = new Set(
 );
 
 /** The same word with another ending: "doubled" beside "doubles". */
-function inflected(a: string, b: string): boolean {
+export function inflected(a: string, b: string): boolean {
   let same = 0;
   while (same < a.length && a[same] === b[same]) same += 1;
   // The shared part may hold the first letter of both endings.
@@ -156,11 +156,19 @@ function inflected(a: string, b: string): boolean {
 }
 
 /** "l’", "d’", "qu’": a word of its own that a recogniser writes attached. */
-const ELISION = /^([^\p{L}\p{N}]*(?:[cdjlmnst]|qu|lorsqu|puisqu|jusqu)['’])(?=\p{L})/iu;
+export const ELISION =
+  /^([^\p{L}\p{N}]*(?:[cdjlmnst]|qu|lorsqu|puisqu|jusqu)['’])(?=\p{L})/iu;
+
+/** Whether the student changed this respelling back before, by folded key. */
+export type RefusedSpelling = (heard: string, term: string) => boolean;
 
 /** The closest term to `key`, if one is close enough — and not merely the
  * same word inflected, which is a grammatical difference, not a mishearing. */
-function closestTerm(key: string, vocabulary: LectureTerm[]): LectureTerm | null {
+function closestTerm(
+  key: string,
+  vocabulary: LectureTerm[],
+  refused: RefusedSpelling,
+): LectureTerm | null {
   const length = codePointLength(key);
   if (length < MIN_TERM_LENGTH - 1) return null;
   let best: { term: LectureTerm; distance: number } | null = null;
@@ -170,7 +178,7 @@ function closestTerm(key: string, vocabulary: LectureTerm[]): LectureTerm | null
     if (!limit) continue;
     const found = distance(key, term.key, limit);
     if (found > limit) continue;
-    if (inflected(key, term.key)) continue;
+    if (inflected(key, term.key) || refused(key, term.key)) continue;
     if (!best || found < best.distance) best = { term, distance: found };
   }
   return best?.term ?? null;
@@ -202,11 +210,17 @@ function doubtful(word: TranscriptWord): boolean {
 export function correctFromVocabulary(
   paragraphs: TranscriptParagraph[],
   vocabulary: LectureTerm[],
-): { paragraphs: TranscriptParagraph[]; corrected: number } {
-  if (!vocabulary.length) return { paragraphs, corrected: 0 };
+  refused: RefusedSpelling = () => false,
+): {
+  paragraphs: TranscriptParagraph[];
+  corrected: number;
+  /** What was changed, folded, so that changing it back can be noticed. */
+  respelled: { heard: string; term: string }[];
+} {
+  if (!vocabulary.length) return { paragraphs, corrected: 0, respelled: [] };
   const known = new Set(vocabulary.map((term) => term.key));
   const keyOf = (text: string) => compactKey(text.replace(ELISION, ''));
-  let corrected = 0;
+  const respelled: { heard: string; term: string }[] = [];
   const result = paragraphs.map((paragraph) => {
     const words: TranscriptWord[] = [];
     for (let index = 0; index < paragraph.words.length; index += 1) {
@@ -219,7 +233,7 @@ export function correctFromVocabulary(
       const next = paragraph.words[index + 1];
       if (next && doubtful(next)) {
         const both = keyOf(`${word.text}${next.text}`);
-        const pair = closestTerm(both, vocabulary);
+        const pair = closestTerm(both, vocabulary, refused);
         // "la fonction" is two words, not "fonction" misheard: a term that is
         // already there, or that is all of the pair but a word, is no merge.
         const whole =
@@ -235,20 +249,21 @@ export function correctFromVocabulary(
             end: next.end,
             confidence: Math.min(word.confidence!, next.confidence!),
           });
-          corrected += 1;
+          respelled.push({ heard: both, term: pair.key });
           index += 1;
           continue;
         }
       }
-      const single = closestTerm(keyOf(word.text), vocabulary);
+      const heard = keyOf(word.text);
+      const single = closestTerm(heard, vocabulary, refused);
       if (single) {
         words.push({ ...word, text: respell(word.text, single.term) });
-        corrected += 1;
+        respelled.push({ heard, term: single.key });
       } else {
         words.push(word);
       }
     }
     return { ...paragraph, words };
   });
-  return { paragraphs: result, corrected };
+  return { paragraphs: result, corrected: respelled.length, respelled };
 }

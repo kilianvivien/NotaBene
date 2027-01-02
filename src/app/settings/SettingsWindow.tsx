@@ -54,6 +54,7 @@ import {
   type FocusSettings,
 } from '@/lib/adapters';
 import { forgetLearnedCompletions } from '@/lib/vocabulary/learned';
+import { forgetRefusedCompletions } from '@/lib/refusals/refusals';
 import { EDITOR_FONT_SIZES, EDITOR_MEASURES } from '@/app/shell/readingScale';
 import { AbbreviationSettings } from './AbbreviationSettings';
 import { BackupSettings } from './BackupSettings';
@@ -62,6 +63,7 @@ import { AiProviderSettings } from './AiProviderSettings';
 import { AgentSettings } from './AgentSettings';
 import { AboutSettings } from './AboutSettings';
 import { ToolbarSettings } from './ToolbarSettings';
+import { RefusalSettings } from './RefusalSettings';
 import { SearchModelSettings } from './SearchModelSettings';
 import { SpeechSettings } from './SpeechSettings';
 import { RecordingSettings } from './RecordingSettings';
@@ -350,6 +352,7 @@ export function SettingsWindow() {
                     )}
                   </FieldSection>
                   <SearchModelSettings />
+                  <RefusalSettings />
                 </div>
               )}
 
@@ -633,6 +636,7 @@ export function SettingsWindow() {
                           variant="ghost"
                           onClick={() => {
                             forgetLearnedCompletions();
+                            forgetRefusedCompletions();
                             setLearnedForgotten(true);
                           }}
                           disabled={learnedForgotten}

@@ -24,6 +24,8 @@ interface GraphSuggestionsProps {
   /** Notes the model was shown, and how many there are in all. */
   considered: number;
   total: number;
+  /** Left out because the student ignored them before. */
+  refused: number;
   /** The suggestion being written, or `all`. */
   busy: string | null;
   error: string;
@@ -47,6 +49,7 @@ export function GraphSuggestions({
   hiddenCount,
   considered,
   total,
+  refused,
   busy,
   error,
   readOnly,
@@ -144,6 +147,11 @@ export function GraphSuggestions({
         {error && (
           <p role="alert" className="nb-graph-detail-error">
             {error}
+          </p>
+        )}
+        {refused > 0 && (
+          <p className="nb-graph-suggest-note">
+            {t('graph.suggest.refused', { count: refused })}
           </p>
         )}
         {considered < total && (

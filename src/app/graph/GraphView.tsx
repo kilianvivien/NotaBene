@@ -23,6 +23,7 @@
  *   into it and Tab stays there; otherwise a keystroke meant for the graph
  *   lands in the note still focused underneath.
  */
+import { refusePair } from '@/lib/refusals/refusals';
 import {
   CalendarRange,
   FilterX,
@@ -699,6 +700,7 @@ export function GraphView() {
     links: LinkSuggestion[];
     considered: number;
     total: number;
+    refused: number;
   } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestBusy, setSuggestBusy] = useState<string | null>(null);
@@ -726,7 +728,13 @@ export function GraphView() {
       links: result.value.suggestions,
       considered: result.value.considered,
       total: result.value.total,
+      refused: result.value.refused,
     });
+  }
+
+  function ignoreSuggestion(link: LinkSuggestion) {
+    refusePair('link', link.sourceId, link.targetId);
+    dropSuggestion(link);
   }
 
   const dropSuggestion = (link: LinkSuggestion) =>
@@ -1465,12 +1473,13 @@ export function GraphView() {
             hiddenCount={suggestions.links.length - suggestionRows.length}
             considered={suggestions.considered}
             total={suggestions.total}
+            refused={suggestions.refused}
             busy={suggestBusy}
             error={suggestError}
             readOnly={readOnly}
             onAccept={(row) => void acceptSuggestions([row], suggestionKey(row))}
             onAcceptAll={() => void acceptSuggestions(suggestionRows, 'all')}
-            onDismiss={dropSuggestion}
+            onDismiss={ignoreSuggestion}
             onPreview={(row) =>
               setHovered(
                 row && scene ? (scene.index.indexOf.get(row.sourceId) ?? null) : null,

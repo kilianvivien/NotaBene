@@ -39,7 +39,7 @@ import { syncLibrary } from '@/lib/state/libraryChanges';
 import { useRecordingStore } from '@/lib/state/recordingStore';
 import { useDictationStore } from '@/lib/state/dictationStore';
 import { stitchWindows, type WindowTranscript } from '@/lib/transcript/stitch';
-import { groupParagraphs } from '@/lib/transcript/paragraphs';
+import { groupParagraphs, type TranscriptParagraph } from '@/lib/transcript/paragraphs';
 import { transcriptBlocks } from '@/lib/transcript/document';
 import {
   correctFromVocabulary,
@@ -47,7 +47,8 @@ import {
   lectureVocabulary,
   type LectureTerm,
 } from '@/lib/transcript/vocabulary';
-import { loadCourseVocabulary } from '@/lib/vocabulary';
+import { learnedScope, loadCourseVocabulary } from '@/lib/vocabulary';
+import { isSpellingRefused, recordRespelled } from '@/lib/refusals/refusals';
 import { formatOffset } from '@/lib/recording/anchors';
 import { noteUnits } from '@/lib/review/lecture';
 import { pool } from '@/lib/utils/pool';
@@ -168,6 +169,21 @@ async function lectureTerms(
     harvested: course?.harvested ?? [],
   });
   return { terms, slidesUnread: slides.unread };
+}
+
+/** The vocabulary pass, without what the student changed back before. What it
+ * does change is noted, so that changing it back can be noticed. */
+function respell(
+  heard: TranscriptParagraph[],
+  vocabulary: LectureTerm[],
+  courseId: string | null,
+) {
+  const scope = learnedScope(courseId);
+  const result = correctFromVocabulary(heard, vocabulary, (word, term) =>
+    isSpellingRefused(scope, word, term),
+  );
+  recordRespelled(scope, result.respelled);
+  return result;
 }
 
 /** A provider's refusal because too much was asked at once. Nothing was done
@@ -355,7 +371,7 @@ export async function transcribeAttachmentCommand(
 
     const heard = groupParagraphs(stitchWindows(results));
     // The words the engine hesitated on, checked against the lecture's own.
-    const { paragraphs, corrected } = correctFromVocabulary(heard, vocabulary);
+    const { paragraphs, corrected } = respell(heard, vocabulary, note.courseId);
     if (!paragraphs.length) {
       return fail('not_found', 'ASR_NO_SPEECH', { asrCode: 'ASR_NO_SPEECH' });
     }
@@ -527,7 +543,7 @@ export async function writeLiveTranscriptCommand(
   const heard = groupParagraphs(
     input.finals.map(({ start, end, text, words }) => ({ start, end, text, words })),
   );
-  const { paragraphs, corrected } = correctFromVocabulary(heard, vocabulary);
+  const { paragraphs, corrected } = respell(heard, vocabulary, note.courseId);
   if (!paragraphs.length) {
     return fail('not_found', 'ASR_NO_SPEECH', { asrCode: 'ASR_NO_SPEECH' });
   }

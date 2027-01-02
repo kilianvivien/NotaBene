@@ -87,6 +87,13 @@ import {
   learnedScope,
   recordAcceptedCompletion,
 } from '@/lib/vocabulary/learned';
+import {
+  allowCompletion,
+  isCompletionRefused,
+  refuseCompletion,
+} from '@/lib/refusals/refusals';
+import { transcriptEditedCommand } from '@/lib/commands/transcriptEditCommands';
+import type { TranscriptEditsOptions } from './extensions/TranscriptEdits';
 
 /** Accepted completions after which the `auto` Tab hint retires. */
 const HINT_LESSONS = 5;
@@ -189,6 +196,12 @@ export function RichTextEditor({
       onAccept: (key) => {
         const learn = useSettingsStore.getState().settings.completion.learn;
         recordAcceptedCompletion(scope(), learn && key ? key : null);
+        if (key) allowCompletion(scope(), key);
+      },
+      refused: (key) => isCompletionRefused(scope(), key),
+      onRefuse: (key) => {
+        const learn = useSettingsStore.getState().settings.completion.learn;
+        if (learn && key) refuseCompletion(scope(), key);
       },
       hintWanted: () => acceptedCompletions() < HINT_LESSONS,
     };
@@ -230,6 +243,26 @@ export function RichTextEditor({
     }),
     [t],
   );
+  // The note pane only: elsewhere there is no open note to speak of.
+  const transcriptEdits = useMemo(
+    (): TranscriptEditsOptions =>
+      sharedHistory
+        ? {
+            onEdited: ({ doc, before, after }) => {
+              const note = useEditorStore.getState().note;
+              if (!note) return;
+              void transcriptEditedCommand({
+                noteId: note.id,
+                courseId: note.courseId,
+                doc: doc.toJSON() as NoteDoc,
+                before,
+                after,
+              });
+            },
+          }
+        : {},
+    [sharedHistory],
+  );
   const extensions = useMemo(
     () =>
       editorExtensions(
@@ -239,6 +272,7 @@ export function RichTextEditor({
         completion,
         lectureAnchors,
         sharedHistory,
+        transcriptEdits,
       ),
     [
       resolveAbbreviations,
@@ -246,6 +280,7 @@ export function RichTextEditor({
       completion,
       lectureAnchors,
       sharedHistory,
+      transcriptEdits,
       t,
     ],
   );

@@ -8,7 +8,7 @@
  * or a failure on the way, keeps the ones that had arrived.
  */
 import { create } from 'zustand';
-import type { ReviewKind } from '@/lib/ai';
+import type { ReviewKind, ReviewProposal } from '@/lib/ai';
 import {
   applyReviewCommand,
   reviewLectureCommand,
@@ -17,6 +17,31 @@ import {
   type LectureReview,
   type ReviewReceipt,
 } from '@/lib/commands';
+import {
+  allowReviewPoint,
+  isSamePoint,
+  pointWords,
+  refuseReviewPoint,
+  skippedReviewPoints,
+  type ReviewPoint,
+} from '@/lib/refusals/refusals';
+
+/** A proposal as the memory of refusals knows it. */
+function pointOf(review: LectureReview, proposal: ReviewProposal): ReviewPoint {
+  const text =
+    proposal.kind === 'missed'
+      ? proposal.text
+      : proposal.kind === 'stressed'
+        ? proposal.quote
+        : proposal.title;
+  return {
+    noteId: review.noteId,
+    recordingId: review.recordingId,
+    point: proposal.kind,
+    offsetMs: proposal.offsetMs,
+    words: pointWords(text),
+  };
+}
 
 export type ReviewDecision = 'accepted' | 'skipped';
 type Failure = Extract<CommandResult<unknown>, { ok: false }>;
@@ -31,6 +56,8 @@ interface ReviewState {
   total: number;
   review: LectureReview | null;
   decisions: Record<string, ReviewDecision>;
+  /** Points found again after being skipped in an earlier review, left out. */
+  refused: number;
   /** What the last Apply did; its rows have left the list. */
   receipt: ReviewReceipt | null;
   undone: boolean;
@@ -58,6 +85,7 @@ const IDLE = {
   total: 0,
   review: null,
   decisions: {},
+  refused: 0,
   receipt: null,
   undone: false,
   busy: false,
@@ -80,6 +108,19 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
     controller = new AbortController();
     const { signal } = controller;
     set({ ...IDLE, status: 'running', noteId, attachmentId, noteTitle });
+    // As it stood at the start: a row skipped while the lecture is still being
+    // read stays on screen, where it can be taken back.
+    const skipped = skippedReviewPoints(attachmentId);
+    const show = (review: LectureReview) => {
+      const proposals = review.proposals.filter((proposal) => {
+        const point = pointOf(review, proposal);
+        return !skipped.some((old) => isSamePoint(old, point));
+      });
+      return {
+        review: { ...review, proposals },
+        refused: review.proposals.length - proposals.length,
+      };
+    };
     const result = await reviewLectureCommand(
       { noteId, attachmentId, kinds: get().kinds },
       {
@@ -88,14 +129,14 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
           if (!signal.aborted) set({ done, total });
         },
         onFindings: (review) => {
-          if (!signal.aborted) set({ review });
+          if (!signal.aborted) set(show(review));
         },
       },
     );
     // Cancelled, and possibly started again on another lecture since.
     if (controller?.signal !== signal) return;
     controller = null;
-    if (result.ok) set({ status: 'ready', review: result.value });
+    if (result.ok) set({ status: 'ready', ...show(result.value) });
     else if (result.code === 'cancelled') set({ ...IDLE });
     // What was found before it failed was paid for, and stays.
     else set({ status: found() ? 'ready' : 'failed', failure: result });
@@ -113,6 +154,12 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
     const decisions = { ...get().decisions };
     if (decision) decisions[id] = decision;
     else delete decisions[id];
+    const { review } = get();
+    const proposal = review?.proposals.find((entry) => entry.id === id);
+    if (review && proposal) {
+      if (decision === 'skipped') refuseReviewPoint(pointOf(review, proposal));
+      else allowReviewPoint(pointOf(review, proposal));
+    }
     set({ decisions });
   },
 

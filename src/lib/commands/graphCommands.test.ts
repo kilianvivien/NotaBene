@@ -5,7 +5,7 @@ import * as aiCommands from './aiCommands';
 import { DEFAULT_GRAPH_FILTERS } from '@/lib/graph/selection';
 import { library } from '@/lib/adapters';
 import { memoryLibraryAdapter } from '@/lib/adapters/library/memoryLibraryAdapter';
-import type { DocNode, NoteDoc } from '@/lib/schema';
+import type { DocNode, Note, NoteDoc } from '@/lib/schema';
 import {
   acceptSuggestedLinkCommand,
   appendSeeAlso,
@@ -19,6 +19,7 @@ import {
   readGraphCommand,
   suggestLinksCommand,
 } from './graphCommands';
+import { forgetAllRefusals, refusePair } from '@/lib/refusals/refusals';
 import { createNoteCommand, trashNoteCommand, updateNoteCommand } from './noteCommands';
 
 function paragraph(...content: DocNode[]): NoteDoc {
@@ -69,6 +70,26 @@ describe('suggestLinksCommand', () => {
     expect(suggest.mock.calls[0]![0].notes.map((note) => note.id).sort()).toEqual(
       [first.id, second.id].sort(),
     );
+  });
+
+  it('leaves out a pair ignored before, and tells the model nothing of it', async () => {
+    vi.spyOn(aiCommands, 'providerFor').mockResolvedValue({
+      ok: true,
+      provider: {} as ai.ResolvedProvider,
+    });
+    const waves = await create('Waves', paragraph(text('Wave motion.')));
+    const damping = await create('Damping', paragraph(text('Energy loss.')));
+    const springs = await create('Springs', paragraph(text('Restoring force.')));
+    const link = (a: Note, b: Note) => ({ sourceId: a.id, targetId: b.id, reason: 'r' });
+    const suggest = vi
+      .spyOn(ai, 'requestLinkSuggestions')
+      .mockResolvedValue([link(damping, waves), link(waves, springs)]);
+    refusePair('link', waves.id, damping.id);
+    const result = await suggestLinksCommand();
+    forgetAllRefusals();
+    expect(result.ok && result.value.suggestions).toEqual([link(waves, springs)]);
+    expect(result.ok && result.value.refused).toBe(1);
+    expect(suggest.mock.lastCall![0].linked.size).toBe(0);
   });
 
   it('returns a translated, actionable error for an invalid model response', async () => {

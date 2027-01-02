@@ -350,7 +350,9 @@
     "importedUnknownSource": "another app",
     "relatedHeading": "Related notes",
     "relatedTerms": "Shares: {{terms}}",
-    "relatedVia": "Also linked with {{title}}"
+    "relatedVia": "Also linked with {{title}}",
+    "notRelated": "Not related",
+    "notRelatedDone": "These two notes won’t be listed as related again."
   },
   "versions": {
     "empty": "No saved versions yet",
@@ -1191,7 +1193,9 @@
       "partial": "Based on your {{considered}} most recently edited notes, out of {{total}}.",
       "hidden": "{{count}} suggestions are hidden by the current filters. Clear the filters to see them.",
       "invalidResponse": "The AI provider could not return valid link suggestions. Try again, or choose another model in Settings.",
-      "outputTruncated": "The model reached its output limit before finishing. Increase the output allowance in Settings → Graph and try again."
+      "outputTruncated": "The model reached its output limit before finishing. Increase the output allowance in Settings → Graph and try again.",
+      "refused_one": "{{count}} link you ignored before is left out. You can bring it back in Settings, General.",
+      "refused_other": "{{count}} links you ignored before are left out. You can bring them back in Settings, General."
     },
     "retry": "Retry",
     "key": {
@@ -1396,7 +1400,7 @@
     "completionFromNote": "Suggest words from the open note",
     "completionFromNoteHint": "A term you introduced minutes ago completes right away, before it recurs across the course.",
     "completionLearn": "Learn from accepted words",
-    "completionLearnHint": "Words you take with Tab rank higher next time. Kept on this Mac only, never in backups or exports.",
+    "completionLearnHint": "Words you take with Tab rank higher next time. A word you dismiss three times with Esc is no longer offered. Kept on this Mac only, never in backups or exports.",
     "completionForget": "Forget",
     "completionForgotten": "Forgotten",
     "completionHint": "Keyboard hint",
@@ -3108,7 +3112,8 @@
     "section_aboutPrivacy": "privacy telemetry data local",
     "section_aboutCredits": "credits licences licenses open source",
     "section_aboutAi": "ai models providers",
-    "section_searchModel": "semantic embedding multilingual e5 mistral embed apple model meaning"
+    "section_searchModel": "semantic embedding multilingual e5 mistral embed apple model meaning",
+    "section_refusals": "refused ignored dismissed skipped remember forget suggestions not related memory"
   },
   "ownAgent": {
     "title": "Who works in Agent mode",
@@ -3401,7 +3406,9 @@
     "slidesUnread_other": "{{count}} PDFs beside this note could not be read, so their slides were not used.",
     "slidesSent": "The text of the slides you took these notes beside is sent too.",
     "cutShort": "Only {{read}} of {{total}} parts of the lecture were read, so this list is not complete.",
-    "applyAfter": "Add once the lecture is read"
+    "applyAfter": "Add once the lecture is read",
+    "refused_one": "{{count}} point you skipped in an earlier review is left out. You can bring it back in Settings, General.",
+    "refused_other": "{{count}} points you skipped in an earlier review are left out. You can bring them back in Settings, General."
   },
   "wrapUp": {
     "title": "Lecture kept",
@@ -3511,5 +3518,31 @@
     "olderFailed": "macOS did not provide it. Try again later.",
     "unusable_one": "{{count}} of them can only be found by its words: it is empty, or not in a language this model reads.",
     "unusable_other": "{{count}} of them can only be found by their words: they are empty, or not in a language this model reads."
+  },
+  "refusals": {
+    "title": "Refused suggestions",
+    "description": "What you turned down, so NotaBene doesn’t suggest it again. Each one stops that suggestion and nothing else. Agents don’t see this list.",
+    "none": "Nothing refused yet.",
+    "kind_link": "Ignored links",
+    "kind_related": "Notes marked Not related",
+    "kind_review": "Skipped review points",
+    "kind_spelling": "Spellings you changed back",
+    "kind_fix": "Words you didn’t add to a course’s terms",
+    "kind_completion": "Words completion no longer offers",
+    "pair": "{{a}} and {{b}}",
+    "point": "{{kind}} at {{time}}, {{title}}",
+    "words": "{{heard}} → {{term}}, {{course}}",
+    "word": "{{word}}, {{course}}",
+    "noteGone": "a note no longer in this library",
+    "courseGone": "a course no longer in this library",
+    "noCourse": "no course",
+    "counts": "NotaBene also counts the transcript words you fix, the spellings it changed and the completions you dismiss with Esc. All of this stays on this Mac, without the text of your notes, and is never in a backup or sent to an AI provider.",
+    "forget": "Forget",
+    "forgetOne": "Forget: {{what}}",
+    "forgetAll": "Forget everything",
+    "forgotten": "Forgotten",
+    "termOffer": "You keep correcting “{{term}}” in transcripts. Add it to the terms of {{course}}?",
+    "termAdd": "Add",
+    "termDecline": "Don’t offer this word again"
   }
 }

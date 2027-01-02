@@ -21,7 +21,7 @@
   },
   "settings": {
     "desc_general": "Interface language.",
-    "completionLearnHint": "Words you take with Tab rank higher next time. Forgotten when you close this demo.",
+    "completionLearnHint": "Words you take with Tab rank higher next time. A word you dismiss three times with Esc is no longer offered. Forgotten when you close this demo.",
     "aboutPrivacyLocal": "Your notes stay in this browser tab and are gone when you reload or close it.",
     "aboutPrivacyNetwork": "This page sends your notes nowhere. The site that serves it only delivers the app’s files.",
     "aboutPrivacyKeys": "AI is off here, so this demo never asks for an API key.",
@@ -74,5 +74,8 @@
   },
   "tasks": {
     "reminderPermissionDenied": "Reminders appear in the Mac app only."
+  },
+  "refusals": {
+    "counts": "NotaBene also counts the transcript words you fix, the spellings it changed and the completions you dismiss with Esc. All of this is forgotten when you close this demo."
   }
 }
