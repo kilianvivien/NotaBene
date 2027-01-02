@@ -162,6 +162,9 @@ function delimited(
     : null;
 }
 
+const WORD_BEFORE = /[\p{L}\p{N}]$/u;
+const WORD_AFTER = /^[\p{L}\p{N}]/u;
+
 /** The inline alternation at `i`, in the order the regex tried it. Every
  * alternative is a run up to a delimiter and then a fixed closer, so knowing
  * where the delimiter is decides it without backtracking. */
@@ -234,8 +237,12 @@ function inlineAt(s: string, i: number, stops: Delimiters): InlineMatch | null {
       return delimited(s, i, stops, '`', '`', '`', 10);
     case '$':
       return delimited(s, i, stops, '$', '$\n', '$', 11);
-    case '_':
-      return delimited(s, i, stops, '_', '_\n', '_', 13);
+    case '_': {
+      // Inside a word it is a letter like another: `my_var_name`.
+      if (WORD_BEFORE.test(s.slice(Math.max(0, i - 2), i))) return null;
+      const match = delimited(s, i, stops, '_', '_\n', '_', 13);
+      return match && !WORD_AFTER.test(s.slice(match.end, match.end + 2)) ? match : null;
+    }
     default:
       return null;
   }
