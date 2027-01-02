@@ -23,7 +23,13 @@ import type { AgentBudget, AgentRunRecord } from '@/lib/schema';
 import { useAgentStore } from '@/lib/state/agentStore';
 import { useAiStore } from '@/lib/state/aiStore';
 import { useSettingsStore } from '@/lib/state/settingsStore';
-import { AGENT_TOOL_GUIDE, agentToolDefinitions, DEFAULT_AGENT_BUDGET } from './agent';
+import {
+  agentToolDefinitions,
+  DEFAULT_AGENT_BUDGET,
+  definitionsFor,
+  guideFor,
+} from './agent';
+import { AGENT_PLAN_GUIDE, toolkitFor } from './agentToolkit';
 import {
   scoreAgentCase,
   type AgentCaseResult,
@@ -77,10 +83,21 @@ export function skillComparisonCases(today = new Date()): AgentEvalCase[] {
       scope: skillScope(skill, context),
       instruction: skillInstruction(skill, context),
       toolModelTokens: skill === 'prepareExam' ? 32768 : 0,
-      check: (_state, run) =>
-        run.calls.some((call) => call.status === 'succeeded')
-          ? []
-          : ['no successful calls'],
+      // A skill's first reads are made for it, so "some call succeeded" would
+      // pass a run that did nothing. The lecture here is filed and announces
+      // nothing: leaving it alone is a right answer.
+      check: (_state, run) => {
+        const made = (tool: string) =>
+          run.calls.some((call) => call.tool === tool && call.status === 'succeeded');
+        const owed = {
+          afterLecture: ['read_note'],
+          prepareExam: ['synthesize_notes', 'generate_flashcards', 'create_task'],
+          tidyCourse: ['organize', 'link_mentions'],
+        }[skill];
+        return owed
+          .filter((tool) => !made(tool))
+          .map((tool) => `${tool} never succeeded`);
+      },
     };
     return [
       base,
@@ -98,16 +115,19 @@ export function skillComparisonCases(today = new Date()): AgentEvalCase[] {
 
 /** The cases asked for, in the corpus's order. An id that names no case is an
  * error, not an empty run: a typo must not "pass" by testing nothing. */
-export function selectAgentCases(ids: string[] | undefined): AgentEvalCase[] {
-  if (!ids?.length) return AGENT_EVALUATION_CASES;
-  const known = new Set(AGENT_EVALUATION_CASES.map((entry) => entry.id));
+export function selectAgentCases(
+  ids: string[] | undefined,
+  from: AgentEvalCase[] = AGENT_EVALUATION_CASES,
+): AgentEvalCase[] {
+  if (!ids?.length) return from;
+  const known = new Set(from.map((entry) => entry.id));
   const unknown = ids.filter((id) => !known.has(id));
   if (unknown.length) {
     throw new Error(
       `no evaluation case ${unknown.join(', ')}; known cases: ${[...known].join(', ')}`,
     );
   }
-  return AGENT_EVALUATION_CASES.filter((entry) => ids.includes(entry.id));
+  return from.filter((entry) => ids.includes(entry.id));
 }
 
 /** Point the agent feature at one provider and model. Returns its label. */
@@ -338,7 +358,7 @@ const OUTPUT_TOKENS_PER_TURN = 450;
 /** The plan is one call over the guide and the scope, whatever the mode. */
 function planningTokens(charsPerToken = 3.6): number {
   return Math.round(
-    (AGENT_TOOL_GUIDE.length + PROMPT_OVERHEAD_CHARS) / charsPerToken + 800,
+    (AGENT_PLAN_GUIDE.length + PROMPT_OVERHEAD_CHARS) / charsPerToken + 800,
   );
 }
 
@@ -359,9 +379,29 @@ export function estimateAgentCases(
   mode: { native: boolean; charsPerToken?: number },
 ): AgentCaseEstimate[] {
   const charsPerToken = mode.charsPerToken ?? 3.6;
+  // A plan is not known before it is asked for, so a middling one stands in.
+  const toolkit = toolkitFor(
+    {
+      summary: '',
+      noteReferences: [],
+      steps: [
+        {
+          description: '',
+          expectedTools: ['update_note', 'organize', 'create_task'],
+          noteIds: [],
+        },
+      ],
+    },
+    { kind: 'library' },
+  );
   const tools = mode.native
-    ? JSON.stringify(agentToolDefinitions(agentToolParameters())).length
-    : AGENT_TOOL_GUIDE.length;
+    ? JSON.stringify(
+        definitionsFor({
+          toolDefinitions: agentToolDefinitions(agentToolParameters()),
+          toolkit,
+        }),
+      ).length
+    : guideFor(toolkit).length;
   const planning = planningTokens(charsPerToken);
   return cases.map((testCase) => {
     const turns = ASSUMED_TURNS + (testCase.followUps?.length ?? 0) * TURNS_PER_FOLLOW_UP;
@@ -372,13 +412,16 @@ export function estimateAgentCases(
       const input = tools + PROMPT_OVERHEAD_CHARS + turn * TRANSCRIPT_GROWTH_CHARS;
       tokens += input / charsPerToken + OUTPUT_TOKENS_PER_TURN;
     }
-    // 1.9 Mistral pairs reached 115k on exam prep and 98k on course
-    // organisation. A three-turn estimate underprices both by a wide margin.
-    const floor = /^(typed|skill)-prepareExam$/.test(testCase.id)
-      ? 120_000
-      : /^(typed|skill)-tidyCourse$/.test(testCase.id)
-        ? 100_000
-        : 0;
+    // Typed, 1.9 Mistral runs reached 61k on exam prep and 98k on course
+    // organisation. As 2.1 skills they took 36k and 40k. Three turns
+    // underprice all four.
+    const floor = /^skill-(prepareExam|tidyCourse)$/.test(testCase.id)
+      ? 60_000
+      : /^(typed|skill)-prepareExam$/.test(testCase.id)
+        ? 120_000
+        : /^(typed|skill)-tidyCourse$/.test(testCase.id)
+          ? 100_000
+          : 0;
     return { caseId: testCase.id, turns, tokens: Math.max(floor, Math.round(tokens)) };
   });
 }

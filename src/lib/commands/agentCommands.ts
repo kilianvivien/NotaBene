@@ -11,7 +11,8 @@ import { VISUALIZATION_OUTPUT_TOKENS, IMAGE_INPUT_TOKENS } from '@/lib/ai/budget
 import { library, mcp } from '@/lib/adapters';
 import type { RunMade, RunSeen } from '@/lib/adapters/library/LibraryAdapter';
 import { z } from 'zod';
-import { agentPlanFlags } from '@/lib/core';
+import { agentAdvice, agentPlanFlags } from '@/lib/core';
+import { toolkitFor } from '@/lib/ai/agentToolkit';
 import {
   AGENT_READ_TOOLS,
   AgentBudgetError,
@@ -55,6 +56,7 @@ import {
 import {
   examDayLabel,
   skillInstruction,
+  skillOpening,
   skillMissing,
   skillPlan,
   skillScope,
@@ -473,6 +475,14 @@ export async function runAgentCommand(
         standingInstructions: record.standingInstructions,
         reasoning: useSettingsStore.getState().settings.agentReasoning,
         toolDefinitions,
+        toolkit: toolkitFor(
+          record.plan,
+          record.scope,
+          (tool) => !record.web || AGENT_READ_TOOLS.has(tool) || isPlanned(record, tool),
+        ),
+        opening: record.skill
+          ? skillOpening(record.skill, record.scope, (key) => i18n.t(key))
+          : undefined,
         cacheKey: record.id,
         executeTool: (tool, args, signal) => executeAgentTool(record, tool, args, signal),
         askStudent: (question, signal) => askStudent(record, question, signal),
@@ -753,12 +763,23 @@ export async function executeAgentTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<AgentToolOutcome> {
+  const outcome = await executeUnadvised(record, tool, args, signal);
+  if (outcome.ok) return outcome;
+  const next = agentAdvice(outcome.code, outcome.message, outcome.details);
+  return next ? { ...outcome, next } : outcome;
+}
+
+const isPlanned = (record: AgentRunRecord, tool: AgentToolName) =>
+  record.plan.steps.some((step) => step.expectedTools.includes(tool));
+
+async function executeUnadvised(
+  record: AgentRunRecord,
+  tool: AgentToolName,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<AgentToolOutcome> {
   if (signal.aborted) return fail('cancelled', 'cancelled');
-  if (
-    record.web &&
-    !AGENT_READ_TOOLS.has(tool) &&
-    !record.plan.steps.some((step) => step.expectedTools.includes(tool))
-  ) {
+  if (record.web && !AGENT_READ_TOOLS.has(tool) && !isPlanned(record, tool)) {
     return fail('scope_denied', 'This action was not in the reviewed web-assisted plan.');
   }
   // Staging parses without reaching the handler, so the size check is here too.
@@ -1331,6 +1352,9 @@ async function enforceScope(
   const ids = referencedNoteIds(tool, scoped);
   for (const noteId of ids) {
     if (!(await noteAllowed(record, noteId))) {
+      // A mistyped id is the model's to correct. Ending the run over it told
+      // the student to widen a scope that was never the problem.
+      if (!(await library.getNote(noteId))) return fail('not_found', `no note ${noteId}`);
       return scopeDenied();
     }
   }

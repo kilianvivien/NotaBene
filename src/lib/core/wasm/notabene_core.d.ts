@@ -40,6 +40,8 @@ export class PdfBackfill {
 
 export function adaptCase(term: string, typed: string): string;
 
+export function agentAdvice(code: string, message: string, details: string): string | undefined;
+
 export function agentCandidates(input: string, tools: string): string;
 
 export function agentPlanFlags(steps: string, complex: boolean): number;
@@ -284,6 +286,7 @@ export interface InitOutput {
     readonly __wbg_noteundo_free: (a: number, b: number) => void;
     readonly __wbg_pdfbackfill_free: (a: number, b: number) => void;
     readonly adaptCase: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly agentAdvice: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly agentCandidates: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly agentPlanFlags: (a: number, b: number, c: number) => [number, number, number];
     readonly agentPrompt: (a: number, b: number, c: number, d: number) => [number, number, number, number];

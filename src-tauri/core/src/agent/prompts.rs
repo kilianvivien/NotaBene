@@ -76,7 +76,7 @@ Calls so far:
             );
             if kind == "native" {
                 format!(
-                    r#"{shared} Work through the approved plan by calling the tools. Call several independent read tools in one turn when that saves turns; changes that do not depend on each other — three tasks, say — may share a turn too, but a change that needs an earlier one's result waits for it. Every tool call carries a rationale: one short sentence in the student's language saying why, in ordinary words. When you are done, call {finish} alone. If — and only if — you cannot proceed without a decision only the student can make, call {ask} (at most {questions} times in a run)."#
+                    r#"{shared} Work through the approved plan by calling the tools. Call several independent read tools in one turn when that saves turns; changes that do not depend on each other — three tasks, say — may share a turn too, up to eight calls a turn, but a change that needs an earlier one's result waits for it. Every tool call carries a rationale: one short sentence in the student's language saying why, in ordinary words. When you are done, call {finish} alone. If — and only if — you cannot proceed without a decision only the student can make, call {ask} (at most {questions} times in a run)."#
                 )
             } else {
                 format!(
@@ -100,26 +100,31 @@ pub fn skill(id: &str, context: &Value) -> Result<String, String> {
     Ok(match id {
         "afterLecture" => format!(
             r#"Skill "After the lecture", on the lecture note "{title}" (noteId {note}) only.
-1. Read the note as Markdown.
-2. File it: if it has no course, or no section while its course has sections, move it with organize to the course and section its subject belongs to. Leave a note that is already filed sensibly where it is. Tag it with existing tags that clearly fit (list_tags first); do not invent a taxonomy.
-3. For every deadline, reading, exercise or exam the note says was announced, create one task linked to the note (noteIds), with dueAt when the note gives a date. Create nothing the note does not announce.
+1. Read the note as Markdown, unless this run already has its text.
+2. Then make all the changes, together in one turn where you can:
+   - File it with organize if it has no course, or no section while its course has sections: the course and section its subject belongs to. Leave a note that is already filed sensibly where it is.
+   - Tag it with existing tags that clearly fit; do not invent a taxonomy. Use list_courses or list_tags only for what you have not been given.
+   - For every deadline, reading, exercise or exam the note says was announced, create one task linked to the note (noteIds), with dueAt when the note gives a date. Create nothing the note does not announce.
+3. End there. Do not read the note again to check.
 Never rewrite the note. Whatever needed no change — already filed, nothing announced — goes in notNeeded, and the summary says so."#
         ),
         "prepareExam" => format!(
             r#"Skill "Prepare an exam": the exam for the course "{course}" is on {exam}; today is {today}.
-1. List the course's notes. Leave out transcripts and notes tagged type:summary. Use the list to select IDs. Both study tools read the notes themselves, so read_note is only needed for ambiguous entries.
-2. synthesize_notes with style "revision" from the notes that carry the course's content, titled "Revision sheet — {course}".
-3. generate_flashcards from the same notes, into the revision sheet (its noteId and updatedAt from step 2's result).
-4. A study plan as tasks: one task per topic or group of notes, dated between tomorrow and the day before {exam}, each linked to the notes it covers; then one task for the exam itself on {exam}.
+1. From the list of the course's notes, choose those that carry its content. Leave out transcripts, notes tagged type:summary, and lists or administration. Titles and first lines are enough to choose: the study tools read the notes themselves, so use read_note only for a note you cannot tell.
+2. Then, together in one turn where you can:
+   - synthesize_notes with style "revision" from the chosen notes, titled "Revision sheet — {course}". It takes at most 10 notes a call. With more, group them by subject, up to 10 a group, and make one sheet for each group, numbered in its title.
+   - The study plan as tasks: one task per topic or group of notes, dated between tomorrow and the day before {exam}, each linked to the notes it covers (noteIds); then one task for the exam itself on {exam}.
+3. generate_flashcards once for each sheet, from the same notes, into that sheet (its noteId and updatedAt are in the answer of step 2).
+4. End there. One sheet and one deck for each group is enough: make no second one, and do not read them back.
 Change no existing note."#
         ),
         "tidyCourse" => format!(
             r#"Skill "Tidy a course", on the course "{course}" only.
-1. Read the course's sections and list its notes.
-2. Move notes with no section into the section they belong to; create a section only when several notes share a subject no section covers. Use one createSection object per organize call with all its moves. Tag notes with existing tags that clearly fit.
-3. Merge only true duplicates — the same subject with overlapping text; read both to be sure — keeping the sources archived (sourceFate "archive").
-4. Find the course's unlinked mentions and link them all in one call.
-Never move a note out of the course. Steps with nothing to do go in notNeeded."#
+1. Take the list of its notes (list_notes), its sections and its unlinked mentions (find_mentions), and decide from them. Use again what this run already has. Titles and first lines are enough to file and tag: do not read notes for that.
+2. Move notes with no section into the section they belong to; create a section only when several notes share a subject no section covers. Use one createSection object per organize call with all its moves. Tag notes with existing tags that clearly fit, in one manage_tags call for each set of tags.
+3. Only if two notes look like the same note, read both. Merge only true duplicates — the same subject with overlapping text — keeping the sources archived (sourceFate "archive").
+4. Last, link the unlinked mentions, all in one link_mentions call, leaving out notes you have just merged.
+Never move a note out of the course. Steps with nothing to do go in notNeeded. End there, without listing or reading again to check."#
         ),
         _ => return Err("unknown agent skill".into()),
     })

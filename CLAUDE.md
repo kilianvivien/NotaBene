@@ -813,6 +813,15 @@ Sources notes (1.6, plan §5) worth knowing before touching it:
   `pnpm test:agent:parity` for both offline suites. Stop before editor
   dispatch discards provisional Undo entries. Keep committed receipts
   even when Stop arrives while a native write is in flight.
+- `lib/ai/agentToolkit.ts` picks the definitions a run is sent: its plan's tools,
+  their companions and three reads. `more_tools` brings in another during the
+  same turn. It is not a permission: scope and handlers still decide. A new tool
+  needs a line in `PURPOSES`, the planner's guide.
+- A refusal's way out (`next`) is written once, in `core/src/agent/advice.rs`, for
+  both agents and the external server. Keep the message itself as it is: the
+  parity corpus holds it.
+- `skillOpening` names the reads a skill's run makes before the model is asked.
+  The procedure must also work without them, for the student's own agent.
 - A skill (`lib/ai/agentSkills.ts`) is a fixed plan plus a procedure sent
   only when picked — never in the tool guide or a definition. It makes no
   planning call; `planNeedsReview` still decides the gate. `run.skill` names

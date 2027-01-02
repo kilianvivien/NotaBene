@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod advice;
 pub mod prompts;
+pub use advice::advice;
 pub use prompts::{prompt, skill};
 
 #[derive(Default, Serialize, Deserialize)]

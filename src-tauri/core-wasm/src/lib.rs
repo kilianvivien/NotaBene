@@ -1133,6 +1133,12 @@ pub fn agent_skill(id: &str, input: &str) -> Result<String, JsError> {
     notabene_core::agent::skill(id, &fields).map_err(|e| JsError::new(&e))
 }
 
+#[wasm_bindgen(js_name = agentAdvice)]
+pub fn agent_advice(code: &str, message: &str, details: &str) -> Result<Option<String>, JsError> {
+    let details = serde_json::from_str(details)?;
+    Ok(notabene_core::agent::advice(code, message, &details))
+}
+
 #[wasm_bindgen(js_name = agentReads)]
 pub fn agent_reads() -> String {
     serde_json::to_string(notabene_core::agent::READS).unwrap()

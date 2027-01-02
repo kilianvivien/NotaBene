@@ -342,6 +342,10 @@ export const taskRemindersJson = wasm.taskReminders;
 
 export const agentStep = wasm.agentStep;
 export const agentReads = JSON.parse(wasm.agentReads()) as string[];
+/** What to do after a refused call, or nothing where its message says it. */
+export function agentAdvice(code: string, message: string, details: unknown) {
+  return wasm.agentAdvice(code, message, JSON.stringify(details ?? null));
+}
 export function agentSkill(id: string, context: unknown): string {
   return wasm.agentSkill(id, JSON.stringify(context));
 }

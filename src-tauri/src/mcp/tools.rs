@@ -12,6 +12,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use notabene_core::agent;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, InitializeResult, ServerCapabilities};
 use rmcp::service::{RequestContext, RoleServer};
@@ -795,9 +796,16 @@ pub(crate) fn to_tool_result(
         Ok(value) => Ok(CallToolResult::success(vec![ContentBlock::text(
             value.to_string(),
         )])),
-        Err(BridgeCallError::Tool(payload)) => Ok(CallToolResult::error(vec![ContentBlock::text(
-            json!({ "error": payload }).to_string(),
-        )])),
+        Err(BridgeCallError::Tool(mut payload)) => {
+            let said = |key: &str| payload[key].as_str().unwrap_or_default();
+            let next = agent::advice(said("code"), said("message"), &payload["details"]);
+            if let (Some(next), Some(error)) = (next, payload.as_object_mut()) {
+                error.insert("next".into(), next.into());
+            }
+            Ok(CallToolResult::error(vec![ContentBlock::text(
+                json!({ "error": payload }).to_string(),
+            )]))
+        }
         Err(BridgeCallError::Timeout) => Ok(CallToolResult::error(vec![ContentBlock::text(
             json!({ "error": timeout_error() }).to_string(),
         )])),
@@ -1358,5 +1366,26 @@ impl ServerHandler for NotaBeneMcpServer {
                 .into(),
         );
         info
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_says_what_to_do_next() {
+        let text = |payload| {
+            let result = to_tool_result(Err(BridgeCallError::Tool(payload))).unwrap();
+            let said = result.content[0].as_text().unwrap().text.clone();
+            serde_json::from_str::<Value>(&said).unwrap()
+        };
+        let missing = text(json!({"code":"not_found","message":"no note Lab safety"}));
+        assert!(missing["error"]["next"]
+            .as_str()
+            .unwrap()
+            .contains("search_notes"));
+        let plain = json!({"code":"invalid_input","message":"fileName is required"});
+        assert_eq!(text(plain.clone())["error"], plain);
     }
 }

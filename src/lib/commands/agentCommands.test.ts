@@ -66,6 +66,9 @@ describe('agent command boundary', () => {
     if (!created.ok) throw new Error('fixture failed');
     const { id, updatedAt } = created.value;
     const record = run({ kind: 'selection', noteIds: [id] });
+    const other = await createNoteCommand({ title: 'Outside the scope' });
+    if (!other.ok) throw new Error(other.message);
+    const outside = other.value.id;
     const signal = new AbortController().signal;
     const read = vi
       .fn()
@@ -79,8 +82,16 @@ describe('agent command boundary', () => {
     try {
       Object.assign(mcp, { readForAgent: read, writeForAgent: write });
       expect(
-        await executeAgentTool(record, 'read_note', { noteId: 'outside' }, signal),
+        await executeAgentTool(record, 'read_note', { noteId: outside }, signal),
       ).toMatchObject({ ok: false, code: 'scope_denied' });
+      // A mistyped id is not a wider scope: the run goes on, and is told how.
+      expect(
+        await executeAgentTool(record, 'read_note', { noteId: 'Lab safety' }, signal),
+      ).toMatchObject({
+        ok: false,
+        code: 'not_found',
+        next: expect.stringContaining('search_notes'),
+      });
       expect(read).not.toHaveBeenCalled();
       expect(await executeAgentTool(record, 'list_notes', {}, signal)).toEqual({
         ok: true,

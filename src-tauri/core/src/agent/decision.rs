@@ -102,10 +102,7 @@ pub fn skill_steps(id: &str) -> Result<Value, String> {
     Ok(match id {
         "afterLecture" => json!([
             ["read", ["read_note"]],
-            [
-                "file",
-                ["list_courses", "list_tags", "organize", "manage_tags"]
-            ],
+            ["file", ["organize", "manage_tags"]],
             ["tasks", ["create_task"]]
         ]),
         "prepareExam" => json!([
@@ -115,7 +112,7 @@ pub fn skill_steps(id: &str) -> Result<Value, String> {
             ["plan", ["create_task"]]
         ]),
         "tidyCourse" => json!([
-            ["survey", ["list_courses", "list_notes"]],
+            ["survey", ["list_notes"]],
             ["file", ["organize", "manage_tags"]],
             ["merge", ["merge_notes"]],
             ["link", ["find_mentions", "link_mentions"]]
