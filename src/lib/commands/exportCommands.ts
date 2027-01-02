@@ -2,6 +2,7 @@ import { textResultCount, useLibraryStore } from '@/lib/state/libraryStore';
 import { assets, dialog, exporter, library, type NoteExportFormat } from '@/lib/adapters';
 import { loadExportAssets } from '@/lib/export/assets';
 import type { ManuscriptExportOptions } from '@/lib/export/manuscript';
+import { pdfImage } from '@/lib/export/pdfImages';
 import { renderPdf } from '@/lib/export/renderPdf';
 import i18n from '@/lib/i18n';
 import { measureSince } from '@/lib/perf';
@@ -49,7 +50,11 @@ async function preparePdf(noteIds: string[], options: NoteExportOptions) {
   options.signal?.throwIfAborted();
 
   const urls = new Map<string, string>();
-  for (const [id, blob] of assetBlobs) urls.set(id, await blobDataUrl(blob));
+  for (const [id, blob] of assetBlobs) {
+    const picture = await pdfImage(blob);
+    options.signal?.throwIfAborted();
+    if (picture) urls.set(id, await blobDataUrl(picture));
+  }
   const metadata = new Map(
     notes.map((note) => [
       note.id,

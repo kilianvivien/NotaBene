@@ -1073,7 +1073,7 @@ Year-library notes (1.7, plan §6) worth knowing before touching it:
 - A restore shares one drive flush per batch (`RestoreBatch` in `backup.rs`):
   bytes first, then names. Never name a file before its batch is flushed.
 - Notes go to PDF through `renderPdf`, in a worker. Do not call `notesToPdf`
-  on the page.
+  on the page. pdfmake reads PNG and JPEG only: `pdfImage` converts the rest.
 - Why something is suggested is a string under `why`, drawn as `.nb-why`. A
   list whose rows can leave through a menu uses `useRowFocus`.
 
@@ -1109,7 +1109,7 @@ Core notes (1.8, plan §7) worth knowing before touching it:
   (`inlineMatches` in `src/editor/markdown`, `inline_at` in the core): the
   regex rescanned to the next `]` from every `[` and was quadratic.
   `inlineScanner.test.ts` keeps the regex as the oracle — change the syntax
-  there and in both scanners together.
+  there and in both scanners together. An `_` inside a word is never italic.
 - A Notion export is read natively (`notion_import.rs`, `NotionArchiveAdapter`):
   only a zip the open panel returned (`Grants::readable_picked`), the same
   ceilings as before, nested parts copied to `notion-import/` under app data

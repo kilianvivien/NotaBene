@@ -26,7 +26,7 @@ use serde_json::{Map, Value};
 
 use crate::doc::{parse_json, DocNode, Mark, NoteDoc};
 use crate::js::{is_line_terminator, number_value, string_or, stringify_object, to_number, truthy};
-use crate::unicode::{is_js_whitespace, js_trim};
+use crate::unicode::{is_js_whitespace, is_mention_word, js_trim};
 
 /// How to read `[[a|b]]` (`MarkdownParseOptions.wikiLinks`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -564,7 +564,16 @@ fn inline_at<'s>(s: &'s str, i: usize, stops: &mut Delimiters<'s>) -> Option<(In
         }
         b'`' => delimited("`", &[b'`'], "`").map(|(a, b)| (Inline::Code(&s[a..b]), b + 1)),
         b'$' => delimited("$", &[b'$', b'\n'], "$").map(|(a, b)| (Inline::Math(&s[a..b]), b + 1)),
-        b'_' => delimited("_", &[b'_', b'\n'], "_").map(|(a, b)| (Inline::Italic(&s[a..b]), b + 1)),
+        b'_' => {
+            // Inside a word it is a letter like another: `my_var_name`.
+            let word = |c: char| c != '_' && is_mention_word(c);
+            if s[..i].chars().next_back().is_some_and(word) {
+                return None;
+            }
+            delimited("_", &[b'_', b'\n'], "_")
+                .filter(|&(_, b)| !s[b + 1..].chars().next().is_some_and(word))
+                .map(|(a, b)| (Inline::Italic(&s[a..b]), b + 1))
+        }
         _ => None,
     }
 }
@@ -1333,6 +1342,15 @@ mod tests {
             [a link](https://example.com), [[Limits|note_limits]] and [task:task_1|Problem set 3].";
         let doc = markdown_to_doc(markdown, WikiDialect::NotaBene, None);
         assert_eq!(doc_to_markdown(&doc), markdown);
+    }
+
+    #[test]
+    fn underscores_inside_a_word_stay() {
+        for text in ["my_var_name and run_it", "été_là_é", "a_b_"] {
+            assert_eq!(parse(text)["content"][0]["content"][0]["text"], text);
+        }
+        let doc = markdown_to_doc("_really_ (_so_)", WikiDialect::NotaBene, None);
+        assert_eq!(doc_to_markdown(&doc), "*really* (*so*)");
     }
 
     #[test]

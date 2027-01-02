@@ -4,7 +4,7 @@ import { inlineMatches } from '.';
 /** The regex the scanner replaced: the oracle it must agree with, match for
  * match. It stays here because it is quadratic on a line of unclosed `[`. */
 const ORACLE =
-  /(\[\[([^|\]]+)(?:\|([^\]]+))?\]\]|\[task:([^|\]]+)\|([^\]]*)\]|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|==([^=]+)==|`([^`]+)`|\$([^$\n]+)\$|\*([^*\n]+)\*|_([^_\n]+)_|\[\^([^\]]+)\])/g;
+  /(\[\[([^|\]]+)(?:\|([^\]]+))?\]\]|\[task:([^|\]]+)\|([^\]]*)\]|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|==([^=]+)==|`([^`]+)`|\$([^$\n]+)\$|\*([^*\n]+)\*|(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])|\[\^([^\]]+)\])/gu;
 
 function oracle(source: string) {
   return [...source.matchAll(ORACLE)].map((match) => ({
@@ -57,6 +57,12 @@ const PIECES = [
 ];
 
 describe('inline scanner', () => {
+  it('leaves the underscores inside a word alone', () => {
+    const italics = (source: string) => scanned(source).map((match) => match.groups[13]);
+    expect(italics('my_var_name, run_it and a_b_')).toEqual([]);
+    expect(italics('_really_ (_so_) été_là_é')).toEqual(['really', 'so']);
+  });
+
   it('finds exactly what the regex found, on generated text', () => {
     const random = generator(Number(process.env.INLINE_SEED ?? 7));
     for (let round = 0; round < 20_000; round++) {
